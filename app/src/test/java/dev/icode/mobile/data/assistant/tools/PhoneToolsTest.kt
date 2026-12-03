@@ -13,6 +13,7 @@ import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneElement
 import dev.icode.mobile.domain.phone.PhoneException
+import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneShot
@@ -32,6 +33,7 @@ class PhoneToolsTest {
     private inner class FakePhone : PhoneControl {
         val done = mutableListOf<String>()
         var reads = 0
+        var finished: PhoneFinish? = null
         var screenNow = PhoneScreen(1, "com.whatsapp", "WhatsApp", listOf(element(1, "Alex"), element(2, "Send")), keyboard = false)
         override var on = true
         override var latest: PhoneScreen? = null
@@ -53,6 +55,12 @@ class PhoneToolsTest {
         override suspend fun openLink(link: String) = "Opened $link".also { done += it }
         override suspend fun openSettings(name: String, app: String?) = "Opened $name".also { done += it }
         override suspend fun picture() = PhoneShot(byteArrayOf(7), 540, 1280, 0.5f)
+        override suspend fun clear() {
+            done += "clear"
+        }
+        override fun finish(what: PhoneFinish) {
+            finished = what
+        }
     }
 
     private val phone = FakePhone()
@@ -80,7 +88,8 @@ class PhoneToolsTest {
         step.current = step.calls[1]
         val typed = tool("phone_type").run(args("element" to 1, "text" to "on my way", "submit" to true))
         assertTrue(typed.startsWith("Tapped\n\nScreen 1"))
-        assertEquals(listOf("Tap(hold=false) on 1", "Type(text=on my way, replace=true, submit=true) on 1"), phone.done)
+        // Each act clears iCode's panel off the screen first.
+        assertEquals(listOf("clear", "Tap(hold=false) on 1", "clear", "Type(text=on my way, replace=true, submit=true) on 1"), phone.done)
         assertEquals(1, phone.reads)
     }
 
@@ -132,7 +141,17 @@ class PhoneToolsTest {
         tool("phone_key").run(args("key" to "quick_settings"))
         tool("phone_open").run(args("settings" to "Bluetooth"))
         tool("phone_open").run(args("settings" to "App info", "app" to "WhatsApp"))
-        assertEquals(listOf("swipe Down", "Scroll(direction=Up) on 1", "Pressed quick settings", "Opened Bluetooth", "Opened App info"), phone.done)
+        assertEquals(listOf("swipe Down", "Scroll(direction=Up) on 1", "Pressed quick settings", "Opened Bluetooth", "Opened App info"), phone.done.filter { it != "clear" })
         assertTrue(runCatching { tool("phone_scroll").run(args("direction" to "sideways")) }.exceptionOrNull()!!.message!!.contains("up, down, left or right"))
+    }
+
+    @Test fun `phone_done says what the user sees after, without acting or clearing`() = runBlocking {
+        assertEquals(AssistantToolKind.Read, tool("phone_done").kind)
+        assertTrue(tool("phone_done").run(args("show" to "Answer")).contains("iCode's panel"))
+        assertEquals(PhoneFinish.Answer, phone.finished)
+        tool("phone_done").run(args("show" to "app"))
+        assertEquals(PhoneFinish.App, phone.finished)
+        assertTrue(runCatching { tool("phone_done").run(args("show" to "both")) }.exceptionOrNull()!!.message!!.contains("app or answer"))
+        assertTrue(phone.done.isEmpty())
     }
 }

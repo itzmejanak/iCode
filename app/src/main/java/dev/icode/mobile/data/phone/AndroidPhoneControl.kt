@@ -11,6 +11,7 @@ import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneException
+import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhonePlaces
 import dev.icode.mobile.domain.phone.PhoneRefusals
@@ -114,6 +115,14 @@ internal class AndroidPhoneControl(
     override suspend fun openSettings(name: String, app: String?): String = opened { launcher.openSettings(name, app) }
 
     override suspend fun picture(): PhoneShot? = PhoneCapture.shot(service()) ?: shizuku.screenshot()
+
+    override suspend fun clear() {
+        service().overlays?.clearScreen()
+    }
+
+    override fun finish(what: PhoneFinish) {
+        PhoneService.current.value?.overlays?.finish(what)
+    }
 
     private suspend fun opened(open: () -> String): String {
         service()

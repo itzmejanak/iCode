@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import dev.icode.mobile.domain.phone.PhoneFinish
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -76,4 +77,13 @@ interface PhoneOverlayHost {
     suspend fun hideForCapture()
 
     suspend fun showAfterCapture()
+
+    /**
+     * The turn is about to act on the phone: the floating panel gives way to it — or, opened by the user
+     * while the turn worked, the act waits until they close it.
+     */
+    suspend fun clearScreen()
+
+    /** What the user sees once the turn's work on the phone is done, as the assistant chose. */
+    fun finish(what: PhoneFinish)
 }

@@ -49,37 +49,39 @@ import dev.icode.mobile.domain.notices.AssistantNotices
 /** A file going with the message: a workspace file's location, or a phone file's `content://` URI. */
 internal data class DraftFile(val location: String, val name: String, val kind: AssistantAttachmentKind)
 
-/** What Attach opens on the phone: no permission is asked for any of them; [camera] is null on a phone without one. */
-internal class AssistantPickers(val photos: () -> Unit, val files: () -> Unit, val camera: (() -> Unit)?)
+/**
+ * What Attach opens on the phone: no permission is asked for any of them; [camera] is null on a phone
+ * without one. [screen] — a picture of the screen under it — is the floating panel's alone
+ * (docs/voice-and-phone-control.md).
+ */
+internal class AssistantPickers(val photos: () -> Unit, val files: () -> Unit, val camera: (() -> Unit)?, val screen: (() -> Unit)? = null)
 
 /**
  * The phone's own pickers — the Photo Picker, the document picker, the camera — handing back the
- * files chosen, described ([describe]). A device with no camera app says so.
+ * files chosen, described ([describe]); [onNone] when nothing was, or no app opened to choose from,
+ * which is said.
  */
 @Composable
-internal fun rememberAssistantPickers(onPicked: (List<DraftFile>) -> Unit): AssistantPickers {
+internal fun rememberAssistantPickers(onPicked: (List<DraftFile>) -> Unit, onNone: () -> Unit = {}): AssistantPickers {
     val context = LocalContext.current
     val gateway = LocalICodeGateway.current
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AssistantRules.MAX_ATTACHMENTS)) { uris ->
-        onPicked(uris.mapNotNull { describe(context, it) })
-    }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        onPicked(uris.mapNotNull { describe(context, it) })
-    }
+    val picked = { uris: List<Uri> -> uris.mapNotNull { describe(context, it) }.let { if (it.isEmpty()) onNone() else onPicked(it) } }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AssistantRules.MAX_ATTACHMENTS), picked)
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), picked)
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val uri = shot?.let(Uri::parse)
-        if (taken && uri != null) onPicked(listOfNotNull(describe(context, uri)))
         shot = null
+        if (taken && uri != null) picked(listOf(uri)) else onNone()
     }
     return remember(context) {
         val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
         AssistantPickers(
-            photos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            files = { launch(gateway::dispatch) { files.launch(arrayOf("*/*")) } },
+            photos = { launch(gateway::dispatch, onNone) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
+            files = { launch(gateway::dispatch, onNone) { files.launch(arrayOf("*/*")) } },
             camera = {
-                launch(gateway::dispatch) {
-                    val uri = cameraFile(context)
+                launch(gateway::dispatch, onNone) {
+                    val uri = pictureFile(context, CAMERA).second
                     shot = uri.toString()
                     camera.launch(uri)
                 }
@@ -88,25 +90,41 @@ internal fun rememberAssistantPickers(onPicked: (List<DraftFile>) -> Unit): Assi
     }
 }
 
-private fun launch(dispatch: (ICodeIntent) -> Unit, start: () -> Unit) {
+private fun launch(dispatch: (ICodeIntent) -> Unit, onNone: () -> Unit, start: () -> Unit) {
     try {
         start()
     } catch (missing: ActivityNotFoundException) {
         dispatch(NoticeIntent.Tell(AssistantNotices.noApp()))
+        onNone()
     }
 }
 
-/** A new photo's place in iCode's cache, shared with the camera app for this capture alone; older ones are cleared. */
-private fun cameraFile(context: Context): Uri {
-    val folder = File(context.cacheDir, CAMERA_FOLDER).apply { mkdirs() }
+/**
+ * A new picture's file in iCode's cache — the camera's, named [prefix], or the screen's — and its URI,
+ * shared with the app that takes it for this capture alone; pictures a day old are cleared.
+ */
+internal fun pictureFile(context: Context, prefix: String): Pair<File, Uri> {
+    val folder = File(context.cacheDir, PICTURE_FOLDER).apply { mkdirs() }
     val dayAgo = System.currentTimeMillis() - DAY_MILLIS
     folder.listFiles()?.filter { it.lastModified() < dayAgo }?.forEach(File::delete)
-    val photo = File(folder, "photo-${System.currentTimeMillis()}.jpg")
-    return checkNotNull(SharedFiles.uriOf(context, photo))
+    val picture = File(folder, "$prefix-${System.currentTimeMillis()}.jpg")
+    return picture to checkNotNull(SharedFiles.uriOf(context, picture))
+}
+
+/**
+ * [attached] with [files] added — each once, in the order chosen, five at most — and any past five said
+ * through [dispatch] to stay behind. The chat page's rule and the floating panel's alike.
+ */
+internal fun attachedWith(attached: List<DraftFile>, files: List<DraftFile>, dispatch: (ICodeIntent) -> Unit): List<DraftFile> {
+    val all = (attached + files).distinctBy { it.location }
+    if (all.size > AssistantRules.MAX_ATTACHMENTS) {
+        dispatch(NoticeIntent.Tell(AssistantNotices.tooManyFiles(all.size - AssistantRules.MAX_ATTACHMENTS, AssistantRules.MAX_ATTACHMENTS)))
+    }
+    return all.take(AssistantRules.MAX_ATTACHMENTS)
 }
 
 /** A picked file's name and kind, as Android describes it; null when it cannot be read already. */
-private fun describe(context: Context, uri: Uri): DraftFile? = runCatching {
+internal fun describe(context: Context, uri: Uri): DraftFile? = runCatching {
     val resolver = context.contentResolver
     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
         if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -164,7 +182,8 @@ internal val AssistantAttachmentKind.icon: ImageVector
         AssistantAttachmentKind.Text -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
 
-private const val CAMERA_FOLDER = "assistant-camera"
+private const val PICTURE_FOLDER = "assistant-camera"
+private const val CAMERA = "photo"
 private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
 /** The size a file going with the message is drawn at in the composer. */

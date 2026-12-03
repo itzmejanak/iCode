@@ -1,7 +1,6 @@
 package dev.icode.mobile.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -42,12 +41,16 @@ internal class FileViewerState {
 
 internal val LocalFileViewer = staticCompositionLocalOf<FileViewerState> { error("FileViewerState was not provided") }
 
-/** [content] with [state] to show files in, and the file shown over it, the screen under it blurred as under any sheet. */
+/**
+ * [content] with [state] to show files in, and the file shown over it, the screen under it blurred as
+ * under any sheet. It takes [content]'s size, and the whole screen only while a file is shown
+ * ([dev.icode.mobile.designsystem.IcodeSheetHost]).
+ */
 @Composable
 internal fun FileViewerHost(state: FileViewerState, content: @Composable () -> Unit) {
     val shown = state.shown
     CompositionLocalProvider(LocalFileViewer provides state) {
-        Box(Modifier.fillMaxSize().behindSheet(shown != null)) { content() }
+        Box(Modifier.behindSheet(shown != null)) { content() }
     }
     if (shown == null) return
     val context = LocalContext.current

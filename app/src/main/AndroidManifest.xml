@@ -86,6 +86,16 @@
             </intent-filter>
         </activity>
 
+        <!-- The floating panel's photos, files and camera: the phone's pickers answer only an activity,
+             so this one, with no view of its own, runs them in a task of its own
+             (docs/voice-and-phone-control.md). -->
+        <activity
+            android:name=".ui.phone.PhonePickActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- The workspaces in Android's Files app, and to any app the user picks them for;
              only the system's documents UI binds it (docs/workspaces-and-files.md). -->
         <provider

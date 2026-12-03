@@ -89,7 +89,7 @@ class AssistantQuestionRulesTest {
         assertTrue(waiting.replying)
         assertFalse(waiting.copy(session = "s2").replying)
         assertFalse(waiting.copy(clarification = null).asking)
-        val bubble = PhoneOverlay.of(waiting, VoiceState(), PhoneAccess(service = true, bubble = true), iCodeOnScreen = false, muted = false)
+        val bubble = PhoneOverlay.of(waiting, VoiceState(), PhoneAccess(service = true, bubble = true), iCodeOnScreen = false, looking = false)
         assertTrue(bubble.asking)
         assertTrue(bubble.replying)
     }

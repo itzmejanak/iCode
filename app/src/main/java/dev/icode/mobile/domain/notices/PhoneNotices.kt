@@ -6,4 +6,10 @@ object PhoneNotices {
         NoticeTone.Problem, NoticeSource.Phone, "Couldn't turn phone control on with Shizuku",
         detail = "Turn it on in Android's Accessibility settings instead.",
     )
+
+    /** The floating panel's Screen: Android gave no picture of the app under it. */
+    fun noScreen() = Notice(
+        NoticeTone.HeadsUp, NoticeSource.Phone, "Couldn't take a picture of this screen",
+        detail = "Android gives none of a secure window, such as a bank's or a password's.",
+    )
 }

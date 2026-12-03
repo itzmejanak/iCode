@@ -90,11 +90,8 @@ internal fun AssistantComposer(
         onDraft(listOf(draft, words).filter { it.isNotBlank() }.joinToString(" "))
         if (!state.running || state.replying && attached.isEmpty()) onSend()
     }
-    // A file the chosen model cannot read waits for another model; nothing is sent to fail.
     val unreadable = AssistantRules.attachmentProblem(attached.map { it.kind }, settings.model)
-    // Words, files or both: a photo alone is a question too. While the turn asks its questions, words alone reply.
-    val canSend = if (state.replying) draft.isNotBlank() && attached.isEmpty()
-    else (draft.isNotBlank() || attached.isNotEmpty()) && !state.running && unreadable == null
+    val canSend = sendable(state, draft, attached)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = IcodeSpacing.Gutter, vertical = IcodeSpacing.Space2),
         verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
@@ -208,6 +205,16 @@ internal fun AssistantComposer(
 }
 
 /**
+ * Whether [draft] and [attached] can go now: words, files or both — a photo alone is a question too —
+ * while no turn runs; while the turn asks its questions, words alone, which reply. A file the chosen
+ * model cannot read waits for another model: nothing is sent to fail. The composer's and the floating
+ * panel's rule alike.
+ */
+internal fun sendable(state: AssistantState, draft: String, attached: List<DraftFile>): Boolean =
+    if (state.replying) draft.isNotBlank() && attached.isEmpty()
+    else (draft.isNotBlank() || attached.isNotEmpty()) && !state.running && AssistantRules.attachmentProblem(attached.map { it.kind }, state.settings.model) == null
+
+/**
  * What [permission] lets run in [workspace], by its name, said where it is chosen. In no workspace
  * (null) there is none to run in without asking: only Full access asks nothing (docs/design-and-navigation.md).
  */
@@ -257,7 +264,7 @@ private fun <T> Choice(
  * photo, and opens a file of the workspace in the editor.
  */
 @Composable
-private fun AttachedFile(file: DraftFile, onRemove: () -> Unit) {
+internal fun AttachedFile(file: DraftFile, onRemove: () -> Unit) {
     val open = attachmentOpener(file.name, file.kind, file.location, file.location.takeUnless { it.startsWith(CONTENT_URI) })
     Row(
         Modifier.background(IcodeColors.SurfaceElevated, IcodeShapes.Small).tappable(open),
