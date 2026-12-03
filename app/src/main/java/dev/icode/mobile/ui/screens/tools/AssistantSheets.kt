@@ -45,10 +45,11 @@ import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.ui.LocalICodeGateway
 
 /**
- * The workspace's chats, newest first: open one, delete one, or start another.
+ * The workspace's chats, newest first: open one, delete one, share one, or start another. Over other
+ * apps a chat is not shared: Android's share sheet is iCode's to show (docs/voice-and-phone-control.md).
  */
 @Composable
-internal fun AssistantChatsSheet(state: AssistantState, modifier: Modifier, onClose: () -> Unit) {
+internal fun AssistantChatsSheet(state: AssistantState, modifier: Modifier, onClose: () -> Unit, shares: Boolean = true) {
     val gateway = LocalICodeGateway.current
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<AssistantSession?>(null) }
@@ -83,13 +84,15 @@ internal fun AssistantChatsSheet(state: AssistantState, modifier: Modifier, onCl
                 },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { gateway.dispatch(ICodeIntent.ExportAssistantSession(session.id)) }, enabled = !working) {
-                            Icon(
-                                Icons.Outlined.Share,
-                                contentDescription = "Share ${session.title}",
-                                tint = if (working) IcodeColors.TextMuted else IcodeColors.TextSecondary,
-                                modifier = Modifier.size(IcodeSizes.IconMd),
-                            )
+                        if (shares) {
+                            IconButton(onClick = { gateway.dispatch(ICodeIntent.ExportAssistantSession(session.id)) }, enabled = !working) {
+                                Icon(
+                                    Icons.Outlined.Share,
+                                    contentDescription = "Share ${session.title}",
+                                    tint = if (working) IcodeColors.TextMuted else IcodeColors.TextSecondary,
+                                    modifier = Modifier.size(IcodeSizes.IconMd),
+                                )
+                            }
                         }
                         IconButton(onClick = { deleting = session }, enabled = !working) {
                             Icon(

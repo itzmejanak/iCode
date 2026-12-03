@@ -50,7 +50,7 @@ A local MCP process can make its own network requests. iCode cannot describe or 
 
 Phone control is off until you enable it. Android's accessibility service provides screen text and actionable elements to iCode. When needed for your request, iCode can also capture a screenshot. That screen context is sent to the chat's AI provider.
 
-Raw screenshot bytes used for a phone-control turn are not written to the chat store, but screen text, assistant replies, and resulting tool-call records can remain in local chat history and provider records. Phone control can operate other apps. Password, payment, and permission surfaces are intended to be handed back to you, but you should review the screen and the configured provider before enabling this feature.
+Raw screenshot bytes used for a phone-control turn are not written to the chat store, but screen text, assistant replies, and resulting tool-call records can remain in local chat history and provider records. A picture of the screen you attach yourself from the floating panel's Screen goes with your message like any photo you attach: it is kept with the chat and sent to the chat's AI provider, and its copy in iCode's cache is deleted after a day. Phone control can operate other apps. Password, payment, and permission surfaces are intended to be handed back to you, but you should review the screen and the configured provider before enabling this feature.
 
 ### Speech
 
@@ -111,7 +111,7 @@ You can turn sharing off in **Settings › Application › Share Device Info**. 
 - **All Files Access:** requested at the point of use for importing phone folders or allowing assistant tools to access phone storage. It is not needed for ordinary workspaces in app-private storage.
 - **Accessibility:** enabled only when you turn on phone control. It can read screen content and perform actions in other apps for your requests.
 - **Shizuku:** separately installed and authorized by you. It can simplify phone-control setup and provide shell-level actions that accessibility cannot perform.
-- **Microphone:** used only while iCode is listening. Phone control's foreground service can keep listening available from the assistant bubble while iCode is not in front.
+- **Microphone:** used only while iCode is listening. Phone control's foreground service can keep listening available from the assistant bubble while iCode is not in front. With Talk on in the floating panel, iCode listens again after each answer is read aloud, until you turn Talk off, close the panel, or say nothing.
 - **Install packages:** used by Build and Run. Android asks whether iCode may install unknown apps and confirms each APK installation.
 - **Notifications, foreground services, wake lock, and battery exemption:** support user-started long-running work. They do not grant workspace or account access.
 

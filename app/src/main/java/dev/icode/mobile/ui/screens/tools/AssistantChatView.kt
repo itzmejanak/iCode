@@ -43,16 +43,14 @@ import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantMessage
-import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.ui.LocalICodeGateway
-import dev.icode.mobile.ui.LocalICodeSnapshot
 import kotlinx.coroutines.launch
 
 /**
  * The chat: what was said and done — [rows], each run of steps one — pinched larger or smaller with
- * two fingers as the editor is; then what the turn is doing and the question it waits on. A row with
+ * two fingers as the editor is; then what the turn is doing and what it waits on ([AssistantAsking]). A row with
  * more behind it [onOpen]s it in a sheet, at a step for the question's details; a long press on one
  * that offers actions [onHold]s it, for its actions' sheet. A chat with nothing
  * in it yet is the home screen's: the logo, and what to ask.
@@ -185,28 +183,7 @@ internal fun AssistantChatView(
                 )
             }
         }
-        state.approval?.takeIf { state.runningHere }?.let { approval ->
-            // Its details are its step's page, in the sheet of the run it is in.
-            val asked = rows.firstNotNullOfOrNull { row ->
-                (row as? AssistantEntry.Steps)?.steps?.firstOrNull { it.call.id == approval.call.id }?.let { row.key to it.key }
-            }
-            // Its gap to the composer is the composer's own top padding: one, not two.
-            AssistantApprovalCard(
-                approval,
-                state.workspace?.let(AssistantPlace::name),
-                Modifier.padding(start = IcodeSpacing.Space3, end = IcodeSpacing.Space3, top = IcodeSpacing.Space2),
-                onDetails = asked?.let { (row, step) -> { onOpen(row, step) } },
-            )
-        }
-        state.pause?.takeIf { state.runningHere }?.let { pause ->
-            AssistantPauseCard(pause, Modifier.padding(start = IcodeSpacing.Space3, end = IcodeSpacing.Space3, top = IcodeSpacing.Space2))
-        }
-        state.clarification?.takeIf { state.runningHere }?.let { clarification ->
-            AssistantQuestionsCard(clarification, Modifier.padding(start = IcodeSpacing.Space3, end = IcodeSpacing.Space3, top = IcodeSpacing.Space2))
-        }
-        LocalICodeSnapshot.current.mcp.question?.takeIf { state.runningHere }?.let { question ->
-            McpQuestionCard(question, Modifier.padding(start = IcodeSpacing.Space3, end = IcodeSpacing.Space3, top = IcodeSpacing.Space2))
-        }
+        if (state.runningHere) AssistantAsking(state, rows, onOpen)
     }
 }
 

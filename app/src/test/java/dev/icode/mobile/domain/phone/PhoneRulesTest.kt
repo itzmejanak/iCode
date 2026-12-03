@@ -86,8 +86,8 @@ class PhoneRulesTest {
 
     private val quiet = VoiceState()
 
-    private fun of(assistant: AssistantState, access: PhoneAccess, front: Boolean = false, voice: VoiceState = quiet, muted: Boolean = false) =
-        PhoneOverlay.of(assistant, voice, access, front, muted)
+    private fun of(assistant: AssistantState, access: PhoneAccess, front: Boolean = false, voice: VoiceState = quiet, looking: Boolean = false) =
+        PhoneOverlay.of(assistant, voice, access, front, looking)
 
     @Test fun `the bubble is out unless put away or iCode is in front, and the glow shows while a turn acts on the phone`() {
         val on = PhoneAccess(service = true, bubble = true)
@@ -99,6 +99,9 @@ class PhoneRulesTest {
         val waiting = acting.copy(approval = AssistantApproval(call, "Tap [3]"))
         assertEquals(PhoneOverlay.Glow.Dim, of(waiting, on).glow)
         assertTrue(of(waiting, on).asking)
+        // The user looking at the panel holds the turn's next act: the glow dims as it does for a question.
+        assertEquals(PhoneOverlay.Glow.Dim, of(acting, on, looking = true).glow)
+        assertFalse(of(acting, on, looking = true).asking)
         assertTrue(of(acting.copy(pause = AssistantPause(AssistantPause.Kind.HandOver, "Type the password")), on).asking)
         val workspaceTurn = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Thinking…"))
         assertEquals(PhoneOverlay.Glow.Off, of(workspaceTurn, on).glow)
@@ -115,9 +118,8 @@ class PhoneRulesTest {
         val acting = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Tap [3]", onPhone = true))
         val listening = VoiceState(heard = Heard(1, VoiceFrom.Bubble, "turn on", final = false))
         assertEquals(PhoneOverlay.Look.Idle, of(idle, on).look)
-        assertEquals(PhoneOverlay.Look.Muted, of(idle, on, muted = true).look)
-        assertEquals(PhoneOverlay.Look.Thinking, of(thinking, on, muted = true).look)
-        assertEquals(PhoneOverlay.Look.Acting, of(acting, on, muted = true).look)
+        assertEquals(PhoneOverlay.Look.Thinking, of(thinking, on).look)
+        assertEquals(PhoneOverlay.Look.Acting, of(acting, on).look)
         assertEquals(PhoneOverlay.Look.Speaking, of(acting, on, voice = VoiceState(speaking = true)).look)
         assertEquals(PhoneOverlay.Look.Listening, of(acting, on, voice = listening).look)
         // The chat's microphone is not the bubble's; a hearing over is not listening.

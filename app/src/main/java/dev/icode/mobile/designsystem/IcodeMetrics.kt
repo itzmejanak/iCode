@@ -56,6 +56,8 @@ object IcodeShapes {
     val Pill = RoundedCornerShape(50)
     val Track = RoundedCornerShape(2.dp)
     val Sheet = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    /** The floating panel over other apps, its card and its note (docs/voice-and-phone-control.md). */
+    val Panel = RoundedCornerShape(24.dp)
 }
 
 /**
@@ -84,16 +86,14 @@ object IcodeSizes {
     val TabTile = 40.dp
     /** The × that takes a picture off, in a [Tile]'s corner. */
     val TileRemove = 28.dp
-    /** The assistant's bubble over other apps (docs/voice-and-phone-control.md), its ring, and its bar's width at most. */
+    /** The assistant's bubble over other apps (docs/voice-and-phone-control.md), and its ring. */
     val Bubble = 52.dp
     val BubbleRing = 3.dp
-    val BubblePanel = 380.dp
     /** The bubble's waveform while it listens or speaks: its height at most, and each bar's width. */
     val Waveform = 22.dp
     val WaveformBar = 3.dp
-    /** The voice bubble's waveform while it listens with nothing heard yet: it stands alone, so it is bigger. */
-    val WaveformVoice = 30.dp
-    val WaveformBarVoice = 4.dp
+    /** The floating panel's line of light over its field while it listens (docs/voice-and-phone-control.md). */
+    val ListeningLine = 3.dp
     /** A grid of files (docs/workspaces-and-files.md): each tile at least this wide, its picture this big. */
     val GridTileMin = 104.dp
     val GridTilePicture = 56.dp

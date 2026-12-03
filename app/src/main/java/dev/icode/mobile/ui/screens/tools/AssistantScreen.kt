@@ -36,12 +36,10 @@ import dev.icode.mobile.domain.AssistantStepRules
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
-import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
-import dev.icode.mobile.domain.notices.AssistantNotices
 
 /**
  * What is drawn over the chat: its history, the model picker, what to attach, the processes it
@@ -86,13 +84,7 @@ fun AssistantScreen(actions: NavigationActions) {
         gateway.dispatch(McpIntent.DraftTaken)
     }
     // Up to five, each once, in the order chosen; any past five are said to stay behind.
-    val attach = { files: List<DraftFile> ->
-        val all = (attached + files).distinctBy { it.location }
-        if (all.size > AssistantRules.MAX_ATTACHMENTS) {
-            gateway.dispatch(NoticeIntent.Tell(AssistantNotices.tooManyFiles(all.size - AssistantRules.MAX_ATTACHMENTS, AssistantRules.MAX_ATTACHMENTS)))
-        }
-        attached = all.take(AssistantRules.MAX_ATTACHMENTS)
-    }
+    val attach = { files: List<DraftFile> -> attached = attachedWith(attached, files, gateway::dispatch) }
     val pickers = rememberAssistantPickers(onPicked = attach)
     val ready = state.settings.ready && state.opened
     val title = state.sessions.firstOrNull { it.id == state.session }?.title ?: "New chat"

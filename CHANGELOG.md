@@ -8,6 +8,20 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- The assistant's bubble opens a floating panel over any app: the chat with its answers, the model,
+  your chats, a new chat, and files — including a picture of the screen under it. It opens
+  listening, and Talk keeps the conversation going by voice.
+- When the assistant works on the phone, the panel steps aside and the assistant works hands-off,
+  showing its step at the bottom and asking on a small card. When it is done, you see the app with a
+  short Done note, or the panel with its answer, as the assistant chooses.
+
+### Changed
+
+- The bubble's typing bar and voice pill are replaced by the floating panel. Opening the panel
+  while the assistant works on the phone pauses its next step until you close it.
+
 ## [0.2.0] - 2026-11-16
 
 ### Added

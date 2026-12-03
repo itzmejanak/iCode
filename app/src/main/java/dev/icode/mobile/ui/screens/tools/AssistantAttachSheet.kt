@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +46,8 @@ import dev.icode.mobile.ui.screens.workspace.rankFiles
 /**
  * What goes with the message, as ChatGPT's +: the camera, the phone's photos and its files
  * across the top — each the phone's own picker, no permission asked — then the workspace's files as
- * Quick Open finds them, the open one first, ticked to go. Five at most, each once.
+ * Quick Open finds them, the open one first, ticked to go. Five at most, each once. Over other apps,
+ * the screen under the floating panel leads them (docs/voice-and-phone-control.md).
  */
 @Composable
 internal fun AssistantAttachSheet(
@@ -99,6 +101,7 @@ internal fun AssistantAttachSheet(
         },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2)) {
+            pickers.screen?.let { screen -> AttachTile("Screen", Icons.Outlined.Screenshot, !full, Modifier.weight(1f)) { pick(screen) } }
             pickers.camera?.let { camera -> AttachTile("Camera", Icons.Outlined.PhotoCamera, !full, Modifier.weight(1f)) { pick(camera) } }
             AttachTile("Photos", Icons.Outlined.PhotoLibrary, !full, Modifier.weight(1f)) { pick(pickers.photos) }
             AttachTile("Files", Icons.Outlined.FolderOpen, !full, Modifier.weight(1f)) { pick(pickers.files) }

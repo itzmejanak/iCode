@@ -26,10 +26,13 @@ sealed interface BackgroundPlace {
     /** The Assistant page, where a workspace's managed processes are listed. */
     data object Processes : BackgroundPlace
 
+    /** The assistant's providers: Manage Providers, from the floating panel (docs/voice-and-phone-control.md). */
+    data object AssistantProviders : BackgroundPlace
+
     /** gpg's question: its GnuPG sheet shows over whatever screen is open. */
     data object Gpg : BackgroundPlace
 
-    /** As a notification carries it: `task:12`, `clone`, `sync`, `runtime`, `runtime-tools`, `assistant`, `processes`, `gpg`. */
+    /** As a notification carries it: `task:12`, `clone`, `sync`, `runtime`, `runtime-tools`, `assistant`, `processes`, `providers`, `gpg`. */
     fun encoded(): String = when (this) {
         is Task -> "$TASK$id"
         Clone -> "clone"
@@ -38,6 +41,7 @@ sealed interface BackgroundPlace {
         RuntimeTools -> "runtime-tools"
         Assistant -> "assistant"
         Processes -> "processes"
+        AssistantProviders -> "providers"
         Gpg -> "gpg"
     }
 
@@ -54,6 +58,7 @@ sealed interface BackgroundPlace {
             value == "runtime-tools" -> RuntimeTools
             value == "assistant" -> Assistant
             value == "processes" -> Processes
+            value == "providers" -> AssistantProviders
             value == "gpg" -> Gpg
             else -> null
         }

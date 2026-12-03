@@ -2,7 +2,6 @@ package dev.icode.mobile.designsystem
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalContext
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 
 /**
@@ -39,13 +39,17 @@ internal class OpenSheet(locals: CompositionLocalContext, onClose: () -> Unit, c
 
 internal val LocalIcodeSheets = staticCompositionLocalOf<IcodeSheets?> { null }
 
-/** [content], with the sheets opened over it ([IcodeModalSheet]) drawn above all of it, which blurs under them. */
+/**
+ * [content], with the sheets opened over it ([IcodeModalSheet]) drawn above all of it, which blurs under
+ * them. It takes [content]'s size, and the whole screen only while a sheet is open: a window that wraps
+ * what it shows, as the floating panel's does, covers the screen only then. [alignment] places [content].
+ */
 @Composable
-fun IcodeSheetHost(content: @Composable () -> Unit) {
+fun IcodeSheetHost(alignment: Alignment = Alignment.TopStart, content: @Composable () -> Unit) {
     val sheets = remember { IcodeSheets() }
     CompositionLocalProvider(LocalIcodeSheets provides sheets) {
-        Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().behindSheet(sheets.open.isNotEmpty())) { content() }
+        Box(contentAlignment = alignment) {
+            Box(Modifier.behindSheet(sheets.open.isNotEmpty())) { content() }
             sheets.open.forEach { sheet ->
                 key(sheet) {
                     CompositionLocalProvider(sheet.locals) {

@@ -13,6 +13,7 @@ import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneDirection
+import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneReading
@@ -23,7 +24,8 @@ import org.json.JSONObject
  * The tools that see and operate the phone (docs/voice-and-phone-control.md), offered while phone control
  * is on. Reading never asks; an act asks about the app it is in ([AssistantPlaceActor]). The last act of
  * a reply reads the settled screen into its own result, so the model sees what it did in the same
- * step; a picture goes with it where the text cannot tell.
+ * step; a picture goes with it where the text cannot tell. Before each act the screen is cleared of
+ * iCode's floating panel ([PhoneControl.clear]), and `phone_done` says what the user sees after.
  */
 internal class PhoneTools(private val phone: PhoneControl, private val step: AssistantStep) {
     fun all(): List<AssistantTool> = listOf(
@@ -55,6 +57,7 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         },
         Act("phone_key", "Presses one of Android's keys: back, home, recents, notifications, quick settings.", listOf(text("key", "back, home, recents, notifications or quick settings"))) { a -> phone.key(key(a.text("key"))) },
         HandOver(),
+        Done(),
     )
 
     /** A tool that reads the screen; [picture]: with a picture of it. */
@@ -86,6 +89,7 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         }.getOrNull()
 
         override suspend fun run(arguments: JSONObject): String = guarded {
+            phone.clear()
             val done = act(arguments)
             val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
             if (last) "$done\n\n${screen(picture = false)}" else done
@@ -104,6 +108,24 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         override suspend fun run(arguments: JSONObject): String = guarded {
             step.handOver(arguments.text("reason"))
             "The user says they are done.\n\n${screen(picture = false)}"
+        }
+    }
+
+    /** What the user sees once the work is done: the app, with the reply as a short note, or the reply in iCode's panel. */
+    private inner class Done : AssistantTool {
+        override val name = "phone_done"
+        override val description = "Says what the user sees when you finish working on the phone: \"app\" leaves the app on screen with your reply as a short note, for a result " +
+            "on screen (a video playing, a message sent, a setting changed); \"answer\" opens iCode's panel with your reply, for something to read. Call it once, before your last reply."
+        override val parameters = listOf(text("show", "app or answer"))
+        override val kind = AssistantToolKind.Read
+
+        override fun summary(arguments: JSONObject) = "Finish on the phone"
+
+        override suspend fun run(arguments: JSONObject): String = guarded {
+            val word = arguments.text("show").trim()
+            val what = PhoneFinish.entries.firstOrNull { it.name.equals(word, ignoreCase = true) } ?: throw AssistantToolException("show is app or answer")
+            phone.finish(what)
+            if (what == PhoneFinish.App) "When you finish, the user sees the app, with your reply as a short note." else "When you finish, the user sees your reply in iCode's panel."
         }
     }
 

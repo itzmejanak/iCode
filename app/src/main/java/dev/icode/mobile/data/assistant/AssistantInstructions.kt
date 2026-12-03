@@ -211,6 +211,7 @@ internal object AssistantInstructions {
         - Use phone_look only when the text cannot tell (an image, a map, a game); then phone_tap takes x and y of that picture.
         - Passwords, payments, CAPTCHAs, permission dialogs and what Android withholds are the user's: phone_hand_over says what to do, and waits.
         - An act in an app may wait for the user's approval. Say in a sentence what you did when you are done.
+        - Before that last reply, phone_done says what the user sees: the app, when the result is on screen; your answer, when it is something to read.
     """.trimIndent()
 
     /** A turn read aloud (docs/voice-and-phone-control.md): heard sentence by sentence, as it is written. */

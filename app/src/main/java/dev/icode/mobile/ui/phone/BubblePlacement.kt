@@ -1,17 +1,14 @@
 package dev.icode.mobile.ui.phone
 
 import android.animation.ValueAnimator
-import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Insets
 import android.graphics.PixelFormat
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
-import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,34 +26,22 @@ import kotlinx.coroutines.launch
 internal enum class BubbleEdge { Bottom, Left, Right }
 
 /**
- * An overlay window's root, telling [touched] each touch before its content has it: where the finger
- * is on the screen (`rawX`, `rawY`), which a window moved under it does not change.
- */
-internal class OverlayFrame(context: Context, private val touched: (MotionEvent) -> Unit) : FrameLayout(context) {
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        touched(event)
-        return super.dispatchTouchEvent(event)
-    }
-}
-
-/**
- * Where the bubble's window, the bar's and the target's sit (docs/voice-and-phone-control.md), in the
+ * Where the bubble's window, the panel's and the target's sit (docs/voice-and-phone-control.md), in the
  * screen's own pixels — the finger's: what keeps them clear of the system bars is added here. The
  * bubble docks on the bottom edge or a side, where it was let go along it, kept for the next time it
- * shows. The bar and the voice bubble open in a window of their own at the bottom — where the bubble
- * sits on the bottom edge, in the middle from a side, by the keyboard — so the bubble's window never
- * moves for them. Dragged, the bubble follows the finger; let go, it glides to the nearest edge. Idle
- * a while, it glides half behind its edge and fades; anything new brings it out.
+ * shows. The panel, its card, its step and its Done note open in a window of their own at the bottom,
+ * by the keyboard, so the bubble's window never moves for them. Dragged, the bubble follows the finger;
+ * let go, it glides to the nearest edge. Idle a while, it glides half behind its edge and fades;
+ * anything new brings it out.
  */
 internal class BubblePlacement(
     private val windows: OverlayWindows,
     private val view: View,
-    private val bar: View,
+    private val panel: View,
     private val density: Float,
     private val saved: SharedPreferences,
 ) {
     private val size = (IcodeSizes.Bubble.value * density).toInt()
-    private val panel = IcodeSizes.BubblePanel.value * density
     private val side = (SIDE_MARGIN_DP * density).toInt()
     private val lift = (BOTTOM_MARGIN_DP * density).toInt()
 
@@ -75,20 +60,20 @@ internal class BubblePlacement(
     private var grip: Pair<Float, Float>? = null
     val dragging: Boolean get() = grip != null
 
-    /** Nothing goes on, and the bar is closed: it tucks after a while. */
+    /** Nothing goes on, and the panel is closed: it tucks after a while. */
     private var resting = false
     private var tucking: Job? = null
     private var gliding: ValueAnimator? = null
 
     val params = overlay(FLAGS).apply { title = "iCode bubble" }
 
-    /** The bar's window: above the keyboard and the navigation bar, which lift it — and only from the bottom. */
-    val barParams = overlay(BAR_FLAGS or CLOSED).apply {
+    /** The panel's window: above the keyboard and the navigation bar, which lift it — and only from the bottom. */
+    val panelParams = overlay(PANEL_FLAGS or CLOSED).apply {
         fitInsetsTypes = WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
         fitInsetsSides = WindowInsets.Side.BOTTOM
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        title = "iCode bubble bar"
+        title = "iCode panel"
     }
 
     /** The target dragging shows, under the status bar: the bubble let go on it is put away. */
@@ -102,21 +87,21 @@ internal class BubblePlacement(
     }
 
     /**
-     * The bar's window opened for [mode], or closed: open, it takes touches — the keyboard only for the
-     * bar, not the voice bubble — while the bubble's window takes none and stays where it is.
+     * The panel's window showing [surface]. Open, it takes touches and the keyboard, a touch outside
+     * closing it, while the bubble's window takes none; the card of what the turn waits on takes them
+     * too, touches outside it going on to the app; the Done note takes taps, never the keyboard; the
+     * turn's step, and nothing, take nothing.
      */
-    fun open(mode: BubbleMode) {
-        params.flags = if (mode == BubbleMode.Closed) FLAGS else FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        barParams.flags = BAR_FLAGS or when (mode) {
-            BubbleMode.Closed -> CLOSED
-            BubbleMode.Typing -> 0
-            BubbleMode.Voice -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+    fun panel(surface: PanelSurface) {
+        params.flags = if (surface == PanelSurface.Open) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        panelParams.flags = PANEL_FLAGS or when (surface) {
+            PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            PanelSurface.Asking -> 0
+            PanelSurface.Done -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            PanelSurface.Closed, PanelSurface.Working -> CLOSED
         }
-        val (width, _) = screen()
-        barParams.x = (centre(width) - width / 2f).toInt()
-        barParams.y = lift
         update(view, params)
-        update(bar, barParams)
+        update(panel, panelParams)
     }
 
     /** Idle a while, it sinks half behind its edge, as Gemini's overlay recedes; anything new brings it out. */
@@ -224,9 +209,9 @@ internal class BubblePlacement(
         }
     }
 
-    /** The middle the bubble on the bottom edge, and the bar, sit on: the whole of the panel on screen. */
+    /** The middle the bubble on the bottom edge sits on: the whole of it on screen. */
     private fun centre(width: Int): Float {
-        val half = minOf(panel, (width - 2 * side).toFloat()).coerceAtLeast(size.toFloat()) / 2f
+        val half = size / 2f
         val lowest = side + half
         val highest = width - side - half
         return if (edge == BubbleEdge.Bottom && highest > lowest) (along * width).coerceIn(lowest, highest) else width / 2f
@@ -277,7 +262,8 @@ internal class BubblePlacement(
         const val GLIDE_MILLIS = 220L
         const val FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-        const val BAR_FLAGS = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        /** Touches outside the panel's window go on to the app under it. */
+        const val PANEL_FLAGS = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         /** A window that takes nothing: no touch, no keyboard. */
         const val CLOSED = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         const val KEY_EDGE = "edge"

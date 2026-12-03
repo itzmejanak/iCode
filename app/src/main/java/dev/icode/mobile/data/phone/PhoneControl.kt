@@ -2,6 +2,7 @@ package dev.icode.mobile.data.phone
 
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneDirection
+import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneShot
@@ -49,4 +50,10 @@ internal interface PhoneControl {
 
     /** A picture of the screen for the model; null when Android refuses one (a secure window). */
     suspend fun picture(): PhoneShot?
+
+    /** The screen made the turn's before an act: iCode's floating panel out of its way, or waited for while the user looks at it. */
+    suspend fun clear()
+
+    /** What the user sees once the work is done ([PhoneFinish]). */
+    fun finish(what: PhoneFinish)
 }

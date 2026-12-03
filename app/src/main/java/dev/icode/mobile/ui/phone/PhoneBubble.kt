@@ -24,10 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,14 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeResting
@@ -54,61 +49,25 @@ import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeSpinner
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.StatusDot
-import dev.icode.mobile.domain.AssistantState
-import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
-import dev.icode.mobile.domain.voice.VoiceState
 import kotlin.math.PI
 import kotlin.math.absoluteValue
 import kotlin.math.sin
 
-/** What the bubble does, as its windows and the backend answer it. */
-internal class PhoneBubbleActions(
-    /** The bubble tapped: what that does follows its state. */
-    val tap: () -> Unit,
-    /** The bubble dragged: it follows the finger on the screen. */
-    val drag: () -> Unit,
-    val dragEnd: () -> Unit,
-    val dispatch: (ICodeIntent) -> Unit,
-    /** The bar's microphone: the bar gives way to the voice bubble, listening. */
-    val listen: () -> Unit,
-    /** The bar's Send: what was typed goes to the chat iCode shows. */
-    val send: () -> Unit,
-    /** The whole chat, in iCode. */
-    val open: () -> Unit,
-    /** The voice bubble's microphone: listening stops, the words wait in the bar; the agent runs on. */
-    val mute: () -> Unit,
-    /** The voice bubble's Stop: the voice session ends and nothing heard is kept. */
-    val cancel: () -> Unit,
-)
+/** What the bubble does: tapped, and dragged — it follows the finger on the screen. */
+internal class BubbleActions(val tap: () -> Unit, val drag: () -> Unit, val dragEnd: () -> Unit)
 
-/** The bubble's states: docked alone; expanded into the bar; the bar given way to the voice bubble. */
-internal enum class BubbleMode { Closed, Typing, Voice }
-
-/** What the bubble's windows show now. */
-internal class PhoneBubbleView(
-    val overlay: PhoneOverlay,
-    val assistant: AssistantState,
-    val voice: VoiceState,
-    val mode: BubbleMode,
-    val tucked: Boolean,
-    /** The edge the bubble docks on: the bar grows from the end nearer it. */
-    val edge: BubbleEdge,
-    val draft: String,
-    val onDraft: (String) -> Unit,
-)
+/** What the bubble shows now: [open], the panel is, and the bubble gives way to it; [tucked] half behind its edge. */
+internal class BubbleView(val overlay: PhoneOverlay, val open: Boolean, val tucked: Boolean)
 
 /**
  * The bubble over other apps (docs/voice-and-phone-control.md; redesigned 2026-11-04, after Gemini):
- * one small bubble docked on the screen's edge, which expands into a compact bar to type in,
- * and while the microphone listens becomes a voice bubble — the words heard so far under a waveform,
- * with a microphone to mute and a Stop to throw the hearing away. Nothing else: no header, no cards
- * of actions, no dashboard. This is the bubble's own window: the bubble alone, which gives way while
- * the bar's window is open — it shrinks and fades where it sits, and comes back there.
+ * one small bubble docked on the screen's edge, in its own window, which opens the floating panel and
+ * gives way while it is open — it shrinks and fades where it sits, and comes back there.
  */
 @Composable
-internal fun PhoneBubble(view: PhoneBubbleView, actions: PhoneBubbleActions) {
+internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
     Mark(view, actions)
 }
 
@@ -116,7 +75,7 @@ internal fun PhoneBubble(view: PhoneBubbleView, actions: PhoneBubbleActions) {
  * Dragged, the bubble follows the finger; however the drag ends — let go, cancelled, or the bubble's
  * window taken away under it — the bubble docks.
  */
-private fun Modifier.bubbleDrag(actions: PhoneBubbleActions): Modifier = pointerInput(Unit) {
+private fun Modifier.bubbleDrag(actions: BubbleActions): Modifier = pointerInput(Unit) {
     try {
         detectDragGestures(onDragEnd = actions.dragEnd, onDragCancel = actions.dragEnd) { change, _ ->
             change.consume()
@@ -127,20 +86,15 @@ private fun Modifier.bubbleDrag(actions: PhoneBubbleActions): Modifier = pointer
     }
 }
 
-/** How wide the bar and the voice bubble may grow: the panel, or the screen less its margins. */
-@Composable
-internal fun overlayPanelWidth(): Dp =
-    minOf(IcodeSizes.BubblePanel, (LocalConfiguration.current.screenWidthDp.dp - IcodeSpacing.Space4 * 2).coerceAtLeast(IcodeSizes.Bubble))
-
 /**
  * The bubble itself: the iCode mark at its smallest, growing a ring, a spinner or a waveform as
  * the agent and the microphone get to work — pressed, it gives a little; dragged, it goes free; while
- * the bar is open, it shrinks away where it sits.
+ * the panel is open, it shrinks away where it sits.
  */
 @Composable
-private fun Mark(view: PhoneBubbleView, actions: PhoneBubbleActions) {
+private fun Mark(view: BubbleView, actions: BubbleActions) {
     val look = view.overlay.look
-    val open = view.mode != BubbleMode.Closed
+    val open = view.open
     val scale by animateFloatAsState(if (look == Look.Listening) LISTENING_SCALE else 1f, label = "listening")
     val fade by animateFloatAsState(
         if (view.tucked) IcodeResting.ALPHA else 1f,
@@ -177,10 +131,6 @@ private fun Mark(view: PhoneBubbleView, actions: PhoneBubbleActions) {
             Look.Listening -> {
                 Ring(IcodeColors.Accent)
                 Waveform(IcodeColors.Accent)
-            }
-            Look.Muted -> {
-                Ring(IcodeColors.Outline)
-                Icon(Icons.Outlined.MicOff, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconLg))
             }
             Look.Thinking -> {
                 Spinner(IcodeColors.Accent)
@@ -229,17 +179,6 @@ internal fun Waveform(
     }
 }
 
-/**
- * An icon button in the bar or the voice bubble, at the touch target a thumb needs: its icon
- * [IcodeSpacing.IconButtonInset] in from its edges, as what leads a pill is from the other end.
- */
-@Composable
-internal fun OverlayButton(icon: ImageVector, description: String, tint: Color, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = modifier, enabled = enabled) {
-        Icon(icon, contentDescription = description, tint = if (enabled) tint else IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconXl))
-    }
-}
-
 /** The target dragging shows at the top of the screen: dropped on it, the bubble is put away with the glow. */
 @Composable
 internal fun PhoneBubbleTarget(working: Boolean, over: Boolean) {
@@ -256,8 +195,7 @@ internal fun PhoneBubbleTarget(working: Boolean, over: Boolean) {
 
 internal fun describe(look: Look): String = when (look) {
     Look.Idle -> "iCode assistant"
-    Look.Listening -> "Listening, tap to mute"
-    Look.Muted -> "Microphone muted, tap to resume"
+    Look.Listening -> "Listening, tap to open"
     Look.Thinking -> "Assistant thinking"
     Look.Acting -> "Assistant acting on the phone"
     Look.Speaking -> "Reading aloud, tap to stop"
@@ -265,7 +203,7 @@ internal fun describe(look: Look): String = when (look) {
 
 private const val LISTENING_SCALE = 1.1f
 private const val PRESSED_SCALE = 0.94f
-/** How long the bubble and the bar take to give way to each other, and how far they shrink doing it. */
+/** How long the bubble and the panel take to give way to each other, and how far the bubble shrinks doing it. */
 internal const val MORPH_MILLIS = 220
 internal const val MORPH_SCALE = 0.88f
 

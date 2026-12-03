@@ -107,7 +107,7 @@ class BackgroundWorkRulesTest {
     @Test fun `a place survives the notification that carries it`() {
         listOf(
             BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools,
-            BackgroundPlace.Assistant, BackgroundPlace.Processes, BackgroundPlace.Gpg,
+            BackgroundPlace.Assistant, BackgroundPlace.Processes, BackgroundPlace.AssistantProviders, BackgroundPlace.Gpg,
         ).forEach {
             assertEquals(it, BackgroundPlace.decode(it.encoded()))
         }

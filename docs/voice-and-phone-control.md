@@ -132,8 +132,11 @@ The assistant has a finite set of phone tools:
 - tap or long-press a numbered element or screenshot coordinate;
 - replace or append text in a numbered field and optionally submit it;
 - scroll a numbered element or the screen;
-- press Back, Home, Recents, Notifications, or Quick Settings; and
-- hand a step to the user and wait for Done.
+- press Back, Home, Recents, Notifications, or Quick Settings;
+- hand a step to the user and wait for Done; and
+- say what the user sees once the work is done: the app, or the answer in the floating panel.
+
+Before each act, the floating panel gives way, or, while the user looks at it, the act waits until they close it (see [Bubble, glow, and system overlays](#bubble-glow-and-system-overlays)).
 
 There is no model-facing arbitrary Shizuku shell tool. App launching and supported links use Android intents. Field, tap, and scroll actions prefer accessibility APIs before coordinate input.
 
@@ -157,13 +160,17 @@ The Shizuku binder, setup flow, shell permissions, reboot behavior, restricted-s
 
 **Status: Needs Verification**
 
-The floating bubble and edge glow use `TYPE_ACCESSIBILITY_OVERLAY` windows owned by the accessibility service. They do not use Android notification bubbles or `TYPE_APPLICATION_OVERLAY`, and iCode does not request the general “draw over other apps” permission for them.
+The floating bubble, the floating panel and the edge glow use `TYPE_ACCESSIBILITY_OVERLAY` windows owned by the accessibility service. They do not use Android notification bubbles or `TYPE_APPLICATION_OVERLAY`, and iCode does not request the general “draw over other apps” permission for them.
 
-The bubble can show idle, listening, muted, thinking, acting, and speaking states. It can open a text bar, start or stop listening, send a message, silence speech, stop active assistant work, open the assistant, and be dragged to an edge or dismissal target. Putting it away removes the glow; the foreground-service notification can show it again while phone control remains enabled.
+The bubble shows idle, listening, thinking, acting, and speaking states, with a dot while a question waits. A tap silences speech while it speaks; otherwise it opens the floating panel and, when the microphone is allowed and nothing is at work, starts listening. Only the bubble drags: it docks on the nearest edge, or, dropped on the target, is put away with the glow, stopping work in hand. The foreground-service notification can show it again while phone control remains enabled.
+
+The floating panel (owner's design, 2026-12-03) is a card at the bottom, above the keyboard and the navigation bar. Its header opens the chats sheet, the model sheet, a new chat, and the chat in iCode. Under it is the chat iCode shows, drawn by the chat page's own view: replies, steps, the cards of what the turn waits on, and failures with Try Again. Answers stay in the panel, read aloud as Spoken replies says. The field has Talk at its start and, at its end, Stop while a turn works, Stop reading while an answer is read aloud, Send, or the microphone, with the keyboard while it listens and + for files. While it listens, a line of light runs over the field and the words heard so far show in it. Over a new chat it offers “What's on this screen?” and the two latest chats; nothing is read or sent to show them. Talk listens again after each answer is read, until it is tapped off, the panel closes, or nothing is heard. A touch outside the panel, Back, or its handle pulled down closes it, and nothing heard is sent then; the handle pulled up gives the chat more of the screen. Its sheets are iCode's own: the chats sheet without Share, since Android's share sheet is the app's to show, and Manage Providers opens iCode's providers page. + opens the attach sheet with a Screen tile, a picture of the screen under the panel, which gives way for it; photos, files and the camera are picked by the phone's own pickers through `PhonePickActivity`, an activity with no view of its own in a task of its own.
+
+A turn that acts on the phone works hands-off. Before its first act, the panel gives way and listening stops; the glow, the acting bubble, and the turn's step at the bottom show while it works, the step taking no touch. An approval, a pause or the model's questions show on their own card at the bottom, the app in sight above it. Opening the panel meanwhile lets the user look: the turn's next act waits until they close it, and the glow dims as it does for a question. When the turn ends, the user sees the app with a Done note — the reply's first line and Chat, for five seconds — or the panel with the answer. The assistant chooses with `phone_done` (`app` or `answer`); without it, a reply on one line of at most 120 characters leaves the app, and a longer one opens the panel. A turn that failed opens the panel; one the user stopped shows nothing more.
 
 The phone-control notification offers Show bubble when needed and Turn off. Active assistant work has its own notification with work status, stop controls, and questions. These are separate notifications.
 
-Trusted-window behavior, touch pass-through, keyboard focus, rotation and insets, drag placement, process reconnection, and OEM overlay policy are **Needs Verification**.
+Trusted-window behavior, touch pass-through, keyboard focus, Back in the panel, the panel's window growing to the whole screen only under a sheet or a picture, the pickers' activity, the Screen capture, the hands-off hand-back and Done note, Talk, rotation and insets, drag placement, process reconnection, and OEM overlay policy are **Needs Verification**.
 
 ## Screenshots
 
