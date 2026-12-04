@@ -26,13 +26,12 @@ import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
-import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.IconBadge
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
@@ -41,6 +40,7 @@ import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.VoiceState
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 
@@ -102,7 +102,7 @@ private fun SpeechProviderRow(provider: SpeechProvider, ways: List<SpeechWay>, f
         card = true,
         selected = inUse,
         onClick = onClick,
-        leading = { KindBadge(provider.kind, highlighted = inUse) },
+        leading = { KindBadge(provider, highlighted = inUse) },
         content = {
             Column(Modifier.weight(1f)) {
                 Text(provider.name, style = IcodeType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -156,7 +156,7 @@ internal fun SpeechChooserSheet(way: SpeechWay, voice: VoiceState, modifier: Mod
                     gateway.dispatch(SpeechIntent.Use(provider.id, way))
                     onClose()
                 },
-                leading = { KindBadge(provider.kind, highlighted = chosen) },
+                leading = { KindBadge(provider, highlighted = chosen) },
                 trailing = { if (chosen) Icon(Icons.Outlined.Check, contentDescription = "Chosen", tint = IcodeColors.Accent) },
             )
         }
@@ -182,12 +182,13 @@ private fun SpeechKindSheet(modifier: Modifier, onClose: () -> Unit, onPick: (Sp
 }
 
 @Composable
+internal fun KindBadge(provider: SpeechProvider, highlighted: Boolean) {
+    AiIconBadge(AiIconResolver.resolveSpeechProvider(provider), highlighted = highlighted)
+}
+
+@Composable
 internal fun KindBadge(kind: SpeechProviderKind, highlighted: Boolean) {
-    IconBadge(
-        text = kind.label.filter(Char::isLetterOrDigit).take(2).uppercase(),
-        tint = if (highlighted) IcodeColors.Accent else IcodeColors.TextSecondary,
-        size = IcodeSizes.BadgeSm,
-    )
+    AiIconBadge(AiIconResolver.resolveSpeechKind(kind), highlighted = highlighted)
 }
 
 /** What a kind is, in a few words: whether words come as the user speaks, whether it reads aloud, and what it needs. */

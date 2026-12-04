@@ -41,12 +41,15 @@ import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantChoice
 import dev.icode.mobile.domain.AssistantModelSpec
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.navigation.NavigationActions
+import dev.icode.mobile.ui.AiIcon
+import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 
@@ -101,6 +104,7 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                             subtitle = kind.description,
                             subtitleStyle = IcodeType.Caption,
                             onClick = { kinds = true },
+                            leading = { AiIconBadge(AiIconResolver.resolveProvider(kind, named, baseUrl)) },
                             trailing = { Chevron() },
                         )
                     }
@@ -135,6 +139,7 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                                     subtitle = (known?.let(AssistantRules::modelSummary) ?: AssistantRules.modelSummary(spec)).ifEmpty { "Tap to say what it can do" },
                                     subtitleStyle = IcodeType.Caption,
                                     onClick = { options = spec.id },
+                                    leading = { AiIcon(AiIconResolver.resolveModel(spec.id, kind, named, baseUrl), size = IcodeSizes.IconMd) },
                                     trailing = {
                                         if (state.settings.choice == AssistantChoice(id, spec.id)) StatusLabel("In use", IcodeColors.Green)
                                         IconButton(onClick = { models = models - spec }) {
@@ -181,6 +186,8 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                 if (adding) {
                     AddModelsSheet(
                         providerName = named,
+                        providerKind = kind,
+                        baseUrl = baseUrl,
                         available = state.available?.takeIf { it.provider == id },
                         catalogue = catalogue,
                         models = models,

@@ -9,10 +9,10 @@ import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeListRow
-import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.IconBadge
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantProviderKind
+import dev.icode.mobile.ui.AiIconBadge
 
 /** The kinds of provider, as a sheet: where + on Providers starts, and where a new one's kind changes. */
 @Composable
@@ -32,11 +32,7 @@ internal fun ProviderKindSheet(
                 subtitleStyle = IcodeType.Caption,
                 onClick = { onPick(kind) },
                 leading = {
-                    IconBadge(
-                        text = kind.label.filter(Char::isLetterOrDigit).take(2).uppercase(),
-                        tint = if (kind == selected) IcodeColors.Accent else IcodeColors.TextSecondary,
-                        size = IcodeSizes.BadgeSm,
-                    )
+                    AiIconBadge(AiIconResolver.resolveProviderKind(kind), highlighted = kind == selected)
                 },
                 trailing = {
                     if (kind == selected) {

@@ -37,6 +37,8 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -63,9 +65,14 @@ internal class VoiceCoordinator(
     /** The speech providers' owner: the pages' and the agent's (docs/voice-and-phone-control.md). */
     val providers = SpeechProviders(SpeechProviderStore(app), stateHolder, scope, assistantKey = ::assistantKey)
 
+    private val _level = MutableStateFlow(0f)
+
+    /** Live microphone sound level (`0f..1f`) while listening; `0f` at rest. */
+    val level: StateFlow<Float> = _level
+
     /** The assistant's providers' keys, read only: an OpenAI speech provider may use one (docs/voice-and-phone-control.md). */
     private val assistantKeys by lazy { SharedPreferencesAssistantProviderStore(app) }
-    private val engines = SpeechEngines(app, scope)
+    private val engines = SpeechEngines(app, scope, onLevel = { _level.value = it })
     private val hearings = SpeechHearings(
         scope,
         refusal = ::refusal,
@@ -74,8 +81,17 @@ internal class VoiceCoordinator(
                 SpeechUse(provider, engines.of(provider, key), SpeechRequest(language = provider.language, model = provider.modelUsed))
             }
         },
-        heard = { change -> update { it.copy(heard = change(it.heard)) } },
-        ended = { provider, failure -> providers.heard(provider.id, failure) },
+        heard = { change ->
+            update { state ->
+                val next = change(state.heard)
+                if (next == null || next.final) _level.value = 0f
+                state.copy(heard = next)
+            }
+        },
+        ended = { provider, failure ->
+            _level.value = 0f
+            providers.heard(provider.id, failure)
+        },
     )
 
     private val focus = VoiceFocus(app)

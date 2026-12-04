@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating Assistant · Inline Chats Proposal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f5f4ef;
+    --page-ink: #1f1e1d;
+    --page-sub: #6b6a68;
+
+    /* Exact IcodePalette.Dark semantic tokens (default) */
+    --accent: #FF6B2C;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --surface: #131812;
+    --surface-elevated: rgba(28, 35, 27, 0.96);
+    --surface-elevated-solid: #1C231B;
+    --text-primary: #E9EFE7;
+    --text-soft: #C9D2C7;
+    --text-secondary: #9AA69A;
+    --text-muted: #5F6C60;
+    --green: #43D9A3;
+    --blue: #6AA9FF;
+    --amber: #FFC24B;
+    --error: #FF5449;
+    --tint-subtle: rgba(233, 239, 231, 0.06);
+    --tint-pill: rgba(233, 239, 231, 0.08);
+    --tint-bubble: rgba(233, 239, 231, 0.10);
+    --hairline: rgba(233, 239, 231, 0.08);
+    --border-subtle: rgba(233, 239, 231, 0.12);
+    --handle: rgba(233, 239, 231, 0.25);
+    --wallpaper: radial-gradient(120% 70% at 80% 10%, #233024 0%, #10140f 60%);
+  }
+
+  [data-theme="light"] {
+    --bg: #F5F7F3;
+    --surface: #FFFFFF;
+    --surface-elevated: rgba(231, 235, 229, 0.97);
+    --surface-elevated-solid: #E7EBE5;
+    --text-primary: #172018;
+    --text-soft: #2D3B30;
+    --text-secondary: #425247;
+    --text-muted: #647467;
+    --green: #106B4B;
+    --blue: #235B9B;
+    --amber: #7A5100;
+    --error: #B42318;
+    --on-accent: #FFFFFF;
+    --tint-subtle: rgba(23, 32, 24, 0.06);
+    --tint-pill: rgba(23, 32, 24, 0.08);
+    --tint-bubble: rgba(23, 32, 24, 0.10);
+    --hairline: rgba(23, 32, 24, 0.10);
+    --border-subtle: rgba(23, 32, 24, 0.14);
+    --handle: rgba(23, 32, 24, 0.25);
+    --wallpaper: radial-gradient(120% 70% at 80% 10%, #d8e2d7 0%, #eef2ec 60%);
+  }
+
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --surface: #0B0B0B;
+    --surface-elevated: rgba(21, 25, 21, 0.97);
+    --surface-elevated-solid: #151915;
+    --text-primary: #F2F6F0;
+    --text-soft: #CFD8CC;
+    --text-secondary: #AAB5A8;
+    --text-muted: #8B9B8B;
+    --tint-subtle: rgba(242, 246, 240, 0.06);
+    --tint-pill: rgba(242, 246, 240, 0.08);
+    --tint-bubble: rgba(242, 246, 240, 0.10);
+    --hairline: rgba(242, 246, 240, 0.10);
+    --border-subtle: rgba(242, 246, 240, 0.14);
+    --handle: rgba(242, 246, 240, 0.25);
+    --wallpaper: radial-gradient(120% 70% at 80% 10%, #161d17 0%, #050705 60%);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 36px 40px 64px;
+  }
+
+  .topbar {
+    max-width: 1320px;
+    margin: 0 auto 28px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid rgba(31, 30, 29, 0.1);
+  }
+  .topbar h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 6px; }
+  .topbar p { color: var(--page-sub); max-width: 700px; font-size: 13.5px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(31, 30, 29, 0.07);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .pill-btn {
+    border: 0;
+    background: transparent;
+    color: var(--page-sub);
+    font: 500 12.5px system-ui, sans-serif;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .pill-btn.active { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .swatches { display: inline-flex; align-items: center; gap: 8px; }
+  .swatch {
+    width: 22px; height: 22px; border-radius: 11px; border: 2px solid transparent; cursor: pointer;
+  }
+  .swatch.active { border-color: #1f1e1d; transform: scale(1.08); }
+
+  .notes {
+    max-width: 1320px;
+    margin: 0 auto 32px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 12px;
+  }
+  .note {
+    background: #fff;
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    font-size: 13px;
+    color: #464543;
+  }
+  .note strong { display: block; color: #1f1e1d; margin-bottom: 4px; font-size: 13.5px; }
+
+  .grid {
+    max-width: 1320px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 40px 32px;
+    align-items: flex-start;
+  }
+
+  .board h2 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--page-sub);
+  }
+  .board .caption {
+    margin-top: 10px;
+    width: 390px;
+    font-size: 12.5px;
+    color: var(--page-sub);
+  }
+
+  /* 390x844 phone frame matching Floating Assistant States.html */
+  .phone {
+    width: 390px;
+    height: 844px;
+    position: relative;
+    overflow: hidden;
+    border-radius: 36px;
+    background: #10140f;
+    font-family: 'Chakra Petch', system-ui, sans-serif;
+    color: var(--text-primary);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.16);
+  }
+  .wallpaper {
+    position: absolute;
+    inset: 0;
+    background: var(--wallpaper);
+  }
+  .status-bar {
+    position: absolute;
+    left: 24px; right: 24px; top: 14px;
+    display: flex; justify-content: space-between; align-items: center;
+    font: 600 12px system-ui, sans-serif;
+    color: var(--text-secondary);
+    opacity: 0.85;
+    z-index: 2;
+  }
+  .homescreen {
+    position: absolute;
+    left: 28px; right: 28px; top: 96px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px 16px;
+    opacity: 0.7;
+  }
+  .app-icon {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .app-sq { width: 54px; height: 54px; border-radius: 16px; }
+  .app-lbl { font-size: 11px; color: var(--text-secondary); }
+
+  /* Shared bottom floating panel shell (identical across States 2, 4, 5, 6) */
+  .sheet {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    border-radius: 28px 28px 0 0;
+    background: var(--surface-elevated);
+    backdrop-filter: blur(24px);
+    border-top: 1px solid var(--hairline);
+    padding: 8px 12px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: calc(100% - 48px); /* Never enters status bar */
+  }
+  .handle {
+    width: 40px; height: 4px; border-radius: 2px;
+    background: var(--handle);
+    align-self: center;
+    flex: none;
+  }
+  .sheet-header {
+    display: flex; align-items: center; gap: 4px;
+  }
+  .sheet-title {
+    flex: 1; text-align: center;
+    font-size: 17px; font-weight: 600;
+    color: var(--text-primary);
+  }
+  .ib {
+    width: 44px; height: 44px; border: 0; padding: 0; border-radius: 22px;
+    background: transparent; color: var(--text-soft);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; flex: none;
+  }
+
+  /* Workspace pill row inside inline Chats */
+  .place-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 4px;
+    gap: 8px;
+  }
+  .place-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 36px; padding: 0 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
+    background: transparent;
+    color: var(--text-soft);
+    font: 500 13.5px 'Chakra Petch', sans-serif;
+    cursor: pointer;
+  }
+  .place-count {
+    font-size: 12px; color: var(--text-muted); padding-right: 8px;
+  }
+  .place-menu {
+    margin: -4px 4px 2px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--tint-subtle);
+    border: 1px solid var(--hairline);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .place-opt {
+    display: flex; align-items: center; gap: 10px;
+    height: 42px; padding: 0 12px;
+    border: 0; border-radius: 10px;
+    background: transparent; color: var(--text-primary);
+    font: 500 14px 'Chakra Petch', sans-serif;
+    cursor: pointer; text-align: left; width: 100%;
+  }
+  .place-opt.on { background: var(--tint-pill); }
+
+  /* Grouped chat list */
+  .chat-list {
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+    max-height: 340px;
+  }
+  .chat-list.tall { max-height: 440px; }
+  .sec-head {
+    padding: 10px 14px 4px;
+    font: 500 11.5px 'Chakra Petch', sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+  .chat-row {
+    display: flex; align-items: center; gap: 10px;
+    min-height: 50px; padding: 0 14px;
+    border: 0; border-radius: 14px;
+    background: transparent; color: var(--text-primary);
+    font: 400 15px 'Chakra Petch', sans-serif;
+    width: 100%; text-align: left; cursor: pointer;
+  }
+  .chat-row.on {
+    background: var(--tint-pill);
+    font-weight: 500;
+  }
+  .chat-row .title {
+    flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chat-row .working-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; font-weight: 500; color: var(--accent); flex: none;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 4px; background: var(--accent); }
+
+  /* Model rows (reference Frame 5) */
+  .opt {
+    display: flex; align-items: center; gap: 14px;
+    min-height: 60px; padding: 0 14px;
+    border: 0; border-radius: 16px;
+    background: transparent; color: var(--text-primary);
+    width: 100%; text-align: left; cursor: pointer;
+    font-family: 'Chakra Petch', sans-serif;
+  }
+  .opt.on { background: var(--tint-pill); }
+  .pdot { width: 28px; height: 28px; border-radius: 14px; flex: none; }
+
+  /* Bottom pinned New chat action pill (sits in the exact composer thumb zone) */
+  .new-chat-pill {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    height: 48px; margin: 2px 4px 0;
+    border: 0; border-radius: 24px;
+    background: var(--tint-bubble);
+    color: var(--text-primary);
+    font: 600 15px 'Chakra Petch', sans-serif;
+    cursor: pointer;
+  }
+
+  .empty-box {
+    padding: 22px 14px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+  .footer-note {
+    padding: 4px 14px 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div>
+    <h1>Proposed: Inline Chats inside the Floating Panel (State 6)</h1>
+    <p>Replaces the full-height side drawer with an inline panel view matching State 5 (Model) and State 4 (Add). Keeps the app/home screen visible above, wraps tightly when there are few chats, and eliminates full-screen window resizing and right-edge panel peeking.</p>
+  </div>
+  <div class="controls">
+    <div class="pill-group" role="group" aria-label="Theme">
+      <button class="pill-btn active" data-set-theme="dark">Dark</button>
+      <button class="pill-btn" data-set-theme="amoled">AMOLED</button>
+      <button class="pill-btn" data-set-theme="light">Light</button>
+    </div>
+    <div class="swatches" role="group" aria-label="Accent">
+      <button class="swatch active" style="background:#FF6B2C" data-accent="#FF6B2C" title="iCode Orange"></button>
+      <button class="swatch" style="background:#4FB3FF" data-accent="#4FB3FF" title="Sky Blue"></button>
+      <button class="swatch" style="background:#43D9A3" data-accent="#43D9A3" title="Mint Green"></button>
+      <button class="swatch" style="background:#B67CFF" data-accent="#B67CFF" title="Violet"></button>
+    </div>
+  </div>
+</header>
+
+<section class="notes">
+  <div class="note">
+    <strong>100% Consistent Shell</strong>
+    Uses the exact same bottom sheet as Model &amp; Chat: <code>28dp</code> top corners, <code>40×4dp</code> handle, <code>1dp</code> curved top hairline, and <code>[&lt; Back | Title | Action]</code> header.
+  </div>
+  <div class="note">
+    <strong>Zero Full-Screen Takeover</strong>
+    No full-screen scrim, no side panel, and no sliced chat peeking out on the right. Stays compact (~40% height) for 3 chats and scrolls cleanly up to 72% when pulled tall.
+  </div>
+  <div class="note">
+    <strong>Thumb-Zone Footer</strong>
+    <code>+ New chat</code> sits at the bottom in the exact composer position, pinned while the list scrolls. Settings stays one tap away in the top-right header slot.
+  </div>
+  <div class="note">
+    <strong>100% Semantic Palette</strong>
+    Zero invented colors: uses only <code>IcodeColors</code> tokens across Dark, AMOLED, Light, and custom accents (test with the toggles above).
+  </div>
+</section>
+
+<main class="grid">
+
+  <!-- Reference: State 5 Model -->
+  <section class="board">
+    <h2>Ref · 5 · Model (existing inline pattern)</h2>
+    <div class="phone">
+      <div class="wallpaper"></div>
+      <div class="status-bar"><span>6:48</span><span>5G · 28%</span></div>
+      <div class="homescreen">
+        <div class="app-icon"><div class="app-sq" style="background:#2b3a4a"></div><span class="app-lbl">Messages</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#43322a"></div><span class="app-lbl">Camera</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#3a2c44"></div><span class="app-lbl">Music</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#2c4034"></div><span class="app-lbl">Maps</span></div>
+      </div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="sheet-header">
+          <button class="ib" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="sheet-title">Model</div>
+          <div style="width:44px"></div>
+        </div>
+        <div>
+          <button class="opt on">
+            <span class="pdot" style="background:var(--accent)"></span>
+            <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:500">Claude Sonnet</span><span style="font-size:13px;color:var(--text-secondary)">Anthropic</span></span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>
+          </button>
+          <button class="opt">
+            <span class="pdot" style="background:var(--green)"></span>
+            <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:500">GPT-5 mini</span><span style="font-size:13px;color:var(--text-secondary)">OpenAI</span></span>
+          </button>
+          <button class="opt">
+            <span class="pdot" style="background:var(--blue)"></span>
+            <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:500">Gemini Flash</span><span style="font-size:13px;color:var(--text-secondary)">Google</span></span>
+          </button>
+        </div>
+        <div class="footer-note">Every chat uses it. Add providers in Settings.</div>
+      </div>
+    </div>
+    <p class="caption">Existing State 5 (Model) for side-by-side comparison — notice identical sheet radius, header rhythm, and row selection.</p>
+  </section>
+
+  <!-- 6A · Chats Inline (Compact — user's exact 3-chat state) -->
+  <section class="board">
+    <h2>6A · Chats inline (compact · 3 chats)</h2>
+    <div class="phone">
+      <div class="wallpaper"></div>
+      <div class="status-bar"><span>6:48</span><span>5G · 28%</span></div>
+      <div class="homescreen">
+        <div class="app-icon"><div class="app-sq" style="background:#2b3a4a"></div><span class="app-lbl">Messages</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#43322a"></div><span class="app-lbl">Camera</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#3a2c44"></div><span class="app-lbl">Music</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#2c4034"></div><span class="app-lbl">Maps</span></div>
+      </div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="sheet-header">
+          <button class="ib" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="sheet-title">Chats</div>
+          <button class="ib" aria-label="Assistant settings"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        </div>
+
+        <div class="place-row">
+          <button class="place-pill">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span>manu</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--text-secondary)"><path d="M6 9l6 6 6-6z"/></svg>
+          </button>
+          <span class="place-count">3 chats</span>
+        </div>
+
+        <div class="chat-list">
+          <div class="sec-head">Today</div>
+          <button class="chat-row on">
+            <span class="title">What's on this screen?</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>
+          </button>
+          <button class="chat-row"><span class="title">Hello how are you</span></button>
+          <button class="chat-row"><span class="title">hi</span></button>
+        </div>
+
+        <button class="new-chat-pill">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          New chat
+        </button>
+      </div>
+    </div>
+    <p class="caption">Matches your exact current state (3 chats in <code>manu</code>): wraps compactly at the bottom with the phone screen clear above.</p>
+  </section>
+
+  <!-- 6B · Chats Inline (Workspace selector expanded) -->
+  <section class="board">
+    <h2>6B · Chats inline (workspace picker open)</h2>
+    <div class="phone">
+      <div class="wallpaper"></div>
+      <div class="status-bar"><span>6:48</span><span>5G · 28%</span></div>
+      <div class="homescreen">
+        <div class="app-icon"><div class="app-sq" style="background:#2b3a4a"></div><span class="app-lbl">Messages</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#43322a"></div><span class="app-lbl">Camera</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#3a2c44"></div><span class="app-lbl">Music</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#2c4034"></div><span class="app-lbl">Maps</span></div>
+      </div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="sheet-header">
+          <button class="ib" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="sheet-title">Chats</div>
+          <button class="ib" aria-label="Assistant settings"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        </div>
+
+        <div class="place-row">
+          <button class="place-pill" style="border-color:var(--accent);color:var(--text-primary)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span>manu</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--text-secondary)"><path d="M6 15l6-6 6 6z"/></svg>
+          </button>
+          <span class="place-count">3 chats</span>
+        </div>
+
+        <div class="place-menu">
+          <button class="place-opt on">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span style="flex:1">manu</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>
+          </button>
+          <button class="place-opt">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2" stroke-linecap="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            <span style="flex:1">Home (~)</span>
+          </button>
+        </div>
+
+        <div class="chat-list">
+          <div class="sec-head">Today</div>
+          <button class="chat-row on">
+            <span class="title">What's on this screen?</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>
+          </button>
+          <button class="chat-row"><span class="title">Hello how are you</span></button>
+          <button class="chat-row"><span class="title">hi</span></button>
+        </div>
+
+        <button class="new-chat-pill">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          New chat
+        </button>
+      </div>
+    </div>
+    <p class="caption">Workspace selector expands inline (matching Permissions in State 4) without opening any extra popup or drawer.</p>
+  </section>
+
+  <!-- 6C · Chats Inline (Many chats — Today + Earlier, scrollable) -->
+  <section class="board">
+    <h2>6C · Chats inline (many chats · Today &amp; Earlier)</h2>
+    <div class="phone">
+      <div class="wallpaper"></div>
+      <div class="status-bar"><span>6:48</span><span>5G · 28%</span></div>
+      <div class="homescreen">
+        <div class="app-icon"><div class="app-sq" style="background:#2b3a4a"></div><span class="app-lbl">Messages</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#43322a"></div><span class="app-lbl">Camera</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#3a2c44"></div><span class="app-lbl">Music</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#2c4034"></div><span class="app-lbl">Maps</span></div>
+      </div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="sheet-header">
+          <button class="ib" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="sheet-title">Chats</div>
+          <button class="ib" aria-label="Assistant settings"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        </div>
+
+        <div class="place-row">
+          <button class="place-pill">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span>icode-app</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--text-secondary)"><path d="M6 9l6 6 6-6z"/></svg>
+          </button>
+          <span class="place-count">7 chats</span>
+        </div>
+
+        <div class="chat-list tall">
+          <div class="sec-head">Today</div>
+          <button class="chat-row on">
+            <span class="title">Play Jhol on YouTube</span>
+            <span class="working-badge"><span class="dot"></span>Working</span>
+          </button>
+          <button class="chat-row"><span class="title">Summarize my unread messages</span></button>
+          <button class="chat-row"><span class="title">Fix the login crash</span></button>
+          <button class="chat-row"><span class="title">Book a cab home</span></button>
+          <div class="sec-head">Earlier</div>
+          <button class="chat-row"><span class="title">Compare phone prices</span></button>
+          <button class="chat-row"><span class="title">Weekly grocery list</span></button>
+          <button class="chat-row"><span class="title">Explain Gradle dependency cache</span></button>
+        </div>
+
+        <button class="new-chat-pill">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          New chat
+        </button>
+      </div>
+    </div>
+    <p class="caption">Scrolls smoothly inside the bottom sheet (pull handle up for tall height) while header and <code>+ New chat</code> stay pinned.</p>
+  </section>
+
+  <!-- 6D · Chats Inline (Empty workspace) -->
+  <section class="board">
+    <h2>6D · Chats inline (empty workspace)</h2>
+    <div class="phone">
+      <div class="wallpaper"></div>
+      <div class="status-bar"><span>6:48</span><span>5G · 28%</span></div>
+      <div class="homescreen">
+        <div class="app-icon"><div class="app-sq" style="background:#2b3a4a"></div><span class="app-lbl">Messages</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#43322a"></div><span class="app-lbl">Camera</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#3a2c44"></div><span class="app-lbl">Music</span></div>
+        <div class="app-icon"><div class="app-sq" style="background:#2c4034"></div><span class="app-lbl">Maps</span></div>
+      </div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="sheet-header">
+          <button class="ib" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="sheet-title">Chats</div>
+          <button class="ib" aria-label="Assistant settings"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        </div>
+
+        <div class="place-row">
+          <button class="place-pill">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            <span>Home (~)</span>
+          </button>
+        </div>
+
+        <div class="empty-box">No chats in Home (~) yet</div>
+
+        <button class="new-chat-pill">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          New chat
+        </button>
+      </div>
+    </div>
+    <p class="caption">Stays minimal and compact when a place has no chats yet (hides the chevron if there is no open workspace to switch to).</p>
+  </section>
+
+</main>
+
+<script>
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const theme = btn.dataset.setTheme;
+      if (theme === 'dark') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', theme);
+    });
+  });
+  document.querySelectorAll('[data-accent]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-accent]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.documentElement.style.setProperty('--accent', btn.dataset.accent);
+    });
+  });
+</script>
+</body>
+</html>

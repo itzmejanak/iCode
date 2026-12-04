@@ -36,10 +36,13 @@ import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.SectionLabel
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.TwoColumnActions
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantAvailable
 import dev.icode.mobile.domain.AssistantModel
 import dev.icode.mobile.domain.AssistantModelSpec
+import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.AssistantRules
+import dev.icode.mobile.ui.AiIcon
 
 /**
  * Models to add to a provider: those its server lists — asked for as the sheet opens,
@@ -49,6 +52,8 @@ import dev.icode.mobile.domain.AssistantRules
 @Composable
 internal fun AddModelsSheet(
     providerName: String,
+    providerKind: AssistantProviderKind,
+    baseUrl: String?,
     available: AssistantAvailable?,
     catalogue: List<AssistantModel>,
     models: List<AssistantModelSpec>,
@@ -76,7 +81,12 @@ internal fun AddModelsSheet(
                 subtitle = AssistantRules.modelSummary(model).ifEmpty { null },
                 subtitleStyle = IcodeType.Caption,
                 onClick = { toggle(model) },
-                leading = { IcodeCheckbox(model.id in added, onCheckedChange = null) },
+                leading = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2)) {
+                        IcodeCheckbox(model.id in added, onCheckedChange = null)
+                        AiIcon(AiIconResolver.resolveModel(model.id, providerKind, providerName, baseUrl), size = IcodeSizes.IconMd)
+                    }
+                },
             )
         }
         if (shown.size > MAX_SHOWN) Muted("${shown.size - MAX_SHOWN} more match: narrow the search")

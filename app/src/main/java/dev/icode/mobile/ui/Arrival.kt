@@ -67,6 +67,7 @@ internal fun ArrivalEffect(
                 BackgroundPlace.Runtime -> show(Route.RuntimeInstalling)
                 BackgroundPlace.RuntimeTools -> show(Route.RuntimeTools)
                 BackgroundPlace.AssistantProviders -> show(Route.AssistantProviders)
+                BackgroundPlace.AssistantSettings -> show(Route.AssistantSettings)
                 // The chat at work, else the one shown: one in no workspace is outside it (docs/design-and-navigation.md).
                 BackgroundPlace.Assistant, BackgroundPlace.Processes -> {
                     val assistant = current.assistant

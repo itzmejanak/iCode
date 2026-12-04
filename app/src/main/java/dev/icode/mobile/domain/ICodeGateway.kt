@@ -1,6 +1,7 @@
 package dev.icode.mobile.domain
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -22,5 +23,11 @@ interface ICodeGateway {
     val languageHighlights: LanguageHighlights
         get() = LanguageHighlights.None
 
+    /** Live microphone sound level (`0f..1f`) while listening; `0f` at rest. */
+    val voiceLevel: StateFlow<Float>
+        get() = ZERO_VOICE_LEVEL
+
     fun dispatch(intent: ICodeIntent)
 }
+
+private val ZERO_VOICE_LEVEL: StateFlow<Float> = MutableStateFlow(0f)

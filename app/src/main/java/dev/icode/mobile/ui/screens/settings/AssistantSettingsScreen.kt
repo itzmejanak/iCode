@@ -34,17 +34,18 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.IconBadge
 import dev.icode.mobile.designsystem.MonoLine
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantProvider
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 
@@ -173,11 +174,7 @@ private fun ProviderRow(provider: AssistantProvider, inUse: Boolean, onClick: ()
         selected = inUse,
         onClick = onClick,
         leading = {
-            IconBadge(
-                text = provider.name.filter(Char::isLetterOrDigit).take(2).uppercase().ifEmpty { "AI" },
-                tint = if (inUse) IcodeColors.Accent else IcodeColors.TextSecondary,
-                size = IcodeSizes.BadgeSm,
-            )
+            AiIconBadge(AiIconResolver.resolveProvider(provider), highlighted = inUse)
         },
         content = {
             Column(Modifier.weight(1f)) {

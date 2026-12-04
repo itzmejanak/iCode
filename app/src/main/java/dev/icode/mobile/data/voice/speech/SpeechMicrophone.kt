@@ -5,6 +5,8 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import java.io.IOException
+import kotlin.math.log10
+import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +30,7 @@ internal fun interface SpeechAudio {
  * brought down to it. Nothing is kept: each frame goes to the engine as it comes. The voice coordinator
  * checks the permission, and the service that holds the microphone away from iCode, before any engine starts.
  */
-internal class SpeechMicrophone : SpeechAudio {
+internal class SpeechMicrophone(private val onLevel: (Float) -> Unit = {}) : SpeechAudio {
     @SuppressLint("MissingPermission")
     override fun frames(rate: Int): Flow<ByteArray> = flow {
         val recordRate = if (AudioRecord.getMinBufferSize(rate, MONO, PCM16) > 0) rate else FALLBACK_RATE
@@ -49,9 +51,12 @@ internal class SpeechMicrophone : SpeechAudio {
                     if (read < 0) throw IOException("The microphone could not be read ($read)")
                     filled += read
                 }
-                emit(if (step == 1) buffer.copyOf() else downsample(buffer, step))
+                val frame = if (step == 1) buffer.copyOf() else downsample(buffer, step)
+                onLevel(pcmLevel(frame))
+                emit(frame)
             }
         } finally {
+            onLevel(0f)
             if (record.state == AudioRecord.STATE_INITIALIZED) record.stop()
             record.release()
         }
@@ -61,6 +66,24 @@ internal class SpeechMicrophone : SpeechAudio {
         private const val MONO = AudioFormat.CHANNEL_IN_MONO
         private const val PCM16 = AudioFormat.ENCODING_PCM_16BIT
         private const val FALLBACK_RATE = 48_000
+        private const val PCM_MAX = 32_768.0
+        private const val FLOOR_DBFS = -52.0
+        private const val CEIL_DBFS = -12.0
+
+        /** Normalizes a 16-bit little-endian mono PCM frame to a perceptual `0f..1f` voice amplitude. */
+        fun pcmLevel(pcm: ByteArray): Float {
+            val samples = pcm.size / 2
+            if (samples == 0) return 0f
+            var sum = 0.0
+            for (index in 0 until samples) {
+                val at = index * 2
+                val sample = ((pcm[at].toInt() and 0xFF) or (pcm[at + 1].toInt() shl 8)).toShort().toDouble()
+                sum += sample * sample
+            }
+            val rms = sqrt(sum / samples)
+            val dbfs = 20.0 * log10((rms / PCM_MAX).coerceAtLeast(1e-5))
+            return ((dbfs - FLOOR_DBFS) / (CEIL_DBFS - FLOOR_DBFS)).toFloat().coerceIn(0f, 1f)
+        }
 
         /** 16-bit samples [step] to one, each the mean of those it stands for: 48 kHz to 16 kHz is 3. */
         fun downsample(pcm: ByteArray, step: Int): ByteArray {

@@ -185,7 +185,8 @@ internal class Opening(
 
 /** [Opening] on this screen's own: a folder opened goes to [browse]. */
 @Composable
-internal fun opening(browse: (String) -> Unit) = Opening(LocalContext.current, LocalICodeGateway.current, LocalFileViewer.current, browse)
+internal fun opening(browse: (String) -> Unit) =
+    Opening(LocalContext.current, LocalICodeGateway.current, requireNotNull(LocalFileViewer.current) { "FileViewerState was not provided" }, browse)
 
 /**
  * A flat row, as ZArchiver's ([IcodeFileRow], every list of files' row): [leading] — the type's icon

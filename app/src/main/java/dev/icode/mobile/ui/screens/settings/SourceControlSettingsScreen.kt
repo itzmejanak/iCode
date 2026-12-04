@@ -24,9 +24,11 @@ import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.screens.tools.AssistantModelsSheet
@@ -43,10 +45,11 @@ fun SourceControlSettingsScreen(actions: NavigationActions) {
     var picking by rememberSaveable { mutableStateOf(false) }
     // The effective model being used for commit messages: explicit choice, or the assistant's.
     val effectiveChoice = settings.commitChoice ?: settings.choice
+    val commitProvider = effectiveChoice?.let { choice -> settings.providers.firstOrNull { it.id == choice.provider } }
     // What the row says of the choice: the model, then who hosts it.
     val label = effectiveChoice?.model ?: "No model yet"
-    val hint = effectiveChoice?.let { choice -> settings.providers.firstOrNull { it.id == choice.provider }?.name }
-        ?: "No model yet"
+    val hint = commitProvider?.name ?: "No model yet"
+    val commitIcon = AiIconResolver.resolveModel(effectiveChoice?.model, commitProvider)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().behindSheet(picking)) {
             IcodeTopBar("Source Control", subtitle = settingsSubtitle(Route.SourceControlSettings), onBack = actions.back)
@@ -65,7 +68,13 @@ fun SourceControlSettingsScreen(actions: NavigationActions) {
                         "Commit Message Model",
                         Modifier.fillMaxWidth(),
                         subtitle = "$label · $hint",
-                        leadingIcon = Icons.Outlined.AutoAwesome,
+                        leading = {
+                            AiIconBadge(
+                                commitIcon,
+                                highlighted = effectiveChoice != null,
+                                fallback = Icons.Outlined.AutoAwesome,
+                            )
+                        },
                         onClick = { picking = true },
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = IcodeColors.TextSecondary)

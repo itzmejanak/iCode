@@ -1,85 +1,120 @@
 package dev.icode.mobile.ui.phone
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodeShapes
-import dev.icode.mobile.designsystem.IcodeSizes
-import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeSpinner
-import dev.icode.mobile.designsystem.IcodeTextButton
-import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
-import dev.icode.mobile.domain.AssistantStepRules
-import dev.icode.mobile.ui.screens.tools.AssistantAsking
-
-// What the panel's window shows while a turn works hands-off on the phone, and once it is done
-// (docs/voice-and-phone-control.md; owner's design, 2026-12-03).
+import dev.icode.mobile.domain.McpQuestion
+import dev.icode.mobile.ui.screens.tools.McpQuestionCard
 
 /**
- * What the hands-off turn waits on — an approval, a pause, its questions — on a card of its own, with
- * the chat page's own cards ([AssistantAsking]): the app stays in sight above it, to decide by.
+ * State 11 (Needs your OK mid-work):
+ * Dedicated compact floating card at the bottom of the screen with a 2-row action layout
+ * (Deny | Allow in <App> on top, full-width 48 dp accent Allow once below).
+ * Also handles pause hand-overs, clarifications, and MCP server questions while acting hands-off.
  */
 @Composable
-internal fun AskingCard(state: AssistantState) {
-    val rows = remember(state) { AssistantStepRules.rows(AssistantRules.entries(state)) }
+internal fun AskingCard(state: AssistantState, mcpQuestion: McpQuestion?, actions: PanelActions) {
+    val approval = state.approval
+    val pause = state.pause
+    val clarification = state.clarification
+    if (approval == null && pause == null && clarification == null && mcpQuestion == null) return
+
     Column(
-        Modifier.widthIn(max = IcodeSizes.ContentMaxWidth).fillMaxWidth().padding(IcodeSpacing.Space2)
-            .clip(IcodeShapes.Panel).background(IcodeColors.SurfaceElevated.copy(alpha = GLASS)).padding(bottom = IcodeSpacing.Space3),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 10.dp, end = 10.dp, bottom = 20.dp)
+            .clip(PhonePanelTokens.CardShape)
+            .background(IcodeColors.SurfaceElevated.copy(alpha = PhonePanelTokens.CARD_ALPHA))
+            .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), PhonePanelTokens.CardShape)
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AssistantAsking(state, rows, onOpen = { _, _ -> })
+        when {
+            approval != null -> ApprovalActionsContent(approval, state.workspace, actions)
+            pause != null -> PauseActionsContent(pause, actions)
+            clarification != null -> {
+                AmberStatusBadge("Waiting for you")
+                ClarificationChoicesBody(clarification, actions, titleSizeSp = 18f)
+            }
+            mcpQuestion != null -> {
+                AmberStatusBadge("Needs your OK")
+                McpQuestionCard(mcpQuestion, Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 
-/** What the turn does while it works hands-off: a line at the bottom, which takes no touch. */
-@Composable
-internal fun WorkingLine(step: String?) {
-    Row(
-        Modifier.padding(IcodeSpacing.Space3).clip(IcodeShapes.Pill).background(IcodeColors.SurfaceElevated.copy(alpha = GLASS))
-            .padding(horizontal = IcodeSpacing.Space3, vertical = IcodeSpacing.Space2)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
-    ) {
-        IcodeSpinner(Modifier.size(IcodeSizes.IconSm), size = null, color = IcodeColors.Accent, strokeWidth = IcodeSizes.BubbleRing)
-        Text(step ?: "Working…", style = IcodeType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = IcodeSizes.ContentMaxWidth / 2))
-    }
-}
-
-/** Done, its result on screen: the reply's first line, and Chat for the rest. It goes after a moment. */
+/**
+ * State 13 (Done, the app is the result):
+ * Compact centered pill: 36 dp iCode mark + "Done · <summary>" + "Chat" pill button.
+ */
 @Composable
 internal fun DoneNote(note: String, onChat: () -> Unit) {
+    val cleanNote = humanizePhoneText(note)
+    val accent = IcodeColors.Accent
+    val primary = IcodeColors.TextPrimary
     Row(
-        Modifier.padding(IcodeSpacing.Space3).clip(IcodeShapes.Pill).background(IcodeColors.SurfaceElevated.copy(alpha = GLASS))
-            .padding(start = IcodeSpacing.Space2, end = IcodeSpacing.Space1)
+        modifier = Modifier
+            .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(IcodeColors.SurfaceElevated.copy(alpha = PhonePanelTokens.CARD_ALPHA))
+            .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), RoundedCornerShape(26.dp))
+            .padding(start = 8.dp, end = 6.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        IcodeBrandMark(Modifier.size(IcodeSizes.BadgeMd).clip(IcodeShapes.Pill))
-        Text("Done", style = IcodeType.Body.copy(color = IcodeColors.Accent, fontWeight = FontWeight.SemiBold))
-        if (note.isNotBlank()) {
-            Text(note, style = IcodeType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = IcodeSizes.ContentMaxWidth / 2))
+        IcodeBrandMark(Modifier.size(36.dp).clip(CircleShape))
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append("Done") }
+                if (cleanNote.isNotBlank()) withStyle(SpanStyle(color = primary)) { append(" · $cleanNote") }
+            },
+            style = floatingText(15f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 210.dp),
+        )
+        Box(
+            modifier = Modifier
+                .height(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_BUBBLE))
+                .clickable(role = Role.Button, onClick = onChat)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = "Chat", style = floatingText(14f, FontWeight.SemiBold))
         }
-        IcodeTextButton("Chat", onChat)
     }
 }

@@ -16,8 +16,13 @@ import kotlinx.coroutines.CoroutineScope
  * each way. A new provider is a kind, an adapter — or one already here that speaks its protocol — and
  * its branch; nothing else changes.
  */
-internal class SpeechEngines(context: Context, scope: CoroutineScope, private val audio: SpeechAudio = SpeechMicrophone()) {
-    private val android by lazy { AndroidSpeech(context.applicationContext) }
+internal class SpeechEngines(
+    context: Context,
+    scope: CoroutineScope,
+    private val onLevel: (Float) -> Unit = {},
+    private val audio: SpeechAudio = SpeechMicrophone(onLevel),
+) {
+    private val android by lazy { AndroidSpeech(context.applicationContext, onLevel) }
     private val androidVoice by lazy { AndroidVoice(context.applicationContext, scope) }
 
     /** One client for every provider's sockets and requests, made when one is first used. */

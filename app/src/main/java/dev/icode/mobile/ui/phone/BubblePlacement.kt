@@ -29,7 +29,7 @@ internal enum class BubbleEdge { Bottom, Left, Right }
  * Where the bubble's window, the panel's and the target's sit (docs/voice-and-phone-control.md), in the
  * screen's own pixels — the finger's: what keeps them clear of the system bars is added here. The
  * bubble docks on the bottom edge or a side, where it was let go along it, kept for the next time it
- * shows. The panel, its card, its step and its Done note open in a window of their own at the bottom,
+ * shows. The panel, its card and its Done note open in a window of their own at the bottom,
  * by the keyboard, so the bubble's window never moves for them. Dragged, the bubble follows the finger;
  * let go, it glides to the nearest edge. Idle a while, it glides half behind its edge and fades;
  * anything new brings it out.
@@ -58,7 +58,8 @@ internal class BubblePlacement(
 
     /** Where the finger holds the window while it drags it, from the window's top left; null when none does. */
     private var grip: Pair<Float, Float>? = null
-    val dragging: Boolean get() = grip != null
+    var dragging by mutableStateOf(false)
+        private set
 
     /** Nothing goes on, and the panel is closed: it tucks after a while. */
     private var resting = false
@@ -67,10 +68,15 @@ internal class BubblePlacement(
 
     val params = overlay(FLAGS).apply { title = "iCode bubble" }
 
-    /** The panel's window: above the keyboard and the navigation bar, which lift it — and only from the bottom. */
+    /**
+     * The panel's window: full-width bottom sheet fitted between the status bar, navigation bar,
+     * and software keyboard (IME), wrapping cleanly around whichever inline view is shown.
+     */
     val panelParams = overlay(PANEL_FLAGS or CLOSED).apply {
-        fitInsetsTypes = WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
-        fitInsetsSides = WindowInsets.Side.BOTTOM
+        width = WindowManager.LayoutParams.MATCH_PARENT
+        height = WindowManager.LayoutParams.WRAP_CONTENT
+        fitInsetsTypes = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
+        fitInsetsSides = WindowInsets.Side.TOP or WindowInsets.Side.BOTTOM
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         title = "iCode panel"
@@ -86,19 +92,20 @@ internal class BubblePlacement(
         apply(animate = false)
     }
 
-    /**
-     * The panel's window showing [surface]. Open, it takes touches and the keyboard, a touch outside
-     * closing it, while the bubble's window takes none; the card of what the turn waits on takes them
-     * too, touches outside it going on to the app; the Done note takes taps, never the keyboard; the
-     * turn's step, and nothing, take nothing.
-     */
+    /** Updates both the bubble and panel overlay windows for [surface]. */
     fun panel(surface: PanelSurface) {
         params.flags = if (surface == PanelSurface.Open) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) {
+            WindowManager.LayoutParams.MATCH_PARENT
+        } else {
+            WindowManager.LayoutParams.WRAP_CONTENT
+        }
+        panelParams.height = WindowManager.LayoutParams.WRAP_CONTENT
         panelParams.flags = PANEL_FLAGS or when (surface) {
             PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
             PanelSurface.Asking -> 0
             PanelSurface.Done -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            PanelSurface.Closed, PanelSurface.Working -> CLOSED
+            PanelSurface.Working, PanelSurface.Closed -> CLOSED
         }
         update(view, params)
         update(panel, panelParams)
@@ -131,6 +138,7 @@ internal class BubblePlacement(
             tucked = false
             val (left, top) = topLeft()
             grip = (x - left) to (y - top)
+            dragging = true
             params.gravity = Gravity.TOP or Gravity.LEFT
             targetParams.y = insets().top + (TARGET_MARGIN_DP * density).toInt()
         }
@@ -143,8 +151,7 @@ internal class BubblePlacement(
     /** While dragged: whether the bubble is over the target's circle, a bubble's size at its top. */
     fun overTarget(): Boolean {
         val (width, _) = screen()
-        val (w, h) = measured()
-        return hypot(params.x + w / 2f - width / 2f, params.y + h / 2f - targetParams.y - size / 2f) < size * TARGET_REACH
+        return hypot(params.x + size / 2f - width / 2f, params.y + size / 2f - targetParams.y - size / 2f) < size * TARGET_REACH
     }
 
     /**
@@ -155,7 +162,7 @@ internal class BubblePlacement(
     fun drop(away: Boolean) {
         if (grip == null) return
         grip = null
-        // Rested again from now: what went on while it was held tucks it no sooner.
+        dragging = false
         resting = false
         if (!away) {
             val (width, height) = screen()
@@ -188,13 +195,11 @@ internal class BubblePlacement(
         } else {
             params.gravity = Gravity.BOTTOM or if (edge == BubbleEdge.Left) Gravity.LEFT else Gravity.RIGHT
             params.x = if (tucked) sunk else side + if (edge == BubbleEdge.Left) insets.left else insets.right
-            // Its bottom, from the screen's: no lower than on the bottom edge, no higher than under the top's bars.
             val highest = (height - insets.top - side - size).coerceAtLeast(low)
             params.y = (height - along * height - size / 2f).toInt().coerceIn(low, highest)
         }
         gliding?.cancel()
         if (!animate || !view.isAttachedToWindow || view.width == 0 || !ValueAnimator.areAnimatorsEnabled()) return update(view, params)
-        // In the gravity it docks in, from where it is to where it docks: it stays where it is until the glide moves it.
         val to = topLeft()
         place(from.first, from.second)
         gliding = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -257,19 +262,15 @@ internal class BubblePlacement(
         const val SIDE_MARGIN_DP = 12f
         const val BOTTOM_MARGIN_DP = 10f
         const val TARGET_MARGIN_DP = 48f
-        /** How near the target's middle the bubble's is put away, in bubbles. */
         const val TARGET_REACH = 1.5f
         const val GLIDE_MILLIS = 220L
         const val FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-        /** Touches outside the panel's window go on to the app under it. */
         const val PANEL_FLAGS = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-        /** A window that takes nothing: no touch, no keyboard. */
         const val CLOSED = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         const val KEY_EDGE = "edge"
         const val KEY_ALONG = "along"
 
-        /** A window that wraps its content, laid out on the whole screen: no system bar or cutout moves it. */
         fun overlay(flags: Int) = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,

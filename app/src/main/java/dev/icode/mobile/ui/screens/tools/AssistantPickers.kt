@@ -164,7 +164,7 @@ internal fun attachmentOpener(name: String, kind: AssistantAttachmentKind, pictu
     val viewer = LocalFileViewer.current
     val gateway = LocalICodeGateway.current
     return when {
-        kind == AssistantAttachmentKind.Image && picture != null -> { { viewer.show(picture, name, FileViewer.Image) } }
+        kind == AssistantAttachmentKind.Image && picture != null && viewer != null -> { { viewer.show(picture, name, FileViewer.Image) } }
         workspaceFile != null -> { { gateway.dispatch(ICodeIntent.OpenFile(workspaceFile)) } }
         else -> null
     }

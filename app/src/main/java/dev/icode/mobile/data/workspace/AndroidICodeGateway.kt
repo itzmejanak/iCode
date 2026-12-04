@@ -175,14 +175,14 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         appContext, stateHolder, scope,
         AssistantToolbox(source, ripgrep, gitCli, execution, runs, runtimeLayout::isInstalled, { documents.blockingEdits(it) != null },
             changed = { session.requestRefresh(rebuildIndex = true) }, phone = phone.control, terminals = terminals, speech = voice.providers, languages = languages),
-        activeRoot = { session.activeRoot },
-        source = source, paths = runtimeLayout.paths, git = gitCli,
+        activeRoot = { session.activeRoot }, source = source, paths = runtimeLayout.paths, git = gitCli,
     )
 
     override val snapshot: StateFlow<ICodeSnapshot> = stateHolder.snapshot
     override val effects: SharedFlow<ICodeEffect> = stateHolder.effects
     override val languageCompletions get() = languages.completions
     override val languageHighlights get() = languages.highlights
+    override val voiceLevel get() = voice.level
 
     init {
         notices.start(scope) { listOfNotNull(terminals.ledger.takePrevious(), interruptedTransfer) }

@@ -43,6 +43,7 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantPlace
@@ -51,6 +52,7 @@ import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.VoiceFrom
+import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.CONTENT_URI
 import dev.icode.mobile.ui.HeardLine
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -144,6 +146,7 @@ internal fun AssistantComposer(
                         optionDescription = { it.description },
                     )
                     // Model opens the model sheet (not a DropdownMenu) — chip visuals kept consistent with IcodeSelect.
+                    val modelIcon = AiIconResolver.resolveModel(settings.model?.id, settings.provider)
                     Row(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -151,9 +154,16 @@ internal fun AssistantComposer(
                             .clickable(onClickLabel = "Choose Model") { onModels() }
                             .padding(horizontal = IcodeSpacing.Space1, vertical = IcodeSpacing.Micro),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro),
+                        horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
                     ) {
-                        Text(modelLabel(state).ifEmpty { "Choose model" }, style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (settings.model != null) AiIcon(modelIcon, size = IcodeSizes.IconSm, tint = IcodeColors.TextSecondary)
+                        Text(
+                            modelLabel(state).ifEmpty { "Choose model" },
+                            style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                         Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconSm))
                     }
                 }

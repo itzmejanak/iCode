@@ -8,6 +8,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import dev.icode.mobile.domain.voice.SpeechFailure
+import kotlin.math.pow
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -21,7 +22,10 @@ import kotlinx.coroutines.launch
  * else the user's recognition service; the words as they come, then the last ones, final, once the user
  * stops talking. It takes the microphone itself, on the main thread, as Android requires.
  */
-internal class AndroidSpeech(private val context: Context) : SpeechEngine {
+internal class AndroidSpeech(
+    private val context: Context,
+    private val onLevel: (Float) -> Unit = {},
+) : SpeechEngine {
     override fun hear(request: SpeechRequest, done: Deferred<Unit>): Flow<SpeechEvent> = callbackFlow {
         var recognizer: SpeechRecognizer? = null
         fun release() {
@@ -50,12 +54,14 @@ internal class AndroidSpeech(private val context: Context) : SpeechEngine {
                 }
 
                 override fun onResults(results: Bundle?) {
+                    onLevel(0f)
                     release()
                     trySend(SpeechEvent.Words(words(results) ?: said, final = true))
                     close()
                 }
 
                 override fun onError(error: Int) {
+                    onLevel(0f)
                     release()
                     when {
                         // The phone's own recognizer lacks this language: the user's recognition service may have it.
@@ -69,9 +75,9 @@ internal class AndroidSpeech(private val context: Context) : SpeechEngine {
 
                 override fun onReadyForSpeech(params: Bundle?) = Unit
                 override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onRmsChanged(rmsdB: Float) = onLevel(rmsToLevel(rmsdB))
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
+                override fun onEndOfSpeech() = onLevel(0f)
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
             made.startListening(
@@ -90,6 +96,7 @@ internal class AndroidSpeech(private val context: Context) : SpeechEngine {
             recognizer?.stopListening()
         }
         awaitClose {
+            onLevel(0f)
             recognizer?.cancel()
             release()
         }
@@ -98,9 +105,18 @@ internal class AndroidSpeech(private val context: Context) : SpeechEngine {
     private fun words(results: Bundle?): String? =
         results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }
 
-    private companion object {
+    internal companion object {
         /** ERROR_LANGUAGE_NOT_SUPPORTED and ERROR_LANGUAGE_UNAVAILABLE, API 31. */
         val LANGUAGE_MISSING = setOf(12, 13)
+        private const val RMS_FLOOR_DB = 0f
+        private const val RMS_CEIL_DB = 10f
+
+        /** Maps Android `SpeechRecognizer.onRmsChanged` dB values (~`-2..10 dB`) to a perceptual `0f..1f` amplitude. */
+        fun rmsToLevel(rmsdB: Float): Float {
+            if (!rmsdB.isFinite()) return 0f
+            val linear = ((rmsdB - RMS_FLOOR_DB) / (RMS_CEIL_DB - RMS_FLOOR_DB)).coerceIn(0f, 1f)
+            return linear.toDouble().pow(0.8).toFloat()
+        }
 
         fun failure(error: Int): SpeechFailure = when (error) {
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> SpeechFailure.NotAllowed

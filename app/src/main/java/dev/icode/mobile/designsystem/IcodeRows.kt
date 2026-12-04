@@ -153,13 +153,16 @@ fun SettingRow(
     subtitle: String? = null,
     leadingIcon: ImageVector? = null,
     leadingTint: Color = IcodeColors.Accent,
+    leading: (@Composable () -> Unit)? = null,
     titleColor: Color = IcodeColors.TextPrimary,
     onClick: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     IcodeCard(modifier = modifier, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3)) {
-            if (leadingIcon != null) {
+            if (leading != null) {
+                leading()
+            } else if (leadingIcon != null) {
                 Box(
                     modifier = Modifier
                         .size(IcodeSizes.BadgeSm)

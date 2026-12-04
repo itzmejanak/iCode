@@ -39,7 +39,8 @@ internal class FileViewerState {
     }
 }
 
-internal val LocalFileViewer = staticCompositionLocalOf<FileViewerState> { error("FileViewerState was not provided") }
+/** Present inside [IcodeApp] ([FileViewerHost]); null in standalone overlay windows ([dev.icode.mobile.ui.phone.PhoneOverlays]). */
+internal val LocalFileViewer = staticCompositionLocalOf<FileViewerState?> { null }
 
 /**
  * [content] with [state] to show files in, and the file shown over it, the screen under it blurred as

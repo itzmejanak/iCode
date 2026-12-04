@@ -1,5 +1,6 @@
 package dev.icode.mobile.ui.screens.tools
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
@@ -33,15 +35,18 @@ import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.SectionLabel
 import dev.icode.mobile.designsystem.SegmentedControl
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantChoice
 import dev.icode.mobile.domain.AssistantEffort
 import dev.icode.mobile.domain.AssistantModel
+import dev.icode.mobile.domain.AssistantProvider
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.RelativeTime
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.LocalICodeGateway
 
 /**
@@ -198,12 +203,25 @@ internal fun AssistantModelsSheet(
         }
         if (count > SEARCH_FROM) Search(query, "Search models", literal = true) { query = it }
         groups.forEachIndexed { index, (provider, models) ->
-            SectionLabel(
-                provider.name,
-                if (index > 0 || settings.model?.efforts?.isNotEmpty() == true || (reset != null && onReset != null)) Modifier.padding(top = IcodeSpacing.SectionBreak) else Modifier,
-            )
+            Row(
+                modifier = if (index > 0 || settings.model?.efforts?.isNotEmpty() == true || (reset != null && onReset != null)) {
+                    Modifier.padding(top = IcodeSpacing.SectionBreak)
+                } else {
+                    Modifier
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
+            ) {
+                AiIcon(
+                    AiIconResolver.resolveProvider(provider),
+                    size = IcodeSizes.IconSm,
+                    tint = IcodeColors.TextSecondary,
+                    fallback = Icons.Outlined.Hub,
+                )
+                SectionLabel(provider.name)
+            }
             models.forEach { model ->
-                ModelRow(model, chosen(AssistantChoice(provider.id, model.id))) {
+                ModelRow(model, provider, chosen(AssistantChoice(provider.id, model.id))) {
                     pick(AssistantChoice(provider.id, model.id))
                     onClose()
                 }
@@ -213,9 +231,9 @@ internal fun AssistantModelsSheet(
     }
 }
 
-/** A model to choose: its ID, what is known of it, a tick on the chosen one. */
+/** A model to choose: its brand icon, its ID, what is known of it, a tick on the chosen one. */
 @Composable
-private fun ModelRow(model: AssistantModel, chosen: Boolean, onChoose: () -> Unit) {
+private fun ModelRow(model: AssistantModel, provider: AssistantProvider, chosen: Boolean, onChoose: () -> Unit) {
     IcodeListRow(
         title = model.id,
         titleStyle = IcodeType.Mono,
@@ -224,6 +242,13 @@ private fun ModelRow(model: AssistantModel, chosen: Boolean, onChoose: () -> Uni
         subtitleStyle = IcodeType.Caption,
         selected = chosen,
         onClick = onChoose,
+        leading = {
+            AiIcon(
+                AiIconResolver.resolveModel(model.id, provider),
+                size = IcodeSizes.IconMd,
+                tint = if (chosen) IcodeColors.Accent else IcodeColors.TextPrimary,
+            )
+        },
         trailing = {
             if (chosen) Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconMd))
         },

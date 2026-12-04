@@ -29,6 +29,9 @@ sealed interface BackgroundPlace {
     /** The assistant's providers: Manage Providers, from the floating panel (docs/voice-and-phone-control.md). */
     data object AssistantProviders : BackgroundPlace
 
+    /** The assistant's settings: gear action in the floating panel's Chats drawer. */
+    data object AssistantSettings : BackgroundPlace
+
     /** gpg's question: its GnuPG sheet shows over whatever screen is open. */
     data object Gpg : BackgroundPlace
 
@@ -42,6 +45,7 @@ sealed interface BackgroundPlace {
         Assistant -> "assistant"
         Processes -> "processes"
         AssistantProviders -> "providers"
+        AssistantSettings -> "assistant-settings"
         Gpg -> "gpg"
     }
 
@@ -59,6 +63,7 @@ sealed interface BackgroundPlace {
             value == "assistant" -> Assistant
             value == "processes" -> Processes
             value == "providers" -> AssistantProviders
+            value == "assistant-settings" -> AssistantSettings
             value == "gpg" -> Gpg
             else -> null
         }

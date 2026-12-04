@@ -27,12 +27,14 @@ import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.SpokenReplies
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 
@@ -77,7 +79,13 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
                         "Speech Recognition",
                         Modifier.fillMaxWidth(),
                         subtitle = "${listener.name} · ${SpeechRules.where(listener)}",
-                        leadingIcon = Icons.Outlined.GraphicEq,
+                        leading = {
+                            AiIconBadge(
+                                AiIconResolver.resolveSpeechProvider(listener),
+                                highlighted = true,
+                                fallback = Icons.Outlined.GraphicEq,
+                            )
+                        },
                         onClick = { choosing = SpeechWay.Listening },
                     ) { Chevron() }
                 }
@@ -95,7 +103,13 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
                         "Voice",
                         Modifier.fillMaxWidth(),
                         subtitle = "${speaker.name} · ${SpeechRules.where(speaker, SpeechWay.Speaking)}",
-                        leadingIcon = Icons.Outlined.RecordVoiceOver,
+                        leading = {
+                            AiIconBadge(
+                                AiIconResolver.resolveSpeechProvider(speaker),
+                                highlighted = true,
+                                fallback = Icons.Outlined.RecordVoiceOver,
+                            )
+                        },
                         onClick = { choosing = SpeechWay.Speaking },
                     ) { Chevron() }
                     SettingRow(
