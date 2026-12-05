@@ -50,6 +50,7 @@ The Android package configuration excludes dependency `META-INF/LICENSE*` and `M
 | KaTeX fonts | `app/src/main/resources/licenses/OFL-KaTeX.txt` (OFL-1.1) |
 | 357 TextMate language and format definitions | Machine-readable source, commit, path, and license fields in `app/src/main/assets/textmate/catalog.json`; human-readable catalog in [`docs/editor-grammar-provenance.md`](docs/editor-grammar-provenance.md); imported by `tools/import-grammars.py` |
 | Material Icon Theme file and folder icons | `app/src/main/assets/file-icons/`; imported by `tools/import-file-icons.py`; `app/src/main/resources/licenses/MIT-Material-Icon-Theme.txt` |
+| AI provider, model-family, and speech-provider brand icons | `app/src/main/assets/ai-icons/`; imported by `tools/import-ai-icons.py` from `@lobehub/icons-static-svg` (MIT) and `simple-icons` (CC0-1.0); `app/src/main/resources/licenses/MIT-Lobe-Icons.txt` and `app/src/main/resources/licenses/CC0-Simple-Icons.txt` |
 | Theme palettes | `app/src/main/java/dev/icode/mobile/designsystem/palettes/`; provenance and notices in `app/src/main/resources/licenses/MIT-Theme-Palettes.txt` |
 
 The grammar catalog includes multiple licenses, including MIT, Apache-2.0, BSD variants, ISC, MPL-2.0, LGPL, GPL-3.0, Unlicense, and the TextMate Bundle License. Consult each catalog entry rather than applying one license to the whole grammar set.

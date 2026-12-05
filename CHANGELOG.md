@@ -2,25 +2,33 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/itzmejanak/iCode/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/itzmejanak/iCode/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 
-- The assistant's bubble opens a floating panel over any app: the chat with its answers, the model,
-  your chats, a new chat, and files — including a picture of the screen under it. It opens
-  listening, and Talk keeps the conversation going by voice.
-- When the assistant works on the phone, the panel steps aside and the assistant works hands-off,
-  showing its step at the bottom and asking on a small card. When it is done, you see the app with a
-  short Done note, or the panel with its answer, as the assistant chooses.
+- Floating assistant bottom sheet over any app with a clean header, quick suggestions, voice listening, hands-free Talk mode, and inline Add, Model, and Chats views (including switching between Home and workspace chats).
+- Live sound-reactive glowing wave animation above the floating listening bar driven by real-time microphone audio levels across Android and cloud speech engines.
+- Dedicated floating conversation and hands-off states: animated thinking shimmer, inline read-aloud waveform control with copy and retry actions, inline questions, collapsible human-readable tool summaries, failure recovery actions, beside-the-bubble working step pill, clearer approval cards, look-in pause banner, and compact Done notice.
+- Bundled 71 contrast-aware AI provider, model-family, and speech-provider brand icons with accurate resolution across direct providers, OpenRouter, Ollama, and OpenAI-compatible servers — shown consistently in the floating panel, in-app assistant chat, provider and model pickers, commit message model settings, and voice settings.
+- Built-in floating text-action toolbar (Paste, Cut, Copy, Select All, and system text actions) on long press inside the floating overlay window.
 
 ### Changed
 
-- The bubble's typing bar and voice pill are replaced by the floating panel. Opening the panel
-  while the assistant works on the phone pauses its next step until you close it.
+- Replaced the bubble's old typing bar, voice pill, and detached overlay sheets with the unified full-width floating bottom sheet; opening the panel while the assistant works on the phone pauses its next step until you close it.
+- Replaced two-letter text monograms and plain color dots in provider, model, and speech pickers with resolved brand icons that adapt to dark, light, and AMOLED themes.
+
+### Fixed
+
+- Fixed floating panel keyboard and status-bar inset handling so the composer stays above the keyboard, the sheet never overlaps the status bar, and background apps stay readable without OS blur.
+- Fixed a crash when attaching a photo, file, or screen capture from the floating panel, and stopped stale microphone warnings from appearing while idle or typing.
+- Fixed release build metadata extraction to read `minSdk` reliably from `aapt2` badging.
 
 ## [0.2.0] - 2026-11-16
 
