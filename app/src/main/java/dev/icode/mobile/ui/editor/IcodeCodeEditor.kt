@@ -123,8 +123,10 @@ internal class IcodeCodeEditor(context: Context) : CodeEditor(context) {
         if (!cursor.isSelected) {
             val line = cursor.leftLine
             val column = cursor.leftColumn
-            val count = EditorTextRules.deleteLeftCount(text.getLine(line).subSequence(0, column).toString(), tabWidth)
-            if (count > 1) return text.delete(line, column - count, line, column)
+            if (line in 0 until text.lineCount && column in 0..text.getColumnCount(line)) {
+                val count = EditorTextRules.deleteLeftCount(text.getLine(line).subSequence(0, column).toString(), tabWidth)
+                if (count > 1) return text.delete(line, column - count, line, column)
+            }
         }
         super.deleteText()
     }
@@ -156,20 +158,23 @@ private class ChangeMarkerRenderer(private val view: IcodeCodeEditor) : EditorRe
         val first = view.firstVisibleLine
         val last = view.lastVisibleLine
         val lines = view.text.lineCount
+        if (lines <= 0 || view.rowHeight <= 0) return
         for (change in changes) {
             // In line order: past the last visible line, so is every change after it.
             if (change.newStart - 1 > last + 1) break
             when (change.kind) {
                 LineChangeKind.Added, LineChangeKind.Modified -> {
-                    val from = change.newStart - 1
+                    val from = (change.newStart - 1).coerceAtLeast(0)
                     val to = minOf(from + change.newCount - 1, lines - 1)
-                    if (to < first || from > last) continue
+                    if (from >= lines || to < from || to < first || from > last) continue
+                    val startLine = maxOf(from, first).coerceIn(0, lines - 1)
+                    val endLine = minOf(to, last).coerceIn(startLine, lines - 1)
                     paint.color = if (change.kind == LineChangeKind.Added) view.markerColors.added else view.markerColors.modified
-                    canvas.drawRect(left, top(maxOf(from, first)), left + BAR_DP * unit, bottom(minOf(to, last)), paint)
+                    canvas.drawRect(left, top(startLine), left + BAR_DP * unit, bottom(endLine), paint)
                 }
                 LineChangeKind.Deleted -> {
                     // Between the line before the removed ones and the line after: the top of the line after.
-                    val after = change.newStart
+                    val after = change.newStart.coerceAtLeast(0)
                     if (after < first || after > last + 1) continue
                     val y = if (after < lines) top(after) else bottom(lines - 1)
                     val half = WEDGE_DP * unit / 2
@@ -186,7 +191,11 @@ private class ChangeMarkerRenderer(private val view: IcodeCodeEditor) : EditorRe
     }
 
     /** As Sora finds a line's first row, in `drawUserGutterBackground`. */
-    private fun firstRow(line: Int): Int = (view.layout.getCharLayoutOffset(line, 0)[0] / view.rowHeight).toInt() - 1
+    private fun firstRow(line: Int): Int {
+        val rowHeight = view.rowHeight
+        if (rowHeight <= 0) return 0
+        return (view.layout.getCharLayoutOffset(line, 0)[0] / rowHeight).toInt() - 1
+    }
 
     private fun top(line: Int): Float = (view.getRowTop(firstRow(line)) - view.offsetY).toFloat()
 

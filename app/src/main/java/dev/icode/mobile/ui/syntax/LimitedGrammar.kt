@@ -31,9 +31,10 @@ internal class LimitedGrammar(private val grammar: IGrammar) : IGrammar by gramm
         if (cut == lineText.length) return grammar.tokenizeLine2(lineText, prevState, limited(timeLimit))
         val head = grammar.tokenizeLine2(lineText.substring(0, cut), prevState, limited(timeLimit))
         // Pairs of (start, metadata); the plain token's metadata is an empty line's at the grammar's root.
-        val kept = head.tokens.asList().chunked(2).filter { it[0] < cut }.flatten()
-        val plain = grammar.tokenizeLine2("", null, SyntaxLimits.LINE_TIME).tokens[1]
-        return Result((kept + listOf(cut, plain)).toIntArray(), prevState, head.isStoppedEarly)
+        val kept = head.tokens.asList().chunked(2).filter { it.size == 2 && it[0] < cut }.flatten()
+        val plain = grammar.tokenizeLine2("", null, SyntaxLimits.LINE_TIME).tokens.getOrNull(1)
+        val combined = if (plain != null) kept + listOf(cut, plain) else kept
+        return Result(combined.toIntArray(), prevState, head.isStoppedEarly)
     }
 
     private fun limited(timeLimit: Duration?): Duration =

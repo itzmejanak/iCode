@@ -44,8 +44,10 @@ data class GitFileDiff(
     val binary: Boolean = false,
     /** True when comparing index against HEAD rather than worktree against index. */
     val staged: Boolean = false,
+    /** True when the patch exceeded the inline diff limit and was clipped for responsiveness. */
+    val truncated: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = hunks.isEmpty() && !binary
+    val isEmpty: Boolean get() = hunks.isEmpty() && !binary && !truncated
     val addedLines: Int get() = hunks.sumOf { hunk -> hunk.lines.count { it.kind == GitDiffLineKind.Added } }
     val removedLines: Int get() = hunks.sumOf { hunk -> hunk.lines.count { it.kind == GitDiffLineKind.Removed } }
 }

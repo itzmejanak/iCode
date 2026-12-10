@@ -58,16 +58,18 @@ internal class RuntimeProcess private constructor(
     val output: InputStream = ParcelFileDescriptor.AutoCloseInputStream(readDescriptor)
     val input: OutputStream = ParcelFileDescriptor.AutoCloseOutputStream(writeDescriptor)
 
-    @Volatile
+    private val stateLock = Any()
     private var closed = false
-    @Volatile
     private var exited = false
 
     /** Blocks the calling thread until the process ends. Never call on the main thread. */
-    fun waitFor(): Int = NativeProcess.nativeWaitFor(pid).also { exited = true }
+    fun waitFor(): Int = NativeProcess.nativeWaitFor(pid).also {
+        synchronized(stateLock) { exited = true }
+    }
 
     fun sendSignal(signalNumber: Int) {
-        if (!closed && !exited) NativeProcess.nativeSendSignal(pid, signalNumber)
+        val shouldSignal = synchronized(stateLock) { !closed && !exited }
+        if (shouldSignal) NativeProcess.nativeSendSignal(pid, signalNumber)
     }
 
     /**
@@ -81,9 +83,12 @@ internal class RuntimeProcess private constructor(
     }
 
     fun destroy() {
-        if (closed) return
-        if (!exited) sendSignal(PosixSignal.KILL)
-        closed = true
+        val shouldKill = synchronized(stateLock) {
+            if (closed) return
+            closed = true
+            !exited
+        }
+        if (shouldKill) NativeProcess.nativeSendSignal(pid, PosixSignal.KILL)
         // Closing the streams closes the descriptors they adopted.
         runCatching { output.close() }
         runCatching { input.close() }

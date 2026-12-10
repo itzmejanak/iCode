@@ -17,13 +17,22 @@ import dev.icode.mobile.domain.GitFileDiff
  */
 internal object GitDiffParser {
 
-    /** Parses a patch that may describe several files. */
-    fun parse(patch: String, staged: Boolean = false): List<GitFileDiff> {
+    /** Parses a patch that may describe several files, bounding huge patches for responsiveness. */
+    fun parse(
+        patch: String,
+        staged: Boolean = false,
+        maxLines: Int = MAX_DIFF_LINES,
+        maxChars: Int = MAX_DIFF_CHARS,
+        maxLineChars: Int = MAX_LINE_CHARS,
+    ): List<GitFileDiff> {
         if (patch.isBlank()) return emptyList()
         val diffs = mutableListOf<GitFileDiff>()
         var path: String? = null
         var oldPath: String? = null
         var binary = false
+        var truncated = false
+        var fileLines = 0
+        var fileChars = 0
         val hunks = mutableListOf<GitDiffHunk>()
 
         var hunkHeader: String? = null
@@ -34,19 +43,25 @@ internal object GitDiffParser {
         val hunkLines = mutableListOf<GitDiffLine>()
         var oldLine = 0
         var newLine = 0
+        var oldRemaining = 0
+        var newRemaining = 0
 
         fun flushHunk() {
             val header = hunkHeader ?: return
-            hunks += GitDiffHunk(
-                oldStart = hunkOldStart,
-                oldCount = hunkOldCount,
-                newStart = hunkNewStart,
-                newCount = hunkNewCount,
-                header = header,
-                lines = hunkLines.toList(),
-            )
+            if (hunkLines.isNotEmpty()) {
+                hunks += GitDiffHunk(
+                    oldStart = hunkOldStart,
+                    oldCount = hunkOldCount,
+                    newStart = hunkNewStart,
+                    newCount = hunkNewCount,
+                    header = header,
+                    lines = hunkLines.toList(),
+                )
+            }
             hunkHeader = null
             hunkLines.clear()
+            oldRemaining = 0
+            newRemaining = 0
         }
 
         fun flushFile() {
@@ -58,11 +73,31 @@ internal object GitDiffParser {
                 hunks = hunks.toList(),
                 binary = binary,
                 staged = staged,
+                truncated = truncated,
             )
             path = null
             oldPath = null
             binary = false
+            truncated = false
+            fileLines = 0
+            fileChars = 0
             hunks.clear()
+        }
+
+        fun appendLine(kind: GitDiffLineKind, oldNum: Int?, newNum: Int?, raw: String) {
+            if (fileLines >= maxLines || (fileLines > 0 && fileChars + raw.length > maxChars)) {
+                truncated = true
+                return
+            }
+            val text = if (raw.length > maxLineChars) {
+                truncated = true
+                raw.take(maxLineChars) + "…"
+            } else {
+                raw
+            }
+            hunkLines += GitDiffLine(kind, oldNum, newNum, text)
+            fileLines += 1
+            fileChars += text.length
         }
 
         for (line in patch.lineSequence()) {
@@ -74,13 +109,7 @@ internal object GitDiffParser {
                         path = to
                     }
                 }
-                // Rename/copy headers carry the authoritative paths when the
-                // quoted form in `diff --git` is ambiguous.
-                line.startsWith("--- ") -> stripPrefix(line.removePrefix("--- "))?.let { oldPath = it }
-                line.startsWith("+++ ") -> stripPrefix(line.removePrefix("+++ "))?.let { path = it }
-                line.startsWith("rename from ") -> oldPath = line.removePrefix("rename from ")
-                line.startsWith("rename to ") -> path = line.removePrefix("rename to ")
-                line.startsWith("Binary files ") || line.startsWith("GIT binary patch") -> binary = true
+                truncated -> Unit
                 line.startsWith("@@") -> {
                     flushHunk()
                     val range = parseHunkHeader(line)
@@ -92,60 +121,117 @@ internal object GitDiffParser {
                         hunkNewCount = range.newCount
                         oldLine = range.oldStart
                         newLine = range.newStart
+                        oldRemaining = range.oldCount
+                        newRemaining = range.newCount
                     }
                 }
-                hunkHeader != null -> when {
+                // Hunk body takes precedence over file headers: a removed `-- comment`
+                // renders as `--- comment` and an added `++ count` renders as `+++ count`.
+                hunkHeader != null && (oldRemaining > 0 || newRemaining > 0) -> when {
                     line.startsWith("+") -> {
-                        hunkLines += GitDiffLine(GitDiffLineKind.Added, null, newLine, line.substring(1))
+                        appendLine(GitDiffLineKind.Added, null, newLine, line.substring(1))
                         newLine += 1
+                        newRemaining -= 1
                     }
                     line.startsWith("-") -> {
-                        hunkLines += GitDiffLine(GitDiffLineKind.Removed, oldLine, null, line.substring(1))
+                        appendLine(GitDiffLineKind.Removed, oldLine, null, line.substring(1))
                         oldLine += 1
+                        oldRemaining -= 1
                     }
                     line.startsWith(" ") -> {
-                        hunkLines += GitDiffLine(GitDiffLineKind.Context, oldLine, newLine, line.substring(1))
+                        appendLine(GitDiffLineKind.Context, oldLine, newLine, line.substring(1))
                         oldLine += 1
                         newLine += 1
+                        oldRemaining -= 1
+                        newRemaining -= 1
                     }
-                    // "\ No newline at end of file" annotates the previous line
-                    // and is not itself content.
                     line.startsWith("\\") -> Unit
-                    // A genuinely empty line is never diff content: Git writes
-                    // an empty context line as a single space. This is the
-                    // trailing artifact of the patch's final newline.
                     line.isEmpty() -> Unit
                 }
+                // Rename/copy headers carry the authoritative paths when the
+                // quoted form in `diff --git` is ambiguous.
+                line.startsWith("--- ") -> stripPrefix(line.removePrefix("--- "))?.let { oldPath = it }
+                line.startsWith("+++ ") -> stripPrefix(line.removePrefix("+++ "))?.let { path = it }
+                line.startsWith("rename from ") -> oldPath = unquote(line.removePrefix("rename from ").trimEnd('\r', '\t'))
+                line.startsWith("rename to ") -> path = unquote(line.removePrefix("rename to ").trimEnd('\r', '\t'))
+                line.startsWith("Binary files ") || line.startsWith("GIT binary patch") -> binary = true
             }
         }
         flushFile()
         return diffs
     }
 
-    /** `diff --git a/path b/path`, handling quoted paths with spaces. */
+    /** `diff --git a/path b/path`, handling quoted paths and paths containing spaces. */
     private fun parseDiffHeader(line: String): Pair<String, String>? {
-        val body = line.removePrefix("diff --git ")
-        val aIndex = body.indexOf("a/")
-        if (aIndex != 0) return null
-        // Git writes ` b/` between the two paths; the last occurrence is the
-        // separator, since a path may itself contain " b/".
-        val separator = body.lastIndexOf(" b/")
-        if (separator <= 0) return null
-        val from = body.substring(2, separator)
-        val to = body.substring(separator + 3)
-        return unquote(from) to unquote(to)
+        val body = line.removePrefix("diff --git ").trimEnd('\r')
+        val (firstRaw, secondRaw) = if (body.startsWith('"')) {
+            val close = findClosingQuote(body)
+            if (close < 0 || close + 2 >= body.length || body[close + 1] != ' ') return null
+            body.substring(0, close + 1) to body.substring(close + 2)
+        } else {
+            if (!body.startsWith("a/")) return null
+            // Git writes ` b/` or ` "b/` between the two paths; use the last match in case a path contains it.
+            val separator = body.lastIndexOf(" \"b/").takeIf { it > 0 } ?: body.lastIndexOf(" b/")
+            if (separator <= 0) return null
+            body.substring(0, separator) to body.substring(separator + 1)
+        }
+        val from = stripSinglePrefix(unquote(firstRaw), "a/") ?: return null
+        val to = stripSinglePrefix(unquote(secondRaw), "b/") ?: return null
+        return from to to
+    }
+
+    private fun findClosingQuote(value: String): Int {
+        var escaped = false
+        for (index in 1 until value.length) {
+            val ch = value[index]
+            if (escaped) {
+                escaped = false
+            } else if (ch == '\\') {
+                escaped = true
+            } else if (ch == '"') {
+                return index
+            }
+        }
+        return -1
     }
 
     private fun stripPrefix(value: String): String? {
-        val trimmed = value.trim()
-        if (trimmed == "/dev/null") return null
-        return unquote(trimmed.removePrefix("a/").removePrefix("b/"))
+        val cleaned = value.trimEnd('\r', '\t')
+        if (cleaned == "/dev/null") return null
+        val unquoted = unquote(cleaned)
+        return when {
+            unquoted.startsWith("a/") -> unquoted.substring(2)
+            unquoted.startsWith("b/") -> unquoted.substring(2)
+            else -> unquoted
+        }
     }
+
+    private fun stripSinglePrefix(value: String, prefix: String): String? =
+        if (value.startsWith(prefix)) value.substring(prefix.length) else null
 
     /** Git quotes paths containing unusual bytes; the quotes are not part of the path. */
     private fun unquote(value: String): String =
         if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
-            value.substring(1, value.length - 1).replace("\\\"", "\"").replace("\\\\", "\\")
+            buildString(value.length - 2) {
+                var i = 1
+                val end = value.length - 1
+                while (i < end) {
+                    val ch = value[i]
+                    if (ch == '\\' && i + 1 < end) {
+                        when (val next = value[i + 1]) {
+                            '"', '\\' -> append(next)
+                            't' -> append('\t')
+                            'n' -> append('\n')
+                            'r' -> append('\r')
+                            else -> { append('\\'); append(next) }
+                        }
+                        i += 2
+                    } else {
+                        append(ch)
+                        i += 1
+                    }
+                }
+            }
         } else {
             value
         }
@@ -166,4 +252,9 @@ internal object GitDiffParser {
     }
 
     private val HUNK_PATTERN = Regex("""^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@""")
+
+    /** Caps inline diff size so huge generated or minified files never exhaust memory or stall layout. */
+    const val MAX_DIFF_LINES = 15_000
+    const val MAX_DIFF_CHARS = 1_500_000
+    const val MAX_LINE_CHARS = 10_000
 }

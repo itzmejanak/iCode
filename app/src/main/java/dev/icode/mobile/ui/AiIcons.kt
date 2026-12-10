@@ -122,6 +122,7 @@ internal object AiIcons {
             svg.setDocumentHeight("100%")
             AiPicturePainter(svg.renderToPicture(PICTURE_SIDE, PICTURE_SIDE))
         }.getOrNull() ?: return null
+        if (drawn.size >= MAX_DRAWN) drawn.clear()
         drawn[key] = painter
         return painter
     }
@@ -166,6 +167,7 @@ internal object AiIcons {
     private const val CURRENT_COLOR = "currentColor"
     private const val RGB = 0xFFFFFF
     private const val PICTURE_SIDE = 96
+    private const val MAX_DRAWN = 256
     private val WARM_ICONS = listOf("openai", "anthropic", "claude", "gemini", "openrouter", "ollama", "deepseek")
 }
 

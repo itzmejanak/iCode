@@ -47,9 +47,13 @@ internal class DocumentDraftStore(private val root: File) {
         // truncated draft in place of a good one.
         val target = fileFor(location)
         val pending = File(target.parentFile, target.name + PENDING_SUFFIX)
-        pending.writeText(encode(draft))
-        if (!pending.renameTo(target)) {
-            target.writeText(encode(draft))
+        val encoded = encode(draft)
+        try {
+            pending.writeText(encoded)
+            if (!pending.renameTo(target)) {
+                target.writeText(encoded)
+            }
+        } finally {
             pending.delete()
         }
     }
@@ -117,7 +121,7 @@ internal class DocumentDraftStore(private val root: File) {
                 location = decodeValue(header[1]),
                 name = decodeValue(header[2]),
                 savedAtEpochMillis = header[3].toLong(),
-                sizeBytes = file.length() - headerBytes,
+                sizeBytes = (file.length() - headerBytes).coerceAtLeast(0L),
             )
         }
     }.getOrNull()

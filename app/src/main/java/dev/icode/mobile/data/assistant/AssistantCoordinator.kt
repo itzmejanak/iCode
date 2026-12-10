@@ -23,6 +23,7 @@ import dev.icode.mobile.domain.McpIntent
 import dev.icode.mobile.domain.notices.AssistantNotices
 import dev.icode.mobile.domain.notices.NoticePlace
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -172,7 +173,10 @@ internal class AssistantCoordinator(
         scope.launch {
             runCatching { openTab(workspace, session) }
                 .onSuccess { id -> page.state { if (it.opened && it.workspace == workspace && it.session == session) it.copy(tab = id) else it } }
-                .onFailure { page.tell(AssistantNotices.terminalNotOpened(it.message ?: it.javaClass.simpleName)) }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    page.tell(AssistantNotices.terminalNotOpened(error.message ?: error.javaClass.simpleName))
+                }
         }
     }
 

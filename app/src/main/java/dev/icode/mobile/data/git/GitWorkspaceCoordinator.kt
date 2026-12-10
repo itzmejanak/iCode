@@ -16,10 +16,13 @@ import dev.icode.mobile.domain.notices.SourceControlNotices
 import dev.icode.mobile.domain.StageLineChange
 import dev.icode.mobile.domain.WorkspaceSummary
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -40,6 +43,7 @@ internal class GitWorkspaceCoordinator(
     private val onInstalled: suspend () -> Unit,
 ) {
     private var refreshJob: Job? = null
+    private val diffGeneration = AtomicLong(0)
 
     /** The editor's change markers: they read the index again whenever the repository is read. */
     val lineChanges = GitLineChanges(stateHolder, scope, git)
@@ -64,11 +68,7 @@ internal class GitWorkspaceCoordinator(
         }
     }
 
-    /**
-     * Tree decoration, Git state and the workspace list, after the worktree changed. Git
-     * takes a second or more; if another workspace opened meanwhile, this one's
-     * answer is dropped rather than painted over it.
-     */
+    /** Tree decoration, Git state and workspaces after a worktree change; stale answers are dropped. */
     suspend fun refresh(root: String) {
         val picture = read(root)
         val workspaces = workspaces()
@@ -80,10 +80,11 @@ internal class GitWorkspaceCoordinator(
         lineChanges.repositoryRead()
     }
 
-    /** The workspace is closing: a refresh still waiting for it has nothing left to show. */
+    /** The workspace is closing: a refresh or diff still waiting for it has nothing left to show. */
     fun workspaceClosing() {
         refreshJob?.cancel()
         refreshJob = null
+        closeDiff()
     }
 
     suspend fun refreshActive() {
@@ -97,13 +98,7 @@ internal class GitWorkspaceCoordinator(
         refresh(root)
     }
 
-    /**
-     * Refreshes Git state shortly after the worktree changes.
-     *
-     * Each refresh starts PRoot, which costs about a second, so saves are
-     * coalesced: a new request replaces the one still waiting rather than
-     * queueing another process behind it.
-     */
+    /** Coalesces rapid worktree saves into one PRoot Git refresh. */
     fun scheduleRefresh() {
         val root = activeRoot() ?: return
         refreshJob?.cancel()
@@ -122,21 +117,19 @@ internal class GitWorkspaceCoordinator(
             refresh(workspace)
             stateHolder.emit(ICodeEffect.GitInitialized)
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(SourceControlNotices.notInitialized(placeNow()), "git", error)
         }
     }
 
-    /**
-     * Git is absent from a fresh runtime; this installs it and reports honestly. apt runs off the
-     * mutation lock; only the repository's refresh after it takes the lock.
-     */
+    /** Installs Git off the mutation lock; only the repository refresh after it takes the lock. */
     suspend fun provision() {
         if (git.isAvailable()) {
             stateHolder.update { it.copy(gitAvailable = true) }
             return
         }
         stateHolder.update { it.copy(gitOperation = GitOperationState.Running("Installing Git")) }
-        val installed = runCatching { git.provision() }.getOrNull()
+        val installed = runCatching { git.provision() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         val available = git.isAvailable()
         stateHolder.update {
             it.copy(
@@ -185,35 +178,43 @@ internal class GitWorkspaceCoordinator(
 
     suspend fun openDiff(path: String, staged: Boolean) {
         val workspace = activeRoot() ?: return
-        runCatching { git.diff(workspace, path, staged) }
-            .onSuccess { diff -> stateHolder.update { if (it.activeWorkspaceLocation != workspace) it else it.copy(activeDiff = diff) } }
-            .onFailure { error ->
-                stateHolder.update { it.copy(activeDiff = null) }
+        val generation = diffGeneration.incrementAndGet()
+        runCatching { git.diff(workspace, path, staged) }.onSuccess { diff ->
+            currentCoroutineContext().ensureActive()
+            stateHolder.update { if (it.activeWorkspaceLocation == workspace && diffGeneration.get() == generation) it.copy(activeDiff = diff) else it }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            if (diffGeneration.get() == generation) {
+                stateHolder.update { if (diffGeneration.get() == generation) it.copy(activeDiff = null) else it }
                 stateHolder.tell(SourceControlNotices.diffUnread(path, placeNow()), "git", error)
             }
+        }
     }
 
-    fun closeDiff() = stateHolder.update { it.copy(activeDiff = null) }
+    fun closeDiff() {
+        diffGeneration.incrementAndGet()
+        stateHolder.update { if (it.activeDiff == null) it else it.copy(activeDiff = null) }
+    }
 
-    /**
-     * The disk version of [path] against the editor's unsaved text, [editorBytes]
-     * as a save would write them, into the diff view (US-EDIT-009 "Compare shows
-     * both relevant versions").
-     */
+    /** The disk version of [path] against [editorBytes] into the diff view (US-EDIT-009). */
     suspend fun compareWithEditor(path: String, editorBytes: ByteArray) {
         val workspace = activeRoot() ?: return
         if (!git.isAvailable()) return stateHolder.tell(SourceControlNotices.compareNeedsGit())
+        val generation = diffGeneration.incrementAndGet()
         stateHolder.update { it.copy(activeDiff = null) }
-        runCatching { git.compareWithBytes(workspace, path, editorBytes) }
-            .onSuccess { outcome ->
-                when (outcome) {
-                    is GitOutcome.Success -> stateHolder.update {
-                        it.copy(activeDiff = outcome.value ?: GitFileDiff(path = path, hunks = emptyList()))
-                    }
-                    is GitOutcome.Failure -> stateHolder.tell(SourceControlNotices.notCompared(path, placeNow()).copy(output = outcome.message))
+        runCatching { git.compareWithBytes(workspace, path, editorBytes) }.onSuccess { outcome ->
+            currentCoroutineContext().ensureActive()
+            if (diffGeneration.get() != generation) return
+            when (outcome) {
+                is GitOutcome.Success -> stateHolder.update {
+                    if (it.activeWorkspaceLocation == workspace && diffGeneration.get() == generation) it.copy(activeDiff = outcome.value ?: GitFileDiff(path = path, hunks = emptyList())) else it
                 }
+                is GitOutcome.Failure -> stateHolder.tell(SourceControlNotices.notCompared(path, placeNow()).copy(output = outcome.message))
             }
-            .onFailure { error -> stateHolder.tell(SourceControlNotices.notCompared(path, placeNow()), "git", error) }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            if (diffGeneration.get() == generation) stateHolder.tell(SourceControlNotices.notCompared(path, placeNow()), "git", error)
+        }
     }
 
     /** Holds what discarding [path] — a file, or all a folder holds — would throw away, for its confirmation. */
@@ -221,12 +222,7 @@ internal class GitWorkspaceCoordinator(
 
     fun cancelDiscard() = stateHolder.update { it.copy(pendingDiscard = null) }
 
-    /**
-     * Discards exactly the changes that were confirmed. Git is asked again
-     * first: if anything changed since the question was put — in the file, or
-     * in the folder — what the user agreed to is no longer what would be lost.
-     * The question stays, its button busy, until it is done (docs/design-and-navigation.md).
-     */
+    /** Discards only the confirmed changes, re-checking Git first (docs/design-and-navigation.md). */
     suspend fun confirmDiscard() {
         val confirmed = stateHolder.current.pendingDiscard ?: return
         try {
@@ -259,11 +255,7 @@ internal class GitWorkspaceCoordinator(
         act({ SourceControlNotices.notAborted(inProgress, it) }, { workspace -> git.abortInProgress(workspace, inProgress) })
     }
 
-    /**
-     * Runs [operation] on the open workspace's repository and reads it again. Returns null when it
-     * was done, else what went wrong in Git's words — told too, unless [quiet], as [failed] says
-     * what could not be done, where it was (read as it starts), those words its output.
-     */
+    /** Runs [operation] in the active workspace and refreshes; returns null on success, else Git's error. */
     suspend fun act(
         failed: (NoticePlace?) -> Notice,
         operation: suspend (String) -> Unit,
@@ -277,6 +269,7 @@ internal class GitWorkspaceCoordinator(
             refresh(workspace)
             onSuccess()
         }.exceptionOrNull() ?: return null
+        if (error is CancellationException) throw error
         val notice = failed(place)
         val failure = stateHolder.failureText("git", notice.title, error)
         if (!quiet) stateHolder.tell(notice.copy(output = failure.takeIf { it != notice.title }))

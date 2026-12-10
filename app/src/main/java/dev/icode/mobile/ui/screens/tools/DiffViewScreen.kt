@@ -55,7 +55,7 @@ fun DiffViewScreen(actions: NavigationActions) {
     val diff = state.activeDiff.takeUnless { state.isBusy(BusyAction.OpenDiff) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var hunkIndex by rememberSaveable(diff?.path) { mutableIntStateOf(0) }
+    var hunkIndex by rememberSaveable(diff?.path, diff?.staged, diff?.hunks?.size) { mutableIntStateOf(0) }
     // Coloured as the file's language, each hunk's sides tokenized whole (docs/editor-and-language-services.md).
     val language = diff?.let { languageOf(it.path.substringAfterLast('/'), firstLineOf(it)) }
     val sources = remember(diff) { diff?.let { diffSources(it.hunks) } }
@@ -84,6 +84,11 @@ fun DiffViewScreen(actions: NavigationActions) {
                 description = "Git does not produce a textual diff for this file.",
                 modifier = Modifier.padding(IcodeSpacing.Space6),
             )
+            diff.hunks.isEmpty() && diff.truncated -> EmptyState(
+                title = "Diff too large",
+                description = "This file's diff is too large to display inline.",
+                modifier = Modifier.padding(IcodeSpacing.Space6),
+            )
             diff.hunks.isEmpty() -> EmptyState(
                 title = "No changes",
                 description = if (diff.staged) {
@@ -97,7 +102,7 @@ fun DiffViewScreen(actions: NavigationActions) {
                 PinchToScaleText(Modifier.weight(1f)) {
                     LazyColumn(state = listState) {
                         diff.hunks.forEachIndexed { hunkAt, hunk ->
-                            item(key = "header-${hunk.header}-${hunk.newStart}") {
+                            item(key = "header-$hunkAt-${hunk.header}-${hunk.newStart}") {
                                 MonoLine(
                                     text = hunk.header,
                                     modifier = Modifier
@@ -109,7 +114,20 @@ fun DiffViewScreen(actions: NavigationActions) {
                             }
                             items(hunk.lines.size) { lineIndex ->
                                 val line = hunk.lines[lineIndex]
-                                GitDiffLineRow(line, colouring.line(sources?.places?.get(hunkAt)?.get(lineIndex), line.text), coloured = language != null)
+                                val place = sources?.places?.getOrNull(hunkAt)?.getOrNull(lineIndex)
+                                GitDiffLineRow(line, colouring.line(place, line.text), coloured = language != null)
+                            }
+                        }
+                        if (diff.truncated) {
+                            item(key = "diff-truncated") {
+                                MonoLine(
+                                    text = "Diff truncated — remaining lines omitted for responsiveness.",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(IcodeColors.Surface)
+                                        .padding(IcodeSpacing.Space3 + IcodeSpacing.Micro),
+                                    color = IcodeColors.TextSecondary,
+                                )
                             }
                         }
                     }

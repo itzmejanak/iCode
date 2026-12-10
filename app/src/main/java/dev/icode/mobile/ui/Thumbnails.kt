@@ -20,6 +20,7 @@ import dev.icode.mobile.domain.FileType
 import dev.icode.mobile.domain.FileTypes
 import dev.icode.mobile.domain.files.FilesRules
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -56,7 +57,10 @@ internal enum class ThumbnailKind {
  * it changed — and so is a file that gave none, so it is not decoded again each time it comes into view.
  */
 internal object Thumbnails {
-    private val made = LruCache<String, ImageBitmap>(KEPT)
+    private val made = object : LruCache<String, ImageBitmap>(MAX_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width.toLong() * value.height * ARGB_BYTES).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+    }
     private val failed = LruCache<String, Boolean>(KEPT_FAILED)
     private val making = Semaphore(AT_ONCE)
 
@@ -71,14 +75,18 @@ internal object Thumbnails {
     suspend fun make(context: Context, location: String, kind: ThumbnailKind, key: String): ImageBitmap? = making.withPermit {
         made.get(key)?.let { return@withPermit it }
         if (failed(key)) return@withPermit null
-        val image = runCatching {
+        val image = try {
             when (kind) {
                 ThumbnailKind.Picture -> decodeImage(context, location, SIDE_PX)
                 ThumbnailKind.Drawing -> drawing(location)
                 ThumbnailKind.Video -> ThumbnailUtils.createVideoThumbnail(File(location), Size(SIDE_PX, SIDE_PX), null).asImageBitmap()
                 ThumbnailKind.App -> appIcon(context, location)
             }
-        }.getOrNull()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
         if (image != null) made.put(key, image) else failed.put(key, true)
         image
     }
@@ -103,7 +111,7 @@ internal object Thumbnails {
         app.sourceDir = location
         app.publicSourceDir = location
         val icon = app.loadIcon(packages)
-        val side = icon.intrinsicWidth.takeIf { it > 0 } ?: SIDE_PX / 2
+        val side = (icon.intrinsicWidth.takeIf { it > 0 } ?: (SIDE_PX / 2)).coerceAtMost(SIDE_PX)
         val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         icon.setBounds(0, 0, side, side)
         icon.draw(Canvas(bitmap))
@@ -112,7 +120,8 @@ internal object Thumbnails {
 
     /** Sides at most this many pixels: sharp at a grid's tile and a chat's picture alike. */
     private const val SIDE_PX = 384
-    private const val KEPT = 200
+    private const val MAX_CACHE_BYTES = 24 * 1024 * 1024
+    private const val ARGB_BYTES = 4
     private const val KEPT_FAILED = 1000
     private const val AT_ONCE = 4
     private const val MAX_DRAWING_BYTES = 1L shl 20

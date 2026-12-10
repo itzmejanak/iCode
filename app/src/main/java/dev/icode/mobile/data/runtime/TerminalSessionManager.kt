@@ -232,10 +232,8 @@ internal class TerminalSessionManager private constructor(
                 RuntimeForegroundService.ensureRunning(context)
             }
             .onFailure { error ->
-                entry.state = entry.state.copy(
-                    status = TerminalStatus.Failed,
-                    failure = "Unable to start the terminal: ${error.message ?: error.javaClass.simpleName}",
-                )
+                records.remove(id)?.close()
+                entry.state = entry.state.copy(status = TerminalStatus.Failed, failure = "Unable to start the terminal: ${error.message ?: error.javaClass.simpleName}")
             }
         publish(selectedId = if (select) id else mutableSnapshot.value.selectedId)
         return id

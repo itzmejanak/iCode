@@ -77,8 +77,9 @@ internal fun ReportSheet(state: ReportState, modifier: Modifier, onClose: () -> 
     val policy = state.policy
     val sending = state.sending
     val busy = sending is ReportSending.Sending
-    val maxFiles = policy?.maxFiles ?: 3
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxFiles)) { uris ->
+    val maxFiles = (policy?.maxFiles ?: 3).coerceAtLeast(1)
+    // PickMultipleVisualMedia asserts maxItems > 1; the callback trims to maxFiles.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxFiles.coerceAtLeast(2))) { uris ->
         // Kept across restarts with the draft, so the grant has to outlive this activity.
         uris.forEach { runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         edit { copy(attachments = (attachments + uris.map(Uri::toString)).distinct().take(maxFiles)) }
@@ -156,7 +157,7 @@ internal fun ReportSheet(state: ReportState, modifier: Modifier, onClose: () -> 
                         Modifier.size(IcodeSizes.Tile).clip(IcodeShapes.Small).background(IcodeColors.SurfaceElevated),
                         contentAlignment = Alignment.Center,
                     ) {
-                        IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
+                        IconButton(onClick = { runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }) {
                             Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Add screenshot", tint = IcodeColors.TextSecondary)
                         }
                     }

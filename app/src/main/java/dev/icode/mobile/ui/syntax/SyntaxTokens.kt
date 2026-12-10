@@ -17,11 +17,17 @@ internal data class SyntaxSpan(val start: Int, val end: Int, val style: SyntaxSt
  * neighbours drawn alike are one span. [grammar] is the read-only thread's own (SyntaxEngine's `syntax-tokens`),
  * a [LimitedGrammar], so the line limits apply.
  */
-internal fun syntaxSpans(grammar: IGrammar, text: String, roles: SyntaxRoles = SyntaxRoles.shipped): List<SyntaxSpan> {
+internal fun syntaxSpans(
+    grammar: IGrammar,
+    text: String,
+    roles: SyntaxRoles = SyntaxRoles.shipped,
+    checkpoint: () -> Unit = {},
+): List<SyntaxSpan> {
     val spans = mutableListOf<SyntaxSpan>()
     var state: IStateStack? = null
     var offset = 0
     text.split('\n').forEach { line ->
+        checkpoint()
         val result = grammar.tokenizeLine(line, state, SyntaxLimits.LINE_TIME)
         state = result.ruleStack
         result.tokens.forEach { token ->

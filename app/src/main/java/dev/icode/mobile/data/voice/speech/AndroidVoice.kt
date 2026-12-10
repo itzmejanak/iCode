@@ -68,7 +68,7 @@ internal class AndroidVoice(context: Context, private val scope: CoroutineScope)
                 spoken()
             }
 
-            override fun onStop(utteranceId: String?, interrupted: Boolean) = Unit
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = spoken()
         })
         speech.setAudioAttributes(VoicePlayer.SPEECH)
         try {
@@ -86,6 +86,8 @@ internal class AndroidVoice(context: Context, private val scope: CoroutineScope)
             speech.stop()
             playing(false)
             throw stopped
+        } finally {
+            speech.setOnUtteranceProgressListener(null)
         }
         if (failed.get()) throw ProviderFailed(SpeechFailure.Failed)
     }

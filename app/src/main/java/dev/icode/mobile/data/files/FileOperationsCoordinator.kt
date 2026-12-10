@@ -23,6 +23,7 @@ import dev.icode.mobile.domain.files.paths
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -54,7 +55,7 @@ internal class FileOperationsCoordinator(
     private val trash = operator.trash
 
     /** An undo or a redo is running: the next waits for it. */
-    private var reversing = false
+    private val reversing = AtomicBoolean(false)
 
     /**
      * At start: what has been in Trash 30 days goes, and what was left there without its record; then
@@ -181,20 +182,28 @@ internal class FileOperationsCoordinator(
 
     /** The last change undone, or the last undone done again — once nothing it touches changed since. */
     private suspend fun reverse(undo: Boolean) {
-        if (reversing) return said("Wait for the ${if (undo) "undo" else "redo"} running to finish")
+        if (reversing.get()) return said("Wait for the ${if (undo) "undo" else "redo"} running to finish")
         val change = (if (undo) history.nextUndo else history.nextRedo) ?: return
         val reversals = change.reversals
         refusals.reversal(change)?.let { return said(it, reversals.firstOrNull()?.paths?.firstOrNull()) }
-        reversing = true
-        tasks.run(
-            task = if (undo) FileTask.Undo else FileTask.Redo,
-            subject = if (undo) change.said else change.undoneSaid,
-            paths = reversals.flatMap { it.paths },
-            keep = { steps ->
-                reversing = false
-                if (undo) history.undone(change, steps) else history.redone(change, steps)
-            },
-        ) { reverse(reversals) }
+        if (!reversing.compareAndSet(false, true)) return said("Wait for the ${if (undo) "undo" else "redo"} running to finish")
+        try {
+            tasks.run(
+                task = if (undo) FileTask.Undo else FileTask.Redo,
+                subject = if (undo) change.said else change.undoneSaid,
+                paths = reversals.flatMap { it.paths },
+                keep = { steps ->
+                    try {
+                        if (undo) history.undone(change, steps) else history.redone(change, steps)
+                    } finally {
+                        reversing.set(false)
+                    }
+                },
+            ) { reverse(reversals) }
+        } catch (failure: Throwable) {
+            reversing.set(false)
+            throw failure
+        }
     }
 
     private fun clipboard(clipboard: FileClipboard?) = stateHolder.update { it.copy(explorer = it.explorer.copy(clipboard = clipboard)) }

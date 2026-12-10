@@ -71,6 +71,7 @@ internal class EditorSyntax(
 
     fun release() {
         released = true
+        textMate = null
     }
 
     private fun usePlain() {

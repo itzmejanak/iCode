@@ -5,6 +5,7 @@ import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.BusyRules
 import dev.icode.mobile.domain.ICodeIntent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -18,6 +19,9 @@ import kotlinx.coroutines.launch
 internal class ActionTracker(private val stateHolder: ICodeStateHolder, private val scope: CoroutineScope) {
     /** How many of each run now: an action that queues repeats (a save) stays busy until its last ends. */
     private val running = HashMap<Busy, Int>()
+
+    /** Running jobs owned by [replace], keyed by action so a newer request cancels the old one. */
+    private val latest = HashMap<BusyAction, Job>()
 
     /**
      * [intent] done at once by [instant] when it makes no busy, else launched as [work]: so instant
@@ -42,6 +46,39 @@ internal class ActionTracker(private val stateHolder: ICodeStateHolder, private 
                 end(busy)
             }
         }
+    }
+
+    /**
+     * Cancels any in-flight job for [intent]'s action and runs [work] immediately, never dropping a
+     * repeat — for read-only views (diffs) whose latest selection always supersedes the previous one.
+     */
+    fun replace(intent: ICodeIntent, work: suspend () -> Unit): Job {
+        val busy = BusyRules.of(intent) ?: return scope.launch { work() }
+        val previous: Job?
+        val job: Job
+        synchronized(running) {
+            previous = latest.remove(busy.action)
+            running[busy] = (running[busy] ?: 0) + 1
+            publish()
+            job = scope.launch(start = CoroutineStart.LAZY) { work() }
+            latest[busy.action] = job
+        }
+        job.invokeOnCompletion {
+            synchronized(running) {
+                if (latest[busy.action] === job) latest.remove(busy.action)
+                val count = (running[busy] ?: 1) - 1
+                if (count <= 0) running.remove(busy) else running[busy] = count
+                publish()
+            }
+        }
+        previous?.cancel()
+        job.start()
+        return job
+    }
+
+    /** Cancels any in-flight [replace] job for [action] so superseded work stops promptly. */
+    fun cancel(action: BusyAction) {
+        synchronized(running) { latest.remove(action) }?.cancel()
     }
 
     private fun begin(busy: Busy): Boolean = synchronized(running) {

@@ -1,5 +1,6 @@
 package dev.icode.mobile.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -31,8 +32,11 @@ internal object SharedFiles {
         val file = File(location)
         val uri = handable(context, file, dispatch) ?: return
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, typeOf(file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(intent, "Open ${file.name}"))
-        dispatch(FilesIntent.Opened(location))
+        if (launchChooser(context, intent, "Open ${file.name}")) {
+            dispatch(FilesIntent.Opened(location))
+        } else {
+            dispatch(NoticeIntent.Tell(FileNotices.cannotHandOver(file.name)))
+        }
     }
 
     /**
@@ -40,6 +44,7 @@ internal object SharedFiles {
      * out is said through [dispatch], and nothing is shared.
      */
     fun share(context: Context, locations: List<String>, dispatch: (ICodeIntent) -> Unit) {
+        if (locations.isEmpty()) return
         val files = locations.map(::File)
         val uris = files.map { handable(context, it, dispatch) ?: return }
         val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
@@ -48,8 +53,21 @@ internal object SharedFiles {
         intent.setType(files.map(::typeOf).distinct().singleOrNull() ?: "*/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-        context.startActivity(Intent.createChooser(intent, "Share ${FileWords.subject(files.map { it.name })}"))
+        launchChooser(context, intent, "Share ${FileWords.subject(files.map { it.name })}")
     }
+
+    /** Shares plain text (such as a chat transcript), truncated to fit safely inside Android's Binder limit. */
+    fun shareText(context: Context, title: String, text: String) {
+        val body = if (text.length > MAX_SHARE_CHARS) text.take(MAX_SHARE_CHARS) + "\n\n[Truncated to fit Android share limit]" else text
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body)
+        launchChooser(context, send, "Share $title")
+    }
+
+    private fun launchChooser(context: Context, intent: Intent, title: String): Boolean = runCatching {
+        val chooser = Intent.createChooser(intent, title)
+        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }.isSuccess
 
     /** [file]'s URI to hand out; null, and said, when the provider does not serve it. */
     private fun handable(context: Context, file: File, dispatch: (ICodeIntent) -> Unit): Uri? =
@@ -57,4 +75,6 @@ internal object SharedFiles {
 
     /** A kind Android does not name goes to every app that takes any file. */
     private fun typeOf(file: File): String = WorkspacesProvider.mimeTypeOf(file) ?: "*/*"
+
+    private const val MAX_SHARE_CHARS = 200_000
 }

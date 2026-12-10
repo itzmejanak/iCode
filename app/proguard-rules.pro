@@ -24,3 +24,11 @@
 # Shizuku starts iCode's shell service by its class name, with either constructor
 # (docs/voice-and-phone-control.md); its tag, not its name, identifies it after R8.
 -keep class dev.icode.mobile.data.phone.shizuku.ShellUserService { <init>(...); }
+
+# Sora's tm4e native Oniguruma bridge: NativeOnigSearcher holds `List<NativeOnigRegExp> regExps`
+# solely to keep each regex alive while `long[] pointers` passes raw C++ addresses to
+# `OnigNative.regexSearchBatch(...)`. Because `NativeOnigConfig.searchInBatch` defaults to true
+# and is never mutated, R8 constant-folds batch mode, deletes the non-batch branch, and strips
+# `regExps`, letting GC finalize live `NativeOnigRegExp` objects (`onig_free` + `delete`) while
+# cached grammars still search with their freed pointers -> release-only SIGSEGV/SIGABRT.
+-keep class org.eclipse.tm4e.core.internal.oniguruma.impl.onig.** { *; }

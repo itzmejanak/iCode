@@ -43,6 +43,7 @@ import java.io.IOException
 import java.net.URI
 import java.nio.ByteBuffer
 import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -78,8 +79,16 @@ private fun MarkdownPicture(picture: MarkdownPicture, context: MarkdownContext, 
     val maxSide = with(LocalDensity.current) { most.roundToPx() }
     val key = href?.let { "$maxSide:$it" }
     val bitmap by produceState(key?.let(pictures::get), key) {
-        if (value == null && loads != null && key != null) {
-            value = withContext(Dispatchers.IO) { runCatching { decode(loads, maxSide) }.getOrNull() }?.also { pictures.put(key, it) }
+        if (value == null && loads != null && key != null && maxSide > 0) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    decode(loads, maxSide)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    null
+                }
+            }?.also { pictures.put(key, it) }
         }
     }
     val target = when (val link = picture.link) {
@@ -93,7 +102,7 @@ private fun MarkdownPicture(picture: MarkdownPicture, context: MarkdownContext, 
     }
     val opens = if (target == null) Modifier else Modifier.clickable(onClickLabel = "Open the picture") { context.open(target) }
     val drawn = bitmap
-    if (drawn != null) {
+    if (drawn != null && drawn.width > 0 && drawn.height > 0) {
         val width = min(min(drawn.width.dp, image.width?.dp ?: most), most)
         Image(
             drawn,
@@ -147,7 +156,8 @@ private fun download(url: String): ByteArray {
 
 /** Pictures decoded, by size and source, up to [PICTURES_BYTES] of them. */
 private val pictures = object : LruCache<String, ImageBitmap>(PICTURES_BYTES) {
-    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * ARGB_BYTES
+    override fun sizeOf(key: String, value: ImageBitmap) =
+        (value.width.toLong() * value.height * ARGB_BYTES).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
 }
 
 private const val PICTURES_BYTES = 32 * 1024 * 1024

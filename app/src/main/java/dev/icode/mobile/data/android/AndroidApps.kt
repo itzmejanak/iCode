@@ -15,9 +15,12 @@ import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.Severity
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** An Android app's run, started: its build's process, and what follows the build, for the caller to run. */
 internal class AndroidRun(val process: ManagedProcess, val follow: suspend () -> Unit)
@@ -73,7 +76,7 @@ internal class AndroidApps(
         val ended = stateHolder.snapshot.map { snapshot -> snapshot.processes.firstOrNull { it.id == process.id }?.state }
             .first { it != ManagedProcessState.Running } as? ManagedProcessState.Ended
         val log = File(layout.rootfs, execution.processes.logOf(process.id).removePrefix("/"))
-        val output = if (log.isFile) log.readText() else ""
+        val output = withContext(Dispatchers.IO) { readLogTail(log) }
         val issues = GradleIssues.parse(output, directory)
         problems(project, issues)
         if (ended?.stopped == true) return
@@ -103,5 +106,24 @@ internal class AndroidApps(
         if (it.activeWorkspaceLocation == project.workspace) it.copy(diagnostics = issues) else it
     }
 
+    private fun readLogTail(log: File): String {
+        if (!log.isFile) return ""
+        val length = log.length()
+        if (length <= 0L) return ""
+        val start = (length - MAX_LOG_BYTES).coerceAtLeast(0L)
+        return runCatching {
+            RandomAccessFile(log, "r").use { raf ->
+                raf.seek(start)
+                val bytes = ByteArray((length - start).toInt())
+                raf.readFully(bytes)
+                bytes.decodeToString()
+            }
+        }.getOrDefault("")
+    }
+
     private fun refuse(reason: String): Result<AndroidRun> = Result.failure(IOException(reason))
+
+    private companion object {
+        const val MAX_LOG_BYTES = 2 * 1024 * 1024
+    }
 }

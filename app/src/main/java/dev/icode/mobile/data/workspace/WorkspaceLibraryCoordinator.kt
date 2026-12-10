@@ -21,6 +21,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,14 +124,20 @@ internal class WorkspaceLibraryCoordinator(
     /** A workspace renamed: its place in the list and saved session follow. */
     suspend fun relocate(from: String, to: String) {
         runCatching { store.relocate(from, to) }
-            .onFailure { error -> stateHolder.tell(WorkspaceNotices.historyNotMoved(to), "workspace", error) }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                stateHolder.tell(WorkspaceNotices.historyNotMoved(to), "workspace", error)
+            }
         refresh()
     }
 
     /** A workspace deleted: what was kept about it goes. */
     suspend fun forget(location: String) {
         runCatching { store.forget(location) }
-            .onFailure { error -> stateHolder.tell(WorkspaceNotices.historyNotCleared(location), "workspace", error) }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                stateHolder.tell(WorkspaceNotices.historyNotCleared(location), "workspace", error)
+            }
         refresh()
     }
 
@@ -249,6 +256,7 @@ internal class WorkspaceLibraryCoordinator(
             stateHolder.tell(StorageNotices.cacheCleared(removed))
             refreshStorage()
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(StorageNotices.cacheNotCleared(), "storage", error)
         }
     }
@@ -258,7 +266,10 @@ internal class WorkspaceLibraryCoordinator(
     /** Kept as it changes, so a process Android ends can reopen the same workspace and tabs. */
     suspend fun saveSession(session: StoredSession?) {
         runCatching { store.saveSession(session) }
-            .onFailure { error -> stateHolder.tell(WorkspaceNotices.sessionNotKept(), "workspace", error) }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                stateHolder.tell(WorkspaceNotices.sessionNotKept(), "workspace", error)
+            }
     }
 
     /** The workspace [location] lies in, when it is there; null for anything outside the workspaces. */

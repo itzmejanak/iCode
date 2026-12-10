@@ -15,23 +15,27 @@ import dev.icode.mobile.domain.LanguageHighlights
 import dev.icode.mobile.domain.OpenDocument
 import dev.icode.mobile.domain.WorkspacePreferences
 
-/** Per-document Sora views preserve each tab's undo, caret, scroll and fold state. */
+/** Per-document Sora views preserve recent tabs' undo, caret, scroll and fold state while bounding native editor memory. */
 class CodeEditorSessions(
     private val context: Context,
     /** The language servers' semantic tokens, for every editor (docs/editor-and-language-services.md). */
     private val highlights: LanguageHighlights = LanguageHighlights.None,
+    private val maxSessions: Int = MAX_LIVE_SESSIONS,
 ) {
-    private val sessions = mutableMapOf<String, CodeEditorSession>()
+    private val sessions = LinkedHashMap<String, CodeEditorSession>(maxSessions + 1, 0.75f, true)
     private var preferences = WorkspacePreferences()
     private var palette = IcodePalette.Dark
 
-    fun get(location: String): CodeEditorSession =
-        sessions.getOrPut(location) {
+    fun get(location: String): CodeEditorSession {
+        val session = sessions.getOrPut(location) {
             CodeEditorSession(context, palette, highlights).also {
                 it.applyPreferences(preferences)
                 it.applyPalette(palette)
             }
         }
+        evictOverflow(keep = location)
+        return session
+    }
 
     fun applyPreferences(next: WorkspacePreferences) {
         preferences = next
@@ -49,11 +53,26 @@ class CodeEditorSessions(
     fun releaseClosed(openLocations: Set<String>) {
         val closed = sessions.keys.filterNot { it in openLocations }
         closed.forEach { location -> sessions.remove(location)?.release() }
+        evictOverflow()
     }
 
     fun releaseAll() {
         sessions.values.forEach { it.release() }
         sessions.clear()
+    }
+
+    private fun evictOverflow(keep: String? = null) {
+        if (sessions.size <= maxSessions) return
+        val victims = sessions.entries
+            .filter { (key, value) -> key != keep && value.editor.parent == null }
+            .take(sessions.size - maxSessions)
+            .map { it.key }
+        victims.forEach { key -> sessions.remove(key)?.release() }
+    }
+
+    companion object {
+        /** Keeps active tabs instant without pinning unbounded Sora views and TextMate grammars in memory. */
+        const val MAX_LIVE_SESSIONS = 6
     }
 }
 

@@ -131,6 +131,8 @@ internal class JsonRpcConnection(
             end(null)
         } catch (failure: Exception) {
             end(failure)
+        } finally {
+            runCatching { reader.close() }
         }
     }
 

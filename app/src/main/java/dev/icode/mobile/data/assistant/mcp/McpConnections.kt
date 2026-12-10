@@ -11,9 +11,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The MCP servers' connections (docs/assistant-and-mcp.md): each started when it is wanted — once, all who
@@ -48,13 +51,14 @@ internal class McpConnections(
     /** [server]'s connection, started if it is not: null when it cannot be. */
     fun ensure(server: McpServer): Deferred<McpConnection?> = synchronized(lock) {
         connections[server.id]?.let { return CompletableDeferred(it) }
-        starting[server.id] ?: scope.async { connect(server) }.also { starting[server.id] = it }
+        starting[server.id]?.takeIf { it.isActive } ?: scope.async { connect(server) }.also { starting[server.id] = it }
     }
 
     /** Connects [server]; a 401 renews its sign-in once, if it has one, before it asks for one. */
     private suspend fun connect(server: McpServer, renewed: Boolean = false): McpConnection? {
-        fun failed(words: String?) = done(server.id, null, McpServerState(McpStatus.Failed, words))
-        if (!workspaces.trusted(server)) return done(server.id, null, McpServerState(McpStatus.Trust, "Trust it to start it: it comes from this workspace's .mcp.json"))
+        val myJob = currentCoroutineContext()[Job]
+        suspend fun failed(words: String?) = done(server.id, myJob, null, McpServerState(McpStatus.Failed, words))
+        if (!workspaces.trusted(server)) return done(server.id, myJob, null, McpServerState(McpStatus.Trust, "Trust it to start it: it comes from this workspace's .mcp.json"))
         if (server.transport is McpTransport.Local && !runtimeInstalled()) return failed("Needs the Linux runtime")
         val (ready, values) = try {
             workspaces.resolve(server, store.reveal(server))
@@ -62,34 +66,41 @@ internal class McpConnections(
             return failed(unset.message)
         }
         values.firstOrNull { it.value == null }?.let { return failed("Enter a value for ${it.name}") }
-        set(server.id, McpServerState(McpStatus.Starting))
+        if (synchronized(lock) { starting[server.id] === myJob }) set(server.id, McpServerState(McpStatus.Starting))
         val connection = McpConnection(ready, scope, local, remote, values, { signIn.authorization(server) }, this)
         return try {
             connection.connect()
-            done(server.id, connection, McpTool.state(connection))
+            done(server.id, myJob, connection, McpTool.state(connection))
         } catch (stopped: CancellationException) {
-            connection.close()
-            synchronized(lock) { starting.remove(server.id) }
+            withContext(NonCancellable) { connection.close() }
+            synchronized(lock) { if (starting[server.id] === myJob) starting.remove(server.id) }
             throw stopped
         } catch (failure: Exception) {
-            connection.close()
+            withContext(NonCancellable) { connection.close() }
             val words = McpFailures.of(failure, server.name, (server.transport as? McpTransport.Remote)?.url, local?.tail(server.id).orEmpty())
             if (words == McpFailures.SIGN_IN && !renewed && signIn.renew(server)) return connect(server, renewed = true)
-            done(server.id, null, McpServerState(if (words == McpFailures.SIGN_IN) McpStatus.SignIn else McpStatus.Failed, words))
+            done(server.id, myJob, null, McpServerState(if (words == McpFailures.SIGN_IN) McpStatus.SignIn else McpStatus.Failed, words))
         }
     }
 
-    private fun done(id: String, connection: McpConnection?, state: McpServerState): McpConnection? {
-        synchronized(lock) {
+    private suspend fun done(id: String, myJob: Job?, connection: McpConnection?, state: McpServerState): McpConnection? {
+        val current = synchronized(lock) {
+            if (starting[id] !== myJob) return@synchronized false
             starting.remove(id)
             if (connection != null) connections[id] = connection
+            true
+        }
+        if (!current) {
+            withContext(NonCancellable) { connection?.close() }
+            return null
         }
         set(id, state)
         return connection
     }
 
     suspend fun stop(id: String) {
-        val connection = synchronized(lock) { starting.remove(id)?.cancel(); connections.remove(id) }
+        val (pending, connection) = synchronized(lock) { starting.remove(id) to connections.remove(id) }
+        pending?.cancel()
         connection?.close()
         set(id, McpServerState(McpStatus.Off))
     }
@@ -108,16 +119,18 @@ internal class McpConnections(
 
     /** A turn started: nothing stops for idling. */
     fun wanted() {
-        idling?.cancel()
+        synchronized(lock) { idling.also { idling = null } }?.cancel()
     }
 
     /** The turn ended: local servers stop once idle [IDLE_MILLIS]. */
     fun idle() {
-        idling?.cancel()
-        idling = scope.launch {
+        val previous = synchronized(lock) { idling }
+        previous?.cancel()
+        val next = scope.launch {
             delay(IDLE_MILLIS)
             synchronized(lock) { connections.values.filter { it.server.transport is McpTransport.Local } }.forEach { stop(it.server.id) }
         }
+        synchronized(lock) { idling = next }
     }
 
     override fun toolsChanged(connection: McpConnection) = set(connection.server.id, McpTool.state(connection))

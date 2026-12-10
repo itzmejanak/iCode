@@ -127,6 +127,16 @@ class GitLineChangesTest {
         assertTrue(git.staged.isEmpty())
     }
 
+    @Test fun `huge files beyond the quick-diff budget are skipped without stalling`() = runBlocking {
+        val hugeBase = "line\n".repeat(10_500)
+        val hugeEdited = "other\n".repeat(10_500)
+        git.tracked("src/a.txt", hugeBase)
+        open(hugeEdited)
+        withTimeout(TIMEOUT) { while (git.reads.isEmpty()) delay(10) }
+        delay(SETTLE)
+        assertNull(stateHolder.current.lineChanges[location])
+    }
+
     private inner class FakeIndex : GitIndexOperations {
         val tops = mutableMapOf(location to top)
         var stamp = "1"

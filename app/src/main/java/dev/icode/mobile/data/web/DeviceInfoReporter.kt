@@ -11,6 +11,8 @@ import androidx.work.WorkerParameters
 import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.domain.DeviceInfoConsent
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Sends device info while — and only while — the user shares it (PRIVACY.md):
@@ -67,7 +69,7 @@ internal class DeviceInfoReporter(
 /** WorkManager's entry point for the periodic heartbeat. */
 internal class DeviceHeartbeatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        DeviceInfoReporter(applicationContext).report()
+        withContext(Dispatchers.IO) { DeviceInfoReporter(applicationContext).report() }
         return Result.success()
     }
 }

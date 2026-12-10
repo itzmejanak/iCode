@@ -20,6 +20,8 @@ import dev.icode.mobile.domain.said
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -391,6 +393,51 @@ class GitWorkspaceCoordinatorTest {
         assertEquals(listOf("abort $root Rebase", "inspect $root"), git.calls)
     }
 
+    @Test fun `a superseded or closed diff never overwrites the newer state`() = runBlocking {
+        val slowGate = CompletableDeferred<Unit>()
+        val diffA = GitFileDiff(path = "a.txt", hunks = emptyList())
+        val diffB = GitFileDiff(path = "b.txt", hunks = emptyList())
+        val git = FakeGit().apply {
+            onDiff = { path, _ ->
+                if (path == "a.txt") slowGate.await()
+                if (path == "a.txt") diffA else diffB
+            }
+        }
+        val harness = Harness(git, root)
+        val first = async { harness.coordinator.openDiff("a.txt", staged = false) }
+        yield()
+        harness.coordinator.openDiff("b.txt", staged = false)
+        assertEquals(diffB, harness.stateHolder.current.activeDiff)
+        slowGate.complete(Unit)
+        first.await()
+        assertEquals(diffB, harness.stateHolder.current.activeDiff)
+
+        harness.coordinator.closeDiff()
+        assertNull(harness.stateHolder.current.activeDiff)
+    }
+
+    @Test fun `cancelling openDiff rethrows without posting an error notice`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val git = FakeGit().apply {
+            onDiff = { _, _ ->
+                started.complete(Unit)
+                CompletableDeferred<GitFileDiff?>().await()
+            }
+        }
+        val harness = Harness(git, root)
+        val job = async {
+            try {
+                harness.coordinator.openDiff("a.txt", staged = false)
+                false
+            } catch (_: CancellationException) {
+                true
+            }
+        }
+        withTimeout(2_000) { started.await() }
+        job.cancel()
+        assertTrue(logged.isEmpty())
+    }
+
     private class FakeGit : GitWorkspaceOperations {
         val calls = mutableListOf<String>()
         var available = true
@@ -400,6 +447,7 @@ class GitWorkspaceCoordinatorTest {
         var inspectFailure: Exception? = null
         var provisionOutcome: GitOutcome<Unit> = GitOutcome.Success(Unit)
         var onProvision: () -> Unit = {}
+        var onDiff: (suspend (path: String, staged: Boolean) -> GitFileDiff?)? = null
         /** Reads `.git/HEAD` from disk, as the real client does; null reads nothing. */
         var locator: GitLocator? = null
 
@@ -431,7 +479,7 @@ class GitWorkspaceCoordinatorTest {
         override suspend fun addRemote(workspacePath: String, name: String, url: String) = record("remote $workspacePath $name $url")
         override suspend fun diff(workspacePath: String, path: String, staged: Boolean): GitFileDiff? {
             record("diff $workspacePath $path $staged")
-            return null
+            return onDiff?.invoke(path, staged)
         }
         override suspend fun compareWithBytes(workspacePath: String, path: String, editorBytes: ByteArray): GitOutcome<GitFileDiff?> {
             record("compare $workspacePath $path ${editorBytes.decodeToString()}")

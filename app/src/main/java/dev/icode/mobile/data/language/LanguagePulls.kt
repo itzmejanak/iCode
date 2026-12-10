@@ -48,6 +48,12 @@ internal class LanguagePulls(private val scope: CoroutineScope, private val diag
         resultIds.keys.removeAll { it.startsWith(prefix) }
     }
 
+    /** The workspace is switching: every pull stops and no cached result ID survives. */
+    fun clear() {
+        jobs.keys.toList().forEach { jobs.remove(it)?.cancel() }
+        resultIds.clear()
+    }
+
     private companion object {
         const val PULL_MILLIS = 15_000L
     }

@@ -85,4 +85,18 @@ class LimitedGrammarTest {
         limited.tokenizeLine2("a", null, Duration.ofMillis(5))
         assertEquals(listOf(SyntaxLimits.LINE_TIME, SyntaxLimits.LINE_TIME, SyntaxLimits.LINE_TIME, Duration.ofMillis(5)), asked)
     }
+
+    @Test fun `a long line does not crash when the grammar returns empty tokens for an empty line`() {
+        val inner = js()
+        val sparse = object : IGrammar by inner {
+            override fun tokenizeLine2(lineText: String, prevState: IStateStack?, timeLimit: Duration?): ITokenizeLineResult<IntArray> =
+                if (lineText.isEmpty()) object : ITokenizeLineResult<IntArray> {
+                    override fun getTokens(): IntArray = IntArray(0)
+                    override fun getRuleStack(): IStateStack? = prevState
+                    override fun isStoppedEarly(): Boolean = true
+                } else inner.tokenizeLine2(lineText, prevState, timeLimit)
+        }
+        val result = LimitedGrammar(sparse).tokenizeLine2("x".repeat(SyntaxLimits.LINE_CHARS + 50), null, null)
+        assertTrue(result.tokens.size % 2 == 0)
+    }
 }

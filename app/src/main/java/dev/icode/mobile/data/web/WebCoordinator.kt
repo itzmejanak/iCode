@@ -11,6 +11,8 @@ import dev.icode.mobile.domain.ReportSending
 import dev.icode.mobile.domain.ReportState
 import dev.icode.mobile.domain.UpdateCheck
 import dev.icode.mobile.domain.WebIntent
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,6 +28,8 @@ internal class WebCoordinator(
     private val reporter = DeviceInfoReporter(context.applicationContext, prefs, client)
     private val reports = ReportSender(context.applicationContext, client)
     private val notices = NoticeStore.get(context)
+    private val sendingReport = AtomicBoolean(false)
+    private val checkingUpdate = AtomicBoolean(false)
 
     /** Publishes what is known offline, then refreshes from the site. */
     fun start() {
@@ -83,25 +87,30 @@ internal class WebCoordinator(
     }
 
     private fun sendReport() {
-        val state = stateHolder.current.web.report
-        if (state.sending is ReportSending.Sending) return
-        val failed = { reason: String -> updateReport { it.copy(sending = ReportSending.Failed(reason)) } }
-        if (!client.configured) return failed("Reports are not available in this build")
-        updateReport { it.copy(sending = ReportSending.Sending("Connecting…")) }
-        val policy = state.policy ?: runCatching { client.reportPolicy() }.getOrNull()
-            ?: return failed("Couldn't reach the iCode website — your report is saved, try again")
-        if (!policy.enabled) return failed("Reports are closed right now")
-        runCatching {
-            reports.send(state.draft, policy) { step -> updateReport { it.copy(sending = ReportSending.Sending(step)) } }
-        }.fold(
-            onSuccess = { number ->
-                prefs.reportDraft = ReportDraft()
-                updateReport { it.copy(draft = ReportDraft(), policy = policy, sending = ReportSending.Sent(number)) }
-            },
-            onFailure = { e ->
-                failed((e as? ICodeWebClient.WebException)?.message ?: "Couldn't send — your report is saved, try again")
-            },
-        )
+        if (!sendingReport.compareAndSet(false, true)) return
+        try {
+            val state = stateHolder.current.web.report
+            val failed = { reason: String -> updateReport { it.copy(sending = ReportSending.Failed(reason)) } }
+            if (!client.configured) return failed("Reports are not available in this build")
+            updateReport { it.copy(sending = ReportSending.Sending("Connecting…")) }
+            val policy = state.policy ?: runCatching { client.reportPolicy() }.getOrNull()
+                ?: return failed("Couldn't reach the iCode website — your report is saved, try again")
+            if (!policy.enabled) return failed("Reports are closed right now")
+            runCatching {
+                reports.send(state.draft, policy) { step -> updateReport { it.copy(sending = ReportSending.Sending(step)) } }
+            }.fold(
+                onSuccess = { number ->
+                    prefs.reportDraft = ReportDraft()
+                    updateReport { it.copy(draft = ReportDraft(), policy = policy, sending = ReportSending.Sent(number)) }
+                },
+                onFailure = { e ->
+                    if (e is CancellationException) throw e
+                    failed((e as? ICodeWebClient.WebException)?.message ?: "Couldn't send — your report is saved, try again")
+                },
+            )
+        } finally {
+            sendingReport.set(false)
+        }
     }
 
     private fun refreshConfig() {
@@ -131,7 +140,9 @@ internal class WebCoordinator(
      * One already kept, or one the user deleted, is left alone.
      */
     private suspend fun refreshNotices() {
-        val fresh = runCatching { client.notices() }.getOrNull()?.filterNot { notices.knows(it.id) } ?: return
+        val fresh = runCatching { client.notices() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()?.filterNot { notices.knows(it.id) } ?: return
         fresh.sortedBy { it.at }.forEach { notice ->
             notices.add(notice)
             stateHolder.emit(ICodeEffect.Told(notice))
@@ -143,21 +154,29 @@ internal class WebCoordinator(
         client.updates && System.currentTimeMillis() - prefs.lastUpdateCheckAt >= prefs.checkIntervalHours * 3_600_000L
 
     private fun checkForUpdates() {
-        stateHolder.update { it.copy(web = it.web.copy(update = UpdateCheck.Checking)) }
-        val result = if (!client.updates) {
-            UpdateCheck.Failed("Updates are not available in this build")
-        } else {
-            runCatching { client.latestRelease() }.fold(
-                onSuccess = { latest ->
-                    val release = latest.release
-                    if (release == null || !latest.updateAvailable) UpdateCheck.UpToDate
-                    else UpdateCheck.Available(release.versionName, release.downloadUrl, release.sha256, latest.updateRequired)
-                },
-                onFailure = { UpdateCheck.Failed("Couldn't reach the iCode website") },
-            )
+        if (!checkingUpdate.compareAndSet(false, true)) return
+        try {
+            stateHolder.update { it.copy(web = it.web.copy(update = UpdateCheck.Checking)) }
+            val result = if (!client.updates) {
+                UpdateCheck.Failed("Updates are not available in this build")
+            } else {
+                runCatching { client.latestRelease() }.fold(
+                    onSuccess = { latest ->
+                        val release = latest.release
+                        if (release == null || !latest.updateAvailable) UpdateCheck.UpToDate
+                        else UpdateCheck.Available(release.versionName, release.downloadUrl, release.sha256, latest.updateRequired)
+                    },
+                    onFailure = {
+                        if (it is CancellationException) throw it
+                        UpdateCheck.Failed("Couldn't reach the iCode website")
+                    },
+                )
+            }
+            if (result !is UpdateCheck.Failed) prefs.lastUpdateCheckAt = System.currentTimeMillis()
+            stateHolder.update { it.copy(web = it.web.copy(update = result)) }
+        } finally {
+            checkingUpdate.set(false)
         }
-        if (result !is UpdateCheck.Failed) prefs.lastUpdateCheckAt = System.currentTimeMillis()
-        stateHolder.update { it.copy(web = it.web.copy(update = result)) }
     }
 
     private fun setConsent(shared: Boolean) {

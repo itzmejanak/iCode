@@ -28,10 +28,21 @@ internal object PhoneCapture {
         try {
             val result = take(service) ?: return null
             last = SystemClock.uptimeMillis()
-            val hardware = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
-            result.hardwareBuffer.close()
-            val full = hardware?.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-            return shrink(full)
+            val full = try {
+                val hardware = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                try {
+                    hardware?.copy(Bitmap.Config.ARGB_8888, false)
+                } finally {
+                    hardware?.recycle()
+                }
+            } finally {
+                result.hardwareBuffer.close()
+            } ?: return null
+            return try {
+                shrink(full)
+            } finally {
+                full.recycle()
+            }
         } finally {
             if (hide) service.overlays?.showAfterCapture()
         }
@@ -40,12 +51,20 @@ internal object PhoneCapture {
     /** [full] at the model's size, as JPEG. */
     fun shrink(full: Bitmap): PhoneShot {
         val scale = PhoneShot.scaleFor(full.width, full.height)
-        val small = if (scale < 1f) Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true) else full
-        val jpeg = ByteArrayOutputStream().use { out ->
-            small.compress(Bitmap.CompressFormat.JPEG, PhoneShot.QUALITY, out)
-            out.toByteArray()
+        val small = if (scale < 1f) {
+            Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true)
+        } else {
+            full
         }
-        return PhoneShot(jpeg, small.width, small.height, scale)
+        return try {
+            val jpeg = ByteArrayOutputStream().use { out ->
+                small.compress(Bitmap.CompressFormat.JPEG, PhoneShot.QUALITY, out)
+                out.toByteArray()
+            }
+            PhoneShot(jpeg, small.width, small.height, scale)
+        } finally {
+            if (small !== full) small.recycle()
+        }
     }
 
     private suspend fun take(service: AccessibilityService): AccessibilityService.ScreenshotResult? =

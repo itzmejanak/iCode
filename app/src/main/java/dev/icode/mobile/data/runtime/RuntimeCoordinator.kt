@@ -79,7 +79,10 @@ internal class RuntimeCoordinator(
                 stateHolder.update { it.copy(runtimeDetails = facts.copy(rootfsSize = it.runtimeDetails.rootfsSize)) }
                 val size = inspector.rootfsSize()
                 stateHolder.update { it.copy(runtimeDetails = it.runtimeDetails.copy(rootfsSize = size)) }
-            }.onFailure { BackendLog.w("runtime", "Runtime inspection failed", it) }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                BackendLog.w("runtime", "Runtime inspection failed", error)
+            }
         }
     }
 

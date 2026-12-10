@@ -30,6 +30,7 @@ internal class GpgBridge(private val stateHolder: ICodeStateHolder, private val 
     private val agents = mutableListOf<RuntimeProcess>()
     private val lock = Any()
     private var observer: FileObserver? = null
+    private var active = false
 
     // From the start it follows the runtime: requests are read while it is ready, and a rebuild ends the agent first.
     init {
@@ -54,6 +55,8 @@ internal class GpgBridge(private val stateHolder: ICodeStateHolder, private val 
      * the script has handed over since is read.
      */
     private fun watch(fresh: Boolean): Unit = synchronized(lock) {
+        if (!fresh && !active) return
+        active = true
         observer?.stopWatching()
         directory.mkdirs()
         if (fresh) directory.listFiles().orEmpty().forEach(File::delete)
@@ -70,6 +73,7 @@ internal class GpgBridge(private val stateHolder: ICodeStateHolder, private val 
     /** The runtime is being rebuilt: what waits on an answer is told no, and the agent ends. */
     private fun stop() {
         synchronized(lock) {
+            active = false
             observer?.stopWatching()
             observer = null
         }

@@ -18,6 +18,7 @@ import dev.icode.mobile.domain.notices.NoticePlaces
 import dev.icode.mobile.domain.notices.SourceControlNotices
 import dev.icode.mobile.domain.SigningIntent
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 
 /**
  * Who commits and how Git reaches a remote: the author identity, the
@@ -66,6 +67,7 @@ internal class GitAuthCoordinator(
             activeRoot()?.let { refreshRepository(it) }
             refresh()
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(GitNotices.identityNotSaved(), "git", error)
         }
     }
@@ -79,6 +81,7 @@ internal class GitAuthCoordinator(
             refreshRepository(workspace)
             refresh()
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(GitNotices.identityNotReset(NoticePlaces.git(stateHolder.current)), "git", error)
         }
     }
@@ -87,6 +90,7 @@ internal class GitAuthCoordinator(
         runCatching {
             credentials.saveHttps(host, username, token)
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(GitNotices.tokenNotSaved(host), "git", error)
         }
         refresh()
@@ -96,6 +100,7 @@ internal class GitAuthCoordinator(
         runCatching {
             credentials.clearHttpsCredentials()
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(GitNotices.tokenNotRemoved(), "git", error)
         }
         refresh()
@@ -151,7 +156,10 @@ internal class GitAuthCoordinator(
     }
 
     private suspend fun configureSigning(change: suspend () -> Unit) {
-        runCatching { change() }.onFailure { error -> stateHolder.tell(GitNotices.signingNotChanged(), "git", error) }
+        runCatching { change() }.onFailure { error ->
+            if (error is CancellationException) throw error
+            stateHolder.tell(GitNotices.signingNotChanged(), "git", error)
+        }
         refresh()
     }
 

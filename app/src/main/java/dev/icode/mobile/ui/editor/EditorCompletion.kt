@@ -31,6 +31,7 @@ internal class CompletingLanguage(private val inner: Language, private val edito
 
     override fun requireAutoComplete(content: ContentReference, position: CharPosition, publisher: CompletionPublisher, extraArguments: Bundle) {
         val completer = editor.completer ?: return inner.requireAutoComplete(content, position, publisher, extraArguments)
+        if (position.line !in 0 until content.lineCount) return
         val line = content.getLine(position.line)
         val prefix = EditorCompletionRules.prefixOf(line, position.column)
         val items = try {
@@ -74,14 +75,15 @@ internal class LanguageCompletion(
         // The server's range ends where the caret was asked about; what was typed since goes too.
         val end = maxOf(item.edit?.let { text.indexOf(it.range.end) } ?: caret, caret)
         val shift = applyElsewhere(text, item.additionalEdits, start, end)
-        val at = start + shift
+        val at = (start + shift).coerceIn(0, text.length)
+        val safeEnd = (end + shift).coerceIn(at, text.length)
         val insert = item.edit?.newText ?: item.insertText
         val snippet = if (item.snippet) runCatching { CodeSnippetParser.parse(insert) }.getOrNull() else null
         if (snippet != null) {
-            text.delete(at, end + shift)
+            text.delete(at, safeEnd)
             editor.snippetController.startSnippet(at, snippet)
         } else {
-            text.replace(at, end + shift, if (item.snippet) EditorCompletionRules.plain(insert) else insert)
+            text.replace(at, safeEnd, if (item.snippet) EditorCompletionRules.plain(insert) else insert)
         }
         if (item.resolvable && item.additionalEdits.isEmpty()) resolveImports(editor, text, at)
     }
@@ -97,7 +99,7 @@ internal class LanguageCompletion(
             val imports = resolved?.additionalEdits.orEmpty()
             if (imports.isEmpty()) return@Thread
             editor.post {
-                if (text.documentVersion != version) return@post
+                if (editor.isReleased || text.documentVersion != version) return@post
                 text.beginBatchEdit()
                 try {
                     applyElsewhere(text, imports.filter { text.indexOf(it.range.end) <= insertedAt }, insertedAt, insertedAt)

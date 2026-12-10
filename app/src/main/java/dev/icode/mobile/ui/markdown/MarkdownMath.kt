@@ -111,7 +111,9 @@ private fun DrawScope.drawMath(layout: MathLayout, size: Float, ink: Color, type
     fun px(em: Double) = (em * size).toFloat()
     layout.items.forEach { item ->
         when (item) {
-            is MathItem.Glyph -> drawGlyph(String(Character.toChars(item.codePoint)), px(item.x), px(item.y), (size * item.scale).toFloat(), typeface(item.font), color(item.color))
+            is MathItem.Glyph -> if (Character.isValidCodePoint(item.codePoint)) {
+                drawGlyph(String(Character.toChars(item.codePoint)), px(item.x), px(item.y), (size * item.scale).toFloat(), typeface(item.font), color(item.color))
+            }
             is MathItem.Line -> {
                 val thickness = max(MIN_RULE_PX, px(item.thickness))
                 if (item.dashed) {

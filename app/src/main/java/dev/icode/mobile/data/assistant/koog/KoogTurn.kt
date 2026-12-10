@@ -81,9 +81,7 @@ internal object KoogTurn {
                 try {
                     stream?.invoke(this) ?: requestLLM()
                 } catch (refused: Exception) {
-                    // A model said to see that cannot (owner's request, 2026-11-04): the screen goes,
-                    // the model is told, and it goes on with the screen's text.
-                    if (screen == null || !KoogFailures.refusesPictures(refused)) throw refused
+                    if (refused is CancellationException || screen == null || !KoogFailures.refusesPictures(refused)) throw refused
                     rewritePrompt { prompt -> prompt.withMessages { messages -> messages.map(::withoutScreens).withLastNote(PICTURE_REFUSED) } }
                     picturesRefused()
                     stream?.invoke(this) ?: requestLLM()
@@ -263,18 +261,16 @@ internal object KoogTurn {
             filtered = KoogHistory.filtered(response)
             KoogHistory.tokens(response)?.let(events::used)
             val reply = KoogHistory.reply(response, tools) { "icode-" + UUID.randomUUID() }
-            open.clear()
-            open.addAll(reply.calls)
+            synchronized(open) { open.clear(); open.addAll(reply.calls) }
             if (reply.text.isNotEmpty() || reply.calls.isNotEmpty() || reply.reasoning.isNotEmpty()) events.replied(reply)
         }
 
         fun calling(id: String?) {
-            callOf(id)?.let(events::calling)
+            synchronized(open) { callOf(id) }?.let(events::calling)
         }
 
         fun answered(id: String?, output: String, failed: Boolean) {
-            val call = callOf(id) ?: return
-            open.remove(call)
+            val call = synchronized(open) { callOf(id)?.also(open::remove) } ?: return
             events.answered(AssistantResult(call.id, call.tool, output, failed))
         }
 

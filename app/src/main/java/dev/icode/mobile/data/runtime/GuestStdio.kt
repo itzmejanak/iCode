@@ -3,6 +3,8 @@ package dev.icode.mobile.data.runtime
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -71,11 +73,14 @@ internal class GuestStdio(
          * SIGTERM, then SIGKILL, [GRACE_MILLIS] apart.
          */
         override suspend fun stop(closeInput: suspend () -> Unit) {
-            runCatching { closeInput() }
-            if (withTimeoutOrNull(GRACE_MILLIS) { ended.await() } != null) return
-            process.sendSignal(PosixSignal.TERM)
-            if (withTimeoutOrNull(GRACE_MILLIS) { ended.await() } != null) return
-            process.destroy()
+            try {
+                runCatching { closeInput() }
+                if (withTimeoutOrNull(GRACE_MILLIS) { ended.await() } != null) return
+                process.sendSignal(PosixSignal.TERM)
+                withTimeoutOrNull(GRACE_MILLIS) { ended.await() }
+            } finally {
+                process.destroy()
+            }
         }
 
         override fun kill() = process.destroy()
@@ -101,17 +106,42 @@ internal class GuestStdio(
             workingDirectory = layout.runtimeRoot.absolutePath,
         )
         val ended = CompletableDeferred<Int>()
-        scope.launch(Dispatchers.IO) { ended.complete(process.waitFor()) }
+        scope.launch(Dispatchers.IO) {
+            try {
+                ended.complete(process.waitFor())
+            } finally {
+                // Close stdin on exit without disturbing buffered stdout draining.
+                runCatching { process.input.close() }
+            }
+        }
         return Started(process, ended)
     }
 
-    override fun tail(id: String, lines: Int): List<String> =
-        runCatching { log(id).readLines().takeLast(lines) }.getOrDefault(emptyList())
+    override fun tail(id: String, lines: Int): List<String> = readTailLines(log(id), lines)
 
     private fun log(id: String) = File(layout.rootfs, "${logs.removePrefix("/")}/$id.log")
 
     companion object {
         const val LOG_LINES = 200
         const val GRACE_MILLIS = 3_000L
+        internal const val MAX_TAIL_BYTES = 256 * 1024
+
+        /** Reads at most the trailing [maxBytes] of [file] so noisy server logs never exhaust heap. */
+        internal fun readTailLines(file: File, lines: Int, maxBytes: Int = MAX_TAIL_BYTES): List<String> {
+            if (lines <= 0 || !file.isFile) return emptyList()
+            return runCatching {
+                RandomAccessFile(file, "r").use { handle ->
+                    val length = handle.length()
+                    if (length == 0L) return emptyList()
+                    val start = (length - maxBytes).coerceAtLeast(0L)
+                    handle.seek(start)
+                    val bytes = ByteArray((length - start).toInt())
+                    handle.readFully(bytes)
+                    val text = String(bytes, StandardCharsets.UTF_8)
+                    val trimmed = if (start > 0L) text.substringAfter('\n', missingDelimiterValue = text) else text
+                    trimmed.lines().let { all -> if (all.lastOrNull() == "") all.dropLast(1) else all }.takeLast(lines)
+                }
+            }.getOrDefault(emptyList())
+        }
     }
 }

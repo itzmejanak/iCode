@@ -44,7 +44,7 @@ internal fun EditorChangeSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val change = changes[index]
+    val change = changes.getOrNull(index) ?: return
     val language = languageOf(document.name, document.text)
     val sources = remember(changes, base, document.text) { diffSources(changes, base, document.text) }
     val colouring = rememberSyntaxLines(language, sources.texts)
@@ -64,7 +64,7 @@ internal fun EditorChangeSheet(
         },
     ) {
         MonoLine(where(change), color = IcodeColors.TextSecondary, style = IcodeType.MonoSmall)
-        change.lines.forEachIndexed { at, line -> GitDiffLineRow(line, colouring.line(sources.places[index][at], line.text), coloured = language != null) }
+        change.lines.forEachIndexed { at, line -> GitDiffLineRow(line, colouring.line(sources.places.getOrNull(index)?.getOrNull(at), line.text), coloured = language != null) }
     }
 }
 

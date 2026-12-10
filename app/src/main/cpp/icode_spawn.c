@@ -10,6 +10,7 @@
 #include <jni.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,15 +28,32 @@ static char **copy_string_array(JNIEnv *env, jobjectArray array, jsize *out_coun
     }
     for (jsize index = 0; index < count; index++) {
         jstring element = (jstring)(*env)->GetObjectArrayElement(env, array, index);
+        if (element == NULL) {
+            goto fail;
+        }
         const char *chars = (*env)->GetStringUTFChars(env, element, NULL);
+        if (chars == NULL) {
+            (*env)->DeleteLocalRef(env, element);
+            goto fail;
+        }
         copy[index] = strdup(chars);
         (*env)->ReleaseStringUTFChars(env, element, chars);
         (*env)->DeleteLocalRef(env, element);
+        if (copy[index] == NULL) {
+            goto fail;
+        }
     }
     if (out_count != NULL) {
         *out_count = count;
     }
     return copy;
+
+fail:
+    for (jsize index = 0; index < count; index++) {
+        free(copy[index]);
+    }
+    free(copy);
+    return NULL;
 }
 
 static void free_string_array(char **array) {
@@ -90,8 +108,10 @@ Java_dev_icode_mobile_data_runtime_NativeProcess_nativeSpawn(
     char **argv = copy_string_array(env, java_argv, NULL);
     char **envp = copy_string_array(env, java_env, NULL);
     const char *cwd_chars = (*env)->GetStringUTFChars(env, java_cwd, NULL);
-    char *cwd = strdup(cwd_chars);
-    (*env)->ReleaseStringUTFChars(env, java_cwd, cwd_chars);
+    char *cwd = cwd_chars != NULL ? strdup(cwd_chars) : NULL;
+    if (cwd_chars != NULL) {
+        (*env)->ReleaseStringUTFChars(env, java_cwd, cwd_chars);
+    }
 
     if (argv == NULL || envp == NULL || cwd == NULL || argv[0] == NULL) {
         free_string_array(argv);
@@ -102,7 +122,9 @@ Java_dev_icode_mobile_data_runtime_NativeProcess_nativeSpawn(
 
     int stdin_pipe[2] = {-1, -1};
     int stdout_pipe[2] = {-1, -1};
-    if (pipe(stdin_pipe) != 0 || pipe(stdout_pipe) != 0) {
+    // O_CLOEXEC prevents concurrent forks (e.g. Termux PTY spawns) from inheriting
+    // these pipe endpoints and holding stdout open past the child's exit.
+    if (pipe2(stdin_pipe, O_CLOEXEC) != 0 || pipe2(stdout_pipe, O_CLOEXEC) != 0) {
         goto failure;
     }
 
@@ -143,7 +165,17 @@ Java_dev_icode_mobile_data_runtime_NativeProcess_nativeSpawn(
     free(cwd);
     close(stdin_pipe[0]);
     close(stdout_pipe[1]);
-    return result_array(env, (jint)pid, (jint)stdout_pipe[0], (jint)stdin_pipe[1]);
+    jintArray result = result_array(env, (jint)pid, (jint)stdout_pipe[0], (jint)stdin_pipe[1]);
+    if (result == NULL) {
+        close(stdout_pipe[0]);
+        close(stdin_pipe[1]);
+        killpg(pid, SIGKILL);
+        kill(pid, SIGKILL);
+        int status = 0;
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        return NULL;
+    }
+    return result;
 
 failure:
     if (stdin_pipe[0] >= 0) close(stdin_pipe[0]);

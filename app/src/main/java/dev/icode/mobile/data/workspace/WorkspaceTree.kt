@@ -101,7 +101,9 @@ internal class WorkspaceTree(
     private fun decorate(files: List<FileEntry>, gitState: GitWorkspaceSnapshot) =
         gitState.repository?.let { repository ->
             val statuses = gitState.changes.associate { change ->
-                File(repository.workTreePath, change.path).canonicalPath to change.status
+                val target = File(repository.workTreePath, change.path)
+                val key = runCatching { target.canonicalPath }.getOrElse { target.absolutePath }
+                key to change.status
             }
             GitTreeStatus.decorate(files, statuses)
         } ?: files

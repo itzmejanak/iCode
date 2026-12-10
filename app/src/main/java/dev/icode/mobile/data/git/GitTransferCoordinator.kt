@@ -172,7 +172,7 @@ internal class GitTransferCoordinator(
         if (!git.isAvailable()) {
             val installing = listOf("Installing Git…")
             stateHolder.update { it.copy(gitOperation = GitOperationState.Running(label, output = installing)) }
-            val installed = runCatching { git.provision() }.getOrNull()
+            val installed = runCatching { git.provision() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             if (!git.isAvailable()) {
                 val reason = (installed as? GitOutcome.Failure)?.message ?: "Git could not be installed"
                 BackendLog.w("git", "Git install before clone failed: $reason")

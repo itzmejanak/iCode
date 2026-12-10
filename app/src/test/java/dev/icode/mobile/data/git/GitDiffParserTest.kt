@@ -191,4 +191,86 @@ class GitDiffParserTest {
         val diffs = GitDiffParser.parse(unstagedPatch, staged = true)
         assertTrue(diffs.all { it.staged })
     }
+
+    @Test
+    fun `removed double-dash and added double-plus lines inside a hunk are content, not file headers`() {
+        val patch = "diff --git a/query.sql b/query.sql\n" +
+            "--- a/query.sql\n" +
+            "+++ b/query.sql\n" +
+            "@@ -1,3 +1,3 @@\n" +
+            " SELECT 1;\n" +
+            "--- old sql comment\n" +
+            "+++ new plus text\n" +
+            " SELECT 2;\n"
+        val diff = GitDiffParser.parse(patch).single()
+        assertEquals("query.sql", diff.path)
+        assertNull(diff.oldPath)
+        val hunk = diff.hunks.single()
+        assertEquals(4, hunk.lines.size)
+        assertEquals(GitDiffLineKind.Removed, hunk.lines[1].kind)
+        assertEquals("-- old sql comment", hunk.lines[1].text)
+        assertEquals(2, hunk.lines[1].oldLine)
+        assertEquals(GitDiffLineKind.Added, hunk.lines[2].kind)
+        assertEquals("++ new plus text", hunk.lines[2].text)
+        assertEquals(2, hunk.lines[2].newLine)
+        assertEquals(3, hunk.lines[3].oldLine)
+        assertEquals(3, hunk.lines[3].newLine)
+    }
+
+    @Test
+    fun `quoted paths and real b-slash folders are parsed without double-stripping`() {
+        val patch = "diff --git a/b/main.kt b/b/main.kt\n" +
+            "--- a/b/main.kt\n" +
+            "+++ b/b/main.kt\n" +
+            "@@ -1 +1 @@\n" +
+            "-old\n" +
+            "+new\n" +
+            "diff --git \"a/dir/tab\\tname.txt\" \"b/dir/tab\\tname.txt\"\n" +
+            "--- \"a/dir/tab\\tname.txt\"\n" +
+            "+++ \"b/dir/tab\\tname.txt\"\n" +
+            "@@ -1 +1 @@\n" +
+            "-a\n" +
+            "+b\n"
+        val diffs = GitDiffParser.parse(patch)
+        assertEquals(listOf("b/main.kt", "dir/tab\tname.txt"), diffs.map { it.path })
+        assertNull(diffs[0].oldPath)
+        assertNull(diffs[1].oldPath)
+    }
+
+    @Test
+    fun `oversized diffs are truncated per file without hiding later files`() {
+        val patch = buildString {
+            appendLine("diff --git a/huge.txt b/huge.txt")
+            appendLine("--- a/huge.txt")
+            appendLine("+++ b/huge.txt")
+            appendLine("@@ -0,0 +1,5 @@")
+            repeat(5) { appendLine("+line $it") }
+            appendLine("diff --git a/small.txt b/small.txt")
+            appendLine("--- a/small.txt")
+            appendLine("+++ b/small.txt")
+            appendLine("@@ -1 +1 @@")
+            appendLine("-old")
+            appendLine("+new")
+        }
+        val diffs = GitDiffParser.parse(patch, maxLines = 3)
+        assertEquals(2, diffs.size)
+        assertTrue(diffs[0].truncated)
+        assertEquals(3, diffs[0].hunks.single().lines.size)
+        assertFalse(diffs[1].truncated)
+        assertEquals("small.txt", diffs[1].path)
+        assertEquals(2, diffs[1].hunks.single().lines.size)
+    }
+
+    @Test
+    fun `very long single diff lines are clipped and flagged truncated`() {
+        val longLine = "x".repeat(500)
+        val patch = "diff --git a/min.js b/min.js\n" +
+            "--- a/min.js\n" +
+            "+++ b/min.js\n" +
+            "@@ -0,0 +1 @@\n" +
+            "+$longLine\n"
+        val diff = GitDiffParser.parse(patch, maxLineChars = 40).single()
+        assertTrue(diff.truncated)
+        assertEquals("x".repeat(40) + "…", diff.hunks.single().lines.single().text)
+    }
 }

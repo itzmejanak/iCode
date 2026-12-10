@@ -82,11 +82,16 @@ internal object Archives {
 
     private fun decompressed(archive: File, format: ArchiveFormat): InputStream {
         val raw = archive.inputStream().buffered()
-        return when (format) {
-            ArchiveFormat.TarGz, ArchiveFormat.Gz -> GzipCompressorInputStream(raw, true)
-            ArchiveFormat.TarBz2, ArchiveFormat.Bz2 -> BZip2CompressorInputStream(raw, true)
-            ArchiveFormat.TarXz, ArchiveFormat.Xz -> XZCompressorInputStream(raw, true)
-            else -> raw
+        return try {
+            when (format) {
+                ArchiveFormat.TarGz, ArchiveFormat.Gz -> GzipCompressorInputStream(raw, true)
+                ArchiveFormat.TarBz2, ArchiveFormat.Bz2 -> BZip2CompressorInputStream(raw, true)
+                ArchiveFormat.TarXz, ArchiveFormat.Xz -> XZCompressorInputStream(raw, true)
+                else -> raw
+            }
+        } catch (failure: Throwable) {
+            runCatching { raw.close() }
+            throw failure
         }
     }
 
@@ -157,6 +162,8 @@ private class EntryWriter(target: File, private val unpacking: Unpacking) {
         val destination = destination(name) ?: return
         if (twin(destination)) return
         destination.parentFile?.mkdirs()
+        // Never follow an existing symlink at the destination path when extracting a regular file.
+        if (Files.isSymbolicLink(destination.toPath())) Files.deleteIfExists(destination.toPath())
         destination.outputStream().buffered().use { input.copyTo(it) }
         if (executable) destination.setExecutable(true, false)
         written(destination)
@@ -164,7 +171,8 @@ private class EntryWriter(target: File, private val unpacking: Unpacking) {
 
     fun symbolicLink(name: String, link: String) {
         val destination = destination(name) ?: return
-        val points = (if (Paths.get(link).isAbsolute) Paths.get(link) else destination.toPath().resolveSibling(link)).normalize()
+        val linkPath = runCatching { Paths.get(link) }.getOrNull() ?: return run { skipped++ }
+        val points = (if (linkPath.isAbsolute) linkPath else destination.toPath().resolveSibling(linkPath)).normalize()
         val made = when (unpacking.links) {
             ArchiveLinks.AsWritten -> true
             ArchiveLinks.Inside -> points.startsWith(root.toPath()) && points != root.toPath()
@@ -174,7 +182,7 @@ private class EntryWriter(target: File, private val unpacking: Unpacking) {
         destination.parentFile?.mkdirs()
         runCatching {
             Files.deleteIfExists(destination.toPath())
-            Files.createSymbolicLink(destination.toPath(), Paths.get(link))
+            Files.createSymbolicLink(destination.toPath(), linkPath)
         }
         written(destination)
     }

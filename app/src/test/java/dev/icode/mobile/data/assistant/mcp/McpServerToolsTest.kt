@@ -186,4 +186,16 @@ class McpServerToolsTest {
         val said = (notice.await() as ICodeEffect.Told).notice
         assertEquals("Name the server", said.title)
     }
+
+    @Test
+    fun `importing a duplicate name with numbering gaps picks the next free suffix without looping`() {
+        run(save, JSONObject().put("name", "demo").put("command", "npx"))
+        run(save, JSONObject().put("name", "demo 3").put("command", "npx"))
+        val config = """{"mcpServers": {"demo": {"command": "npx"}}}"""
+        run(save, JSONObject().put("config", config))
+        assertEquals(setOf("demo", "demo 2", "demo 3"), store.servers().map { it.name }.toSet())
+        // Importing again when "demo 2" and "demo 3" both exist must pick "demo 4".
+        run(save, JSONObject().put("config", config))
+        assertEquals(setOf("demo", "demo 2", "demo 3", "demo 4"), store.servers().map { it.name }.toSet())
+    }
 }

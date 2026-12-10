@@ -87,6 +87,8 @@ class SystemPrompts internal constructor(
             true
         } catch (_: ActivityNotFoundException) {
             false
+        } catch (_: SecurityException) {
+            false
         }
     }
 
@@ -98,6 +100,8 @@ class SystemPrompts internal constructor(
                 return
             } catch (_: ActivityNotFoundException) {
                 // A phone without this page; try the next.
+            } catch (_: SecurityException) {
+                // A ROM that blocks this settings page; try the next.
             }
         }
         answered(permission)

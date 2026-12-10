@@ -142,8 +142,11 @@ internal class McpConnection(
     /** Stops a local server as the spec does; a remote one is let go. */
     suspend fun close() {
         closing = true
-        runCatching { client.close() }
-        started?.stop()
+        try {
+            runCatching { client.close() }
+        } finally {
+            started?.stop()
+        }
     }
 
     private fun client(): Client = Client(
@@ -153,7 +156,11 @@ internal class McpConnection(
     ).apply {
         setRequestHandler<ElicitRequest>(Method.Defined.ElicitationCreate) { request, _ -> events.ask(this@McpConnection, request) }
         setNotificationHandler<ToolListChangedNotification>(Method.Defined.NotificationsToolsListChanged) {
-            scope.launch { runCatching { read() }.onSuccess { events.toolsChanged(this@McpConnection) } }
+            scope.launch {
+                runCatching { read() }
+                    .onSuccess { if (!closing) events.toolsChanged(this@McpConnection) }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
             CompletableDeferred(Unit)
         }
     }
@@ -161,11 +168,12 @@ internal class McpConnection(
     /** Every page of a list, at most [MAX_LISTED] items: a server is never read without end. */
     private suspend fun <T> pages(page: suspend (String?) -> Pair<List<T>, String?>): List<T> {
         val all = mutableListOf<T>()
+        val seen = HashSet<String>()
         var cursor: String? = null
         do {
             val (items, next) = page(cursor)
             all += items
-            cursor = next
+            cursor = next?.takeIf { it != cursor && seen.add(it) }
         } while (cursor != null && all.size < MAX_LISTED)
         return all.take(MAX_LISTED)
     }

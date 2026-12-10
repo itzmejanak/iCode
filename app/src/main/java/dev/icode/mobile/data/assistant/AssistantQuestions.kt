@@ -98,6 +98,9 @@ internal class AssistantQuestions(private val page: AssistantPage) {
 
     /** The turn ended: nothing is asked any more. */
     fun clear() = synchronized(lock) {
+        approval?.cancel()
+        pause?.cancel()
+        clarification?.cancel()
         approval = null
         pause = null
         clarification = null

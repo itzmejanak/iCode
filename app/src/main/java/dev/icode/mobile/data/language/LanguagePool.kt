@@ -5,6 +5,7 @@ import dev.icode.mobile.domain.LanguageServiceConfiguration
 import dev.icode.mobile.domain.LanguageServiceRules
 import dev.icode.mobile.domain.LanguageServiceStatus
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -149,6 +150,11 @@ internal class LanguagePool(
             // Stopped while it started: its stop is already under way.
             if (entries[config.id] !== entry) return@launch
             started.onFailure { failure ->
+                if (failure is CancellationException) {
+                    session.kill()
+                    entries.remove(config.id, entry)
+                    throw failure
+                }
                 session.kill()
                 entries.remove(config.id, entry)
                 held += config.id

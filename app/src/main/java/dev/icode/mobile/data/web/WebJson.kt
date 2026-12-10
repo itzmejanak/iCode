@@ -92,9 +92,9 @@ internal object WebJson {
     fun reportPolicy(json: JSONObject) = ReportPolicy(
         enabled = json.optBoolean("enabled", false),
         mediaEnabled = json.optBoolean("mediaEnabled", false),
-        maxFiles = json.optInt("maxFiles", 3),
-        maxImageBytes = json.optLong("maxImageBytes", 8L * 1024 * 1024),
-        maxVideoBytes = json.optLong("maxVideoBytes", 50L * 1024 * 1024),
+        maxFiles = json.optInt("maxFiles", 3).coerceAtLeast(1),
+        maxImageBytes = json.optLong("maxImageBytes", 8L * 1024 * 1024).coerceAtLeast(1L),
+        maxVideoBytes = json.optLong("maxVideoBytes", 50L * 1024 * 1024).coerceAtLeast(1L),
     )
 
     /** POST /api/v1/reports: [media] are Cloudinary (publicId, resourceType) pairs; [device] only when attached. */

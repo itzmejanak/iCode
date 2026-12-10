@@ -11,6 +11,7 @@ import dev.icode.mobile.domain.TerminalSettings
 import dev.icode.mobile.domain.TerminalSnapshot
 import dev.icode.mobile.domain.ICodeEffect
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -168,7 +169,10 @@ internal class TerminalCoordinator(
         if (!runtimeInstalled()) return
         runCatching { terminals.open(location, reuseExisting = true) }
             .onSuccess { stateHolder.update { it.copy(terminal = terminals.snapshot.value) } }
-            .onFailure { error -> stateHolder.tell(TerminalNotices.notStarted(placeOf(location)), "terminal", error) }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                stateHolder.tell(TerminalNotices.notStarted(placeOf(location)), "terminal", error)
+            }
     }
 
     /** Whether a session opened in [location], or in a folder inside it, still runs. */

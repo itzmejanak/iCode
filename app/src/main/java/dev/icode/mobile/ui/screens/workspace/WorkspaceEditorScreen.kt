@@ -96,8 +96,7 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
     var changeIndex by rememberSaveable(document?.location) { mutableStateOf<Int?>(null) }
     val shownChange = changeIndex?.takeIf { changes.isNotEmpty() }?.coerceAtMost(changes.lastIndex)
     val showChange: (Int) -> Unit = { index ->
-        changeIndex = index
-        activeSession?.revealAt(changes[index].markedLine + 1, 0)
+        changes.getOrNull(index)?.let { change -> changeIndex = index; activeSession?.revealAt(change.markedLine + 1, 0) }
     }
     var pendingClose by rememberSaveable { mutableStateOf<String?>(null) }
     // The tab whose sheet is shown, and the one kept while Close other tabs asks about unsaved files.

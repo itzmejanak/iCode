@@ -34,6 +34,7 @@ import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IndeterminateProgressTrack
 import java.io.File
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -48,12 +49,20 @@ internal fun ImageSheet(file: ViewedFile, modifier: Modifier, onUnreadable: () -
     val context = LocalContext.current
     val image by produceState<Result<ImageBitmap>?>(null, file.location) {
         val screen = with(context.resources.displayMetrics) { max(widthPixels, heightPixels) }
-        value = withContext(Dispatchers.IO) { runCatching { decodeImage(context, file.location, screen) } }
+        value = withContext(Dispatchers.IO) {
+            try {
+                Result.success(decodeImage(context, file.location, screen))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+        }
     }
     LaunchedEffect(image) { if (image?.isFailure == true) onUnreadable() }
     IcodeBottomSheet(title = file.name, onClose = onClose, modifier = modifier, scroll = false) {
         val shown = image?.getOrNull()
-        if (shown == null) IndeterminateProgressTrack(Modifier.fillMaxWidth()) else ZoomablePicture(shown, file.name)
+        if (shown == null || shown.width <= 0 || shown.height <= 0) IndeterminateProgressTrack(Modifier.fillMaxWidth()) else ZoomablePicture(shown, file.name)
     }
 }
 
@@ -111,8 +120,11 @@ internal fun decodeImage(context: Context, location: String, maxSide: Int): Imag
 /** The picture [source] holds, as [decodeImage] reads a file's: also a Markdown document's bytes. Off the main thread. */
 internal fun decodeImage(source: ImageDecoder.Source, maxSide: Int): ImageBitmap =
     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-        val scale = maxSide.toFloat() / max(info.size.width, info.size.height)
-        if (scale < 1f) decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+        val longest = max(info.size.width, info.size.height)
+        if (longest > 0 && maxSide > 0) {
+            val scale = maxSide.toFloat() / longest
+            if (scale < 1f) decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+        }
     }.asImageBitmap()
 
 private const val MAX_ZOOM = 5f

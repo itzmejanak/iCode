@@ -112,4 +112,18 @@ class SyntaxTokensTest {
         val drawn = syntaxString("x y", listOf(SyntaxSpan(0, 1, SyntaxStyle(SyntaxRole.Plain, italic = true))), everyPalette.first())
         assertEquals(Color.Unspecified, drawn.spanStyles.single().item.color)
     }
+
+    @Test fun `syntaxSpans stops immediately when checkpoint cancels`() {
+        val scope = ShippedGrammars.catalog.byId("kotlin")!!.scope
+        val grammar = LimitedGrammar(ShippedGrammars.load(ShippedGrammars.registry(), scope))
+        var checked = 0
+        val aborted = runCatching {
+            syntaxSpans(grammar, "val a = 1\nval b = 2\nval c = 3\nval d = 4") {
+                checked++
+                if (checked == 2) throw IllegalStateException("cancelled")
+            }
+        }
+        assertTrue(aborted.isFailure)
+        assertEquals(2, checked)
+    }
 }

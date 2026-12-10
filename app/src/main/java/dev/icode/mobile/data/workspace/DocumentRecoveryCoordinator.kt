@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.RecoverableDraft
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.withDocument
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -41,10 +42,10 @@ internal class DocumentRecoveryCoordinator(
     private val waiting = ConcurrentHashMap<String, Job>()
 
     /** Opened with a draft that differs from disk and not yet answered: read-only until it is. */
-    private val unresolved = mutableSetOf<String>()
+    private val unresolved: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Restored from a draft taken before the file changed on disk: saving over it needs a yes. */
-    private val recoveredOverChanges = mutableSetOf<String>()
+    private val recoveredOverChanges: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun isUnresolved(location: String): Boolean = location in unresolved
 
@@ -65,6 +66,7 @@ internal class DocumentRecoveryCoordinator(
                 stateHolder.update { it.copy(recoverableDrafts = drafts) }
             }
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(EditorNotices.draftsUnread(), "documents", error)
         }
     }
@@ -138,6 +140,7 @@ internal class DocumentRecoveryCoordinator(
                 }
             }
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(EditorNotices.draftNotKept(stateHolder.current, location), "documents", error)
         }
     }
@@ -225,6 +228,7 @@ internal class DocumentRecoveryCoordinator(
                 }
             }
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(EditorNotices.draftNotUpdated(stateHolder.current, location), "documents", error)
         }
     }

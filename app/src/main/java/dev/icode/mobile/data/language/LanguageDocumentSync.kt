@@ -51,7 +51,12 @@ internal class LanguageDocumentSync(
     fun reset() {
         seen.clear()
         changed.clear()
-        flushJob?.cancel()
+        pulls.clear()
+        synchronized(this) {
+            flushJob?.cancel()
+            flushJob = null
+            firstChangeAt = 0L
+        }
     }
 
     /** The services serving a file open now: they are not idle. */

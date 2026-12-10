@@ -228,4 +228,22 @@ class LanguageServicesTest {
         assertEquals(listOf("npm install -g yaml-language-server"), typed.toList())
         assertTrue(owner.install("kotlin-lsp --stdio").isFailure)
     }
+
+    @Test
+    fun `diagnostic waiters complete on server clear or clearAll and release on unexpect`() = runBlocking {
+        val diagnostics = LanguageDiagnostics(stateHolder, scope, LspUris(runtime.paths))
+        val first = diagnostics.expect("py", "/w/a.py")
+        diagnostics.clear("py")
+        assertTrue("Clearing a stopped service unblocks its waiters", first.isCompleted)
+
+        val second = diagnostics.expect("ts", "/w/a.ts")
+        diagnostics.clearAll()
+        assertTrue("clearAll unblocks remaining waiters", second.isCompleted)
+
+        val third = diagnostics.expect("py", "/w/b.py")
+        diagnostics.unexpect("py", "/w/b.py", third)
+        val fourth = diagnostics.expect("py", "/w/b.py")
+        assertTrue("unexpect drops stale waiter so a later call gets a fresh deferred", third !== fourth)
+        diagnostics.clearAll()
+    }
 }

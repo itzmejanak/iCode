@@ -26,24 +26,34 @@ internal interface VoiceOutput {
  * block, so a session that is hushed stops at once.
  */
 internal class VoicePlayer : VoiceOutput {
+    private val trackLock = Any()
     private var track: AudioTrack? = null
     private var rate = 0
+    private var closed = false
 
     /** Frames written since the track last started, and so not yet known to be heard. */
     private var written = 0L
 
     override suspend fun play(pcm: ByteArray, rate: Int) {
         if (pcm.isEmpty()) return
-        val track = trackAt(rate)
+        val current = trackAt(rate)
         var offset = 0
-        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+        synchronized(trackLock) {
+            if (closed || track !== current) return
+            if (current.playState != AudioTrack.PLAYSTATE_PLAYING) current.play()
+        }
         while (offset < pcm.size) {
-            val wrote = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+            val wrote = synchronized(trackLock) {
+                if (closed || track !== current) return
+                current.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+            }
             if (wrote < 0) throw ProviderFailed(SpeechFailure.Failed, "The phone could not play the voice")
             offset += wrote
             if (wrote == 0) delay(WAIT_MILLIS)
         }
-        written += pcm.size / 2
+        synchronized(trackLock) {
+            if (!closed && track === current) written += pcm.size / 2
+        }
     }
 
     /**
@@ -51,37 +61,59 @@ internal class VoicePlayer : VoiceOutput {
      * left is waited for by time: the frames not yet played at the rate they play.
      */
     override suspend fun drain() {
-        val track = track ?: return
-        if (written == 0L) return
-        val left = (written - (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL)).coerceAtLeast(0)
-        track.stop()
-        written = 0
-        delay(left * 1_000 / rate + TAIL_MILLIS)
+        val waitMillis = synchronized(trackLock) {
+            val current = track ?: return
+            if (closed || written == 0L || rate <= 0) return
+            val left = (written - (current.playbackHeadPosition.toLong() and 0xFFFFFFFFL)).coerceAtLeast(0)
+            runCatching { current.stop() }
+            written = 0
+            left * 1_000 / rate + TAIL_MILLIS
+        }
+        delay(waitMillis)
     }
 
     override fun close() {
+        synchronized(trackLock) {
+            closed = true
+            releaseTrackLocked()
+        }
+    }
+
+    private fun releaseTrackLocked() {
         track?.run {
             runCatching { pause() }
             runCatching { flush() }
-            release()
+            runCatching { release() }
         }
         track = null
+        written = 0
     }
 
     private suspend fun trackAt(rate: Int): AudioTrack {
-        track?.takeIf { this.rate == rate }?.let { return it }
+        synchronized(trackLock) {
+            if (closed) throw ProviderFailed(SpeechFailure.Unavailable)
+            track?.takeIf { this.rate == rate }?.let { return it }
+        }
         drain()
-        close()
-        val bytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (bytes <= 0) throw ProviderFailed(SpeechFailure.Unavailable)
-        this.rate = rate
-        return AudioTrack.Builder()
-            .setAudioAttributes(SPEECH)
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(bytes * 2)
-            .build()
-            .also { track = it }
+        synchronized(trackLock) {
+            if (closed) throw ProviderFailed(SpeechFailure.Unavailable)
+            releaseTrackLocked()
+            val bytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            if (bytes <= 0) throw ProviderFailed(SpeechFailure.Unavailable)
+            val created = AudioTrack.Builder()
+                .setAudioAttributes(SPEECH)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(bytes * 2)
+                .build()
+            if (created.state != AudioTrack.STATE_INITIALIZED) {
+                runCatching { created.release() }
+                throw ProviderFailed(SpeechFailure.Unavailable)
+            }
+            this.rate = rate
+            track = created
+            return created
+        }
     }
 
     companion object {

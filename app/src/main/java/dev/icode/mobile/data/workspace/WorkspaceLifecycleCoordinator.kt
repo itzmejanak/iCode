@@ -12,6 +12,7 @@ import dev.icode.mobile.domain.files.FileWords
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
 
 /**
  * Whole workspaces made and renamed (docs/workspaces-and-files.md): New Folder, and Rename
@@ -83,6 +84,7 @@ internal class WorkspaceLifecycleCoordinator(
         if (file) {
             FileViewer.of(File(location).name)?.let { return stateHolder.emit(ICodeEffect.ViewFile(location, it)) }
             if (workspace != session.activeRoot) session.open(workspace, persist = true, announce = false)
+            if (session.activeRoot != workspace) return
             return openFile(location, lineNumber, column)
         }
         stateHolder.update { it.copy(initialExplorerSelection = location.takeIf { it != workspace }) }
@@ -108,7 +110,10 @@ internal class WorkspaceLifecycleCoordinator(
     /** After [from] was renamed [to] at the workspaces' top: its settings and history follow, and it opens again as it was. */
     suspend fun renamed(from: String, to: String, reopen: Reopen?) {
         runCatching { moveSettings(from, to) }
-            .onFailure { error -> stateHolder.tell(WorkspaceNotices.settingsNotMoved(to), "workspace", error) }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                stateHolder.tell(WorkspaceNotices.settingsNotMoved(to), "workspace", error)
+            }
         library.relocate(from, to)
         reopen?.let { session.openWithTabs(to, it.tabs.map { tab -> tab.relocated(from, to) }, it.selected?.relocated(from, to)) }
     }
@@ -116,7 +121,10 @@ internal class WorkspaceLifecycleCoordinator(
     /** After [location] stopped being a workspace — moved into a folder, or gone: its settings and its history go. */
     suspend fun retire(location: String) {
         runCatching { forgetSettings(location) }
-            .onFailure { error -> stateHolder.tell(WorkspaceNotices.settingsNotCleared(location), "workspace", error) }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                stateHolder.tell(WorkspaceNotices.settingsNotCleared(location), "workspace", error)
+            }
         library.forget(location)
     }
 

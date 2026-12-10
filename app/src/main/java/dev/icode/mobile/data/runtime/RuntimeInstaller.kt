@@ -215,10 +215,18 @@ internal class RuntimeInstaller(
             environment = layout.hostEnvironment(),
             workingDirectory = appContext.filesDir.absolutePath,
         )
-        val output = process.output.bufferedReader().use { it.readText() }
-        val exitCode = process.waitFor()
-        process.destroy()
-        return CommandResult(exitCode, output)
+        var reaped = false
+        try {
+            val output = process.output.bufferedReader().use { it.readText() }
+            val exitCode = process.waitFor().also { reaped = true }
+            return CommandResult(exitCode, output)
+        } finally {
+            if (!reaped) {
+                process.sendSignal(PosixSignal.KILL)
+                runCatching { process.waitFor() }
+            }
+            process.destroy()
+        }
     }
 
     internal data class CommandResult(val exitCode: Int, val output: String)

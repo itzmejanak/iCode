@@ -77,6 +77,7 @@ internal object FileIcons {
 
     /** [icon] on [palette]; the default file's where it cannot be drawn, and nothing at all past that. */
     fun painter(context: Context, icon: String, palette: IcodePalette): Painter {
+        if (!drawn.containsKey(palette) && drawn.size >= MAX_PALETTES) drawn.clear()
         val made = drawn.getOrPut(palette) { ConcurrentHashMap() }
         made[icon]?.let { return it }
         val theme = theme(context)
@@ -101,6 +102,7 @@ internal object FileIcons {
 
     /** The side, in pixels, an icon is recorded at: a picture is drawn at any size from it. */
     private const val PICTURE_SIDE = 96
+    private const val MAX_PALETTES = 3
 }
 
 /** The name of the folder [location] is in, for the icons a theme gives a folder's own files (`.github/workflows`); null at the top. */

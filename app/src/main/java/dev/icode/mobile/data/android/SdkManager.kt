@@ -24,7 +24,8 @@ internal class SdkManager(private val guest: GuestCommand) {
                     onLine(line)
                 } else {
                     val (percent, doing) = progress.destructured
-                    onProgress(ToolSetupProgress(step, percent.toInt() / PERCENT, doing.ifBlank { null }, cancellable = true))
+                    val fraction = (percent.toIntOrNull() ?: 0).coerceIn(0, 100) / PERCENT
+                    onProgress(ToolSetupProgress(step, fraction, doing.ifBlank { null }, cancellable = true))
                 }
             }
             true

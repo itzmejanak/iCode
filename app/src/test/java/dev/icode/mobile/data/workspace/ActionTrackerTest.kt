@@ -99,4 +99,27 @@ class ActionTrackerTest {
         withTimeout(2_000) { gateway.dispatchAndWait(ICodeIntent.DiscardDraft("/w/a.kt")) }
         withTimeout(2_000) { gateway.dispatchAndWait(ICodeIntent.SelectDocument("/w/a.kt")) }
     }
+
+    @Test
+    fun `replace cancels superseded work, never drops same-subject repeats, and cancel clears busy`() = runBlocking {
+        val firstCancelled = CompletableDeferred<Unit>()
+        val secondGate = CompletableDeferred<Unit>()
+        val first = tracker.replace(ICodeIntent.OpenDiff("a.kt", staged = false)) {
+            try {
+                CompletableDeferred<Unit>().await()
+            } finally {
+                firstCancelled.complete(Unit)
+            }
+        }
+        assertTrue(stateHolder.current.isBusy(BusyAction.OpenDiff, "a.kt"))
+        val second = tracker.replace(ICodeIntent.OpenDiff("a.kt", staged = true)) {
+            secondGate.await()
+        }
+        withTimeout(2_000) { firstCancelled.await() }
+        first.join()
+        assertTrue(stateHolder.current.isBusy(BusyAction.OpenDiff, "a.kt"))
+        tracker.cancel(BusyAction.OpenDiff)
+        second.join()
+        assertTrue(stateHolder.current.busy.isEmpty())
+    }
 }

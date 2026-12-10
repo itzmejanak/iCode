@@ -144,7 +144,7 @@ internal class CliGitService(
      */
     suspend fun compareWithBytes(workspaceHostPath: String, relativePath: String, editorBytes: ByteArray): GitOutcome<GitFileDiff?> {
         val scratch = File(layout.rootfs, COMPARE_SCRATCH_RELATIVE).apply { mkdirs() }
-        val copy = File(scratch, "editor-" + relativePath.substringAfterLast('/'))
+        val copy = File(scratch, "editor-${UUID.randomUUID()}-${relativePath.substringAfterLast('/')}")
         copy.writeBytes(editorBytes)
         try {
             val guestCopy = "/$COMPARE_SCRATCH_RELATIVE/${copy.name}"

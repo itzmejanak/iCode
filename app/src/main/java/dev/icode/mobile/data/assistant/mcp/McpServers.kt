@@ -22,6 +22,7 @@ import dev.icode.mobile.domain.notices.McpNotices
 import dev.icode.mobile.domain.notices.Notice
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -55,6 +56,7 @@ internal class McpServers(
     private val connections = McpConnections(scope, store, local, remote, workspaces, signIn, questions, runtimeInstalled) { publish() }
     private val intents = Channel<McpIntent>(Channel.UNLIMITED)
     private val changes = Mutex()
+    private var searchJob: Job? = null
 
     /** The servers shown; then the intents, in the order they were made. */
     fun start() {
@@ -98,7 +100,10 @@ internal class McpServers(
             is McpIntent.SignedIn -> scope.launch { signingIn(null) { server(signIn.finish(intent.uri))?.let { restart(it) } } }
             is McpIntent.Answer -> questions.answer(intent.answer)
             is McpIntent.Trust -> server(intent.id)?.let { trust(it, intent.trusted) }
-            is McpIntent.SearchRegistry -> scope.launch { search(intent.query) }
+            is McpIntent.SearchRegistry -> {
+                searchJob?.cancel()
+                searchJob = scope.launch { search(intent.query) }
+            }
             is McpIntent.UsePrompt -> scope.launch { draft(intent.id) { McpDrafts.prompt(it.prompt(intent.name, intent.arguments)) } }
             is McpIntent.UseResource -> scope.launch { draft(intent.id) { McpDrafts.resource(intent.uri, it.read(intent.uri)) } }
             McpIntent.DraftTaken -> stateHolder.update { it.copy(mcp = it.mcp.copy(draft = null)) }
@@ -143,7 +148,9 @@ internal class McpServers(
         val imported = McpRules.import(json, single)
         val names = store.servers().map { it.name.lowercase() }.toMutableSet()
         val kept = imported.servers.map { found ->
-            val name = generateSequence(found.name) { "${found.name} ${names.count { n -> n.startsWith(found.name.lowercase()) } + 1}" }.first { it.lowercase() !in names }
+            var name = found.name
+            var suffix = 2
+            while (name.lowercase() in names) name = "${found.name} ${suffix++}"
             names += name.lowercase()
             val server = found.copy(name = name)
             val missing = McpRules.problem(server, emptyList())

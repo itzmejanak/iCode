@@ -32,20 +32,25 @@ internal class ApkInstaller(context: Context) {
 
     /** Opens Android's confirmation of the install in hand again. */
     fun confirm() {
-        confirmation?.let { app.startActivity(it) }
+        confirmation?.let { runCatching { app.startActivity(it) } }
     }
 
     /** Installs [apk], answering once Android has; throws, in Android's words, when it does not. */
     suspend fun install(apk: File) {
         val installer = app.packageManager.packageInstaller
         val id = withContext(Dispatchers.IO) {
-            installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)).also { id ->
-                installer.openSession(id).use { session ->
+            val sessionId = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+            try {
+                installer.openSession(sessionId).use { session ->
                     session.openWrite(apk.name, 0, apk.length()).use { output ->
                         apk.inputStream().use { it.copyTo(output) }
                         session.fsync(output)
                     }
                 }
+                sessionId
+            } catch (error: Throwable) {
+                runCatching { installer.abandonSession(sessionId) }
+                throw error
             }
         }
         val action = "${app.packageName}.APK_INSTALLED.$id"
@@ -61,8 +66,10 @@ internal class ApkInstaller(context: Context) {
                         return
                     }
                     confirmation = null
-                    app.unregisterReceiver(this)
-                    waiting.resume(if (status == PackageInstaller.STATUS_SUCCESS) null else failure(status, intent))
+                    runCatching { app.unregisterReceiver(this) }
+                    if (waiting.isActive) {
+                        waiting.resume(if (status == PackageInstaller.STATUS_SUCCESS) null else failure(status, intent))
+                    }
                 }
             }
             ContextCompat.registerReceiver(app, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)

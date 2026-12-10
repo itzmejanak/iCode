@@ -10,6 +10,7 @@ import dev.icode.mobile.domain.LanguageServiceRules
 import dev.icode.mobile.domain.Severity
 import dev.icode.mobile.domain.TextPosition
 import dev.icode.mobile.domain.TextRange
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -49,7 +50,7 @@ internal class LanguageRequests(
                     put("triggerKind", if (trigger != null) 2 else 1)
                     trigger?.let { put("triggerCharacter", it) }
                 }), COMPLETION_MILLIS)
-            }.getOrNull()
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             results(session).completions(result, session.capabilities.completionResolves).map { it.copy(token = Token(session.config.id, it.token as JsonObject)) }
         } }
     }
@@ -57,7 +58,8 @@ internal class LanguageRequests(
     override suspend fun resolve(location: String, item: LanguageCompletionItem): LanguageCompletionItem {
         val token = item.token as? Token ?: return item
         val session = pool.ready(token.serviceId)?.takeIf { it.capabilities.completionResolves } ?: return item
-        val resolved = runCatching { session.request("completionItem/resolve", token.item, RESOLVE_MILLIS) as? JsonObject }.getOrNull() ?: return item
+        val resolved = runCatching { session.request("completionItem/resolve", token.item, RESOLVE_MILLIS) as? JsonObject }
+            .onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return item
         val full = results(session).completion(resolved, resolvable = false) ?: return item
         return item.copy(
             detail = full.detail ?: item.detail,
@@ -109,7 +111,7 @@ internal class LanguageRequests(
         val edit = buildJsonObject { put("changes", buildJsonObject { put(uri, result as? JsonArray ?: JsonArray(emptyList())) }) }
         edits.apply(session, edit)?.let { throw LanguageFailure.NotStarted(it) }
         if ((result as? JsonArray).isNullOrEmpty()) 0 else 1
-    } }
+    } }.onFailure { if (it is CancellationException) throw it }
 
     /** Renames the symbol at [position] to [newName] in every file the server changes; how many, or why not. */
     suspend fun rename(location: String, position: TextPosition, newName: String): Result<Int> = runCatching { serving(location, { it.rename }) { sessions ->
@@ -122,7 +124,7 @@ internal class LanguageRequests(
             ?: throw LanguageFailure.NoServer("Nothing here can be renamed")
         edits.apply(session, edit)?.let { throw LanguageFailure.NotStarted(it) }
         edits.filesOf(edit)
-    } }
+    } }.onFailure { if (it is CancellationException) throw it }
 
     /** The code actions at [range], with what each needs to run. */
     suspend fun codeActions(location: String, range: TextRange): List<Triple<LanguageServerSession, LanguageAction, JsonObject>> =
@@ -153,7 +155,7 @@ internal class LanguageRequests(
                 command["arguments"]?.let { put("arguments", it) }
             }, EDIT_MILLIS)
         }
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     /**
      * The servers' problems in [location] once they have reported on its text now: the file opened
@@ -165,8 +167,8 @@ internal class LanguageRequests(
         val ids = documents.servingIds(location, disk)
         val expected = ids.associateWith { diagnostics.expect(it, location) }
         val wasOpen = ids.filter { pool.ready(it)?.documents?.isOpen(location) == true }.toSet()
-        val sessions = documents.sessionsFor(location, disk, waitMillis)
         try {
+            val sessions = documents.sessionsFor(location, disk, waitMillis)
             sessions.forEach { session ->
                 val id = session.config.id
                 val sent = documents.openOrFlush(session, location, disk) || id !in wasOpen
@@ -174,6 +176,7 @@ internal class LanguageRequests(
             }
             return sessions.flatMap { diagnostics.of(it.config.id, location) }.sortedWith(compareBy({ it.severity.ordinal }, { it.range?.start?.line ?: 0 }))
         } finally {
+            expected.forEach { (id, token) -> diagnostics.unexpect(id, location, token) }
             documents.release(location)
         }
     }

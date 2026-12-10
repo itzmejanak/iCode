@@ -20,7 +20,9 @@ internal class AssistantChats(
     private data class Key(val workspace: String?, val session: String)
 
     private val lock = Any()
-    private val loaded = mutableMapOf<Key, AssistantChat>()
+    private val loaded = object : LinkedHashMap<Key, AssistantChat>(MAX_LOADED + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, AssistantChat>): Boolean = size > MAX_LOADED
+    }
     /** What each chat's answers allowed beyond the setting (docs/assistant-and-mcp.md): until iCode closes. */
     private class Answers(var inWorkspace: Boolean = false, val roots: MutableSet<String> = linkedSetOf())
 
@@ -159,5 +161,6 @@ internal class AssistantChats(
 
     private companion object {
         const val TAG = "AssistantChats"
+        const val MAX_LOADED = 16
     }
 }

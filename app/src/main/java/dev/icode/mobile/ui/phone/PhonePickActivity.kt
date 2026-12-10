@@ -50,6 +50,7 @@ class PhonePickActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) answer(emptyList())
         super.onDestroy()
         ICodeProcess.detach()
     }

@@ -34,7 +34,7 @@ internal class SpeechMicrophone(private val onLevel: (Float) -> Unit = {}) : Spe
     @SuppressLint("MissingPermission")
     override fun frames(rate: Int): Flow<ByteArray> = flow {
         val recordRate = if (AudioRecord.getMinBufferSize(rate, MONO, PCM16) > 0) rate else FALLBACK_RATE
-        val step = recordRate / rate
+        val step = (recordRate / rate).coerceAtLeast(1)
         val frameBytes = recordRate * SpeechAudio.FRAME_MILLIS / 1000 * 2
         val record = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION, recordRate, MONO, PCM16,
@@ -46,19 +46,20 @@ internal class SpeechMicrophone(private val onLevel: (Float) -> Unit = {}) : Spe
             val buffer = ByteArray(frameBytes)
             while (currentCoroutineContext().isActive) {
                 var filled = 0
-                while (filled < frameBytes) {
+                while (filled < frameBytes && currentCoroutineContext().isActive) {
                     val read = record.read(buffer, filled, frameBytes - filled)
                     if (read < 0) throw IOException("The microphone could not be read ($read)")
                     filled += read
                 }
+                if (filled < frameBytes) break
                 val frame = if (step == 1) buffer.copyOf() else downsample(buffer, step)
                 onLevel(pcmLevel(frame))
                 emit(frame)
             }
         } finally {
             onLevel(0f)
-            if (record.state == AudioRecord.STATE_INITIALIZED) record.stop()
-            record.release()
+            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) runCatching { record.stop() }
+            runCatching { record.release() }
         }
     }.flowOn(Dispatchers.IO)
 

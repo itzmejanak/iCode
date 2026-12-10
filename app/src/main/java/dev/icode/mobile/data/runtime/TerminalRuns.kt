@@ -80,7 +80,12 @@ internal class TerminalRuns(
         val commands = ready(id)
         val next = commands.nextCommand()
         if (!type(id, PASTE_START + typed(command) + PASTE_END + ENTER)) throw Refused(ENDED)
-        val started = withTimeoutOrNull(START_MILLIS) { next.await() } ?: run {
+        val started = try {
+            withTimeoutOrNull(START_MILLIS) { next.await() }
+        } catch (stopped: CancellationException) {
+            withContext(NonCancellable) { type(id, CTRL_C) }
+            throw stopped
+        } ?: run {
             // Not taken whole: an open quote or a here-document, and the shell waits for more.
             type(id, CTRL_C)
             throw Refused("The shell waited for more of the command — an open quote or a here-document? — and it was cleared with Ctrl-C")

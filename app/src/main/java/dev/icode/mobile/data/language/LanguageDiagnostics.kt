@@ -46,13 +46,18 @@ internal class LanguageDiagnostics(
     fun pulled(session: LanguageServerSession, location: String, items: JsonElement?) = put(session, location, items)
 
     fun clear(serviceId: String) {
+        val prefix = "$serviceId\u0000"
+        waiting.keys.filter { it.startsWith(prefix) }.forEach { waiting.remove(it)?.complete(Unit) }
         if (lists.remove(serviceId) != null) schedule()
     }
 
     fun clearAll() {
         lists.clear()
-        pending?.cancel()
-        pending = null
+        waiting.keys.toList().forEach { waiting.remove(it)?.complete(Unit) }
+        synchronized(this) {
+            pending?.cancel()
+            pending = null
+        }
         stateHolder.update { it.copy(languageDiagnostics = emptyList()) }
     }
 
@@ -61,6 +66,11 @@ internal class LanguageDiagnostics(
 
     /** [serviceId]'s next report on [location], to wait for once what it reports on has been sent ([await]). */
     fun expect(serviceId: String, location: String): CompletableDeferred<Unit> = waiting.getOrPut(key(serviceId, location)) { CompletableDeferred() }
+
+    /** Drops a pending waiter when a diagnostic query finishes, times out or is cancelled. */
+    fun unexpect(serviceId: String, location: String, token: CompletableDeferred<Unit>) {
+        waiting.remove(key(serviceId, location), token)
+    }
 
     /** Waits up to [timeoutMillis] for [next]; true when it came. */
     suspend fun await(next: CompletableDeferred<Unit>, timeoutMillis: Long): Boolean = withTimeoutOrNull(timeoutMillis) { next.await() } != null

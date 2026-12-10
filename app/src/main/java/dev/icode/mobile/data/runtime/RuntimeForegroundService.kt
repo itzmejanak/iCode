@@ -19,6 +19,7 @@ import dev.icode.mobile.domain.TerminalSessionState
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps the user's runtime work alive while iCode is not on screen, and says so.
@@ -69,6 +71,7 @@ class RuntimeForegroundService : Service() {
 
     private lateinit var alerts: TerminalAlerts
     private val commandRuns = CommandRuns()
+    private var rowSampleJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -154,15 +157,25 @@ class RuntimeForegroundService : Service() {
     private fun showSessionRows() {
         val current = sessions.map { it.id }.toSet()
         (postedRows.keys - current).forEach(::forget)
-        val now = SystemClock.elapsedRealtime()
-        sessions.forEachIndexed { index, session ->
-            val foreground = terminals.pidOf(session.id)?.let(TerminalForeground::of) ?: TerminalForeground.Unknown
-            commandRuns.sample(session.id, foreground, now)?.let { finished -> commandFinished(session, finished) }
-            val workspace = terminals.workspaceOf(session.id)?.let { File(it).name }
-            val text = TerminalNotifications.rowText(workspace, foreground, session.id in keptAwake)
-            if (postedRows[session.id] != text) {
-                shade.post(NotificationKey.Session, shown.sessionRow(session, index, text, session.id in keptAwake), tag = session.id)
-                postedRows[session.id] = text
+        if (sessions.isEmpty() || rowSampleJob?.isActive == true) return
+        val snapshot = sessions.map { session -> Triple(session, terminals.pidOf(session.id), terminals.workspaceOf(session.id)) }
+        rowSampleJob = scope.launch {
+            val sampled = withContext(Dispatchers.IO) {
+                snapshot.map { (session, pid, workspace) ->
+                    Triple(session, pid?.let(TerminalForeground::of) ?: TerminalForeground.Unknown, workspace)
+                }
+            }
+            val live = sessions.map { it.id }.toSet()
+            val now = SystemClock.elapsedRealtime()
+            sampled.forEachIndexed { index, (session, foreground, workspace) ->
+                if (session.id !in live) return@forEachIndexed
+                commandRuns.sample(session.id, foreground, now)?.let { finished -> commandFinished(session, finished) }
+                val workspaceName = workspace?.let { File(it).name }
+                val text = TerminalNotifications.rowText(workspaceName, foreground, session.id in keptAwake)
+                if (postedRows[session.id] != text) {
+                    shade.post(NotificationKey.Session, shown.sessionRow(session, index, text, session.id in keptAwake), tag = session.id)
+                    postedRows[session.id] = text
+                }
             }
         }
     }
@@ -190,9 +203,14 @@ class RuntimeForegroundService : Service() {
     private fun bellRang(sessionId: String) {
         if (!terminals.settings.bellAlerts || terminals.lookingAt.value == sessionId) return
         val session = sessions.firstOrNull { it.id == sessionId } ?: return
-        val foreground = terminals.pidOf(sessionId)?.let(TerminalForeground::of)
-        val program = (foreground as? TerminalForeground.Running)?.program ?: session.title
-        alerts.bell(sessionId, program, whereIs(session), shown.openSession(sessionId))
+        val pid = terminals.pidOf(sessionId)
+        val where = whereIs(session)
+        scope.launch {
+            val foreground = withContext(Dispatchers.IO) { pid?.let(TerminalForeground::of) }
+            if (terminals.lookingAt.value == sessionId || sessions.none { it.id == sessionId }) return@launch
+            val program = (foreground as? TerminalForeground.Running)?.program ?: session.title
+            alerts.bell(sessionId, program, where, shown.openSession(sessionId))
+        }
     }
 
     private fun parentNotification(): Notification =

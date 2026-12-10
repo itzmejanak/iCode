@@ -10,6 +10,7 @@ import dev.icode.mobile.BuildConfig
 import dev.icode.mobile.domain.phone.PhoneShot
 import dev.icode.mobile.domain.phone.ShizukuState
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -102,6 +103,8 @@ internal class ShizukuShell(private val context: Context) {
                 service.transact(code, data, reply, 0)
                 reply.readException()
                 read(reply)
+            } catch (stopped: CancellationException) {
+                throw stopped
             } catch (failure: Exception) {
                 // The shell process went away: bound again next time.
                 binder = null

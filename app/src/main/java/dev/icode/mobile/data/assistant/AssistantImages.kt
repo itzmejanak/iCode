@@ -27,21 +27,29 @@ internal object AssistantImages {
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_EDGE) sample *= 2
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-        val longEdge = max(decoded.width, decoded.height)
-        val scale = if (longEdge > MAX_EDGE) MAX_EDGE.toFloat() / longEdge else 1f
-        val matrix = orientation(bytes).apply { postScale(scale, scale) }
-        val shaped = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-        val opaque = Bitmap.createBitmap(shaped.width, shaped.height, Bitmap.Config.ARGB_8888).also { canvas ->
-            Canvas(canvas).apply {
-                drawColor(Color.WHITE)
-                drawBitmap(shaped, 0f, 0f, null)
+        var shaped: Bitmap? = null
+        var opaque: Bitmap? = null
+        try {
+            val longEdge = max(decoded.width, decoded.height)
+            val scale = if (longEdge > MAX_EDGE) MAX_EDGE.toFloat() / longEdge else 1f
+            val matrix = orientation(bytes).apply { postScale(scale, scale) }
+            shaped = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            if (shaped !== decoded) decoded.recycle()
+            val ready = shaped
+            opaque = Bitmap.createBitmap(ready.width, ready.height, Bitmap.Config.ARGB_8888).also { canvas ->
+                Canvas(canvas).apply {
+                    drawColor(Color.WHITE)
+                    drawBitmap(ready, 0f, 0f, null)
+                }
             }
-        }
-        return ByteArrayOutputStream().use { out ->
-            opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
-            out.toByteArray()
-        }.also {
-            listOf(decoded, shaped, opaque).distinct().forEach(Bitmap::recycle)
+            return ByteArrayOutputStream().use { out ->
+                opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+                out.toByteArray()
+            }
+        } finally {
+            if (!decoded.isRecycled) decoded.recycle()
+            if (shaped != null && !shaped.isRecycled) shaped.recycle()
+            if (opaque != null && !opaque.isRecycled) opaque.recycle()
         }
     }
 

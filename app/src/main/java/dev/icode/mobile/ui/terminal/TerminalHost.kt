@@ -171,7 +171,9 @@ private fun TerminalPane(
                         }
 
                         override fun onViewDetachedFromWindow(detached: View) {
-                            detached.viewTreeObserver.removeOnDrawListener(drawListener)
+                            if (detached.viewTreeObserver.isAlive) {
+                                detached.viewTreeObserver.removeOnDrawListener(drawListener)
+                            }
                         }
                     })
                     // "More…" in the selection bar asks the view for a context

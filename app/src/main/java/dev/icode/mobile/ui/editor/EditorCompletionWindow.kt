@@ -74,21 +74,26 @@ internal class EditorCompletionWindow(private val view: IcodeCodeEditor) : Edito
 
     /** Under the caret's line, or above it with more room there; as tall as its rows, at most [MAX_ROWS]; where the word being completed starts. */
     override fun updateCompletionWindowPosition(scrollEditor: Boolean) {
-        val dp = view.dpUnit
-        val cursor = view.cursor
         val rowHeight = view.rowHeight
-        val bottom = view.layout.getCharLayoutOffset(cursor.rightLine, cursor.rightColumn)[0] - view.offsetY
+        val itemHeight = rows.itemHeight
+        if (view.width <= 0 || view.height <= 0 || rowHeight <= 0 || itemHeight <= 0) return
+        val cursor = view.cursor
+        val lineIndex = cursor.rightLine
+        if (lineIndex !in 0 until view.text.lineCount) return
+        val column = cursor.rightColumn.coerceIn(0, view.text.getColumnCount(lineIndex))
+        val dp = view.dpUnit
+        val bottom = view.layout.getCharLayoutOffset(lineIndex, column)[0] - view.offsetY
         val top = bottom - rowHeight
         val gap = GAP_DP * dp
         val below = view.height - bottom - gap - MARGIN_DP * dp
         val above = top - gap - MARGIN_DP * dp
-        val wanted = rows.itemHeight * min(rows.count, MAX_ROWS)
+        val wanted = itemHeight * min(rows.count, MAX_ROWS)
         val under = below >= wanted || below >= above
         val room = (if (under) below else above).toInt()
-        val height = max(rows.itemHeight, min(wanted, room / rows.itemHeight * rows.itemHeight))
-        val width = min(view.width - (2 * MARGIN_DP * dp).toInt(), (MAX_WIDTH_DP * dp).toInt())
-        val line = view.text.getLine(cursor.rightLine)
-        val typed = view.textPaint.measureText(EditorCompletionRules.prefixOf(line, cursor.rightColumn))
+        val height = max(itemHeight, min(wanted, room / itemHeight * itemHeight))
+        val width = min(view.width - (2 * MARGIN_DP * dp).toInt(), (MAX_WIDTH_DP * dp).toInt()).coerceAtLeast(1)
+        val line = view.text.getLine(lineIndex)
+        val typed = view.textPaint.measureText(EditorCompletionRules.prefixOf(line, column))
         // The labels start under the word being completed: its start, less the badge before them.
         val x = (view.updateCursorAnchor() - typed - (ROW_PADDING_DP + BADGE_DP + BADGE_GAP_DP) * dp)
             .coerceIn(MARGIN_DP * dp, max(MARGIN_DP * dp, view.width - width - MARGIN_DP * dp))
@@ -185,7 +190,7 @@ private class CompletionRows(private val window: EditorCompletionWindow) : Edito
         row.label.text = SpannableStringBuilder(item.label).apply {
             setSpan(ForegroundColorSpan(primary), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             val matched = colors.getColor(EditorColorScheme.COMPLETION_WND_TEXT_MATCHED)
-            completion?.matched?.filter { it < length }?.forEach { setSpan(ForegroundColorSpan(matched), it, it + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            completion?.matched?.filter { it in 0 until length }?.forEach { setSpan(ForegroundColorSpan(matched), it, it + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
             if (item.deprecated) setSpan(StrikethroughSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             completion?.item?.labelDetail?.takeIf { it.isNotBlank() }?.let { signature ->
                 val from = length

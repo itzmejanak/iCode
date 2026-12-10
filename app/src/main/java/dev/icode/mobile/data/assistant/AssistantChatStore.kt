@@ -14,6 +14,7 @@ import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.LineChanges
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import org.json.JSONArray
@@ -90,7 +91,11 @@ internal class AssistantChatStore(private val folder: File) {
         val target = folderOf(to)
         // A folder already there belongs to no workspace: one at that location could not be moved onto.
         target.deleteRecursively()
-        Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        try {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     /** The workspace was deleted: its chats go with it. */
@@ -137,7 +142,11 @@ internal class AssistantChatStore(private val folder: File) {
                 output.write(bytes)
                 output.fd.sync()
             }
-            Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            try {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
         } finally {
             temporary.delete()
         }

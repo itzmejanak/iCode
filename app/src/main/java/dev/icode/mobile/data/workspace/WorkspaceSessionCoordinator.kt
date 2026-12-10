@@ -10,6 +10,7 @@ import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.notices.WorkspaceNotices
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
@@ -121,6 +122,7 @@ internal class WorkspaceSessionCoordinator(
                 )
             }
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             library.refresh()
             stateHolder.tell(WorkspaceNotices.notOpened(location), "workspace", error)
         }
@@ -230,13 +232,7 @@ internal class WorkspaceSessionCoordinator(
         }
     }
 
-    /**
-     * Reopens what was open when iCode last ran — after Android ended the
-     * process in the background, the screens come back and so must their
-     * workspace and tabs — then keeps it as it changes. Quietly: nothing
-     * navigates, recents are not bumped, a file gone from disk is skipped, and
-     * a leftover draft still asks its question. Terminals are never reopened.
-     */
+    /** Reopens the previous workspace and tabs quietly, then persists changes as they occur. */
     private suspend fun restoreThenKeepSession() {
         library.lastSession()?.let { session ->
             stateHolder.mutations.withLock {
@@ -287,6 +283,7 @@ internal class WorkspaceSessionCoordinator(
             }
             documents.reconcileWithDisk()
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             stateHolder.tell(WorkspaceNotices.notRefreshed(stateHolder.current, root), "workspace", error)
         }
     }

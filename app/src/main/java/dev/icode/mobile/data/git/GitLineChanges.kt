@@ -147,6 +147,7 @@ internal class GitLineChanges(
             val job = coroutineContext.job
             val changes = open.mapNotNull { document ->
                 val base = read[document.location]?.decoded?.text ?: return@mapNotNull null
+                if (!withinDiffBudget(base) || !withinDiffBudget(document.text)) return@mapNotNull null
                 val last = computed[document.location]
                 val hunks = if (last != null && last.first === document.text && last.second === base) {
                     last.third
@@ -163,8 +164,27 @@ internal class GitLineChanges(
         if (it.lineChanges == changes) it else it.copy(lineChanges = changes)
     }
 
+    /** Guards Myers quick-diff against huge generated files that would stall the background pool. */
+    private fun withinDiffBudget(text: String): Boolean {
+        if (text.length > MAX_DIFF_CHARS) return false
+        var lines = 1
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            if (ch == '\n' || ch == '\r') {
+                lines++
+                if (lines > MAX_DIFF_LINES) return false
+                if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
+            }
+            i++
+        }
+        return true
+    }
+
     private companion object {
         /** VS Code's quick diff waits this long after a change before it compares again. */
         const val COMPUTE_DELAY_MILLIS = 200L
+        const val MAX_DIFF_CHARS = 512 * 1024
+        const val MAX_DIFF_LINES = 10_000
     }
 }

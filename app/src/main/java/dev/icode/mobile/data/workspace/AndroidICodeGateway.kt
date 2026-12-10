@@ -38,6 +38,7 @@ import dev.icode.mobile.data.tasks.BackgroundWork
 import dev.icode.mobile.data.tasks.TaskRunner
 import dev.icode.mobile.data.web.WebCoordinator
 import dev.icode.mobile.domain.BackgroundWorkRules
+import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.GitAuthWorkIntent
 import dev.icode.mobile.domain.GitHistoryIntent
@@ -220,7 +221,9 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
             ICodeIntent.ProvisionGit -> scope.launch { gitWorkspace.provision() }
             is GitAuthWorkIntent -> scope.launch { gitAuth.handle(intent) }
             is GitHistoryIntent -> gitHistory.handle(intent)
-            // A task's sheet must answer while the task runs.
+            is ICodeIntent.OpenDiff -> actions.replace(intent) { gitWorkspace.openDiff(intent.path, intent.staged) }
+            ICodeIntent.CloseDiff -> actions.cancel(BusyAction.OpenDiff).also { gitWorkspace.closeDiff() }
+            is ICodeIntent.CompareWithDisk -> actions.replace(intent) { session.compareWithDisk(intent.location) }
             is ICodeIntent.TaskIntent -> tasks.handle(intent)
             is FilesIntent -> files.handle(intent)
             is ICodeIntent.RuntimeToolsIntent -> runtimeTools.handle(intent)
@@ -273,7 +276,6 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
                         is ICodeIntent.ConfirmRecoveredOverwrite -> documents.save(intent.location, allowRecoveredOverwrite = true)
                         is ICodeIntent.ReloadFromDisk -> documents.reloadFromDisk(intent.location)
                         is ICodeIntent.OverwriteDisk -> documents.overwriteDisk(intent.location)
-                        is ICodeIntent.CompareWithDisk -> session.compareWithDisk(intent.location)
                         is ICodeIntent.SelectDocument -> documents.select(intent.location)
                         is ICodeIntent.ReorderDocument -> documents.reorder(intent.movingLocation, intent.targetLocation)
                         is ICodeIntent.CloseDocument -> documents.close(intent.location, intent.saveChanges)
@@ -294,9 +296,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
                         is ICodeIntent.CheckoutRemoteBranch -> gitWorkspace.checkoutRemote(intent.remoteBranch)
                         ICodeIntent.RefreshGit -> gitWorkspace.refreshActive()
                         is ICodeIntent.ChooseGitRepository -> gitWorkspace.choose(intent.location)
-                        is ICodeIntent.OpenDiff -> gitWorkspace.openDiff(intent.path, intent.staged)
                         is StageLineChange -> gitWorkspace.stageLineChange(intent)
-                        ICodeIntent.CloseDiff -> gitWorkspace.closeDiff()
                         is ICodeIntent.RequestDiscardChanges -> gitWorkspace.requestDiscard(intent.path)
                         ICodeIntent.CancelDiscardChanges -> gitWorkspace.cancelDiscard()
                         ICodeIntent.ConfirmDiscardChanges -> gitWorkspace.confirmDiscard()

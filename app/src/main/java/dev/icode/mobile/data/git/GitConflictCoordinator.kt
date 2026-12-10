@@ -9,6 +9,7 @@ import dev.icode.mobile.domain.notices.NoticePlace
 import dev.icode.mobile.domain.notices.NoticePlaces
 import dev.icode.mobile.domain.notices.SourceControlNotices
 import java.io.File
+import kotlinx.coroutines.CancellationException
 
 /**
  * How a conflicted file is read and written: through the editor's own codec,
@@ -56,6 +57,7 @@ internal class GitConflictCoordinator(
                 stateHolder.update { it.copy(activeConflict = GitConflictParser.parse(path, read.text)) }
             }
             .onFailure { error ->
+                if (error is CancellationException) throw error
                 document = null
                 stateHolder.update { it.copy(activeConflict = null) }
                 stateHolder.tell(SourceControlNotices.conflictUnread(path, placeNow()), "git", error)
@@ -89,6 +91,7 @@ internal class GitConflictCoordinator(
                 refresh()
             }
             .onFailure { error ->
+                if (error is CancellationException) throw error
                 if (error is ChangedOnDiskException) {
                     open(path)
                     stateHolder.tell(SourceControlNotices.conflictChangedOnDisk(read.name, placeNow()))
