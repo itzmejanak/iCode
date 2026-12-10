@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +54,7 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeSpinner
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
 import kotlin.math.PI
@@ -76,6 +76,7 @@ internal class BubbleView(
     val handsOffStep: String? = null,
     val dockedEdge: BubbleEdge = BubbleEdge.Right,
     val dragging: Boolean = false,
+    val activeKey: PhoneKey? = null,
 )
 
 /**
@@ -193,7 +194,7 @@ private fun Mark(view: BubbleView, actions: BubbleActions) {
             }
             Look.Acting -> {
                 Spinner(IcodeColors.Accent)
-                Icon(Icons.Outlined.TouchApp, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconLg))
+                ActingBubbleIcon(view.activeKey)
             }
             Look.Speaking -> Waveform(IcodeColors.Accent)
         }

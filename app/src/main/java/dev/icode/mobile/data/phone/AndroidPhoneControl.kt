@@ -14,6 +14,7 @@ import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhonePlaces
+import dev.icode.mobile.domain.phone.PhonePoint
 import dev.icode.mobile.domain.phone.PhoneRefusals
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneShot
@@ -37,6 +38,7 @@ internal class AndroidPhoneControl(
     private val shizuku: ShizukuShell,
     /** iCode's own package: its windows are never acted on. */
     private val own: String,
+    private val stage: PhoneActionStage = PhoneActionStage(),
 ) : PhoneControl {
     private val lock = Mutex()
     /** The latest screen as read, with its elements' nodes. */
@@ -66,17 +68,30 @@ internal class AndroidPhoneControl(
         PhoneRefusals.refusal(read.screen, element, own)?.let { throw PhoneException(it) }
         val node = read.nodes[element.path]?.takeIf { it.refresh() }
             ?: throw PhoneException("Element $number is no longer on the screen: read it again")
-        val started = SystemClock.uptimeMillis()
-        val done = when (act) {
-            is PhoneAct.Tap -> tap(node, element.bounds.centerX, element.bounds.centerY, act.hold)
-            is PhoneAct.Type -> type(node, element.bounds.centerX, element.bounds.centerY, act)
-            is PhoneAct.Scroll -> scroll(node, act.direction)
+        val (started, done) = when (act) {
+            is PhoneAct.Tap -> {
+                stage.beforeTap(
+                    PhonePoint(element.bounds.centerX.toFloat(), element.bounds.centerY.toFloat()),
+                    element.bounds.takeUnless { it.empty },
+                    if (act.hold) HOLD_MILLIS else 0L,
+                )
+                SystemClock.uptimeMillis() to tap(node, element.bounds.centerX, element.bounds.centerY, act.hold)
+            }
+            is PhoneAct.Type -> {
+                stage.beforeType(element.bounds, act.submit)
+                SystemClock.uptimeMillis() to type(node, element.bounds.centerX, element.bounds.centerY, act)
+            }
+            is PhoneAct.Scroll -> {
+                stage.beforeScroll(element.bounds, act.direction)
+                SystemClock.uptimeMillis() to scroll(node, act.direction)
+            }
         }
         settle(started)
         return done
     }
 
     override suspend fun tapAt(x: Int, y: Int, hold: Boolean): String {
+        stage.beforeTap(PhonePoint(x.toFloat(), y.toFloat()), bounds = null, holdMillis = if (hold) HOLD_MILLIS else 0L)
         val started = SystemClock.uptimeMillis()
         if (!gesture(x, y, x, y, if (hold) HOLD_MILLIS else TAP_MILLIS) && !shizuku.input(if (hold) "swipe $x $y $x $y $HOLD_MILLIS" else "tap $x $y")) {
             throw PhoneException(REFUSED)
@@ -88,6 +103,7 @@ internal class AndroidPhoneControl(
     override suspend fun swipe(direction: PhoneDirection): String {
         val metrics = service().resources.displayMetrics
         val (x1, y1, x2, y2) = PhoneSwipes.across(metrics.widthPixels, metrics.heightPixels, direction)
+        stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), SWIPE_MILLIS)
         val started = SystemClock.uptimeMillis()
         if (!gesture(x1, y1, x2, y2, SWIPE_MILLIS) && !shizuku.input("swipe $x1 $y1 $x2 $y2 $SWIPE_MILLIS")) throw PhoneException(REFUSED)
         settle(started)
@@ -103,6 +119,7 @@ internal class AndroidPhoneControl(
             PhoneKey.Notifications -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
             PhoneKey.QuickSettings -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
         }
+        stage.onSystemKey(key)
         if (!service().performGlobalAction(action)) throw PhoneException("Android refused ${key.word}")
         settle(started)
         return "Pressed ${key.word}"
@@ -114,7 +131,9 @@ internal class AndroidPhoneControl(
 
     override suspend fun openSettings(name: String, app: String?): String = opened { launcher.openSettings(name, app) }
 
-    override suspend fun picture(): PhoneShot? = PhoneCapture.shot(service()) ?: shizuku.screenshot()
+    override suspend fun picture(): PhoneShot? = stage.forCapture {
+        PhoneCapture.shot(service()) ?: shizuku.screenshot()
+    }
 
     override suspend fun clear() {
         service().overlays?.clearScreen()
@@ -126,6 +145,7 @@ internal class AndroidPhoneControl(
 
     private suspend fun opened(open: () -> String): String {
         service()
+        stage.onScreenChange()
         val started = SystemClock.uptimeMillis()
         return withContext(Dispatchers.Default) { open() }.also { settle(started) }
     }

@@ -23,10 +23,12 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.icode.mobile.data.phone.PhoneOverlayHost
 import dev.icode.mobile.data.phone.PhoneService
+import dev.icode.mobile.data.phone.PhoneStage
 import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.settings.AndroidWorkspacePreferencesRepository
 import dev.icode.mobile.data.workspace.ICodeProcess
 import dev.icode.mobile.designsystem.IcodeTheme
+import dev.icode.mobile.designsystem.PaletteKind
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
@@ -56,7 +58,10 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     private val windows = OverlayWindows(service.getSystemService(WindowManager::class.java)) { putAway() }
     private val scope = MainScope()
     private val glow = PhoneGlow(service, windows)
+    private val cursor = PhoneCursorOverlay(service, windows, scope)
     private val presence = PhonePresence()
+
+    override val stage: PhoneStage get() = cursor
 
     private var snapshot by mutableStateOf<ICodeSnapshot?>(null)
     private var onScreen = false
@@ -100,6 +105,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
                             handsOffStep = stepText.takeIf { handsOffWorking },
                             dockedEdge = place.edge,
                             dragging = place.dragging,
+                            activeKey = cursor.activeKey,
                         ),
                         BubbleActions(control::tap, ::drag, ::dropped),
                     )
@@ -139,6 +145,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
 
     private fun putAway() {
         scope.cancel()
+        cursor.hide()
         glow.hide()
         place.drop(away = true)
         listOf(bubbleWindow, panelWindow, target).forEach(windows::remove)
@@ -148,6 +155,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     }
 
     override suspend fun hideForCapture() = withContext(Dispatchers.Main) {
+        cursor.hideForCapture()
         glow.capture(hidden = true)
         listOf(bubbleWindow, panelWindow).forEach { it.visibility = View.INVISIBLE }
         delay(FRAME_MILLIS)
@@ -156,6 +164,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     override suspend fun showAfterCapture() = withContext(Dispatchers.Main) {
         glow.capture(hidden = false)
         listOf(bubbleWindow, panelWindow).forEach { it.visibility = View.VISIBLE }
+        cursor.showAfterCapture()
     }
 
     override suspend fun clearScreen() = withContext(Dispatchers.Main) { control.clearScreen() }
@@ -179,7 +188,11 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         val now = snapshot ?: return
         val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, onScreen, presence.looking, now.mcp.question)
         overlay = next
-        glow.show(next.glow, appearancePalette(preferences.appearance.takeIf { preferences.loaded }, service.systemDark).accent.toArgb())
+        val palette = appearancePalette(preferences.appearance.takeIf { preferences.loaded }, service.systemDark)
+        val cursorBorder = (if (palette.kind == PaletteKind.Light) palette.surface else palette.textPrimary).toArgb()
+        val cursorShadow = (if (palette.kind == PaletteKind.Light) palette.textPrimary else palette.background).toArgb()
+        glow.show(next.glow, palette.accent.toArgb())
+        cursor.show(next.glow, palette.accent.toArgb(), cursorBorder, cursorShadow)
         if (!windows.usable) return
         if (next.bubble && !bubbleOut) {
             bubbleOut = windows.add(bubbleWindow, place.params) && windows.add(panelWindow, place.panelParams)

@@ -1,5 +1,12 @@
 package dev.icode.mobile.ui.phone
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,11 +21,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewCarousel
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -31,8 +47,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.McpQuestion
+import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.ui.screens.tools.McpQuestionCard
 
 /**
@@ -118,3 +136,32 @@ internal fun DoneNote(note: String, onChat: () -> Unit) {
         }
     }
 }
+
+/**
+ * Center icon inside the Acting Bubble (State 10): swaps smoothly to Android's navigation icon
+ * when the agent presses Back, Home, Recents, Notifications, or Quick Settings instead of showing a toast.
+ */
+@Composable
+internal fun ActingBubbleIcon(activeKey: PhoneKey?) {
+    AnimatedContent(
+        targetState = activeKey,
+        transitionSpec = {
+            (fadeIn(tween(KEY_SWAP_MILLIS)) + scaleIn(tween(KEY_SWAP_MILLIS), initialScale = 0.78f))
+                .togetherWith(fadeOut(tween(KEY_SWAP_MILLIS)) + scaleOut(tween(KEY_SWAP_MILLIS), targetScale = 0.78f))
+        },
+        label = "actingKey",
+    ) { key ->
+        Icon(actingKeyIcon(key), contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconLg))
+    }
+}
+
+internal fun actingKeyIcon(key: PhoneKey?): ImageVector = when (key) {
+    PhoneKey.Back -> Icons.AutoMirrored.Outlined.ArrowBack
+    PhoneKey.Home -> Icons.Outlined.Home
+    PhoneKey.Recents -> Icons.Outlined.ViewCarousel
+    PhoneKey.Notifications -> Icons.Outlined.Notifications
+    PhoneKey.QuickSettings -> Icons.Outlined.Tune
+    null -> Icons.Outlined.TouchApp
+}
+
+private const val KEY_SWAP_MILLIS = 150

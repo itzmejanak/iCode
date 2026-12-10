@@ -8,8 +8,10 @@ import android.view.Display
 import dev.icode.mobile.domain.phone.PhoneShot
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /**
  * A picture of the screen through accessibility (`takeScreenshot`, Android 11;
@@ -44,7 +46,7 @@ internal object PhoneCapture {
                 full.recycle()
             }
         } finally {
-            if (hide) service.overlays?.showAfterCapture()
+            if (hide) withContext(NonCancellable) { service.overlays?.showAfterCapture() }
         }
     }
 

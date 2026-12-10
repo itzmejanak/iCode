@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · Real-Time Assistant Phone Cursor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f5f4ef;
+    --page-ink: #1f1e1d;
+    --page-sub: #6b6a68;
+
+    /* Exact IcodePalette.Dark semantic tokens (default) */
+    --accent: #FF6B2C;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --surface: #131812;
+    --surface-elevated: rgba(28, 35, 27, 0.96);
+    --surface-elevated-solid: #1C231B;
+    --text-primary: #E9EFE7;
+    --text-soft: #C9D2C7;
+    --text-secondary: #9AA69A;
+    --text-muted: #5F6C60;
+    --green: #43D9A3;
+    --blue: #6AA9FF;
+    --amber: #FFC24B;
+    --error: #FF5449;
+    --tint-subtle: rgba(233, 239, 231, 0.06);
+    --tint-pill: rgba(233, 239, 231, 0.08);
+    --tint-bubble: rgba(233, 239, 231, 0.11);
+    --hairline: rgba(233, 239, 231, 0.09);
+    --border-subtle: rgba(233, 239, 231, 0.14);
+    --app-bg: #111413;
+    --app-card: #191F1C;
+    --app-card-2: #212824;
+    --app-ink: #EEF2ED;
+    --app-sub: #95A298;
+    --app-line: rgba(255, 255, 255, 0.08);
+  }
+
+  [data-theme="light"] {
+    --bg: #F5F7F3;
+    --surface: #FFFFFF;
+    --surface-elevated: rgba(239, 243, 237, 0.97);
+    --surface-elevated-solid: #E7EBE5;
+    --text-primary: #172018;
+    --text-soft: #2D3B30;
+    --text-secondary: #425247;
+    --text-muted: #647467;
+    --green: #106B4B;
+    --blue: #235B9B;
+    --amber: #7A5100;
+    --error: #B42318;
+    --on-accent: #FFFFFF;
+    --tint-subtle: rgba(23, 32, 24, 0.06);
+    --tint-pill: rgba(23, 32, 24, 0.08);
+    --tint-bubble: rgba(23, 32, 24, 0.10);
+    --hairline: rgba(23, 32, 24, 0.10);
+    --border-subtle: rgba(23, 32, 24, 0.15);
+    --app-bg: #F7F8FA;
+    --app-card: #FFFFFF;
+    --app-card-2: #EEF1F4;
+    --app-ink: #14181D;
+    --app-sub: #5E6873;
+    --app-line: rgba(20, 24, 29, 0.09);
+  }
+
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --surface: #0A0A0A;
+    --surface-elevated: rgba(20, 24, 20, 0.97);
+    --surface-elevated-solid: #151915;
+    --text-primary: #F2F6F0;
+    --text-soft: #CFD8CC;
+    --text-secondary: #AAB5A8;
+    --text-muted: #7C8B7C;
+    --tint-subtle: rgba(242, 246, 240, 0.06);
+    --tint-pill: rgba(242, 246, 240, 0.08);
+    --tint-bubble: rgba(242, 246, 240, 0.10);
+    --hairline: rgba(242, 246, 240, 0.10);
+    --border-subtle: rgba(242, 246, 240, 0.15);
+    --app-bg: #000000;
+    --app-card: #0D0F0E;
+    --app-card-2: #161A18;
+    --app-ink: #F5F7F5;
+    --app-sub: #8E9A90;
+    --app-line: rgba(255, 255, 255, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 36px 40px 80px;
+  }
+
+  .wrap { max-width: 1360px; margin: 0 auto; }
+
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    padding-bottom: 20px;
+    margin-bottom: 26px;
+    border-bottom: 1px solid rgba(31, 30, 29, 0.1);
+  }
+  .topbar h1 { font-size: 23px; font-weight: 650; letter-spacing: -0.015em; margin-bottom: 6px; }
+  .topbar p { color: var(--page-sub); max-width: 720px; font-size: 13.5px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .pill-group {
+    display: inline-flex;
+    background: rgba(31, 30, 29, 0.07);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .pill-btn {
+    border: 0;
+    background: transparent;
+    color: var(--page-sub);
+    font: 500 12.5px system-ui, sans-serif;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 140ms, color 140ms;
+  }
+  .pill-btn.active { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .swatches { display: inline-flex; align-items: center; gap: 7px; }
+  .swatch {
+    width: 22px; height: 22px; border-radius: 11px; border: 2px solid transparent; cursor: pointer;
+    transition: transform 120ms;
+  }
+  .swatch.active { border-color: #1f1e1d; transform: scale(1.1); }
+
+  .section-head {
+    margin: 42px 0 16px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .section-head h2 {
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--page-ink);
+  }
+  .section-head span { font-size: 13px; color: var(--page-sub); }
+
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .note {
+    background: #fff;
+    border-radius: 14px;
+    padding: 15px 17px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    font-size: 13px;
+    color: #464543;
+  }
+  .note strong { display: block; color: #1f1e1d; margin-bottom: 4px; font-size: 13.5px; }
+  .note code, .caption code {
+    font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(31, 30, 29, 0.07);
+    padding: 1px 5px;
+    border-radius: 5px;
+    color: #2b2927;
+  }
+
+  /* Hero Interactive Playground */
+  .hero {
+    display: grid;
+    grid-template-columns: 390px 1fr;
+    gap: 32px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; }
+  }
+
+  .panel-card {
+    background: #fff;
+    border-radius: 20px;
+    padding: 22px 24px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .panel-card h3 {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--page-ink);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge-rec {
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--page-ink);
+  }
+
+  .cursor-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .choice {
+    border: 1.5px solid rgba(31, 30, 29, 0.11);
+    background: #faf9f6;
+    border-radius: 14px;
+    padding: 12px 14px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color 140ms, background 140ms, box-shadow 140ms;
+  }
+  .choice:hover { border-color: rgba(31, 30, 29, 0.28); }
+  .choice.active {
+    background: #fff;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .choice-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .choice-title { font-size: 13.5px; font-weight: 650; color: var(--page-ink); }
+  .choice-desc { font-size: 12px; color: var(--page-sub); line-height: 1.4; }
+
+  .action-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .act-btn {
+    border: 1px solid rgba(31, 30, 29, 0.14);
+    background: #faf9f6;
+    color: var(--page-ink);
+    font: 500 12.5px system-ui, sans-serif;
+    padding: 8px 13px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 120ms, transform 100ms, border-color 120ms;
+  }
+  .act-btn:hover { background: #fff; border-color: rgba(31, 30, 29, 0.3); }
+  .act-btn:active { transform: scale(0.97); }
+  .act-btn.primary {
+    background: #1f1e1d;
+    color: #fff;
+    border-color: #1f1e1d;
+  }
+  .act-btn.primary:hover { background: #33312f; }
+
+  .toggle-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    align-items: center;
+    padding-top: 2px;
+  }
+  .chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--page-ink);
+    cursor: pointer;
+    user-select: none;
+  }
+  .chk input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+
+  .telemetry {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    background: #f5f4ef;
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+  .tele-item { display: flex; flex-direction: column; gap: 2px; }
+  .tele-lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--page-sub); }
+  .tele-val { font: 600 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--page-ink); }
+
+  /* Specimen contrast cards */
+  .specimens {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 16px;
+  }
+  .specimen {
+    background: #fff;
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .specimen-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .specimen-head h3 { font-size: 14px; font-weight: 650; }
+  .contrast-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-radius: 12px;
+    overflow: hidden;
+    height: 76px;
+    border: 1px solid rgba(31, 30, 29, 0.08);
+  }
+  .contrast-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .contrast-cell span {
+    position: absolute;
+    bottom: 4px;
+    font: 600 9.5px system-ui, sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.65;
+  }
+  .specimen p { font-size: 12.5px; color: var(--page-sub); line-height: 1.45; }
+  .pros-cons { font-size: 12px; color: #3d3c3a; display: flex; flex-direction: column; gap: 3px; }
+
+  /* 390x844 phone frame matching Floating Assistant Chats Inline.html */
+  .grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 36px 28px;
+    align-items: flex-start;
+  }
+  .board h2 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--page-sub);
+  }
+  .board .caption {
+    margin-top: 10px;
+    width: 390px;
+    font-size: 12.5px;
+    color: var(--page-sub);
+  }
+
+  .phone {
+    width: 390px;
+    height: 844px;
+    position: relative;
+    overflow: hidden;
+    border-radius: 36px;
+    background: var(--app-bg);
+    font-family: system-ui, -apple-system, sans-serif;
+    color: var(--app-ink);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
+    user-select: none;
+  }
+
+  /* Edge Glow matching PhoneGlow.kt (4 thin faded edge strips) */
+  .edge-glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+    transition: opacity 220ms ease;
+  }
+  .edge-glow.dim { opacity: 0.35; }
+  .edge-glow.off { opacity: 0; }
+  .edge-glow::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 36px;
+    box-shadow: inset 0 0 26px 4px color-mix(in srgb, var(--accent) 62%, transparent);
+    animation: glowBreath 3.2s ease-in-out infinite;
+  }
+  .edge-glow.dim::before, .edge-glow.static::before { animation: none; }
+  @keyframes glowBreath {
+    0%, 100% { opacity: 0.58; }
+    50% { opacity: 1; }
+  }
+
+  /* Mock third-party Android app inside the phone */
+  .status-bar {
+    position: absolute;
+    left: 24px; right: 24px; top: 14px;
+    display: flex; justify-content: space-between; align-items: center;
+    font: 600 12px system-ui, sans-serif;
+    color: var(--app-sub);
+    z-index: 5;
+  }
+  .app-shell {
+    position: absolute;
+    inset: 44px 0 0 0;
+    padding: 8px 16px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+  }
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 2px;
+  }
+  .app-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .app-chip {
+    font-size: 11.5px; font-weight: 600;
+    padding: 5px 10px; border-radius: 999px;
+    background: var(--app-card-2); color: var(--app-sub);
+  }
+  .app-search {
+    height: 44px;
+    border-radius: 14px;
+    background: var(--app-card);
+    border: 1px solid var(--app-line);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    color: var(--app-sub);
+    transition: border-color 180ms, box-shadow 180ms;
+  }
+  .app-search.focused {
+    border-color: var(--accent);
+    color: var(--app-ink);
+  }
+  .app-banner {
+    border-radius: 18px;
+    padding: 15px 16px;
+    background: linear-gradient(135deg, #E85D26 0%, #C83E17 100%);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .app-banner small { display: block; opacity: 0.85; font-size: 11.5px; margin-top: 2px; }
+  .app-banner-btn {
+    background: rgba(255,255,255,0.22);
+    border: 0; color: #fff;
+    font: 600 12.5px system-ui, sans-serif;
+    padding: 8px 14px; border-radius: 999px;
+    flex: none;
+  }
+
+  .app-list-wrap {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    border-radius: 18px;
+  }
+  .app-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .app-row {
+    background: var(--app-card);
+    border: 1px solid var(--app-line);
+    border-radius: 16px;
+    padding: 13px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: background 140ms, transform 120ms;
+  }
+  .app-row.pressed { transform: scale(0.985); background: var(--app-card-2); }
+  .app-ico {
+    width: 40px; height: 40px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 15px; flex: none;
+  }
+  .app-meta { flex: 1; min-width: 0; }
+  .app-meta strong { display: block; font-size: 14px; font-weight: 600; color: var(--app-ink); }
+  .app-meta span { display: block; font-size: 12px; color: var(--app-sub); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toggle-pill {
+    width: 44px; height: 26px; border-radius: 13px;
+    background: var(--app-card-2);
+    padding: 3px;
+    transition: background 180ms;
+    flex: none;
+  }
+  .toggle-pill.on { background: var(--green); }
+  .toggle-knob {
+    width: 20px; height: 20px; border-radius: 10px; background: #fff;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+  .toggle-pill.on .toggle-knob { transform: translateX(18px); }
+
+  .app-nav {
+    position: absolute;
+    left: 0; right: 0; bottom: 0; height: 64px;
+    background: var(--app-card);
+    border-top: 1px solid var(--app-line);
+    display: flex; align-items: center; justify-content: space-around;
+    padding-bottom: 10px;
+    font-size: 11px; color: var(--app-sub);
+    z-index: 4;
+  }
+  .app-nav .nav-on { color: var(--app-ink); font-weight: 600; }
+
+  /* Floating Hands-off Bubble + Step Pill (matching PhoneBubble.kt State 10) */
+  .hands-off-bubble {
+    position: absolute;
+    right: 14px;
+    bottom: 84px;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+    font-family: 'Chakra Petch', system-ui, sans-serif;
+  }
+  .step-pill {
+    max-width: 210px;
+    padding: 8px 13px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border: 1px solid var(--hairline);
+    color: var(--text-primary);
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+  }
+  .bubble-orb {
+    width: 52px; height: 52px; border-radius: 26px;
+    background: var(--surface-elevated-solid);
+    border: 2.5px solid var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+    position: relative;
+  }
+  .bubble-orb svg { color: var(--accent); }
+  .asking-dot {
+    position: absolute;
+    top: -1px; right: -1px;
+    width: 12px; height: 12px; border-radius: 6px;
+    background: var(--amber);
+    border: 2px solid var(--bg);
+  }
+
+  /* Approval Card (State 11) */
+  .asking-card {
+    position: absolute;
+    left: 10px; right: 10px; bottom: 18px;
+    z-index: 26;
+    border-radius: 24px;
+    background: var(--surface-elevated);
+    border: 1px solid var(--hairline);
+    padding: 16px;
+    font-family: 'Chakra Petch', system-ui, sans-serif;
+    color: var(--text-primary);
+    box-shadow: 0 8px 28px rgba(0,0,0,0.34);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .amber-tag {
+    align-self: flex-start;
+    font-size: 11px; font-weight: 600;
+    color: var(--amber);
+    background: color-mix(in srgb, var(--amber) 14%, transparent);
+    padding: 3px 9px; border-radius: 999px;
+  }
+  .ask-row { display: flex; gap: 8px; }
+  .ask-btn {
+    flex: 1; height: 42px; border-radius: 14px; border: 0;
+    font: 600 13.5px 'Chakra Petch', sans-serif;
+    background: var(--tint-bubble); color: var(--text-primary);
+  }
+  .ask-btn.primary { background: var(--accent); color: var(--on-accent); height: 46px; width: 100%; flex: none; }
+
+  /* Done Note (State 13) */
+  .done-pill {
+    position: absolute;
+    left: 50%; transform: translateX(-50%);
+    bottom: 20px; z-index: 26;
+    height: 50px; padding: 0 6px 0 10px;
+    border-radius: 25px;
+    background: var(--surface-elevated);
+    border: 1px solid var(--hairline);
+    display: flex; align-items: center; gap: 10px;
+    font-family: 'Chakra Petch', system-ui, sans-serif;
+    color: var(--text-primary);
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.32);
+    white-space: nowrap;
+  }
+  .done-chip {
+    height: 36px; padding: 0 14px; border-radius: 18px;
+    background: var(--tint-bubble);
+    display: flex; align-items: center; font-weight: 600; font-size: 13px;
+  }
+
+  /* Native Canvas Cursor Overlay Layer (exact model of PhoneCursorView) */
+  .cursor-canvas {
+    position: absolute;
+    inset: 0;
+    width: 390px;
+    height: 844px;
+    z-index: 30;
+    pointer-events: none;
+  }
+  .click-hint {
+    position: absolute;
+    top: 44px; left: 50%; transform: translateX(-50%);
+    z-index: 28;
+    font-size: 11px; font-weight: 600;
+    background: rgba(0,0,0,0.62); color: #fff;
+    padding: 4px 10px; border-radius: 999px;
+    pointer-events: none;
+    opacity: 0.85;
+  }
+  .capture-flash {
+    position: absolute;
+    inset: 0;
+    z-index: 35;
+    border: 3px solid var(--green);
+    border-radius: 36px;
+    background: color-mix(in srgb, var(--green) 10%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 150ms;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .capture-flash.show { opacity: 1; }
+  .capture-badge {
+    background: rgba(0,0,0,0.82);
+    color: #fff;
+    font: 600 12.5px ui-monospace, monospace;
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--green);
+  }
+
+  /* Architecture Diagram */
+  .arch-box {
+    background: #fff;
+    border-radius: 18px;
+    padding: 20px 22px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+  }
+  .layer {
+    border: 1px solid rgba(31, 30, 29, 0.1);
+    border-radius: 14px;
+    padding: 15px 16px;
+    background: #faf9f6;
+  }
+  .layer-tag {
+    display: inline-block;
+    font: 650 11px ui-monospace, monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(31, 30, 29, 0.08);
+    color: var(--page-ink);
+    margin-bottom: 8px;
+  }
+  .layer h4 { font-size: 14px; font-weight: 650; margin-bottom: 6px; }
+  .layer ul { padding-left: 16px; font-size: 12.5px; color: #4a4947; display: flex; flex-direction: column; gap: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="topbar">
+    <div>
+      <h1>Proposed: Real-Time Assistant Phone Cursor</h1>
+      <p>Interactive design &amp; architecture proposal for live visual cursor feedback while iCode's assistant operates the phone hands-off. Compare cursor styles live across Dark, AMOLED, Light, and orange-colored surfaces before we implement.</p>
+    </div>
+    <div class="controls">
+      <div class="pill-group" role="group" aria-label="Phone Surface Theme">
+        <button class="pill-btn active" data-set-theme="dark">Dark App</button>
+        <button class="pill-btn" data-set-theme="amoled">AMOLED</button>
+        <button class="pill-btn" data-set-theme="light">Light App</button>
+      </div>
+      <div class="swatches" role="group" aria-label="iCode Accent">
+        <button class="swatch active" style="background:#FF6B2C" data-accent="#FF6B2C" title="iCode Orange"></button>
+        <button class="swatch" style="background:#4FB3FF" data-accent="#4FB3FF" title="Sky Blue"></button>
+        <button class="swatch" style="background:#43D9A3" data-accent="#43D9A3" title="Mint Green"></button>
+        <button class="swatch" style="background:#B67CFF" data-accent="#B67CFF" title="Violet"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- SECTION 1: INTERACTIVE LIVE PLAYGROUND -->
+  <div class="section-head" style="margin-top:0">
+    <h2>1 · Interactive Live Playground (60/120Hz Physics Preview)</h2>
+    <span>Click anywhere inside the phone screen or trigger actions on the right to feel each cursor style live</span>
+  </div>
+
+  <section class="hero">
+    <div>
+      <div class="phone" id="livePhone">
+        <div class="status-bar"><span>1:24</span><span>5G · 84%</span></div>
+        <div class="click-hint">Click anywhere on phone to test glide + tap</div>
+        <div class="edge-glow" id="liveGlow"></div>
+        <div class="capture-flash" id="captureFlash"><div class="capture-badge">takeScreenshot() · Cursor Hidden (0px contamination)</div></div>
+
+        <!-- Realistic Third-Party App Mockup -->
+        <div class="app-shell">
+          <div class="app-header">
+            <div class="app-title">Settings &amp; Media</div>
+            <div class="app-chip">Android 15</div>
+          </div>
+
+          <div class="app-search" id="elSearch">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <span id="elSearchText">Search settings, apps, music…</span>
+          </div>
+
+          <!-- High-saturation orange banner intentionally tests cursor visibility over matching accent color! -->
+          <div class="app-banner" id="elBanner">
+            <div>
+              <strong style="font-size:14px">Accent Contrast Test Card</strong>
+              <small>Tests legibility over orange / saturated UI</small>
+            </div>
+            <button class="app-banner-btn" id="elBannerBtn">Open</button>
+          </div>
+
+          <div class="app-list-wrap" id="elListWrap">
+            <div class="app-list" id="elList">
+              <div class="app-row" id="elWifi">
+                <div class="app-ico" style="background:rgba(106,169,255,0.16);color:#6AA9FF">W</div>
+                <div class="app-meta"><strong>Wi-Fi</strong><span id="elWifiSub">Connected · Studio_5G</span></div>
+                <div class="toggle-pill on" id="elWifiToggle"><div class="toggle-knob"></div></div>
+              </div>
+              <div class="app-row" id="elBt">
+                <div class="app-ico" style="background:rgba(67,217,163,0.16);color:#43D9A3">B</div>
+                <div class="app-meta"><strong>Bluetooth</strong><span>Pixel Buds Pro · 90%</span></div>
+                <div class="toggle-pill on" id="elBtToggle"><div class="toggle-knob"></div></div>
+              </div>
+              <div class="app-row" id="elMsg">
+                <div class="app-ico" style="background:rgba(255,194,75,0.16);color:#FFC24B">M</div>
+                <div class="app-meta"><strong>Jhol · Acoustic Mix</strong><span>Long-press for track menu</span></div>
+                <span style="font-size:12px;color:var(--app-sub)">3:42</span>
+              </div>
+              <div class="app-row" id="elDisplay">
+                <div class="app-ico" style="background:rgba(182,124,255,0.16);color:#B67CFF">D</div>
+                <div class="app-meta"><strong>Display &amp; Refresh Rate</strong><span>Smooth Display · 120Hz</span></div>
+                <span style="font-size:12px;color:var(--app-sub)">›</span>
+              </div>
+              <div class="app-row" id="elBattery">
+                <div class="app-ico" style="background:rgba(67,217,163,0.16);color:#43D9A3">P</div>
+                <div class="app-meta"><strong>Battery</strong><span>84% · ~1 day left</span></div>
+                <span style="font-size:12px;color:var(--app-sub)">›</span>
+              </div>
+              <div class="app-row" id="elSound">
+                <div class="app-ico" style="background:rgba(255,107,44,0.16);color:#FF6B2C">S</div>
+                <div class="app-meta"><strong>Sound &amp; Vibration</strong><span>Media 65% · Ring</span></div>
+                <span style="font-size:12px;color:var(--app-sub)">›</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="app-nav">
+          <span class="nav-on">Home</span>
+          <span>Explore</span>
+          <span>Library</span>
+          <span>Account</span>
+        </div>
+
+        <!-- Existing Hands-off Bubble + Step Pill -->
+        <div class="hands-off-bubble" id="liveBubble">
+          <div class="step-pill" id="liveStep">Tap Wi-Fi</div>
+          <div class="bubble-orb" id="liveBubbleOrb">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg>
+          </div>
+        </div>
+
+        <canvas class="cursor-canvas" id="liveCanvas" width="780" height="1688"></canvas>
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div>
+        <h3>Choose Cursor Type</h3>
+        <div class="cursor-choices" id="cursorChoices">
+          <button class="choice" data-cursor="dual">
+            <div class="choice-top">
+              <span class="choice-title">A · Dual-Contrast Halo Pointer</span>
+            </div>
+            <span class="choice-desc">Crisp ivory pointer + deep ink outline + glowing iCode Accent rim &amp; touch bloom. 100% readable on white, AMOLED black, <em>and</em> orange apps.</span>
+          </button>
+
+          <button class="choice active" data-cursor="accent">
+            <div class="choice-top">
+              <span class="choice-title">B · Solid Accent Pointer</span>
+              <span class="badge-rec">Approved</span>
+            </div>
+            <span class="choice-desc">Rounded modern pointer filled with iCode's active Accent + crisp light halo stroke + subtle dark shadow. Bold brand presence on every surface.</span>
+          </button>
+
+          <button class="choice" data-cursor="orb">
+            <div class="choice-top">
+              <span class="choice-title">C · Tactile Touch Orb</span>
+            </div>
+            <span class="choice-desc">Mobile-native translucent fingertip sphere with bright core + concentric ripples and soft swipe trail. Zero desktop metaphor.</span>
+          </button>
+
+          <button class="choice" data-cursor="reticle">
+            <div class="choice-top">
+              <span class="choice-title">D · Precision Dot + Reticle</span>
+            </div>
+            <span class="choice-desc">Minimal glowing hotspot dot with crisp corner brackets snapping onto target <code>PhoneBounds</code>. Developer/HUD aesthetic.</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <h3>Simulate Real Assistant Phone Actions</h3>
+        <div class="action-grid">
+          <button class="act-btn primary" id="btnDemo">▶ Play Full Sequence</button>
+          <button class="act-btn" id="btnTap">Tap Toggle</button>
+          <button class="act-btn" id="btnTapOrange">Tap Orange Card</button>
+          <button class="act-btn" id="btnHold">Long Press (600ms)</button>
+          <button class="act-btn" id="btnSwipe">Swipe / Scroll</button>
+          <button class="act-btn" id="btnType">Type in Field</button>
+          <button class="act-btn" id="btnKey">System Back</button>
+          <button class="act-btn" id="btnHome">System Home</button>
+          <button class="act-btn" id="btnRecents">System Recents</button>
+          <button class="act-btn" id="btnDim">Pause / Look-In</button>
+          <button class="act-btn" id="btnCapture">Screenshot (Hide)</button>
+        </div>
+      </div>
+
+      <div>
+        <h3>Behavior Options to Decide</h3>
+        <div class="toggle-row">
+          <label class="chk"><input type="checkbox" id="chkBounds" checked> Subtle target element highlight (Tap &amp; Type)</label>
+          <label class="chk"><input type="checkbox" id="chkReduced"> Reduced Motion (<code>areAnimatorsEnabled == false</code>)</label>
+        </div>
+      </div>
+
+      <div>
+        <h3>Live Architecture Telemetry</h3>
+        <div class="telemetry">
+          <div class="tele-item"><span class="tele-lbl">Active PhoneCue</span><span class="tele-val" id="teleCue">Rest</span></div>
+          <div class="tele-item"><span class="tele-lbl">Overlay Window</span><span class="tele-val" id="teleWin">Attached · 0 IPC</span></div>
+          <div class="tele-item"><span class="tele-lbl">Choreographer</span><span class="tele-val" id="teleLoop">Idle · 0% CPU</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: CONTRAST & LEGIBILITY COMPARISON -->
+  <div class="section-head">
+    <h2>2 · Cursor Type Contrast &amp; Legibility Audit</h2>
+    <span>Each cursor rendered over Pure White, Dark UI, Pure AMOLED Black, and Matching iCode Orange surfaces</span>
+  </div>
+
+  <section class="specimens" id="specimensGrid"></section>
+
+  <!-- SECTION 3: ALL 6 INTERACTION & LIFECYCLE STATES -->
+  <div class="section-head">
+    <h2>3 · Interaction Choreography &amp; Lifecycle States</h2>
+    <span>Every action mapped cleanly from <code>AndroidPhoneControl</code> → <code>PhoneCue</code> → native <code>PhoneCursorView</code></span>
+  </div>
+
+  <main class="grid">
+
+    <!-- State A: Approach + Tap -->
+    <section class="board">
+      <h2>A · Two-Phase Approach &amp; Tap</h2>
+      <div class="phone">
+        <div class="status-bar"><span>1:24</span><span>5G · 84%</span></div>
+        <div class="edge-glow static"></div>
+        <div class="app-shell">
+          <div class="app-header"><div class="app-title">Settings</div><div class="app-chip">Active</div></div>
+          <div class="app-row" style="margin-top:8px">
+            <div class="app-ico" style="background:rgba(106,169,255,0.16);color:#6AA9FF">W</div>
+            <div class="app-meta"><strong>Wi-Fi</strong><span>Studio_5G</span></div>
+            <div class="toggle-pill on"><div class="toggle-knob"></div></div>
+          </div>
+          <div class="app-row pressed">
+            <div class="app-ico" style="background:rgba(67,217,163,0.16);color:#43D9A3">B</div>
+            <div class="app-meta"><strong>Bluetooth</strong><span>Tap target · bounds highlight</span></div>
+            <div class="toggle-pill"><div class="toggle-knob"></div></div>
+          </div>
+        </div>
+        <div class="hands-off-bubble">
+          <div class="step-pill">Tap Bluetooth</div>
+          <div class="bubble-orb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg></div>
+        </div>
+        <canvas class="cursor-canvas static-board" data-board="tap" width="780" height="1688"></canvas>
+      </div>
+      <p class="caption">Pre-arrives along a subtle Bezier arc (<code>140–260ms</code>, capped &amp; cancellable), then triggers <code>ACTION_CLICK</code> / gesture in sync with tap squish, accent ripple, and brief target highlight.</p>
+    </section>
+
+    <!-- State B: Long Press -->
+    <section class="board">
+      <h2>B · Long Press (600ms Radial Ring)</h2>
+      <div class="phone">
+        <div class="status-bar"><span>1:24</span><span>5G · 84%</span></div>
+        <div class="edge-glow static"></div>
+        <div class="app-shell">
+          <div class="app-header"><div class="app-title">Music</div><div class="app-chip">Queue</div></div>
+          <div class="app-row" style="margin-top:8px">
+            <div class="app-ico" style="background:rgba(106,169,255,0.16);color:#6AA9FF">1</div>
+            <div class="app-meta"><strong>Morning Focus</strong><span>Ambient · 4:10</span></div>
+          </div>
+          <div class="app-row pressed">
+            <div class="app-ico" style="background:rgba(255,194,75,0.16);color:#FFC24B">2</div>
+            <div class="app-meta"><strong>Jhol · Acoustic Mix</strong><span>Holding for options…</span></div>
+          </div>
+        </div>
+        <div class="hands-off-bubble">
+          <div class="step-pill">Hold Jhol</div>
+          <div class="bubble-orb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg></div>
+        </div>
+        <canvas class="cursor-canvas static-board" data-board="hold" width="780" height="1688"></canvas>
+      </div>
+      <p class="caption">Runs in parallel with <code>HOLD_MILLIS (600ms)</code>: cursor presses down (<code>0.84×</code>) while a smooth radial progress ring sweeps 360° around the exact hotspot tip.</p>
+    </section>
+
+    <!-- State C: Swipe & Scroll -->
+    <section class="board">
+      <h2>C · Swipe &amp; Scroll (Lockstep Ribbon)</h2>
+      <div class="phone">
+        <div class="status-bar"><span>1:24</span><span>5G · 84%</span></div>
+        <div class="edge-glow static"></div>
+        <div class="app-shell">
+          <div class="app-header"><div class="app-title">Feed</div><div class="app-chip">Scrolling</div></div>
+          <div class="app-row"><div class="app-ico" style="background:rgba(106,169,255,0.16);color:#6AA9FF">A</div><div class="app-meta"><strong>Release v0.3.1 Notes</strong><span>R8 &amp; stability improvements</span></div></div>
+          <div class="app-row"><div class="app-ico" style="background:rgba(67,217,163,0.16);color:#43D9A3">B</div><div class="app-meta"><strong>Compose 120Hz Guide</strong><span>Hardware canvas pipelines</span></div></div>
+          <div class="app-row"><div class="app-ico" style="background:rgba(182,124,255,0.16);color:#B67CFF">C</div><div class="app-meta"><strong>Android Accessibility</strong><span>Trusted overlay best practices</span></div></div>
+          <div class="app-row"><div class="app-ico" style="background:rgba(255,107,44,0.16);color:#FF6B2C">D</div><div class="app-meta"><strong>PRoot Runtime</strong><span>Ubuntu ARM64 workspace</span></div></div>
+        </div>
+        <div class="hands-off-bubble">
+          <div class="step-pill">Scroll down</div>
+          <div class="bubble-orb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg></div>
+        </div>
+        <canvas class="cursor-canvas static-board" data-board="swipe" width="780" height="1688"></canvas>
+      </div>
+      <p class="caption">Drags from <code>PhoneSwipes.Stroke</code> start→end in 1:1 lockstep with <code>dispatchGesture</code> (or inside <code>element.bounds</code> for node scroll), leaving a tapered glowing motion ribbon.</p>
+    </section>
+
+    <!-- State D: Type in Field -->
+    <section class="board">
+      <h2>D · Type into Text Field</h2>
+      <div class="phone">
+        <div class="status-bar"><span>1:24</span><span>5G · 84%</span></div>
+        <div class="edge-glow static"></div>
+        <div class="app-shell">
+          <div class="app-header"><div class="app-title">YouTube</div><div class="app-chip">Search</div></div>
+          <div class="app-search focused">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <span>Jhol acoustic live</span>
+          </div>
+          <div class="app-row"><div class="app-ico" style="background:rgba(255,107,44,0.16);color:#FF6B2C">▶</div><div class="app-meta"><strong>Jhol · Coke Studio Acoustic</strong><span>4.2M views · 3:42</span></div></div>
+        </div>
+        <div class="hands-off-bubble">
+          <div class="step-pill">Type in Search</div>
+          <div class="bubble-orb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg></div>
+        </div>
+        <canvas class="cursor-canvas static-board" data-board="type" width="780" height="1688"></canvas>
+      </div>
+      <p class="caption">Glides to the field, pulses a soft accent focus border &amp; subtle typing glow while <code>ACTION_SET_TEXT</code> runs. Never reads or displays typed text/passwords in overlay UI.</p>
+    </section>
+
+    <!-- State E: Paused / Asking (Glow.Dim) -->
+    <section class="board">
+      <h2>E · Asking / User Look-In (Dimmed)</h2>
+      <div class="phone">
+        <div class="status-bar"><span>1:24</span><span>5G · 84%</span></div>
+        <div class="edge-glow dim static"></div>
+        <div class="app-shell">
+          <div class="app-header"><div class="app-title">Messages</div><div class="app-chip">Waiting</div></div>
+          <div class="app-row"><div class="app-ico" style="background:rgba(106,169,255,0.16);color:#6AA9FF">S</div><div class="app-meta"><strong>Sam</strong><span>Send "Running 5 mins late"?</span></div></div>
+        </div>
+        <div class="asking-card">
+          <span class="amber-tag">Needs your OK</span>
+          <div style="font-size:17px;font-weight:600">Tap Send in Messages</div>
+          <div class="ask-row">
+            <button class="ask-btn">Deny</button>
+            <button class="ask-btn">Allow in Messages</button>
+          </div>
+          <button class="ask-btn primary">Allow once</button>
+        </div>
+        <canvas class="cursor-canvas static-board" data-board="dim" width="780" height="1688"></canvas>
+      </div>
+      <p class="caption">Driven by the exact same single source of truth as edge glow (<code>PhoneOverlay.Glow.Dim</code>): cursor softens to 30% resting opacity, never blocking touches or fighting the approval card.</p>
+    </section>
+
+    <!-- State F: Finished / Detached -->
+    <section class="board">
+      <h2>F · Done &amp; Clean Window Detach</h2>
+      <div class="phone">
+        <div class="status-bar"><span>1:24</span><span>5G · 84%</span></div>
+        <div class="edge-glow off"></div>
+        <div class="app-shell">
+          <div class="app-header"><div class="app-title">Settings</div><div class="app-chip">Updated</div></div>
+          <div class="app-row">
+            <div class="app-ico" style="background:rgba(106,169,255,0.16);color:#6AA9FF">W</div>
+            <div class="app-meta"><strong>Wi-Fi</strong><span>Turned off</span></div>
+            <div class="toggle-pill"><div class="toggle-knob"></div></div>
+          </div>
+        </div>
+        <div class="done-pill">
+          <span style="color:var(--accent);font-weight:700">Done</span>
+          <span style="color:var(--text-primary)">· Turned Wi-Fi off</span>
+          <span class="done-chip">Chat</span>
+        </div>
+      </div>
+      <p class="caption">When <code>Glow.Off</code> triggers, the cursor fades out over <code>200ms</code> and calls <code>windows.remove(cursorView)</code> — zero window layers, zero memory, and zero CPU while idle.</p>
+    </section>
+
+  </main>
+
+  <!-- SECTION 4: ARCHITECTURE & PERFORMANCE BLUEPRINT -->
+  <div class="section-head">
+    <h2>4 · Clean Architecture Direction (Zero Tech Debt, Zero Perf Gaps)</h2>
+    <span>Respects iCode's 300-line file rule, strict package boundaries, and screenshot cleanliness across API 30–36</span>
+  </div>
+
+  <section class="arch-box">
+    <div class="layer">
+      <span class="layer-tag">domain/phone/ · Pure JVM</span>
+      <h4>Typed Cues &amp; Pure Kinematics</h4>
+      <ul>
+        <li><code>PhoneCue.kt</code> — immutable sealed cues (<code>Approach</code>, <code>Tap</code>, <code>Swipe</code>, <code>Scroll</code>, <code>Type</code>, <code>Key</code>, <code>Rest</code>, <code>Hide</code>).</li>
+        <li><code>CursorMotion.kt</code> — curved Bezier arc + critically damped easing, duration scaling (<code>140–260ms</code>), bounds clamping, scroll-flick math.</li>
+        <li>100% JVM unit-tested; zero Android or Compose imports.</li>
+      </ul>
+    </div>
+
+    <div class="layer">
+      <span class="layer-tag">data/phone/ · Choreography</span>
+      <h4>Synchronized Action Stage</h4>
+      <ul>
+        <li><code>PhoneStage</code> seam on <code>PhoneOverlayHost</code> (<code>PhoneStage.None</code> default for tests).</li>
+        <li><code>PhoneActionStage.kt</code> wraps 2-phase Pre-Arrive → Lockstep Act with hard timeout &amp; instant cancellation; <code>AndroidPhoneControl</code> stays &lt; 250 lines.</li>
+        <li>Fixes screenshot leak: unconditionally hides cursor around <strong>both</strong> <code>PhoneCapture.shot()</code> (all API 30–36) and <code>shizuku.screenshot()</code> via <code>NonCancellable</code>.</li>
+      </ul>
+    </div>
+
+    <div class="layer">
+      <span class="layer-tag">ui/phone/ · Native Canvas</span>
+      <h4>Zero-Alloc 120Hz Renderer</h4>
+      <ul>
+        <li><code>PhoneCursorOverlay.kt</code> + <code>PhoneCursorView.kt</code>: single full-screen <code>TYPE_ACCESSIBILITY_OVERLAY</code> native <code>View</code> (no <code>ComposeView</code>, no <code>updateViewLayout</code> per frame).</li>
+        <li>Pre-allocated <code>Paint</code>/<code>Path</code>/<code>RectF</code> → zero GC pressure; <code>Choreographer</code> stops ticking immediately when settled (0% CPU).</li>
+        <li>Exact cutout/rotation calibration via <code>getLocationOnScreen</code>; attached only while <code>Glow != Off</code>; uses <code>IcodePalette</code> tokens (no raw colors).</li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(() => {
+  // ===== State =====
+  let cursorType = 'accent'; // Approved Option B default ('dual' | 'accent' | 'orb' | 'reticle')
+  let showBounds = true;
+  let reducedMotion = false;
+  let demoRunning = false;
+  let demoToken = 0;
+
+  const canvas = document.getElementById('liveCanvas');
+  const ctx = canvas.getContext('2d');
+  const DPR = 2; // 780x1688 backing for 390x844 logical
+  const W = 390, H = 844;
+  ctx.scale(DPR, DPR);
+
+  const livePhone = document.getElementById('livePhone');
+  const liveGlow = document.getElementById('liveGlow');
+  const liveStep = document.getElementById('liveStep');
+  const captureFlash = document.getElementById('captureFlash');
+  const teleCue = document.getElementById('teleCue');
+  const teleWin = document.getElementById('teleWin');
+  const teleLoop = document.getElementById('teleLoop');
+
+  const getAccent = () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#FF6B2C';
+  const hexToRgb = (hex) => {
+    const h = hex.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const rgba = (hex, a) => {
+    const [r, g, b] = hexToRgb(hex);
+    return `rgba(${r},${g},${b},${a})`;
+  };
+
+  // ===== Live Physics Engine (mirrors domain CursorMotion + native PhoneCursorView) =====
+  const state = {
+    x: 200, y: 420,
+    vx: 0, vy: 0,
+    alpha: 0.72,
+    targetAlpha: 0.72,
+    scale: 1,
+    pressScale: 1,
+    visible: true,
+    dimmed: false,
+    move: null,       // { sx, sy, cx, cy, ex, ey, t0, dur, resolve }
+    ripples: [],      // { x, y, t0, dur }
+    hold: null,       // { x, y, t0, dur }
+    trail: [],        // { x, y, t }
+    bounds: null,     // { x, y, w, h, r, t0, dur, kind }
+    keyPulse: null,   // { label, t0, dur }
+  };
+
+  let rafId = null;
+
+  function ensureLoop() {
+    if (!rafId) {
+      teleLoop.textContent = 'Active · 120Hz';
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+  function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+  function quadBezier(p0, pc, p1, t) {
+    const u = 1 - t;
+    return u * u * p0 + 2 * u * t * pc + t * t * p1;
+  }
+
+  function startMove(tx, ty, durationOverride = null, linearSwipe = false) {
+    return new Promise((resolve) => {
+      if (state.move && state.move.resolve) state.move.resolve();
+      const sx = state.x, sy = state.y;
+      const dist = Math.hypot(tx - sx, ty - sy);
+      if (reducedMotion || dist < 2) {
+        state.x = tx; state.y = ty; state.vx = 0; state.vy = 0;
+        state.move = null;
+        ensureLoop();
+        resolve();
+        return;
+      }
+      const dur = durationOverride ?? Math.min(260, Math.max(140, 120 + dist * 0.34));
+      // Subtle perpendicular arc so motion feels organic, never rigid linear
+      const mx = (sx + tx) / 2, my = (sy + ty) / 2;
+      const bend = linearSwipe ? 0 : Math.min(34, dist * 0.14) * (tx >= sx ? -1 : 1);
+      const nx = -(ty - sy) / (dist || 1);
+      const ny = (tx - sx) / (dist || 1);
+      state.move = {
+        sx, sy,
+        cx: mx + nx * bend,
+        cy: my + ny * bend,
+        ex: tx, ey: ty,
+        t0: performance.now(),
+        dur,
+        linearSwipe,
+        resolve,
+      };
+      state.targetAlpha = state.dimmed ? 0.32 : 1;
+      ensureLoop();
+    });
+  }
+
+  // ===== Drawing Primitives (shared by Live Playground, Contrast Audit, and Static Boards) =====
+  function drawCursorGlyph(c, type, x, y, scale, tiltRad, alpha, accent) {
+    if (alpha <= 0.01) return;
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(x, y);
+    c.rotate(tiltRad);
+    c.scale(scale, scale);
+
+    if (type === 'dual' || type === 'accent') {
+      // Smooth modern pointer arrow (tip strictly at 0,0)
+      const path = new Path2D();
+      path.moveTo(0, 0);
+      path.lineTo(1.2, 22.5);
+      path.quadraticCurveTo(1.4, 24.4, 3.1, 23.4);
+      path.lineTo(8.1, 18.7);
+      path.quadraticCurveTo(8.9, 18.0, 10.0, 18.0);
+      path.lineTo(16.6, 17.8);
+      path.quadraticCurveTo(18.5, 17.7, 17.3, 16.2);
+      path.closePath();
+
+      // Ambient accent glow + soft elevation shadow
+      c.save();
+      c.shadowColor = type === 'dual' ? 'rgba(0,0,0,0.42)' : 'rgba(0,0,0,0.34)';
+      c.shadowBlur = 10;
+      c.shadowOffsetY = 3;
+
+      if (type === 'dual') {
+        // Outer accent aura rim (subtle brand signature)
+        c.lineJoin = 'round';
+        c.lineCap = 'round';
+        c.strokeStyle = rgba(accent, 0.55);
+        c.lineWidth = 4.6;
+        c.stroke(path);
+        // High-contrast ink outline
+        c.shadowColor = 'transparent';
+        c.strokeStyle = '#111312';
+        c.lineWidth = 2.4;
+        c.stroke(path);
+        // Crisp luminous white fill
+        c.fillStyle = '#FFFFFF';
+        c.fill(path);
+        // Small accent pinpoint gem inside arrow body
+        c.beginPath();
+        c.arc(6.6, 12.6, 2.5, 0, Math.PI * 2);
+        c.fillStyle = accent;
+        c.fill();
+      } else {
+        // Solid iCode Accent fill + crisp white halo border
+        c.lineJoin = 'round';
+        c.lineCap = 'round';
+        c.strokeStyle = '#FFFFFF';
+        c.lineWidth = 2.6;
+        c.stroke(path);
+        c.shadowColor = 'transparent';
+        c.fillStyle = accent;
+        c.fill(path);
+      }
+      c.restore();
+    } else if (type === 'orb') {
+      // Mobile-native tactile fingertip orb (centered at 0,0)
+      const grad = c.createRadialGradient(0, 0, 2, 0, 0, 18);
+      grad.addColorStop(0, rgba(accent, 0.42));
+      grad.addColorStop(0.65, rgba(accent, 0.16));
+      grad.addColorStop(1, rgba(accent, 0));
+      c.fillStyle = grad;
+      c.beginPath(); c.arc(0, 0, 18, 0, Math.PI * 2); c.fill();
+
+      c.beginPath(); c.arc(0, 0, 11.5, 0, Math.PI * 2);
+      c.fillStyle = rgba(accent, 0.28);
+      c.fill();
+      c.lineWidth = 2;
+      c.strokeStyle = '#FFFFFF';
+      c.stroke();
+
+      c.beginPath(); c.arc(0, 0, 4.4, 0, Math.PI * 2);
+      c.fillStyle = '#FFFFFF';
+      c.fill();
+      c.lineWidth = 1.4;
+      c.strokeStyle = accent;
+      c.stroke();
+    } else if (type === 'reticle') {
+      // Minimal glowing dot + precision crosshair ticks
+      c.save();
+      c.shadowColor = rgba(accent, 0.7);
+      c.shadowBlur = 10;
+      c.beginPath(); c.arc(0, 0, 11, 0, Math.PI * 2);
+      c.strokeStyle = rgba(accent, 0.9);
+      c.lineWidth = 1.8;
+      c.stroke();
+      c.shadowColor = 'transparent';
+      // 4 crisp corner ticks
+      c.strokeStyle = '#FFFFFF';
+      c.lineWidth = 1.6;
+      const g = 7, l = 14;
+      [[0,-g,0,-l],[0,g,0,l],[-g,0,-l,0],[g,0,l,0]].forEach(([x1,y1,x2,y2]) => {
+        c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.stroke();
+      });
+      c.beginPath(); c.arc(0, 0, 3.6, 0, Math.PI * 2);
+      c.fillStyle = accent; c.fill();
+      c.lineWidth = 1.4; c.strokeStyle = '#111312'; c.stroke();
+      c.restore();
+    }
+    c.restore();
+  }
+
+  function drawBoundsBox(c, b, alpha, accent, reticleStyle) {
+    if (alpha <= 0.01) return;
+    c.save();
+    c.globalAlpha = alpha;
+    const r = b.r ?? 14;
+    if (reticleStyle) {
+      // Corner brackets for precision reticle mode
+      const len = 14;
+      c.strokeStyle = accent;
+      c.lineWidth = 2.2;
+      c.lineCap = 'round';
+      const { x, y, w, h } = b;
+      const corners = [
+        [x, y + len, x, y, x + len, y],
+        [x + w - len, y, x + w, y, x + w, y + len],
+        [x + w, y + h - len, x + w, y + h, x + w - len, y + h],
+        [x + len, y + h, x, y + h, x, y + h - len],
+      ];
+      corners.forEach(([x1,y1,x2,y2,x3,y3]) => {
+        c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.lineTo(x3,y3); c.stroke();
+      });
+      c.fillStyle = rgba(accent, 0.07);
+      c.beginPath(); c.roundRect(x, y, w, h, r); c.fill();
+    } else {
+      c.fillStyle = rgba(accent, b.kind === 'type' ? 0.11 : 0.08);
+      c.strokeStyle = rgba(accent, b.kind === 'type' ? 0.72 : 0.45);
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.roundRect(b.x, b.y, b.w, b.h, r);
+      c.fill();
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawRipple(c, x, y, progress, accent) {
+    const p = easeOutCubic(progress);
+    const radius = 6 + p * 26;
+    const alpha = (1 - progress) * 0.85;
+    c.save();
+    // Outer ring
+    c.beginPath(); c.arc(x, y, radius, 0, Math.PI * 2);
+    c.strokeStyle = rgba(accent, alpha);
+    c.lineWidth = 2.4 * (1 - p * 0.55);
+    c.stroke();
+    // Inner soft bloom
+    c.beginPath(); c.arc(x, y, 4 + p * 12, 0, Math.PI * 2);
+    c.fillStyle = rgba(accent, (1 - progress) * 0.32);
+    c.fill();
+    c.restore();
+  }
+
+  function drawHoldRing(c, x, y, progress, accent) {
+    c.save();
+    const r = 18;
+    // Track
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+    c.strokeStyle = rgba(accent, 0.22);
+    c.lineWidth = 3;
+    c.stroke();
+    // Sweeping arc
+    c.beginPath();
+    c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+    c.strokeStyle = accent;
+    c.lineWidth = 3.2;
+    c.lineCap = 'round';
+    c.stroke();
+    // Core contact glow
+    c.beginPath(); c.arc(x, y, 5 + progress * 3, 0, Math.PI * 2);
+    c.fillStyle = rgba(accent, 0.35);
+    c.fill();
+    c.restore();
+  }
+
+  function drawTrail(c, points, now, accent) {
+    if (points.length < 2) return;
+    c.save();
+    c.lineCap = 'round';
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      const age = (now - b.t) / 340;
+      if (age >= 1) continue;
+      const frac = i / points.length;
+      const alpha = (1 - age) * frac * 0.62;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.strokeStyle = rgba(accent, alpha);
+      c.lineWidth = 2 + frac * 7;
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawKeyBadge(c, label, progress, accent) {
+    const a = progress < 0.2 ? progress / 0.2 : (progress > 0.75 ? (1 - progress) / 0.25 : 1);
+    const y = H - 96 - easeOutCubic(Math.min(1, progress * 2)) * 10;
+    c.save();
+    c.globalAlpha = Math.max(0, a);
+    c.font = '600 12.5px "Chakra Petch", system-ui, sans-serif';
+    const text = `◀  ${label}`;
+    const tw = c.measureText(text).width + 26;
+    const bx = (W - tw) / 2, by = y - 16;
+    c.fillStyle = 'rgba(18, 22, 19, 0.9)';
+    c.strokeStyle = rgba(accent, 0.7);
+    c.lineWidth = 1.4;
+    c.beginPath(); c.roundRect(bx, by, tw, 32, 16); c.fill(); c.stroke();
+    c.fillStyle = '#EEF2ED';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(text, W / 2, y);
+    c.restore();
+  }
+
+  // ===== Main Frame Loop (auto-stops when settled!) =====
+  function tick(now) {
+    ctx.clearRect(0, 0, W, H);
+    let busy = false;
+    const accent = getAccent();
+
+    // Update move
+    if (state.move) {
+      const m = state.move;
+      const raw = Math.min(1, (now - m.t0) / m.dur);
+      const t = m.linearSwipe ? easeInOutCubic(raw) : easeOutCubic(raw);
+      const nx = quadBezier(m.sx, m.cx, m.ex, t);
+      const ny = quadBezier(m.sy, m.cy, m.ey, t);
+      state.vx = nx - state.x;
+      state.vy = ny - state.y;
+      state.x = nx;
+      state.y = ny;
+      if (m.linearSwipe || Math.hypot(state.vx, state.vy) > 3.5) {
+        state.trail.push({ x: state.x, y: state.y, t: now });
+      }
+      if (raw >= 1) {
+        const done = m.resolve;
+        state.move = null;
+        state.vx = 0; state.vy = 0;
+        if (done) done();
+      } else {
+        busy = true;
+      }
+    } else {
+      state.vx *= 0.8;
+      state.vy *= 0.8;
+    }
+
+    // Smooth press spring back to 1
+    if (Math.abs(state.pressScale - 1) > 0.004 && !state.hold) {
+      state.pressScale += (1 - state.pressScale) * 0.24;
+      busy = true;
+    } else if (!state.hold) {
+      state.pressScale = 1;
+    }
+
+    // Smooth alpha fade
+    if (Math.abs(state.alpha - state.targetAlpha) > 0.005) {
+      state.alpha += (state.targetAlpha - state.alpha) * 0.18;
+      busy = true;
+    } else {
+      state.alpha = state.targetAlpha;
+    }
+
+    // Prune trail
+    state.trail = state.trail.filter(p => now - p.t < 340);
+    if (state.trail.length > 0) busy = true;
+
+    // Draw bounds highlight
+    if (state.bounds) {
+      const p = (now - state.bounds.t0) / state.bounds.dur;
+      if (p >= 1) {
+        state.bounds = null;
+      } else {
+        const a = p < 0.15 ? p / 0.15 : 1 - Math.max(0, (p - 0.55) / 0.45);
+        if (showBounds || cursorType === 'reticle') {
+          drawBoundsBox(ctx, state.bounds, a, accent, cursorType === 'reticle');
+        }
+        busy = true;
+      }
+    }
+
+    // Draw trail
+    if (state.visible && state.trail.length > 1) {
+      drawTrail(ctx, state.trail, now, accent);
+    }
+
+    // Draw ripples
+    state.ripples = state.ripples.filter(r => {
+      const p = (now - r.t0) / r.dur;
+      if (p >= 1) return false;
+      if (state.visible) drawRipple(ctx, r.x, r.y, p, accent);
+      return true;
+    });
+    if (state.ripples.length > 0) busy = true;
+
+    // Draw long-press hold ring
+    if (state.hold) {
+      const p = Math.min(1, (now - state.hold.t0) / state.hold.dur);
+      if (state.visible) drawHoldRing(ctx, state.hold.x, state.hold.y, p, accent);
+      if (p >= 1) {
+        state.hold = null;
+      } else {
+        busy = true;
+      }
+    }
+
+    // Draw cursor glyph
+    if (state.visible) {
+      const tilt = (cursorType === 'dual' || cursorType === 'accent')
+        ? Math.max(-0.14, Math.min(0.14, state.vx * 0.012))
+        : 0;
+      drawCursorGlyph(ctx, cursorType, state.x, state.y, state.pressScale, tilt, state.alpha, accent);
+    }
+
+    // Draw system key pulse
+    if (state.keyPulse) {
+      const p = (now - state.keyPulse.t0) / state.keyPulse.dur;
+      if (p >= 1) state.keyPulse = null;
+      else {
+        drawKeyBadge(ctx, state.keyPulse.label, p, accent);
+        busy = true;
+      }
+    }
+
+    if (busy) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+      teleLoop.textContent = 'Idle · 0% CPU';
+    }
+  }
+
+  function elRect(el) {
+    const pr = livePhone.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return {
+      x: r.left - pr.left,
+      y: r.top - pr.top,
+      w: r.width,
+      h: r.height,
+      cx: r.left - pr.left + r.width / 2,
+      cy: r.top - pr.top + r.height / 2,
+    };
+  }
+
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  function setDimmed(dim) {
+    state.dimmed = dim;
+    state.targetAlpha = dim ? 0.30 : 0.78;
+    liveGlow.classList.toggle('dim', dim);
+    ensureLoop();
+  }
+
+  async function doTapElement(el, stepText, onContact) {
+    setDimmed(false);
+    const b = elRect(el);
+    liveStep.textContent = stepText;
+    teleCue.textContent = 'Approach → Tap';
+    await startMove(b.cx, b.cy);
+    state.bounds = { x: b.x, y: b.y, w: b.w, h: b.h, r: 16, t0: performance.now(), dur: 520, kind: 'tap' };
+    state.pressScale = 0.82;
+    state.ripples.push({ x: b.cx, y: b.cy, t0: performance.now(), dur: 440 });
+    el.classList.add('pressed');
+    if (onContact) onContact();
+    ensureLoop();
+    await sleep(160);
+    el.classList.remove('pressed');
+    teleCue.textContent = 'Rest';
+  }
+
+  async function doHoldElement(el, stepText) {
+    setDimmed(false);
+    const b = elRect(el);
+    liveStep.textContent = stepText;
+    teleCue.textContent = 'Approach → Hold(600ms)';
+    await startMove(b.cx, b.cy);
+    state.bounds = { x: b.x, y: b.y, w: b.w, h: b.h, r: 16, t0: performance.now(), dur: 760, kind: 'tap' };
+    state.pressScale = 0.84;
+    state.hold = { x: b.cx, y: b.cy, t0: performance.now(), dur: 600 };
+    el.classList.add('pressed');
+    ensureLoop();
+    await sleep(620);
+    el.classList.remove('pressed');
+    state.pressScale = 1;
+    state.ripples.push({ x: b.cx, y: b.cy, t0: performance.now(), dur: 380 });
+    ensureLoop();
+    teleCue.textContent = 'Rest';
+  }
+
+  let scrolled = false;
+  async function doSwipe() {
+    setDimmed(false);
+    const list = document.getElementById('elList');
+    const wrap = elRect(document.getElementById('elListWrap'));
+    const dirDown = !scrolled;
+    liveStep.textContent = dirDown ? 'Scroll down' : 'Scroll up';
+    teleCue.textContent = 'Approach → Swipe(300ms)';
+    const sx = wrap.cx, sy = dirDown ? wrap.y + wrap.h - 40 : wrap.y + 40;
+    const ex = wrap.cx, ey = dirDown ? wrap.y + 50 : wrap.y + wrap.h - 50;
+    await startMove(sx, sy);
+    state.pressScale = 0.86;
+    state.ripples.push({ x: sx, y: sy, t0: performance.now(), dur: 300 });
+    scrolled = !scrolled;
+    list.style.transform = scrolled ? 'translateY(-110px)' : 'translateY(0px)';
+    await startMove(ex, ey, reducedMotion ? 0 : 320, true);
+    state.pressScale = 1;
+    ensureLoop();
+    teleCue.textContent = 'Rest';
+  }
+
+  async function doType() {
+    setDimmed(false);
+    const field = document.getElementById('elSearch');
+    const txt = document.getElementById('elSearchText');
+    const b = elRect(field);
+    liveStep.textContent = 'Type in Search';
+    teleCue.textContent = 'Approach → Type';
+    await startMove(b.cx - 30, b.cy);
+    state.pressScale = 0.85;
+    state.ripples.push({ x: b.cx - 30, y: b.cy, t0: performance.now(), dur: 360 });
+    state.bounds = { x: b.x, y: b.y, w: b.w, h: b.h, r: 14, t0: performance.now(), dur: 900, kind: 'type' };
+    field.classList.add('focused');
+    txt.textContent = 'Jhol acoustic live';
+    ensureLoop();
+    await sleep(750);
+    teleCue.textContent = 'Rest';
+  }
+
+  const BUBBLE_ICONS = {
+    touch: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg>',
+    back: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>',
+    home: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/></svg>',
+    recents: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="4" width="10" height="16" rx="2"/><path d="M3 7h1.5M3 17h1.5M19.5 7H21M19.5 17H21"/></svg>',
+  };
+  const liveBubbleOrb = document.getElementById('liveBubbleOrb');
+  let keyResetTimer = null;
+  function setBubbleIcon(kind) {
+    liveBubbleOrb.innerHTML = BUBBLE_ICONS[kind] || BUBBLE_ICONS.touch;
+    if (keyResetTimer) { clearTimeout(keyResetTimer); keyResetTimer = null; }
+    if (kind !== 'touch') {
+      keyResetTimer = setTimeout(() => { liveBubbleOrb.innerHTML = BUBBLE_ICONS.touch; }, 900);
+    }
+  }
+
+  async function doKey(kind = 'back', label = 'Press back') {
+    setDimmed(false);
+    liveStep.textContent = label;
+    teleCue.textContent = `SystemKey(${kind}) → Bubble Icon`;
+    setBubbleIcon(kind);
+    state.targetAlpha = 0.68;
+    document.getElementById('elSearch').classList.remove('focused');
+    document.getElementById('elSearchText').textContent = 'Search settings, apps, music…';
+    ensureLoop();
+    await sleep(720);
+    teleCue.textContent = 'Rest';
+  }
+
+  async function doCapture() {
+    liveStep.textContent = 'Look at the screen';
+    teleCue.textContent = 'HideForCapture';
+    teleWin.textContent = 'INVISIBLE (1 frame)';
+    state.visible = false;
+    ensureLoop();
+    captureFlash.classList.add('show');
+    await sleep(520);
+    captureFlash.classList.remove('show');
+    state.visible = true;
+    teleWin.textContent = 'Attached · 0 IPC';
+    teleCue.textContent = 'Rest';
+    ensureLoop();
+  }
+
+  // Click anywhere on live phone
+  livePhone.addEventListener('click', async (e) => {
+    const r = livePhone.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    setDimmed(false);
+    liveStep.textContent = `Tap (${Math.round(x)}, ${Math.round(y)})`;
+    teleCue.textContent = 'Approach → Tap';
+    await startMove(x, y);
+    state.pressScale = 0.82;
+    state.ripples.push({ x, y, t0: performance.now(), dur: 440 });
+    ensureLoop();
+    setTimeout(() => { teleCue.textContent = 'Rest'; }, 240);
+  });
+
+  // Action buttons
+  document.getElementById('btnTap').addEventListener('click', () => {
+    const toggle = document.getElementById('elWifiToggle');
+    const sub = document.getElementById('elWifiSub');
+    doTapElement(toggle, 'Tap Wi-Fi toggle', () => {
+      const on = toggle.classList.toggle('on');
+      sub.textContent = on ? 'Connected · Studio_5G' : 'Turned off';
+    });
+  });
+  document.getElementById('btnTapOrange').addEventListener('click', () => {
+    doTapElement(document.getElementById('elBannerBtn'), 'Tap Open (orange card)');
+  });
+  document.getElementById('btnHold').addEventListener('click', () => {
+    doHoldElement(document.getElementById('elMsg'), 'Hold Jhol · Acoustic Mix');
+  });
+  document.getElementById('btnSwipe').addEventListener('click', doSwipe);
+  document.getElementById('btnType').addEventListener('click', doType);
+  document.getElementById('btnKey').addEventListener('click', () => doKey('back', 'Press back'));
+  document.getElementById('btnHome').addEventListener('click', () => doKey('home', 'Press home'));
+  document.getElementById('btnRecents').addEventListener('click', () => doKey('recents', 'Open recents'));
+  document.getElementById('btnDim').addEventListener('click', () => {
+    const next = !state.dimmed;
+    setDimmed(next);
+    liveStep.textContent = next ? 'Paused · User looking' : 'Resumed acting';
+    teleCue.textContent = next ? 'Dim (Paused)' : 'Rest';
+  });
+  document.getElementById('btnCapture').addEventListener('click', doCapture);
+
+  document.getElementById('btnDemo').addEventListener('click', async () => {
+    const my = ++demoToken;
+    demoRunning = true;
+    const alive = () => my === demoToken;
+    await doType(); if (!alive()) return;
+    await sleep(350); if (!alive()) return;
+    await doTapElement(document.getElementById('elBannerBtn'), 'Tap Open'); if (!alive()) return;
+    await sleep(350); if (!alive()) return;
+    await doSwipe(); if (!alive()) return;
+    await sleep(350); if (!alive()) return;
+    await doHoldElement(document.getElementById('elMsg'), 'Hold Jhol · Acoustic Mix'); if (!alive()) return;
+    await sleep(350); if (!alive()) return;
+    await doCapture(); if (!alive()) return;
+    await sleep(250); if (!alive()) return;
+    await doKey();
+    demoRunning = false;
+  });
+
+  // ===== Contrast Audit Specimen Cards =====
+  const SPECIMENS = [
+    {
+      id: 'dual',
+      title: 'A · Dual-Contrast Halo Pointer',
+      rec: true,
+      desc: 'Crisp white arrow + ink outline + glowing iCode Accent rim & inner core dot. Tip sits at exact (x, y).',
+      pros: '✓ 100% legible on white, dark, AMOLED, and orange UIs · ✓ Instant precision on tiny icons · ✓ Clear iCode identity',
+    },
+    {
+      id: 'accent',
+      title: 'B · Solid Accent Pointer',
+      rec: false,
+      desc: 'Modern rounded arrow filled with active iCode Accent and a crisp white halo stroke.',
+      pros: '✓ Bold brand look on neutral apps · △ White border does all the work over orange/matching colored cards',
+    },
+    {
+      id: 'orb',
+      title: 'C · Tactile Touch Orb',
+      rec: false,
+      desc: 'Translucent glowing fingertip sphere with bright white center and soft accent aura.',
+      pros: '✓ Native mobile touch metaphor · △ Center-anchored circle sits over small text/switches instead of pointing to them',
+    },
+    {
+      id: 'reticle',
+      title: 'D · Precision Dot + Reticle',
+      rec: false,
+      desc: 'Small accent hotspot dot with crosshair ticks + corner brackets locking onto target element bounds.',
+      pros: '✓ Distinct developer/HUD feel · △ More technical/scanner vibe than natural human-like pointer motion',
+    },
+  ];
+
+  const SURFACES = [
+    { bg: '#FFFFFF', label: 'White', ink: '#14181D' },
+    { bg: '#181E1A', label: 'Dark', ink: '#E9EFE7' },
+    { bg: '#000000', label: 'AMOLED', ink: '#F2F6F0' },
+    { bg: '#E85D26', label: 'Orange', ink: '#FFFFFF' },
+  ];
+
+  function renderSpecimens() {
+    const grid = document.getElementById('specimensGrid');
+    grid.innerHTML = '';
+    const accent = getAccent();
+    SPECIMENS.forEach(spec => {
+      const card = document.createElement('div');
+      card.className = 'specimen';
+      card.innerHTML = `
+        <div class="specimen-head">
+          <h3>${spec.title}</h3>
+          ${spec.rec ? '<span class="badge-rec">Recommended</span>' : ''}
+        </div>
+        <div class="contrast-strip"></div>
+        <p>${spec.desc}</p>
+        <div class="pros-cons">${spec.pros}</div>
+      `;
+      const strip = card.querySelector('.contrast-strip');
+      SURFACES.forEach(surf => {
+        const cell = document.createElement('div');
+        cell.className = 'contrast-cell';
+        cell.style.background = surf.bg;
+        const cv = document.createElement('canvas');
+        cv.width = 140; cv.height = 152;
+        cv.style.width = '70px'; cv.style.height = '76px';
+        const c = cv.getContext('2d');
+        c.scale(2, 2);
+        const cx = spec.id === 'dual' || spec.id === 'accent' ? 28 : 35;
+        const cy = spec.id === 'dual' || spec.id === 'accent' ? 22 : 33;
+        drawCursorGlyph(c, spec.id, cx, cy, 1.08, 0, 1, accent);
+        cell.appendChild(cv);
+        const lbl = document.createElement('span');
+        lbl.textContent = surf.label;
+        lbl.style.color = surf.ink;
+        cell.appendChild(lbl);
+        strip.appendChild(cell);
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  // ===== Render Static State Boards (A–E) =====
+  function renderStaticBoards() {
+    const accent = getAccent();
+    document.querySelectorAll('.static-board').forEach(cv => {
+      const c = cv.getContext('2d');
+      c.setTransform(DPR, 0, 0, DPR, 0, 0);
+      c.clearRect(0, 0, W, H);
+      const kind = cv.dataset.board;
+
+      if (kind === 'tap') {
+        // Curved approach path + bounds highlight + ripple + cursor at Bluetooth toggle
+        const pts = [];
+        for (let i = 0; i <= 18; i++) {
+          const t = i / 18;
+          pts.push({
+            x: quadBezier(95, 225, 336, t),
+            y: quadBezier(440, 290, 206, t),
+            t: 1000 - (18 - i) * 14,
+          });
+        }
+        if (showBounds || cursorType === 'reticle') {
+          drawBoundsBox(c, { x: 16, y: 174, w: 358, h: 66, r: 16, kind: 'tap' }, 0.9, accent, cursorType === 'reticle');
+        }
+        drawTrail(c, pts, 1000, accent);
+        drawRipple(c, 336, 206, 0.35, accent);
+        drawCursorGlyph(c, cursorType, 336, 206, 0.86, 0.06, 1, accent);
+      } else if (kind === 'hold') {
+        if (showBounds || cursorType === 'reticle') {
+          drawBoundsBox(c, { x: 16, y: 174, w: 358, h: 66, r: 16, kind: 'tap' }, 0.85, accent, cursorType === 'reticle');
+        }
+        drawHoldRing(c, 195, 207, 0.72, accent);
+        drawCursorGlyph(c, cursorType, 195, 207, 0.84, 0, 1, accent);
+      } else if (kind === 'swipe') {
+        const pts = [];
+        for (let i = 0; i <= 20; i++) {
+          const t = i / 20;
+          pts.push({ x: 195, y: 520 - t * 280, t: 1000 - (20 - i) * 12 });
+        }
+        drawTrail(c, pts, 1000, accent);
+        drawRipple(c, 195, 520, 0.72, accent);
+        drawCursorGlyph(c, cursorType, 195, 240, 0.88, 0, 1, accent);
+      } else if (kind === 'type') {
+        if (showBounds || cursorType === 'reticle') {
+          drawBoundsBox(c, { x: 16, y: 96, w: 358, h: 44, r: 14, kind: 'type' }, 0.95, accent, cursorType === 'reticle');
+        }
+        drawRipple(c, 178, 118, 0.45, accent);
+        drawCursorGlyph(c, cursorType, 178, 118, 0.94, 0, 1, accent);
+      } else if (kind === 'dim') {
+        drawCursorGlyph(c, cursorType, 280, 195, 1, 0, 0.30, accent);
+      }
+    });
+  }
+
+  // ===== Controls Wiring =====
+  document.querySelectorAll('[data-cursor]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-cursor]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      cursorType = btn.dataset.cursor;
+      renderStaticBoards();
+      ensureLoop();
+    });
+  });
+
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const theme = btn.dataset.setTheme;
+      if (theme === 'dark') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', theme);
+      renderStaticBoards();
+      ensureLoop();
+    });
+  });
+
+  document.querySelectorAll('[data-accent]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-accent]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.documentElement.style.setProperty('--accent', btn.dataset.accent);
+      renderSpecimens();
+      renderStaticBoards();
+      ensureLoop();
+    });
+  });
+
+  document.getElementById('chkBounds').addEventListener('change', (e) => {
+    showBounds = e.target.checked;
+    renderStaticBoards();
+    ensureLoop();
+  });
+
+  document.getElementById('chkReduced').addEventListener('change', (e) => {
+    reducedMotion = e.target.checked;
+    liveGlow.classList.toggle('static', reducedMotion);
+  });
+
+  // Initial render
+  renderSpecimens();
+  renderStaticBoards();
+  ensureLoop();
+})();
+</script>
+</body>
+</html>
