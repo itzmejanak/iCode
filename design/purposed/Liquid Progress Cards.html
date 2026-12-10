@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · Liquid Water-Fill Progress Cards (Clean Sweep)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f5f4ef;
+    --page-ink: #1f1e1d;
+    --page-sub: #6b6a68;
+
+    /* Exact IcodePalette.Dark semantic tokens */
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --bg-deep: #050705;
+    --surface: #121712;
+    --surface-elevated: #1A211A;
+    --text-primary: #E9EFE7;
+    --text-soft: #C7D1C5;
+    --text-secondary: #8F9B8F;
+    --text-muted: #5D6A5E;
+    --green: #43D9A3;
+    --green-rgb: 67, 217, 163;
+    --blue: #6AA9FF;
+    --amber: #FFC24B;
+    --error: #FF5449;
+    --error-rgb: 255, 84, 73;
+    --hairline: rgba(233, 239, 231, 0.08);
+    --border-subtle: rgba(233, 239, 231, 0.14);
+    --track: rgba(233, 239, 231, 0.10);
+  }
+
+  [data-theme="light"] {
+    --bg: #F6F8F4;
+    --bg-deep: #ECEFE9;
+    --surface: #FFFFFF;
+    --surface-elevated: #EAEFE8;
+    --text-primary: #151E16;
+    --text-soft: #2D3B30;
+    --text-secondary: #536357;
+    --text-muted: #7A897D;
+    --green: #106B4B;
+    --green-rgb: 16, 107, 75;
+    --blue: #235B9B;
+    --amber: #8A5A00;
+    --error: #B42318;
+    --error-rgb: 180, 35, 24;
+    --on-accent: #FFFFFF;
+    --hairline: rgba(21, 30, 22, 0.09);
+    --border-subtle: rgba(21, 30, 22, 0.15);
+    --track: rgba(21, 30, 22, 0.10);
+  }
+
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --bg-deep: #000000;
+    --surface: #0A0C0A;
+    --surface-elevated: #141914;
+    --text-primary: #F2F6F0;
+    --text-soft: #CFD8CC;
+    --text-secondary: #98A597;
+    --text-muted: #667367;
+    --hairline: rgba(242, 246, 240, 0.09);
+    --border-subtle: rgba(242, 246, 240, 0.15);
+    --track: rgba(242, 246, 240, 0.11);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 32px 36px 84px;
+  }
+  .wrap { max-width: 1380px; margin: 0 auto; }
+
+  /* ── Topbar & Master Controls ── */
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 18px; padding-bottom: 18px; margin-bottom: 20px;
+    border-bottom: 1px solid rgba(31, 30, 29, 0.1);
+  }
+  .topbar h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.015em; margin-bottom: 5px; }
+  .topbar p { color: var(--page-sub); max-width: 720px; font-size: 13.5px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill-group {
+    display: inline-flex; background: rgba(31, 30, 29, 0.07);
+    border-radius: 999px; padding: 3px; gap: 2px;
+  }
+  .pill-btn {
+    border: 0; background: transparent; color: var(--page-sub);
+    font: 500 12px system-ui, sans-serif; padding: 6px 11px;
+    border-radius: 999px; cursor: pointer;
+  }
+  .pill-btn.active { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .swatches { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 20px; height: 20px; border-radius: 10px; border: 2px solid transparent; cursor: pointer; }
+  .swatch.active { border-color: #1f1e1d; transform: scale(1.12); }
+
+  /* Live playback bar */
+  .sim-bar {
+    background: #fff; border-radius: 16px; padding: 14px 18px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 28px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+  }
+  .sim-slider-wrap { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 240px; }
+  .sim-slider-wrap label { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .sim-slider-wrap input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+  .sim-pct {
+    font: 600 12.5px "IBM Plex Mono", monospace; min-width: 44px; text-align: right; color: var(--page-ink);
+  }
+  .act-btn {
+    border: 1px solid rgba(31, 30, 29, 0.16); background: #faf9f6; color: var(--page-ink);
+    font: 600 12px system-ui, sans-serif; padding: 7px 13px; border-radius: 999px; cursor: pointer;
+  }
+  .act-btn:hover { background: #fff; }
+  .act-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .section-head {
+    margin: 38px 0 14px; display: flex; align-items: baseline; justify-content: space-between;
+    flex-wrap: wrap; gap: 8px;
+  }
+  .section-head h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+  .section-head span { font-size: 13px; color: var(--page-sub); }
+
+  /* ── Section 1: 4 Options Comparison Grid ── */
+  .opt-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px;
+  }
+  .opt-shell {
+    background: #fff; border-radius: 18px; padding: 16px;
+    border: 2px solid transparent; cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    display: flex; flex-direction: column; gap: 12px;
+    transition: border-color 160ms, box-shadow 160ms;
+  }
+  .opt-shell:hover { border-color: rgba(31,30,29,0.2); }
+  .opt-shell.picked {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .opt-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .opt-meta h3 { font-size: 14.5px; font-weight: 650; }
+  .opt-tag {
+    font: 600 10.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--page-sub); padding: 2px 8px; border-radius: 999px; background: rgba(31,30,29,0.06);
+  }
+  .opt-shell.picked .opt-tag { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .opt-desc { font-size: 12.5px; color: var(--page-sub); line-height: 1.45; }
+
+  /* Dark/Light preview stage inside each option card */
+  .stage {
+    background: var(--bg); color: var(--text-primary);
+    border-radius: 16px; padding: 14px;
+    font-family: "Chakra Petch", system-ui, sans-serif;
+    border: 1px solid var(--hairline);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+
+  /* ── THE LIQUID PROGRESS CARD PRIMITIVE ── */
+  .liq-card {
+    position: relative; overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 13px;
+    isolation: isolate;
+  }
+  .liq-card.compact { border-radius: 11px; }
+  .liq-card.err { border-color: color-mix(in srgb, var(--error) 48%, transparent); }
+  .liq-card.done { border-color: color-mix(in srgb, var(--green) 42%, transparent); }
+
+  .liq-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; display: block;
+  }
+  .liq-content {
+    position: relative; z-index: 1; padding: 13px 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .liq-card.compact .liq-content { padding: 10px 12px; gap: 4px; }
+
+  /* Card inner anatomy */
+  .c-top { display: flex; align-items: flex-start; gap: 11px; }
+  .c-ico {
+    width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+    background: color-mix(in srgb, var(--bg) 52%, transparent);
+    border: 1px solid var(--hairline);
+    display: grid; place-items: center; color: var(--accent);
+  }
+  .c-ico.ok { color: var(--green); }
+  .c-ico.err { color: var(--error); }
+  .c-ico.blue { color: var(--blue); }
+  .c-meta { flex: 1; min-width: 0; }
+  .c-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .c-row strong {
+    font-size: 14px; font-weight: 600; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .c-pct {
+    font: 650 12px "IBM Plex Mono", monospace; color: var(--accent);
+    font-variant-numeric: tabular-nums; flex-shrink: 0;
+  }
+  .c-pct.ok { color: var(--green); }
+  .c-pct.err { color: var(--error); }
+  .c-sub {
+    font: 400 11.2px "IBM Plex Mono", monospace; color: var(--text-soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
+  }
+  .c-actions {
+    display: flex; align-items: center; gap: 8px; padding-top: 2px;
+  }
+  .c-actions .spacer { flex: 1; }
+  .c-link {
+    border: 0; background: transparent; color: var(--accent);
+    font: 600 11.5px "IBM Plex Mono", monospace; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 0;
+  }
+  .c-btn {
+    border: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--bg) 50%, transparent);
+    color: var(--text-primary); font: 600 11.5px "Chakra Petch", sans-serif;
+    padding: 4px 10px; border-radius: 7px; cursor: pointer;
+  }
+
+  /* ── Section 2: Full Clean-Sweep App Boards ── */
+  .grid { display: flex; flex-wrap: wrap; gap: 32px 24px; align-items: flex-start; }
+  .board h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--page-sub); }
+  .board .caption { margin-top: 9px; width: 390px; font-size: 12.2px; color: var(--page-sub); }
+
+  .phone {
+    width: 390px; height: 740px;
+    background: var(--bg); color: var(--text-primary);
+    border-radius: 36px; overflow: hidden; position: relative;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.2), 0 0 0 1px rgba(0,0,0,0.12);
+    display: flex; flex-direction: column;
+    font-family: "Chakra Petch", system-ui, sans-serif;
+  }
+  .status-bar {
+    height: 34px; padding: 9px 22px 0; flex-shrink: 0;
+    display: flex; justify-content: space-between; align-items: center;
+    font: 500 11.5px "IBM Plex Mono", monospace; color: var(--text-secondary);
+  }
+  .app-topbar {
+    height: 52px; padding: 0 12px 0 8px; flex-shrink: 0;
+    display: flex; align-items: center; gap: 6px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .tb-btn {
+    width: 36px; height: 36px; border: 0; background: transparent; color: var(--text-primary);
+    border-radius: 10px; display: grid; place-items: center; flex-shrink: 0;
+  }
+  .app-topbar-title { flex: 1; min-width: 0; }
+  .app-topbar-title strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.2; }
+  .app-topbar-title small { display: block; font: 400 11px "IBM Plex Mono", monospace; color: var(--text-secondary); }
+
+  .p-body { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .p-foot {
+    padding: 12px 18px 20px; border-top: 1px solid var(--hairline); background: var(--bg);
+    display: flex; flex-direction: column; gap: 9px; flex-shrink: 0;
+  }
+  .btn-row { display: flex; gap: 10px; }
+  .btn-row > button { flex: 1; }
+  .btn-primary {
+    height: 44px; border: 0; border-radius: 11px; background: var(--accent); color: var(--on-accent);
+    font: 650 14px "Chakra Petch", sans-serif;
+  }
+  .btn-secondary {
+    height: 44px; border: 1px solid var(--border-subtle); border-radius: 11px; background: transparent;
+    color: var(--text-primary); font: 600 14px "Chakra Petch", sans-serif;
+  }
+
+  /* Runtime Installing inside phone */
+  .seg-bar { display: flex; gap: 5px; padding: 8px 18px 4px; }
+  .seg { flex: 1; height: 3px; border-radius: 2px; background: var(--track); }
+  .seg.active { background: var(--accent); }
+  .rt-icon { width: 48px; height: 48px; object-fit: contain; flex-shrink: 0; }
+  .rt-big-pct { font-size: 30px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .rt-phases { border-top: 1px solid var(--hairline); }
+  .rt-phase {
+    display: flex; align-items: center; gap: 11px; padding: 11px 2px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .rt-phase-dot { width: 20px; height: 20px; display: grid; place-items: center; flex-shrink: 0; }
+  .rt-phase-dot.done { color: var(--green); }
+  .rt-phase-dot.now { color: var(--accent); }
+  .rt-phase-dot.wait { color: var(--text-muted); }
+  .q-spin {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid var(--track); border-top-color: var(--accent);
+    animation: spin 0.85s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 1-by-1 Tool Queue rows */
+  .q-flat-row {
+    display: flex; align-items: center; gap: 11px; padding: 9px 4px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .q-flat-row:last-child { border-bottom: 0; }
+  .q-name { font-size: 13.8px; font-weight: 500; flex: 1; }
+  .q-flat-row.done .q-name { color: var(--text-soft); }
+  .q-flat-row.wait .q-name { color: var(--text-muted); }
+  .q-st { font: 500 11px "IBM Plex Mono", monospace; color: var(--text-muted); }
+  .q-flat-row.done .q-st { color: var(--green); }
+
+  /* Terminal trigger bar */
+  .term-trigger {
+    flex-shrink: 0; background: var(--bg-deep); border-top: 1px solid var(--border-subtle);
+    padding: 0 14px; height: 40px; display: flex; align-items: center; gap: 9px;
+  }
+  .term-glyph { font: 600 12px "IBM Plex Mono", monospace; color: var(--accent); }
+  .term-live { flex: 1; font: 400 11.2px "IBM Plex Mono", monospace; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* File transfer modal sheet inside phone */
+  .sheet-dim {
+    flex: 1; background: rgba(0,0,0,0.48); display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  .modal-sheet {
+    background: var(--bg); border-top: 1px solid var(--border-subtle);
+    border-radius: 20px 20px 0 0; padding: 10px 18px 22px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .handle { width: 34px; height: 4px; border-radius: 2px; background: var(--border-subtle); margin: 0 auto 2px; }
+
+  .sec-lbl {
+    font: 600 10.5px "IBM Plex Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .arch-note {
+    margin-top: 34px; background: #fff; border-radius: 16px; padding: 18px 22px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05); font-size: 13px; color: #464543;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px;
+  }
+  .arch-note strong { display: block; color: #1f1e1d; margin-bottom: 4px; }
+  code {
+    font: 500 11px "IBM Plex Mono", monospace; background: rgba(31,30,29,0.07);
+    padding: 1px 5px; border-radius: 5px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="topbar">
+    <div>
+      <h1>Liquid Water-Fill Progress Cards · Design Options</h1>
+      <p>Replacing plain linear progress bars across iCode with a unified <strong>card-inside water-fill</strong> state. Pick an option below to preview the full clean sweep across every progress surface in the app.</p>
+    </div>
+    <div class="controls">
+      <div class="pill-group" role="group" aria-label="Theme">
+        <button class="pill-btn active" data-set-theme="dark">Dark</button>
+        <button class="pill-btn" data-set-theme="amoled">AMOLED</button>
+        <button class="pill-btn" data-set-theme="light">Light</button>
+      </div>
+      <div class="swatches" role="group" aria-label="Accent color">
+        <button class="swatch active" data-accent="#FF6B2C" data-rgb="255, 107, 44" style="background:#FF6B2C" title="Signal Orange"></button>
+        <button class="swatch" data-accent="#43D9A3" data-rgb="67, 217, 163" style="background:#43D9A3" title="Emerald"></button>
+        <button class="swatch" data-accent="#6AA9FF" data-rgb="106, 169, 255" style="background:#6AA9FF" title="Electric Blue"></button>
+        <button class="swatch" data-accent="#C084FC" data-rgb="192, 132, 252" style="background:#C084FC" title="Violet"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Interactive Scrubber & State Simulation -->
+  <div class="sim-bar">
+    <div class="sim-slider-wrap">
+      <label for="progRange">Live Progress:</label>
+      <input type="range" id="progRange" min="0" max="100" value="62">
+      <span class="sim-pct" id="progLbl">62%</span>
+    </div>
+    <button class="act-btn" id="btnPlay">▶ Simulate 0 → 100%</button>
+    <button class="act-btn" id="btnIndet">Indeterminate</button>
+    <button class="act-btn" id="btnErr">Failed State</button>
+  </div>
+
+  <!-- SECTION 1: 4 OPTIONS SIDE BY SIDE -->
+  <div class="section-head" style="margin-top:0">
+    <h2>1 · Compare 4 Liquid Card Styles (Click one to preview full app clean sweep)</h2>
+    <span>All 4 render live at 60fps — scrub 0% → 100% to see wave dampening &amp; contrast</span>
+  </div>
+
+  <section class="opt-grid" id="optGrid"></section>
+
+  <!-- SECTION 2: FULL CLEAN-SWEEP PREVIEW WITH CHOSEN OPTION -->
+  <div class="section-head">
+    <h2 id="sweepHeading">2 · Clean-Sweep Preview · Option A (Horizon Tide)</h2>
+    <span>Every progress bar across iCode replaced by your chosen liquid card primitive</span>
+  </div>
+
+  <main class="grid" id="sweepGrid"></main>
+
+  <section class="arch-note">
+    <div>
+      <strong>Single Compose Primitive</strong>
+      One reusable <code>IcodeLiquidCard</code> / <code>Modifier.liquidProgress(...)</code> in <code>designsystem/</code> replaces every <code>ProgressTrack</code> inside cards &amp; rows with zero per-frame allocations.
+    </div>
+    <div>
+      <strong>Clean Sweep Scope (Once Approved)</strong>
+      <code>RuntimeInstallingScreen</code>, <code>RuntimeTools</code> 1-by-1 active row, <code>DownloadsScreen</code>, <code>TerminalControls</code> RuntimeGate, <code>SourceControlGates</code> Git install, <code>CloneProgressScreen</code>, <code>PullProgressScreen</code>, and <code>IcodeProgressSheet</code>.
+    </div>
+    <div>
+      <strong>Performance &amp; Accessibility</strong>
+      Respects Android <code>areAnimatorsEnabled</code> (static smooth fill when reduced motion is on). Wave amplitude naturally dampens to <code>0</code> at <code>0%</code> and <code>100%</code> and stays calm on errors.
+    </div>
+  </section>
+
+</div>
+
+<script>
+(() => {
+  const ICONS = {
+    back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>',
+    check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>',
+    circle: '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7"/></svg>',
+    cube: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+    git: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>',
+    apk: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+    folder: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    warn: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+    chevUp: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
+  };
+
+  const OPTIONS = [
+    {
+      id: 'horizon',
+      code: 'Option A',
+      name: 'Horizon Tide',
+      tag: 'Recommended · Best Fit',
+      desc: 'Flows smoothly left → right inside the card with a dual-layer vertical water-wave front and soft meniscus highlight. Reads with instant bar accuracy on both tall cards and compact queue rows.',
+    },
+    {
+      id: 'basin',
+      code: 'Option B',
+      name: 'Rising Basin',
+      tag: 'Bottom → Top',
+      desc: 'Rises bottom → top like liquid filling a glass vessel, with dual horizontal sine waves across the surface that calm flat at 0% and 100%.',
+    },
+    {
+      id: 'capillary',
+      code: 'Option C',
+      name: 'Tide + Capillary Edge',
+      tag: 'Precision Liquid',
+      desc: 'Subtle slanted left → right liquid body paired with a razor-sharp 2px capillary waterline along the bottom edge so exact percentage is unmistakable.',
+    },
+    {
+      id: 'calm',
+      code: 'Option D',
+      name: 'Calm Glass Wash',
+      tag: 'Ultra-Minimal',
+      desc: 'Quiet, low-amplitude horizontal water fill with soft translucent gradient fade at the meniscus — maximum restraint and text legibility on dense lists.',
+    },
+  ];
+
+  const state = {
+    picked: 'horizon',
+    progress: 0.62,
+    indeterminate: false,
+    failed: false,
+    simulating: false,
+    accentRgb: '255, 107, 44',
+    theme: 'dark',
+  };
+
+  function getColorRgb(tone) {
+    if (tone === 'err') return state.theme === 'light' ? '180, 35, 24' : '255, 84, 73';
+    if (tone === 'done') return state.theme === 'light' ? '16, 107, 75' : '67, 217, 163';
+    return state.accentRgb;
+  }
+
+  /* ── 60fps Canvas Water Renderer for All 4 Styles ── */
+  function drawLiquid(canvas, style, frac, timeSec, tone, isIndet) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const rgb = getColorRgb(tone);
+    const isLight = state.theme === 'light';
+    const isErr = tone === 'err';
+    const p = Math.max(0, Math.min(1, frac));
+    // Smooth natural wave dampening near 0% and 100%, static on error
+    const damp = isErr ? 0 : Math.min(1, p * 7) * Math.min(1, (1 - p) * 7);
+
+    const aBack = isLight ? 0.085 : 0.10;
+    const aFront = isLight ? 0.145 : 0.175;
+    const aCrest = isLight ? 0.45 : 0.58;
+
+    /* ── Indeterminate travelling water wave ── */
+    if (isIndet && !isErr) {
+      if (style === 'basin') {
+        const baseY = h * (0.72 + 0.06 * Math.sin(timeSec * 1.8));
+        drawHorizontalWave(ctx, w, h, baseY, 5, 0.024, timeSec * 2.1, `rgba(${rgb}, ${aBack})`);
+        drawHorizontalWave(ctx, w, h, baseY + 2, 4, 0.03, -timeSec * 2.6 + 1.4, `rgba(${rgb}, ${aFront})`, `rgba(${rgb}, ${aCrest})`);
+      } else {
+        const bandW = w * 0.42;
+        const cx = ((timeSec * 0.55) % 1.45 - 0.22) * w;
+        const g = ctx.createLinearGradient(cx - bandW / 2, 0, cx + bandW / 2, 0);
+        g.addColorStop(0, `rgba(${rgb}, 0)`);
+        g.addColorStop(0.45, `rgba(${rgb}, ${aFront})`);
+        g.addColorStop(0.55, `rgba(${rgb}, ${aFront * 1.15})`);
+        g.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+        if (style === 'capillary') {
+          ctx.fillStyle = `rgba(${rgb}, ${aCrest})`;
+          ctx.fillRect(cx - bandW * 0.28, h - 2.5, bandW * 0.56, 2.5);
+        }
+      }
+      return;
+    }
+
+    if (p <= 0.002) return;
+
+    /* ── Option A: Horizon Tide (Left -> Right Vertical Wave Front) ── */
+    if (style === 'horizon') {
+      const xEdge = w * p;
+      const amp = Math.min(7.5, w * 0.022) * damp;
+      drawVerticalWave(ctx, w, h, xEdge + 2 * damp, amp * 1.15, 0.065, timeSec * 2.4 + 1.6, `rgba(${rgb}, ${aBack})`);
+      drawVerticalWave(ctx, w, h, xEdge, amp, 0.052, -timeSec * 2.9, `rgba(${rgb}, ${aFront})`, damp > 0.02 ? `rgba(${rgb}, ${aCrest})` : null);
+      return;
+    }
+
+    /* ── Option B: Rising Basin (Bottom -> Top Water Level) ── */
+    if (style === 'basin') {
+      const yLevel = h * (1 - p);
+      const amp = Math.min(6.5, h * 0.085) * damp;
+      drawHorizontalWave(ctx, w, h, yLevel - 1.5 * damp, amp * 1.1, 0.022, timeSec * 2.0 + 1.8, `rgba(${rgb}, ${aBack})`);
+      drawHorizontalWave(ctx, w, h, yLevel, amp, 0.028, -timeSec * 2.7, `rgba(${rgb}, ${aFront})`, damp > 0.02 ? `rgba(${rgb}, ${aCrest})` : null);
+      return;
+    }
+
+    /* ── Option C: Tide + Capillary Edge (Slanted Tide + Exact 2px Bottom Waterline) ── */
+    if (style === 'capillary') {
+      const xEdge = w * p;
+      const slant = Math.min(14, h * 0.16) * damp;
+      const amp = Math.min(4.5, w * 0.015) * damp;
+      // Back gentle wave
+      drawSlantedWave(ctx, w, h, xEdge + 2 * damp, slant, amp * 1.15, 0.055, timeSec * 2.1 + 1.2, `rgba(${rgb}, ${aBack})`);
+      // Front liquid wash with gradient depth
+      const grad = ctx.createLinearGradient(0, 0, Math.max(1, xEdge), 0);
+      grad.addColorStop(0, `rgba(${rgb}, ${aFront * 0.65})`);
+      grad.addColorStop(1, `rgba(${rgb}, ${aFront * 1.1})`);
+      drawSlantedWave(ctx, w, h, xEdge, slant, amp, 0.048, -timeSec * 2.6, grad, damp > 0.02 ? `rgba(${rgb}, ${aCrest * 0.82})` : null);
+      // Crisp 2.5px capillary waterline along exact bottom %
+      ctx.fillStyle = `rgba(${rgb}, ${isErr ? 0.7 : 0.92})`;
+      ctx.fillRect(0, h - 2.5, xEdge, 2.5);
+      return;
+    }
+
+    /* ── Option D: Calm Glass Wash (Ultra-Minimal Low Ripple) ── */
+    const xEdge = w * p;
+    const amp = 2.6 * damp;
+    const grad = ctx.createLinearGradient(0, 0, Math.max(1, xEdge + 12), 0);
+    grad.addColorStop(0, `rgba(${rgb}, ${aFront * 0.55})`);
+    grad.addColorStop(0.85, `rgba(${rgb}, ${aFront * 1.05})`);
+    grad.addColorStop(1, `rgba(${rgb}, ${aFront * 1.25})`);
+    drawVerticalWave(ctx, w, h, xEdge, amp, 0.042, timeSec * 1.8, grad, damp > 0.02 ? `rgba(${rgb}, ${aCrest * 0.62})` : null);
+  }
+
+  function drawVerticalWave(ctx, w, h, xBase, amp, freq, phase, fill, stroke) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let y = 0; y <= h; y += 3) {
+      const x = Math.max(0, Math.min(w, xBase + Math.sin(y * freq + phase) * amp));
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.beginPath();
+      for (let y = 0; y <= h; y += 3) {
+        const x = Math.max(0, Math.min(w, xBase + Math.sin(y * freq + phase) * amp));
+        if (y === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+  }
+
+  function drawSlantedWave(ctx, w, h, xBase, slant, amp, freq, phase, fill, stroke) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let y = 0; y <= h; y += 3) {
+      const t = (y / h) - 0.5; // top tilts slightly back, bottom slightly forward
+      const x = Math.max(0, Math.min(w, xBase + t * slant + Math.sin(y * freq + phase) * amp));
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.beginPath();
+      for (let y = 0; y <= h; y += 3) {
+        const t = (y / h) - 0.5;
+        const x = Math.max(0, Math.min(w, xBase + t * slant + Math.sin(y * freq + phase) * amp));
+        if (y === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
+  function drawHorizontalWave(ctx, w, h, yBase, amp, freq, phase, fill, stroke) {
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += 4) {
+      const y = Math.max(0, Math.min(h, yBase + Math.sin(x * freq + phase) * amp));
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 4) {
+        const y = Math.max(0, Math.min(h, yBase + Math.sin(x * freq + phase) * amp));
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+  }
+
+  function liqCardHtml({ style, frac, tone = 'accent', indet = false, compact = false, inner }) {
+    const cls = ['liq-card', compact ? 'compact' : '', tone === 'err' ? 'err' : '', tone === 'done' ? 'done' : ''].filter(Boolean).join(' ');
+    return `
+      <div class="${cls}">
+        <canvas class="liq-canvas" data-style="${style}" data-frac="${frac}" data-tone="${tone}" data-indet="${indet ? '1' : '0'}"></canvas>
+        <div class="liq-content">${inner}</div>
+      </div>
+    `;
+  }
+
+  function renderOptions() {
+    const pctInt = Math.round(state.progress * 100);
+    const tone = state.failed ? 'err' : pctInt >= 100 && !state.indeterminate ? 'done' : 'accent';
+    const pctText = state.failed ? 'Failed' : state.indeterminate ? 'Working…' : pctInt >= 100 ? 'Done' : `${pctInt}%`;
+    const subText = state.failed ? 'Connection reset by peer' : state.indeterminate ? 'Reading package lists…' : 'Installing SDK Platform 36 and Build-Tools 36.0.0';
+
+    document.getElementById('optGrid').innerHTML = OPTIONS.map(opt => `
+      <article class="opt-shell ${state.picked === opt.id ? 'picked' : ''}" data-pick-opt="${opt.id}">
+        <div class="opt-meta">
+          <h3>${opt.code} · ${opt.name}</h3>
+          <span class="opt-tag">${state.picked === opt.id ? 'Selected' : opt.tag}</span>
+        </div>
+        <div class="stage">
+          ${liqCardHtml({
+            style: opt.id, frac: state.progress, tone, indet: state.indeterminate,
+            inner: `
+              <div class="c-top">
+                <span class="c-ico ${tone === 'err' ? 'err' : tone === 'done' ? 'ok' : ''}">${tone === 'err' ? ICONS.warn : ICONS.cube}</span>
+                <div class="c-meta">
+                  <div class="c-row">
+                    <strong>Android SDK · 5 of 10</strong>
+                    <span class="c-pct ${tone === 'err' ? 'err' : tone === 'done' ? 'ok' : ''}" data-live-pct="1">${pctText}</span>
+                  </div>
+                  <div class="c-sub">${subText}</div>
+                </div>
+              </div>
+              <div class="c-actions">
+                <span class="c-link">$_ Terminal ${ICONS.chevUp}</span>
+                <span class="spacer"></span>
+                <span class="c-btn">${state.failed ? 'Retry' : 'Cancel'}</span>
+              </div>
+            `,
+          })}
+          <!-- Compact row test (e.g. inside 1-by-1 Tool Queue) -->
+          ${liqCardHtml({
+            style: opt.id, frac: state.progress, tone, indet: state.indeterminate, compact: true,
+            inner: `
+              <div class="c-row">
+                <span style="display:flex;align-items:center;gap:9px;min-width:0">
+                  <span class="q-spin" style="${state.failed || pctInt >= 100 ? 'display:none' : ''}"></span>
+                  <strong style="font-size:13.5px">Android SDK</strong>
+                </span>
+                <span class="c-pct ${tone === 'err' ? 'err' : tone === 'done' ? 'ok' : ''}" data-live-pct="1">${pctText}</span>
+              </div>
+              <div class="c-sub" style="padding-left:${state.failed || pctInt >= 100 ? '0' : '23px'}">${subText}</div>
+            `,
+          })}
+        </div>
+        <p class="opt-desc">${opt.desc}</p>
+      </article>
+    `).join('');
+
+    document.querySelectorAll('[data-pick-opt]').forEach(el => {
+      el.addEventListener('click', () => {
+        state.picked = el.dataset.pickOpt;
+        renderOptions();
+        renderSweep();
+      });
+    });
+  }
+
+  function renderSweep() {
+    const opt = OPTIONS.find(o => o.id === state.picked);
+    document.getElementById('sweepHeading').textContent = `2 · Clean-Sweep Preview · ${opt.code} (${opt.name})`;
+
+    const st = opt.id;
+    const p = state.progress;
+    const pctInt = Math.round(p * 100);
+    const tone = state.failed ? 'err' : pctInt >= 100 && !state.indeterminate ? 'done' : 'accent';
+    const pctTxt = state.failed ? 'Failed' : state.indeterminate ? '…' : `${pctInt}%`;
+    const filesCount = Math.round(p * 3413).toLocaleString();
+
+    const boards = [
+      /* 1. Installing Linux */
+      {
+        title: '1 · Installing Linux (Hero Card fills like water)',
+        cap: 'Zero thin linear bar — the hero progress card itself fills cleanly with liquid progress while the 4-stage pipeline stays calm beneath.',
+        html: `
+          <div class="status-bar"><span>15:26</span><span>5G · 68%</span></div>
+          <div class="seg-bar"><div class="seg active"></div><div class="seg"></div><div class="seg"></div><div class="seg"></div></div>
+          <div class="p-body">
+            <div>
+              <h3 style="font-size:22px;font-weight:650;margin-bottom:4px">Installing Linux</h3>
+              <p style="font-size:13px;color:var(--text-secondary)">Ubuntu 24.04 LTS · ARM64 container</p>
+            </div>
+            ${liqCardHtml({
+              style: st, frac: p, tone, indet: state.indeterminate,
+              inner: `
+                <div style="display:flex;align-items:center;gap:14px">
+                  <img class="rt-icon" src="../icons/production/stable/icode-stable-icon.png" alt="">
+                  <div style="flex:1;min-width:0">
+                    <div class="c-row">
+                      <span class="rt-big-pct" data-live-pct="1">${pctTxt}</span>
+                      <span class="c-pct">${filesCount} / 3,413</span>
+                    </div>
+                    <div style="font-size:13px;color:var(--text-primary);margin-top:4px">Extracting root filesystem</div>
+                    <div class="c-sub">usr/lib/aarch64-linux-gnu/libcrypto.so.3</div>
+                  </div>
+                </div>
+              `,
+            })}
+            <div class="rt-phases">
+              <div class="rt-phase"><span class="rt-phase-dot done">${ICONS.check}</span><div style="flex:1"><div style="font-size:13.5px;color:var(--text-soft)">Download Ubuntu 24.04</div><div class="c-sub">120 MB · SHA-256 verified</div></div><span class="q-st" style="color:var(--green)">Done</span></div>
+              <div class="rt-phase"><span class="rt-phase-dot now"><span class="q-spin"></span></span><div style="flex:1"><div style="font-size:13.5px;font-weight:600">Extract root filesystem</div><div class="c-sub">${filesCount} / 3,413 files</div></div><span class="q-st" style="color:var(--accent)">${pctTxt}</span></div>
+              <div class="rt-phase"><span class="rt-phase-dot wait">${ICONS.circle}</span><div style="flex:1"><div style="font-size:13.5px;color:var(--text-muted)">Configure environment</div><div class="c-sub" style="color:var(--text-muted)">Shell prompt, sudo &amp; GnuPG</div></div><span class="q-st">Queued</span></div>
+              <div class="rt-phase"><span class="rt-phase-dot wait">${ICONS.circle}</span><div style="flex:1"><div style="font-size:13.5px;color:var(--text-muted)">Verify health check</div><div class="c-sub" style="color:var(--text-muted)">PRoot boot check</div></div><span class="q-st">Queued</span></div>
+            </div>
+          </div>
+          <div class="term-trigger"><span class="term-glyph">$_</span><span class="term-live">unpacking usr/lib/libcrypto.so.3 (${filesCount}/3413)</span><span style="font:600 11px 'IBM Plex Mono',monospace;color:var(--accent)">Output ▴</span></div>
+          <div class="p-foot"><div style="display:flex;justify-content:space-between;font:400 11.5px 'IBM Plex Mono',monospace;color:var(--text-secondary)"><span>42.8 GB free</span><span>Tracked in Downloads</span></div></div>
+        `,
+      },
+
+      /* 2. Installing Tools 1-by-1 Queue */
+      {
+        title: '2 · Installing Tools (Active Queue Row fills like water)',
+        cap: 'Done & queued tools stay ultra-clean hairline rows; only the actively installing tool lifts into a live water-filled card — zero separate bar.',
+        html: `
+          <div class="status-bar"><span>15:26</span><span>5G · 68%</span></div>
+          <div class="app-topbar">
+            <span class="tb-btn">${ICONS.back}</span>
+            <div class="app-topbar-title"><strong>Installing Tools</strong><small>5 of 10 · Safe to run in background</small></div>
+          </div>
+          <div class="p-body" style="gap:4px">
+            <div class="q-flat-row done"><span class="rt-phase-dot done">${ICONS.check}</span><span class="q-name">Git</span><span class="q-st">Done</span></div>
+            <div class="q-flat-row done"><span class="rt-phase-dot done">${ICONS.check}</span><span class="q-name">SSH client</span><span class="q-st">Done</span></div>
+            <div class="q-flat-row done"><span class="rt-phase-dot done">${ICONS.check}</span><span class="q-name">GnuPG</span><span class="q-st">Done</span></div>
+            <div class="q-flat-row done" style="border-bottom:0"><span class="rt-phase-dot done">${ICONS.check}</span><span class="q-name">ripgrep</span><span class="q-st">Done</span></div>
+
+            <div style="margin:6px 0">
+              ${liqCardHtml({
+                style: st, frac: p, tone, indet: state.indeterminate, compact: true,
+                inner: `
+                  <div class="c-row">
+                    <span style="display:flex;align-items:center;gap:10px;min-width:0">
+                      <span class="q-spin"></span>
+                      <strong style="font-size:14px">Android SDK</strong>
+                    </span>
+                    <span class="c-pct ${tone === 'err' ? 'err' : tone === 'done' ? 'ok' : ''}" data-live-pct="1">${pctTxt}</span>
+                  </div>
+                  <div class="c-sub" style="padding-left:24px">Installing SDK Platform 36 and Build-Tools 36.0.0</div>
+                `,
+              })}
+            </div>
+
+            <div class="q-flat-row wait"><span class="rt-phase-dot wait">${ICONS.circle}</span><span class="q-name">Node.js 26.13.0</span><span class="q-st">Queued</span></div>
+            <div class="q-flat-row wait"><span class="rt-phase-dot wait">${ICONS.circle}</span><span class="q-name">uv 0.13.7</span><span class="q-st">Queued</span></div>
+            <div class="q-flat-row wait"><span class="rt-phase-dot wait">${ICONS.circle}</span><span class="q-name">curl</span><span class="q-st">Queued</span></div>
+            <div class="q-flat-row wait"><span class="rt-phase-dot wait">${ICONS.circle}</span><span class="q-name">Python 3</span><span class="q-st">Queued</span></div>
+          </div>
+          <div class="term-trigger"><span class="term-glyph">$_</span><span class="term-live">Installing SDK Platform 36 and Build-Tools 36.0.0</span><span style="font:600 11px 'IBM Plex Mono',monospace;color:var(--accent)">Terminal ▴</span></div>
+          <div class="p-foot"><div class="btn-row"><button class="btn-secondary">Cancel</button><button class="btn-primary">Run in Background</button></div></div>
+        `,
+      },
+
+      /* 3. Unified Downloads Center */
+      {
+        title: '3 · iCode Downloads Page (Every Active Download)',
+        cap: 'Tools, APK Updates, and Git Clones all live in the exact same water-fill card language — clean, quiet, and readable without stacked progress bars.',
+        html: `
+          <div class="status-bar"><span>15:26</span><span>5G · 68%</span></div>
+          <div class="app-topbar">
+            <span class="tb-btn">${ICONS.back}</span>
+            <div class="app-topbar-title"><strong>Downloads</strong><small>3 active · 2 completed</small></div>
+          </div>
+          <div class="p-body" style="gap:11px">
+            <div class="sec-lbl">Active (3)</div>
+
+            ${liqCardHtml({
+              style: st, frac: p, tone, indet: state.indeterminate,
+              inner: `
+                <div class="c-top">
+                  <span class="c-ico">${ICONS.cube}</span>
+                  <div class="c-meta">
+                    <div class="c-row"><strong>Android SDK · 5 of 10</strong><span class="c-pct" data-live-pct="1">${pctTxt}</span></div>
+                    <div class="c-sub">Installing SDK Platform 36…</div>
+                  </div>
+                </div>
+                <div class="c-actions"><span class="c-link">$_ Terminal ▴</span><span class="spacer"></span><span class="c-btn">Cancel</span></div>
+              `,
+            })}
+
+            ${liqCardHtml({
+              style: st, frac: Math.min(1, p * 1.15), tone: 'accent', indet: false,
+              inner: `
+                <div class="c-top">
+                  <span class="c-ico blue">${ICONS.apk}</span>
+                  <div class="c-meta">
+                    <div class="c-row"><strong>iCode 0.4.0 Update</strong><span class="c-pct">${Math.min(100, Math.round(p * 115))}%</span></div>
+                    <div class="c-sub">${(Math.min(1, p * 1.15) * 22.8).toFixed(1)} / 22.8 MB · 6.2 MB/s</div>
+                  </div>
+                </div>
+                <div class="c-actions"><span style="font:400 10.8px 'IBM Plex Mono',monospace;color:var(--text-secondary)">SHA-256 verified on finish</span><span class="spacer"></span><span class="c-btn">Cancel</span></div>
+              `,
+            })}
+
+            ${liqCardHtml({
+              style: st, frac: Math.max(0.12, p * 0.72), tone: 'accent', indet: false,
+              inner: `
+                <div class="c-top">
+                  <span class="c-ico">${ICONS.git}</span>
+                  <div class="c-meta">
+                    <div class="c-row"><strong>Cloning icode-web</strong><span class="c-pct">${Math.max(12, Math.round(p * 72))}%</span></div>
+                    <div class="c-sub">Receiving objects · 1,240 / 2,580</div>
+                  </div>
+                </div>
+                <div class="c-actions"><span class="c-link">$_ Output ▴</span><span class="spacer"></span><span class="c-btn">Cancel</span></div>
+              `,
+            })}
+
+            <div class="sec-lbl" style="margin-top:6px">Completed</div>
+            <div class="q-flat-row done"><span class="rt-phase-dot done">${ICONS.check}</span><span class="q-name">Ubuntu 24.04 Runtime · 120 MB</span><span class="q-st">Ready</span></div>
+            <div class="q-flat-row done"><span class="rt-phase-dot done">${ICONS.check}</span><span class="q-name">Git, SSH, GnuPG, ripgrep</span><span class="q-st">Done</span></div>
+          </div>
+        `,
+      },
+
+      /* 4. Gates, Git Sync & File Transfer Sheet */
+      {
+        title: '4 · Gates & File Transfer Sheet (Clean Sweep)',
+        cap: 'Terminal RuntimeGate, Source Control Git install, and IcodeProgressSheet (Copy/Move/Extract) all adopt the exact same water-fill card.',
+        html: `
+          <div class="status-bar"><span>15:26</span><span>5G · 68%</span></div>
+          <div class="p-body" style="padding-bottom:8px;gap:11px">
+            <div class="sec-lbl">Terminal · RuntimeGate</div>
+            ${liqCardHtml({
+              style: st, frac: p, tone, indet: state.indeterminate, compact: true,
+              inner: `
+                <div class="c-row"><strong>Downloading Ubuntu 24.04</strong><span class="c-pct" data-live-pct="1">${pctTxt}</span></div>
+                <div class="c-sub">${(p * 120).toFixed(1)} / 120 MB · 8.4 MB/s</div>
+                <div class="c-actions" style="padding-top:4px"><span class="c-link">$_ Output ▴</span><span class="spacer"></span><span class="c-link" style="color:var(--text-secondary)">Downloads</span></div>
+              `,
+            })}
+
+            <div class="sec-lbl" style="margin-top:4px">Source Control · Installing Git</div>
+            ${liqCardHtml({
+              style: st, frac: Math.min(1, p * 0.9), tone: 'accent', indet: state.indeterminate, compact: true,
+              inner: `
+                <div class="c-row"><strong>Installing Git</strong><span class="c-pct">5 / 9</span></div>
+                <div class="c-sub">Setting up git-man (2.43.0)</div>
+              `,
+            })}
+          </div>
+
+          <div class="sheet-dim">
+            <div class="modal-sheet">
+              <div class="handle"></div>
+              <div class="c-row"><strong style="font-size:16px">Copying files…</strong><span style="font:500 11.5px 'IBM Plex Mono',monospace;color:var(--text-secondary)">IcodeProgressSheet</span></div>
+              ${liqCardHtml({
+                style: st, frac: p, tone, indet: state.indeterminate, compact: true,
+                inner: `
+                  <div class="c-top" style="align-items:center">
+                    <span class="c-ico">${ICONS.folder}</span>
+                    <div class="c-meta">
+                      <div class="c-row"><strong>${Math.round(p * 11813).toLocaleString()} / 11,813 items</strong><span class="c-pct" data-live-pct="1">${pctTxt}</span></div>
+                      <div class="c-sub">node_modules/is-callable/.editorconfig</div>
+                    </div>
+                  </div>
+                `,
+              })}
+              <div class="btn-row"><button class="btn-secondary">Cancel</button><button class="btn-primary">Hide</button></div>
+            </div>
+          </div>
+        `,
+      },
+    ];
+
+    document.getElementById('sweepGrid').innerHTML = boards.map(b => `
+      <section class="board">
+        <h3>${b.title}</h3>
+        <div class="phone">${b.html}</div>
+        <p class="caption">${b.cap}</p>
+      </section>
+    `).join('');
+  }
+
+  /* ── Single Master 60fps Animation Loop ── */
+  let simStart = 0;
+  function frame(nowMs) {
+    const timeSec = nowMs / 1000;
+    if (state.simulating) {
+      const elapsed = (nowMs - simStart) / 4800; // 4.8s smooth sweep 0 -> 100%
+      if (elapsed >= 1) {
+        state.progress = 1;
+        state.simulating = false;
+        document.getElementById('btnPlay').classList.remove('on');
+        document.getElementById('btnPlay').textContent = '▶ Simulate 0 → 100%';
+        syncSliderAndRender();
+      } else {
+        state.progress = elapsed;
+        document.getElementById('progRange').value = Math.round(state.progress * 100);
+        document.getElementById('progLbl').textContent = `${Math.round(state.progress * 100)}%`;
+        // Update canvas data-frac live without re-mounting DOM during simulation!
+        document.querySelectorAll('.liq-canvas').forEach(cv => {
+          cv.dataset.frac = String(state.progress);
+        });
+        const livePctStr = `${Math.round(state.progress * 100)}%`;
+        document.querySelectorAll('[data-live-pct="1"]').forEach(el => {
+          el.textContent = livePctStr;
+        });
+      }
+    }
+
+    document.querySelectorAll('.liq-canvas').forEach(cv => {
+      const style = cv.dataset.style;
+      const frac = Number(cv.dataset.frac);
+      const tone = cv.dataset.tone;
+      const indet = cv.dataset.indet === '1';
+      drawLiquid(cv, style, frac, timeSec, tone, indet);
+    });
+
+    requestAnimationFrame(frame);
+  }
+
+  function syncSliderAndRender() {
+    document.getElementById('progRange').value = Math.round(state.progress * 100);
+    document.getElementById('progLbl').textContent = state.indeterminate ? 'Auto' : `${Math.round(state.progress * 100)}%`;
+    renderOptions();
+    renderSweep();
+  }
+
+  document.getElementById('progRange').addEventListener('input', (e) => {
+    state.simulating = false;
+    state.indeterminate = false;
+    state.failed = false;
+    document.getElementById('btnPlay').classList.remove('on');
+    document.getElementById('btnIndet').classList.remove('on');
+    document.getElementById('btnErr').classList.remove('on');
+    state.progress = Number(e.target.value) / 100;
+    syncSliderAndRender();
+  });
+
+  document.getElementById('btnPlay').addEventListener('click', (e) => {
+    state.indeterminate = false;
+    state.failed = false;
+    document.getElementById('btnIndet').classList.remove('on');
+    document.getElementById('btnErr').classList.remove('on');
+    state.simulating = !state.simulating;
+    if (state.simulating) {
+      state.progress = 0;
+      simStart = performance.now();
+      e.target.classList.add('on');
+      e.target.textContent = '■ Stop';
+      syncSliderAndRender();
+    } else {
+      e.target.classList.remove('on');
+      e.target.textContent = '▶ Simulate 0 → 100%';
+      syncSliderAndRender();
+    }
+  });
+
+  document.getElementById('btnIndet').addEventListener('click', (e) => {
+    state.simulating = false;
+    state.failed = false;
+    document.getElementById('btnPlay').classList.remove('on');
+    document.getElementById('btnErr').classList.remove('on');
+    state.indeterminate = !state.indeterminate;
+    e.target.classList.toggle('on', state.indeterminate);
+    syncSliderAndRender();
+  });
+
+  document.getElementById('btnErr').addEventListener('click', (e) => {
+    state.simulating = false;
+    state.indeterminate = false;
+    document.getElementById('btnPlay').classList.remove('on');
+    document.getElementById('btnIndet').classList.remove('on');
+    state.failed = !state.failed;
+    e.target.classList.toggle('on', state.failed);
+    syncSliderAndRender();
+  });
+
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.theme = btn.dataset.setTheme;
+      if (state.theme === 'dark') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', state.theme);
+    });
+  });
+
+  document.querySelectorAll('[data-accent]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-accent]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.accentRgb = btn.dataset.rgb;
+      document.documentElement.style.setProperty('--accent', btn.dataset.accent);
+      document.documentElement.style.setProperty('--accent-rgb', btn.dataset.rgb);
+    });
+  });
+
+  renderOptions();
+  renderSweep();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

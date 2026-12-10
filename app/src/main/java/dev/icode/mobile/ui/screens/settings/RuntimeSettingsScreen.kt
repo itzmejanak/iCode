@@ -26,6 +26,7 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeFact
 import dev.icode.mobile.designsystem.IcodeFactGrid
+import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSpacing
@@ -82,7 +83,12 @@ fun RuntimeSettingsScreen(actions: NavigationActions) {
     Column(Modifier.fillMaxSize()) {
         IcodeTopBar("Runtime Environment", subtitle = settingsSubtitle(Route.SettingsRuntime), onBack = actions.back)
         IcodePageColumn {
-            RuntimeCard(state.runtime, details, onSetUp = { actions.navigate(Route.RuntimeInstalling) })
+            RuntimeCard(
+                runtime = state.runtime,
+                details = details,
+                onSetUp = { actions.navigate(Route.RuntimeInstalling) },
+                onDownloads = { actions.navigate(Route.Downloads) },
+            )
             IcodeSection("Tools") {
                 SettingRow(
                     "Runtime Tools",
@@ -138,8 +144,14 @@ fun RuntimeSettingsScreen(actions: NavigationActions) {
  * be measured of it; otherwise what it is doing, or why it cannot run, and the way to set it up.
  */
 @Composable
-private fun RuntimeCard(runtime: RuntimeState, details: RuntimeDetails, onSetUp: () -> Unit) {
-    IcodeCard(Modifier.fillMaxWidth()) {
+private fun RuntimeCard(runtime: RuntimeState, details: RuntimeDetails, onSetUp: () -> Unit, onDownloads: () -> Unit) {
+    val activeFraction = when (runtime) {
+        is RuntimeState.Downloading -> runtime.fraction
+        is RuntimeState.Installing -> runtime.fraction
+        else -> null
+    }
+    val active = runtime is RuntimeState.Downloading || runtime is RuntimeState.Installing
+    val body: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3)) {
             Row(horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
@@ -154,9 +166,21 @@ private fun RuntimeCard(runtime: RuntimeState, details: RuntimeDetails, onSetUp:
                 IcodeFactGrid(facts(details))
             } else {
                 Text(summaryOf(runtime), style = IcodeType.Caption)
-                if (runtime is RuntimeState.NotInstalled || runtime is RuntimeState.Failed) IcodeTextButton("Set Up the Runtime", onSetUp)
+                when (runtime) {
+                    is RuntimeState.NotInstalled, is RuntimeState.Failed -> IcodeTextButton("Set Up the Runtime", onSetUp)
+                    is RuntimeState.Downloading, is RuntimeState.Installing -> Row(horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3)) {
+                        IcodeTextButton("View Progress", onSetUp)
+                        IcodeTextButton("Downloads", onDownloads)
+                    }
+                    else -> Unit
+                }
             }
         }
+    }
+    if (active) {
+        IcodeLiquidCard(progress = activeFraction, modifier = Modifier.fillMaxWidth()) { body() }
+    } else {
+        IcodeCard(Modifier.fillMaxWidth()) { body() }
     }
 }
 

@@ -107,7 +107,8 @@ class BackgroundWorkRulesTest {
     @Test fun `a place survives the notification that carries it`() {
         listOf(
             BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools,
-            BackgroundPlace.Assistant, BackgroundPlace.Processes, BackgroundPlace.AssistantProviders, BackgroundPlace.AssistantSettings, BackgroundPlace.Gpg,
+            BackgroundPlace.Downloads, BackgroundPlace.Assistant, BackgroundPlace.Processes, BackgroundPlace.AssistantProviders,
+            BackgroundPlace.AssistantSettings, BackgroundPlace.Gpg,
         ).forEach {
             assertEquals(it, BackgroundPlace.decode(it.encoded()))
         }
@@ -176,5 +177,31 @@ class BackgroundWorkRulesTest {
         assertEquals(BackgroundPlace.Gpg, item.place)
         val confirm = prompt.copy(asksPassphrase = false)
         assertEquals("Answer GnuPG", BackgroundWorkRules.of(empty.copy(gpgPrompts = listOf(confirm))).single().question)
+    }
+
+    @Test fun `multi-tool notification shows active tool 1-by-1 instead of concatenating all tool names`() {
+        val work = RuntimeToolWork(
+            action = RuntimeToolAction.Install,
+            tools = listOf(RuntimeTools.Git, RuntimeTools.SshClient, RuntimeTools.AndroidSdk),
+            setup = ToolSetupProgress("Installing SDK Platform 36", fraction = 0.5f, cancellable = true),
+            activeToolId = RuntimeTools.AndroidSdk.id,
+            completedIds = setOf(RuntimeTools.Git.id, RuntimeTools.SshClient.id),
+        )
+        val item = BackgroundWorkRules.of(empty.copy(runtimeTools = RuntimeToolsState(work = work))).single()
+        assertEquals("Installing Android SDK · 3 of 3", item.title)
+        assertEquals("Installing SDK Platform 36", item.detail)
+        assertNull(item.counts)
+        assertEquals(BackgroundPlace.RuntimeTools, item.place)
+    }
+
+    @Test fun `in-app update download is carried as cancellable background work pointing to Downloads`() {
+        val snapshot = empty.copy(
+            web = WebState(update = UpdateCheck.Downloading("0.4.0", 50L, 100L, "https://example.com/a.apk", "abc", false)),
+        )
+        val item = BackgroundWorkRules.of(snapshot).single()
+        assertEquals("app-update", item.key)
+        assertEquals("Downloading iCode 0.4.0 50%", item.heading)
+        assertEquals(WebIntent.CancelUpdateDownload, item.cancel)
+        assertEquals(BackgroundPlace.Downloads, item.place)
     }
 }

@@ -2,6 +2,7 @@ package dev.icode.mobile.ui.screens.entry
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -10,6 +11,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.Divider
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSection
@@ -23,10 +25,7 @@ import dev.icode.mobile.domain.RuntimeToolTree
 import dev.icode.mobile.domain.RuntimeToolsState
 
 /**
- * Select Tools, as Android Studio's SDK Manager lists its tools (docs/runtime-and-terminal.md):
- * iCode's own first, then the rest, each tool's add-ons beneath it and a family's versions beneath the
- * family. A row with rows beneath it opens and closes by its arrow; [open] holds the open ones, by id.
- * A tick changes the whole [choice], kept whole: what a tool needs is ticked with it.
+ * Select Tools / Runtime Tools tree rendered as clean flat hairline rows (no boxed cards).
  */
 @Composable
 internal fun ToolList(
@@ -39,17 +38,17 @@ internal fun ToolList(
     val sections = remember { RuntimeToolTree.sections() }
     sections.forEach { section ->
         IcodeSection(section.title) {
-            Column {
-                section.nodes.forEachIndexed { index, node ->
-                    if (index > 0) Divider()
+            Column(Modifier.fillMaxWidth()) {
+                Divider()
+                section.nodes.forEach { node ->
                     ToolNode(node, tools, choice, open, onChoice, onOpen)
+                    Divider()
                 }
             }
         }
     }
 }
 
-/** A row, then, while it is open, the rows beneath it. */
 @Composable
 private fun ToolNode(
     node: RuntimeToolNode,
@@ -72,21 +71,28 @@ private fun ToolNode(
         name = node.name,
         open = opened.takeIf { node.children.isNotEmpty() },
         onOpen = { onOpen(if (opened) open - node.id else open + node.id) },
-        trailing = status?.let { { Text(label(it), style = IcodeType.Caption.copy(color = color(it))) } },
+        trailing = status?.let { { Text(label(it), style = IcodeType.MonoSmall.copy(color = color(it))) } },
     ) {
-        // Said by its whole name: a revision is shown as its number only beneath its family.
         Text(node.title, Modifier.clearAndSetSemantics { text = AnnotatedString(node.name) }, style = IcodeType.Body)
-        Text(node.summary, style = IcodeType.Caption)
-        node.usedBy?.let { Text("Used by $it", style = IcodeType.Caption.copy(color = IcodeColors.TextMuted)) }
-        if (node.needs.isNotEmpty()) {
-            Text("Needs ${spoken(node.needs.map { it.name })}", style = IcodeType.Caption.copy(color = IcodeColors.TextMuted))
+        Text(
+            node.summary,
+            style = IcodeType.Caption,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val meta = buildList {
+            if (node.needs.isNotEmpty()) add("Needs ${spoken(node.needs.map { it.name })}")
+            if (node.children.isNotEmpty() && !opened) {
+                val ticked = RuntimeToolTree.tickedBeneath(node, choice)
+                add(if (ticked == 0) "${node.children.size} add-ons" else "$ticked selected")
+            }
         }
-        // Closed, it says what it hides: "CMake 3.22.1 and NDK (Side by side) · 2 ticked".
-        if (node.children.isNotEmpty() && !opened) {
-            val ticked = RuntimeToolTree.tickedBeneath(node, choice)
+        if (meta.isNotEmpty()) {
             Text(
-                "${spoken(node.children.map { it.title })} · ${if (ticked == 0) "none" else ticked} ticked",
-                style = IcodeType.Caption.copy(color = IcodeColors.TextMuted),
+                meta.joinToString(" · "),
+                style = IcodeType.MonoSmall.copy(color = IcodeColors.TextMuted),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

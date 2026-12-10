@@ -210,6 +210,8 @@ sealed interface ICodeIntent {
     data class ForgetProcess(val id: String) : ProcessIntent
     /** A process's output on the Terminal panel, in a tab of its own (docs/runtime-and-terminal.md). */
     data class ShowProcessOutput(val id: String) : ICodeIntent
+    /** Opens [key]'s live or captured output (tools, Git, runtime) as its own tab in the Terminal panel. */
+    data class OpenOutputInTerminal(val key: String, val title: String, val lines: List<String> = emptyList()) : ICodeIntent
 
     /** The assistant (docs/assistant-and-mcp.md): its turns are their own job, never behind the mutation lock. */
     sealed interface AssistantIntent : ICodeIntent

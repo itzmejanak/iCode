@@ -63,7 +63,7 @@ fun SourceControlScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
     val repository = state.gitRepository
     if (repository == null || state.gitAvailable == false || state.gitFailure != null) {
-        SourceControlGate(state, gateway::dispatch)
+        SourceControlGate(state, gateway::dispatch, onOpenDownloads = { actions.navigate(Route.Downloads) })
         return
     }
 

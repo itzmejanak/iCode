@@ -86,7 +86,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     private val terminal: TerminalCoordinator = TerminalCoordinator(
         stateHolder, terminals, runtimeInstalled = { runtimeLayout.isInstalled }, activeRoot = { session.activeRoot },
         openWorkspaceTerminal = { location -> session.open(location, persist = true, openTerminal = true) },
-        workspaceChanged = { session.requestRefresh(rebuildIndex = true) },
+        workspaceChanged = { session.requestRefresh(rebuildIndex = true) }, rootfs = { runtimeLayout.rootfs },
     )
     /** The website: never on the editing path; offline it changes nothing (PRIVACY.md). */
     private val web = WebCoordinator(appContext, stateHolder, scope)
@@ -314,8 +314,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
                         ICodeIntent.RefreshGitAuth -> gitAuth.refresh()
                         ICodeIntent.InstallRuntime -> runtime.install(RuntimeInstallReason.Initial)
                         ICodeIntent.ClearAppCache -> library.clearCache()
-                        // Repair keeps the home directory, reset does not; both go
-                        // through the one installer rather than a second path.
+                        // Repair keeps home, reset does not; both go through the one installer.
                         ICodeIntent.RepairRuntime -> if (runtime.install(RuntimeInstallReason.Repair)) stateHolder.emit(ICodeEffect.RuntimeRebuildStarted)
                         ICodeIntent.ResetRuntime -> if (runtime.install(RuntimeInstallReason.Reset)) stateHolder.emit(ICodeEffect.RuntimeRebuildStarted)
                         is ICodeIntent.OpenTerminalSession -> terminal.open(intent.inWorkspace)
@@ -323,6 +322,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
                         is ICodeIntent.SelectTerminalSession -> terminal.select(intent.id)
                         is ICodeIntent.ShowTerminalSession -> terminal.show(intent.id)
                         is ICodeIntent.ShowProcessOutput -> execution.processes.info(intent.id)?.let { terminal.showOutput(it, execution.processes.logOf(it.id)) }
+                        is ICodeIntent.OpenOutputInTerminal -> terminal.openOutputTab(intent.key, intent.title, intent.lines)
                         is ICodeIntent.ReorderTerminalSession -> terminal.reorder(intent.movingId, intent.targetId)
                         is ICodeIntent.CloseTerminalSession -> terminal.close(intent.id)
                         is ICodeIntent.OpenExternalUrl -> stateHolder.emit(ICodeEffect.OpenExternalUrl(intent.url))

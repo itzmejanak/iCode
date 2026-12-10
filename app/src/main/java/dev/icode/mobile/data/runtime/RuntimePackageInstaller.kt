@@ -9,6 +9,7 @@ import dev.icode.mobile.domain.RuntimeToolPlan
 import dev.icode.mobile.domain.RuntimeToolRules
 import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.ToolSetupProgress
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,8 @@ internal class RuntimePackageInstaller(
     private val apt: suspend (argv: List<String>, onLine: (String) -> Boolean) -> GuestCommand.Result,
     /** Each tool's setup, by [RuntimeTool.setup], with its receipt. */
     private val setups: ToolSetups,
+    /** Optional guest `/tmp` log file streamed live for Terminal follow tabs. */
+    logFile: File? = null,
 ) {
     constructor(layout: RuntimeLayout, scope: CoroutineScope, setups: List<RuntimeToolSetup>) : this(
         scope,
@@ -52,6 +55,7 @@ internal class RuntimePackageInstaller(
             { argv, onLine -> guest.stream(null, argv, "apt", onLine = onLine) }
         },
         setups = ToolSetups(setups, layout.toolReceipts),
+        logFile = File(layout.rootfs, ToolRuns.GUEST_LOG_PATH.removePrefix("/")),
     )
 
     sealed interface Outcome {
@@ -62,7 +66,7 @@ internal class RuntimePackageInstaller(
 
     private val dpkg = Mutex()
     private val inFlight = mutableMapOf<String, Deferred<Outcome>>()
-    private val runs = ToolRuns()
+    private val runs = ToolRuns(logFile)
 
     /** What each tool would download: apt's `--print-uris`, and the lists it needs read here, under dpkg's lock. */
     val sizes = RuntimeToolSizes(::printUris, setups, ::readLists, ::runInHand)
@@ -148,7 +152,7 @@ internal class RuntimePackageInstaller(
     ): Outcome {
         // The run that held the lock before this one may have brought them.
         if (action == RuntimeToolAction.Install && tools.all(::isInstalled)) return Outcome.Ready
-        val run = runs.begin(RuntimeToolWork(action, tools))
+        val run = runs.begin(RuntimeToolWork(action, tools, activeToolId = tools.firstOrNull()?.id))
         val outcome = try {
             body(run)
         } catch (cancelled: CancellationException) {
@@ -170,7 +174,15 @@ internal class RuntimePackageInstaller(
             return Outcome.Failed("${tool.name} installs only once its licence is accepted, in Runtime Tools")
         }
         val packages = run.work.tools.flatMap { it.packages }.distinct()
-        if (packages.isNotEmpty()) installPackages(run, packages)?.let { return it }
+        if (packages.isNotEmpty()) {
+            installPackages(run, packages)?.let { return it }
+            val aptOnlyDone = run.work.tools.filter { it.setup == null }.map { it.id }
+            if (aptOnlyDone.isNotEmpty()) {
+                val done = run.work.completedIds + aptOnlyDone
+                val next = run.work.tools.firstOrNull { it.id !in done }?.id
+                run.publish(run.work.copy(completedIds = done, activeToolId = next))
+            }
+        }
         run.work.tools.mapNotNull { it.setup }.distinct().map(setups::of).forEach { setUp(run, it) }
         return if (run.work.tools.all(::isInstalled)) Outcome.Ready else Outcome.Failed("Could not install ${run.names}")
     }
@@ -205,9 +217,12 @@ internal class RuntimePackageInstaller(
     private suspend fun remove(run: ToolRuns.ToolRun, packages: List<String>): Outcome {
         run.work.tools.forEach { tool ->
             val setup = tool.setup?.let(setups::of) ?: return@forEach
-            run.publish(run.work.copy(setup = ToolSetupProgress("Removing ${tool.name}", cancellable = false)))
+            run.publish(run.work.copy(activeToolId = tool.id, setup = ToolSetupProgress("Removing ${tool.name}", cancellable = false)))
             setup.remove()
             setups.forget(setup)
+            if (tool.packages.isEmpty()) {
+                run.publish(run.work.copy(completedIds = run.work.completedIds + tool.id))
+            }
         }
         // Tools apt has nothing for (CMake, an NDK): their setups were all there was.
         if (packages.isEmpty()) return Outcome.Ready
@@ -239,7 +254,11 @@ internal class RuntimePackageInstaller(
     /** One apt command of [this] run, its lines read into the run's progress as they come. */
     private suspend fun ToolRuns.ToolRun.apt(argv: List<String>, stoppable: Boolean): GuestCommand.Result = stoppably(stoppable) {
         this@RuntimePackageInstaller.apt(argv) { line ->
-            printed(line) { it.copy(progress = it.progress.next(line)) }
+            printed(line) { work ->
+                val nextProgress = work.progress.next(line)
+                val matched = work.toolForPackage(nextProgress.item) ?: work.activeToolId
+                work.copy(progress = nextProgress, activeToolId = matched)
+            }
             true
         }
     }
@@ -250,14 +269,21 @@ internal class RuntimePackageInstaller(
      * whatever it printed. Its receipt is written once both are done.
      */
     private suspend fun setUp(run: ToolRuns.ToolRun, setup: RuntimeToolSetup) {
-        if (setups.matches(setup)) return setup.configure()
+        val ownerId = run.work.tools.firstOrNull { it.setup == setup.id }?.id
+        if (ownerId != null) run.publish(run.work.copy(activeToolId = ownerId))
+        if (setups.matches(setup)) {
+            setup.configure()
+            if (ownerId != null) run.publish(run.work.copy(completedIds = run.work.completedIds + ownerId))
+            return
+        }
         val onProgress = { progress: ToolSetupProgress ->
             if (progress.step != run.work.setup?.step) run.printed(progress.step)
-            run.publish(run.work.copy(setup = progress))
+            run.publish(run.work.copy(setup = progress, activeToolId = ownerId ?: run.work.activeToolId))
         }
         run.stoppably(true) { setup.install(onProgress, onLine = run::printed) }
         setup.configure()
         setups.record(setup)
+        if (ownerId != null) run.publish(run.work.copy(completedIds = run.work.completedIds + ownerId))
     }
 
     private companion object {

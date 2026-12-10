@@ -3,19 +3,27 @@ package dev.icode.mobile.ui.screens.tools
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodeLoadingLine
+import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
+import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeSpinner
+import dev.icode.mobile.designsystem.IcodeTextButton
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
@@ -29,23 +37,52 @@ import dev.icode.mobile.domain.GitInProgress
 import dev.icode.mobile.domain.GitOperationState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.countOf
 import dev.icode.mobile.domain.isBusy
+import dev.icode.mobile.domain.percentOf
 
 /** Shown when the runtime has no `git` binary yet. */
 @Composable
 private fun GitUnavailableGate(
     operation: GitOperationState,
-    /** apt's step while it installs Git: "Downloading 3774 kB", "Setting up 3 of 9". */
-    installStep: String?,
+    installWork: RuntimeToolWork?,
     onInstall: () -> Unit,
+    onOpenDownloads: (() -> Unit)?,
 ) {
     GatePage {
         when (operation) {
             is GitOperationState.Running -> {
-                EmptyState(title = operation.label, description = "This runs once, then Git is ready.")
-                IcodeLoadingLine(installStep ?: "Starting…")
+                IcodeLiquidCard(progress = installWork?.fraction, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
+                    ) {
+                        IcodeSpinner(size = IcodeSizes.IconSm)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(operation.label, style = IcodeType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(
+                                    installWork?.fraction?.let(::percentOf) ?: installWork?.counts ?: "…",
+                                    style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent),
+                                )
+                            }
+                            MonoLine(
+                                installWork?.let { listOfNotNull(it.step, it.item).joinToString(" · ") } ?: "Starting…",
+                                color = IcodeColors.TextSecondary,
+                                style = IcodeType.MonoSmall,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (onOpenDownloads != null) {
+                        Row(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), horizontalArrangement = Arrangement.End) {
+                            IcodeTextButton("Open Downloads", onOpenDownloads)
+                        }
+                    }
+                }
             }
             is GitOperationState.Failed -> {
                 EmptyState(title = "Git could not be installed", description = operation.reason)
@@ -69,13 +106,19 @@ private fun GitUnavailableGate(
  * (neither "not a repository" nor "no changes"), or no repository at all.
  */
 @Composable
-internal fun SourceControlGate(state: ICodeSnapshot, dispatch: (ICodeIntent) -> Unit) {
+internal fun SourceControlGate(
+    state: ICodeSnapshot,
+    dispatch: (ICodeIntent) -> Unit,
+    onOpenDownloads: (() -> Unit)? = null,
+) {
     val failure = state.gitFailure
     when {
         state.gitAvailable == false -> GitUnavailableGate(
             state.gitOperation,
-            state.runtimeTools.installing(RuntimeTools.Git)?.progress?.step,
-        ) { dispatch(ICodeIntent.ProvisionGit) }
+            state.runtimeTools.installing(RuntimeTools.Git),
+            onInstall = { dispatch(ICodeIntent.ProvisionGit) },
+            onOpenDownloads = onOpenDownloads,
+        )
         failure != null -> GitUnreadableGate(failure, state.isBusy(BusyAction.RefreshGit)) { dispatch(ICodeIntent.RefreshGit) }
         else -> GitInitializationGate(state.isBusy(BusyAction.InitializeGit)) { dispatch(ICodeIntent.InitializeGit) }
     }

@@ -1,0 +1,2224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · Onboarding, Tools, Terminal Sheet &amp; Downloads System (v6)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f5f4ef;
+    --page-ink: #1f1e1d;
+    --page-sub: #6b6a68;
+
+    /* Exact IcodePalette.Dark semantic tokens */
+    --accent: #FF6B2C;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --bg-deep: #050705;
+    --surface: #121712;
+    --surface-elevated: #1A211A;
+    --text-primary: #E9EFE7;
+    --text-soft: #C7D1C5;
+    --text-secondary: #8F9B8F;
+    --text-muted: #5D6A5E;
+    --green: #43D9A3;
+    --blue: #6AA9FF;
+    --amber: #FFC24B;
+    --error: #FF5449;
+    --hairline: rgba(233, 239, 231, 0.08);
+    --border-subtle: rgba(233, 239, 231, 0.14);
+    --track: rgba(233, 239, 231, 0.10);
+  }
+
+  [data-theme="light"] {
+    --bg: #F6F8F4;
+    --bg-deep: #ECEFE9;
+    --surface: #FFFFFF;
+    --surface-elevated: #EAEFE8;
+    --text-primary: #151E16;
+    --text-soft: #2D3B30;
+    --text-secondary: #536357;
+    --text-muted: #7A897D;
+    --green: #106B4B;
+    --blue: #235B9B;
+    --amber: #8A5A00;
+    --error: #B42318;
+    --on-accent: #FFFFFF;
+    --hairline: rgba(21, 30, 22, 0.09);
+    --border-subtle: rgba(21, 30, 22, 0.15);
+    --track: rgba(21, 30, 22, 0.10);
+  }
+
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --bg-deep: #000000;
+    --surface: #0A0C0A;
+    --surface-elevated: #141914;
+    --text-primary: #F2F6F0;
+    --text-soft: #CFD8CC;
+    --text-secondary: #98A597;
+    --text-muted: #667367;
+    --hairline: rgba(242, 246, 240, 0.09);
+    --border-subtle: rgba(242, 246, 240, 0.15);
+    --track: rgba(242, 246, 240, 0.11);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 32px 36px 84px;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; }
+
+  /* ── Topbar ── */
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 18px; padding-bottom: 18px; margin-bottom: 24px;
+    border-bottom: 1px solid rgba(31, 30, 29, 0.1);
+  }
+  .topbar h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.015em; margin-bottom: 5px; }
+  .topbar p { color: var(--page-sub); max-width: 720px; font-size: 13.5px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill-group {
+    display: inline-flex; background: rgba(31, 30, 29, 0.07);
+    border-radius: 999px; padding: 3px; gap: 2px;
+  }
+  .pill-btn {
+    border: 0; background: transparent; color: var(--page-sub);
+    font: 500 12px system-ui, sans-serif; padding: 6px 11px;
+    border-radius: 999px; cursor: pointer;
+  }
+  .pill-btn.active { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .replay-btn {
+    border: 1px solid rgba(31, 30, 29, 0.16); background: #fff; color: var(--page-ink);
+    font: 600 12px system-ui, sans-serif; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  }
+  .replay-btn:active { transform: scale(0.97); }
+  .swatches { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 20px; height: 20px; border-radius: 10px; border: 2px solid transparent; cursor: pointer; }
+  .swatch.active { border-color: #1f1e1d; transform: scale(1.12); }
+
+  .section-head {
+    margin: 44px 0 16px; display: flex; align-items: baseline; justify-content: space-between;
+    flex-wrap: wrap; gap: 8px;
+  }
+  .section-head h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+  .section-head span { font-size: 13px; color: var(--page-sub); }
+
+  /* ── Interactive Hero Workspace ── */
+  .hero { display: grid; grid-template-columns: 390px 1fr; gap: 32px; align-items: start; }
+  @media (max-width: 980px) { .hero { grid-template-columns: 1fr; } }
+
+  .proto-panel {
+    background: #fff; border-radius: 20px; padding: 22px 24px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05); display: flex; flex-direction: column; gap: 18px;
+  }
+  .proto-panel h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 8px; color: #1f1e1d; }
+
+  .step-group-label {
+    font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--page-sub); margin: 8px 0 6px;
+  }
+  .step-group-label:first-child { margin-top: 0; }
+  .step-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  .step-pill-btn {
+    border: 1.5px solid rgba(31, 30, 29, 0.12); background: #faf9f6; color: var(--page-ink);
+    font: 500 12px system-ui, sans-serif; padding: 6px 11px; border-radius: 9px; cursor: pointer;
+  }
+  .step-pill-btn:hover { border-color: rgba(31, 30, 29, 0.3); }
+  .step-pill-btn.active {
+    background: #fff; border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    font-weight: 600;
+  }
+
+  /* Smooth icon reveal inspector */
+  .reveal-box {
+    background: #faf9f6; border: 1px solid rgba(31, 30, 29, 0.08);
+    border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .reveal-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .reveal-stage-demo {
+    width: 64px; height: 64px; border-radius: 16px; background: var(--bg);
+    display: grid; place-items: center; flex-shrink: 0;
+    border: 1px solid rgba(31,30,29,0.12);
+  }
+  .reveal-scrubber {
+    display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--page-sub);
+  }
+  .reveal-scrubber input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+  .anim-preview-icons { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .mini-stage-icon { width: 26px; height: 26px; object-fit: contain; opacity: 0.72; transition: opacity 150ms, transform 150ms; }
+  .mini-stage-icon.final { opacity: 1; transform: scale(1.14); }
+  .mini-arrow { color: var(--page-sub); font-size: 11px; }
+
+  .principles {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;
+  }
+  .prin {
+    background: #faf9f6; border: 1px solid rgba(31, 30, 29, 0.08);
+    border-radius: 12px; padding: 11px 13px; font-size: 12.2px; color: #464543;
+  }
+  .prin strong { display: block; color: #1f1e1d; margin-bottom: 3px; font-size: 12.8px; }
+  code {
+    font: 500 11px "IBM Plex Mono", ui-monospace, monospace;
+    background: rgba(31, 30, 29, 0.07); padding: 1px 5px; border-radius: 5px; color: #2b2927;
+  }
+
+  /* ── 390x844 Phone Frame ── */
+  .grid { display: flex; flex-wrap: wrap; gap: 36px 26px; align-items: flex-start; }
+  .board h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--page-sub); }
+  .board .caption { margin-top: 10px; width: 390px; font-size: 12.2px; color: var(--page-sub); }
+
+  .phone {
+    width: 390px; height: 844px;
+    background: var(--bg); color: var(--text-primary);
+    border-radius: 38px; overflow: hidden; position: relative;
+    box-shadow: 0 22px 54px rgba(0,0,0,0.22), 0 0 0 1px rgba(0,0,0,0.12);
+    display: flex; flex-direction: column;
+    font-family: "Chakra Petch", system-ui, sans-serif;
+  }
+
+  .status-bar {
+    height: 36px; padding: 10px 22px 0; flex-shrink: 0;
+    display: flex; justify-content: space-between; align-items: center;
+    font: 500 11.5px "IBM Plex Mono", monospace; color: var(--text-secondary);
+  }
+
+  /* Top chrome */
+  .setup-top { padding: 10px 20px 6px; flex-shrink: 0; }
+  .seg-bar { display: flex; gap: 5px; }
+  .seg { flex: 1; height: 3px; border-radius: 2px; background: var(--track); transition: background 240ms; }
+  .seg.done { background: color-mix(in srgb, var(--accent) 46%, transparent); }
+  .seg.active { background: var(--accent); }
+  .seg.err { background: var(--error); }
+
+  .app-topbar {
+    height: 54px; padding: 0 10px 0 8px; flex-shrink: 0;
+    display: flex; align-items: center; gap: 6px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .tb-btn {
+    width: 38px; height: 38px; border: 0; background: transparent; color: var(--text-primary);
+    border-radius: 10px; display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+  }
+  .tb-btn:hover { background: var(--surface-elevated); }
+  .app-topbar-title { flex: 1; min-width: 0; }
+  .app-topbar-title strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.2; }
+  .app-topbar-title small {
+    display: block; font: 400 11px "IBM Plex Mono", monospace; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ── Smooth Continuous Icon Wipe (Zero Stack & Cut!) ── */
+  .icode-reveal {
+    position: relative; width: 72px; height: 72px; flex-shrink: 0;
+    transform-origin: center center;
+    will-change: transform;
+  }
+  .icode-reveal.lg { width: 108px; height: 108px; }
+  .icode-reveal.sm { width: 52px; height: 52px; }
+  .icode-reveal.xs { width: 46px; height: 46px; }
+  .icode-reveal img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; display: block; user-select: none; pointer-events: none;
+    will-change: mask-image, -webkit-mask-image, opacity;
+  }
+  .icode-reveal img.mono { filter: grayscale(1) contrast(1.06) brightness(0.84) opacity(0.36); }
+
+  /* ── Shared Setup Layout ── */
+  .setup-body {
+    flex: 1; overflow-y: auto; padding: 20px 20px 14px;
+    display: flex; flex-direction: column;
+  }
+  .setup-body::-webkit-scrollbar { width: 3px; }
+  .setup-body::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 2px; }
+
+  .setup-head { margin-bottom: 20px; }
+  .setup-head h3 { font-size: 24px; font-weight: 650; line-height: 1.16; letter-spacing: -0.015em; margin-bottom: 6px; }
+  .setup-head p { font-size: 13.5px; color: var(--text-secondary); line-height: 1.45; }
+
+  .setup-foot {
+    padding: 12px 20px 22px; flex-shrink: 0;
+    border-top: 1px solid var(--hairline); background: var(--bg);
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .foot-line {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font: 400 11.5px "IBM Plex Mono", monospace; color: var(--text-secondary);
+  }
+  .foot-line strong { color: var(--text-primary); font-weight: 500; }
+
+  .btn-primary {
+    width: 100%; height: 46px; border: 0; border-radius: 12px;
+    background: var(--accent); color: var(--on-accent);
+    font: 650 14.5px "Chakra Petch", sans-serif; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  }
+  .btn-primary:disabled { opacity: 0.36; cursor: default; }
+  .btn-secondary {
+    width: 100%; height: 46px; border: 1px solid var(--border-subtle); border-radius: 12px;
+    background: transparent; color: var(--text-primary);
+    font: 600 14px "Chakra Petch", sans-serif; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  }
+  .btn-ghost {
+    width: 100%; height: 34px; border: 0; background: transparent; color: var(--text-secondary);
+    font: 500 13.5px "Chakra Petch", sans-serif; cursor: pointer;
+  }
+  .btn-row { display: flex; gap: 10px; }
+  .btn-row > button { flex: 1; }
+
+  .btn-sm {
+    height: 30px; padding: 0 11px; border-radius: 8px; font: 600 11.5px "Chakra Petch", sans-serif;
+    border: 1px solid var(--border-subtle); background: transparent; color: var(--text-primary);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .btn-sm.accent { border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
+  .btn-sm.solid { border: 0; background: var(--accent); color: var(--on-accent); }
+  .btn-sm.err { border-color: color-mix(in srgb, var(--error) 45%, transparent); color: var(--error); }
+
+  /* ── Splash ── */
+  .splash-body {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    justify-content: space-between; padding: 64px 28px 34px; text-align: center;
+  }
+  .splash-wordmark { font-size: 32px; font-weight: 700; letter-spacing: 0.02em; margin-top: 20px; }
+  .splash-foot { font: 400 13px "IBM Plex Mono", monospace; color: var(--text-muted); }
+
+  /* ── Runtime Installing (Redesigned Engineered Timeline) ── */
+  .rt-hero {
+    display: flex; align-items: center; gap: 16px;
+    padding: 16px; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--hairline);
+    margin-bottom: 18px;
+  }
+  .rt-hero-meta { flex: 1; min-width: 0; }
+  .rt-hero-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .rt-hero-pct { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .rt-hero-rate { font: 500 11.5px "IBM Plex Mono", monospace; color: var(--accent); }
+  .rt-hero-label {
+    font-size: 13px; color: var(--text-soft); margin-top: 5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .rt-hero-sub {
+    font: 400 11px "IBM Plex Mono", monospace; color: var(--text-secondary); margin-top: 2px;
+  }
+  .thin-track { width: 100%; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+  .thin-fill { height: 100%; border-radius: 2px; background: var(--accent); transition: width 260ms ease; }
+  .thin-fill.err { background: var(--error); }
+  .thin-fill.ok { background: var(--green); }
+  .thin-fill.indet {
+    width: 38%; animation: indetSweep 1.3s ease-in-out infinite;
+  }
+  @keyframes indetSweep {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(300%); }
+  }
+
+  .rt-phases {
+    display: flex; flex-direction: column;
+    border-top: 1px solid var(--hairline);
+  }
+  .rt-phase {
+    display: flex; align-items: flex-start; gap: 12px; padding: 13px 2px;
+    border-bottom: 1px solid var(--hairline); position: relative;
+  }
+  .rt-phase-dot {
+    width: 22px; height: 22px; border-radius: 11px; flex-shrink: 0; margin-top: 1px;
+    display: grid; place-items: center;
+  }
+  .rt-phase-dot.done { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+  .rt-phase-dot.now { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+  .rt-phase-dot.wait { color: var(--text-muted); }
+  .rt-phase-dot.err { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); }
+  .rt-phase-info { flex: 1; min-width: 0; }
+  .rt-phase-title { font-size: 14px; font-weight: 600; line-height: 1.25; }
+  .rt-phase.wait .rt-phase-title { color: var(--text-muted); font-weight: 500; }
+  .rt-phase.done .rt-phase-title { color: var(--text-soft); }
+  .rt-phase-sub { font: 400 11.5px "IBM Plex Mono", monospace; color: var(--text-secondary); margin-top: 2px; }
+  .rt-phase.wait .rt-phase-sub { color: var(--text-muted); }
+  .rt-phase-tag {
+    font: 500 11px "IBM Plex Mono", monospace; color: var(--text-muted);
+    margin-top: 2px; flex-shrink: 0;
+  }
+  .rt-phase.done .rt-phase-tag { color: var(--green); }
+  .rt-phase.now .rt-phase-tag { color: var(--accent); }
+  .rt-phase.err .rt-phase-tag { color: var(--error); }
+
+  .phase-demo-bar {
+    display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .mini-chip {
+    border: 1px solid var(--border-subtle); background: transparent; color: var(--text-secondary);
+    font: 500 11px "IBM Plex Mono", monospace; padding: 4px 8px; border-radius: 7px; cursor: pointer;
+  }
+  .mini-chip.on {
+    border-color: var(--accent); color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+
+  /* ── Bottom Terminal Sheet Trigger Bar (NOT cramped inline drawer!) ── */
+  .term-trigger {
+    flex-shrink: 0;
+    background: var(--bg-deep);
+    border-top: 1px solid var(--border-subtle);
+    padding: 0 14px; height: 42px;
+    display: flex; align-items: center; gap: 9px;
+    cursor: pointer; border-left: 0; border-right: 0; border-bottom: 0; width: 100%;
+    text-align: left;
+  }
+  .term-trigger:hover { background: color-mix(in srgb, var(--bg-deep) 85%, var(--surface-elevated)); }
+  .term-glyph { font: 600 12px "IBM Plex Mono", monospace; color: var(--accent); flex-shrink: 0; }
+  .term-live-line {
+    flex: 1; min-width: 0;
+    font: 400 11.5px "IBM Plex Mono", monospace; color: var(--text-soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .term-open-pill {
+    font: 600 11px "IBM Plex Mono", monospace; color: var(--text-secondary);
+    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  }
+
+  /* ── Real Terminal Bottom Sheet Overlay ── */
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 40;
+    background: rgba(0, 0, 0, 0.56);
+    display: flex; flex-direction: column; justify-content: flex-end;
+    animation: fadeIn 180ms ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .term-sheet {
+    height: 76%; background: var(--bg-deep);
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 18px 18px 0 0;
+    display: flex; flex-direction: column; overflow: hidden;
+    animation: slideUp 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes slideUp { from { transform: translateY(34px); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }
+  .sheet-handle {
+    width: 34px; height: 4px; border-radius: 2px; background: var(--border-subtle);
+    margin: 9px auto 4px; flex-shrink: 0;
+  }
+  .term-sheet-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 12px 10px 16px;
+    border-bottom: 1px solid var(--hairline); flex-shrink: 0;
+  }
+  .term-sheet-title { flex: 1; min-width: 0; }
+  .term-sheet-title strong {
+    display: block; font: 600 12.5px "IBM Plex Mono", monospace; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .term-sheet-title small {
+    display: block; font: 400 10.5px "IBM Plex Mono", monospace; color: var(--text-muted);
+  }
+  .term-screen {
+    flex: 1; padding: 14px 16px; overflow-y: auto;
+    font: 400 11.5px/1.68 "IBM Plex Mono", monospace;
+    color: var(--text-soft); white-space: pre-wrap; word-break: break-word;
+  }
+  .term-screen .t-pr { color: var(--accent); font-weight: 600; }
+  .term-screen .t-ok { color: var(--green); }
+  .term-screen .t-err { color: var(--error); }
+  .term-screen .t-dim { color: var(--text-muted); }
+  .term-screen .t-cmd { color: var(--text-primary); }
+  .term-screen .t-cursor {
+    display: inline-block; width: 7px; height: 13px; background: var(--accent);
+    vertical-align: -2px; animation: blink 1s steps(2, start) infinite;
+  }
+  @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+  /* ── Tools Pages (Refined Mobile SDK Manager) ── */
+  .choice-stack { display: flex; flex-direction: column; gap: 10px; }
+  .choice-row {
+    width: 100%; text-align: left; cursor: pointer;
+    display: flex; align-items: flex-start; gap: 13px;
+    padding: 15px 15px; border-radius: 13px;
+    background: var(--surface); border: 1.5px solid var(--hairline); color: var(--text-primary);
+  }
+  .choice-row.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  }
+  .radio {
+    width: 18px; height: 18px; border-radius: 9px; flex-shrink: 0; margin-top: 2px;
+    border: 1.8px solid var(--text-muted); display: grid; place-items: center;
+  }
+  .choice-row.on .radio { border-color: var(--accent); }
+  .choice-row.on .radio::after { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); }
+  .choice-body { flex: 1; min-width: 0; }
+  .choice-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+  .choice-top strong { font-size: 15px; font-weight: 600; }
+  .choice-top span { font: 500 11.5px "IBM Plex Mono", monospace; color: var(--text-secondary); }
+  .choice-body p { font-size: 13px; color: var(--text-secondary); line-height: 1.4; }
+  .choice-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+  .mono-tag {
+    font: 500 10.5px "IBM Plex Mono", monospace; color: var(--text-soft);
+    background: var(--surface-elevated); padding: 2px 7px; border-radius: 5px;
+    border: 1px solid var(--hairline);
+  }
+
+  /* Filter tabs on Select Tools */
+  .filter-strip {
+    display: flex; gap: 6px; padding: 10px 20px; flex-shrink: 0;
+    border-bottom: 1px solid var(--hairline); overflow-x: auto;
+  }
+  .filter-strip::-webkit-scrollbar { display: none; }
+  .f-pill {
+    border: 1px solid var(--border-subtle); background: transparent; color: var(--text-secondary);
+    font: 500 12px "Chakra Petch", sans-serif; padding: 5px 11px; border-radius: 999px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .f-pill.on {
+    background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); font-weight: 600;
+  }
+
+  .list-sec { margin-bottom: 20px; }
+  .list-lbl {
+    font: 600 10.5px "IBM Plex Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-muted); margin-bottom: 6px; display: flex; justify-content: space-between;
+  }
+  .flat-list {
+    border-top: 1px solid var(--hairline);
+  }
+  .t-row-wrap { border-bottom: 1px solid var(--hairline); }
+  .t-row {
+    width: 100%; border: 0; background: transparent; color: var(--text-primary);
+    text-align: left; padding: 12px 2px; cursor: pointer;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .t-row.child {
+    padding-left: 24px; position: relative;
+  }
+  .t-row.child::before {
+    content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 1px;
+    background: var(--border-subtle);
+  }
+  .t-row.grandchild {
+    padding-left: 44px; position: relative;
+  }
+  .t-row.grandchild::before {
+    content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 1px;
+    background: var(--border-subtle);
+  }
+  .t-row.grandchild::after {
+    content: ""; position: absolute; left: 29px; top: 0; bottom: 0; width: 1px;
+    background: var(--border-subtle);
+  }
+  .chk {
+    width: 18px; height: 18px; border-radius: 5px; flex-shrink: 0;
+    border: 1.7px solid var(--text-muted); display: grid; place-items: center;
+  }
+  .chk.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .chk.part { border-color: var(--accent); color: var(--accent); }
+  .t-info { flex: 1; min-width: 0; }
+  .t-title-line { display: flex; align-items: center; gap: 6px; }
+  .t-info strong { font-size: 13.8px; font-weight: 600; }
+  .t-info small {
+    display: block; font-size: 11.8px; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;
+  }
+  .t-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .t-stat { font: 500 11px "IBM Plex Mono", monospace; color: var(--text-secondary); }
+  .t-stat.installed { color: var(--green); }
+  .t-stat.remove { color: var(--amber); }
+  .t-expand {
+    width: 24px; height: 24px; border: 0; background: transparent; color: var(--text-muted);
+    display: grid; place-items: center; border-radius: 6px; cursor: pointer;
+  }
+  .t-expand:hover { background: var(--surface-elevated); color: var(--text-primary); }
+
+  /* Storage bar in Verify / Footer */
+  .storage-meter {
+    background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 12px; padding: 12px 14px; margin-bottom: 16px;
+  }
+  .storage-meter-top {
+    display: flex; justify-content: space-between; font: 500 11.5px "IBM Plex Mono", monospace;
+    margin-bottom: 8px;
+  }
+  .storage-bar { height: 6px; border-radius: 3px; background: var(--track); display: flex; overflow: hidden; gap: 2px; }
+  .sb-used { background: var(--text-muted); height: 100%; }
+  .sb-add { background: var(--accent); height: 100%; }
+
+  /* License viewer */
+  .licence-box {
+    background: var(--bg-deep); border: 1px solid var(--hairline); border-radius: 12px;
+    padding: 13px 14px; height: 240px; overflow-y: auto;
+    font: 400 11.2px/1.6 "IBM Plex Mono", monospace; color: var(--text-secondary);
+    margin-bottom: 14px;
+  }
+  .agree-row {
+    width: 100%; display: flex; align-items: center; gap: 12px;
+    padding: 13px 14px; border-radius: 12px; cursor: pointer;
+    background: var(--surface); border: 1.5px solid var(--hairline); color: var(--text-primary);
+    text-align: left;
+  }
+  .agree-row.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+
+  .term-link-text {
+    border: 0; background: transparent; color: var(--accent);
+    font: 600 12px "Chakra Petch", sans-serif; padding: 4px 4px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .term-link-text:hover { opacity: 0.85; }
+
+  /* ── 1-by-1 Tool Queue (Zero duplicated header — active row carries its own live bar!) ── */
+  .top-progress-line {
+    width: 100%; height: 3px; background: var(--track); flex-shrink: 0; overflow: hidden;
+  }
+  .top-progress-line > div { height: 100%; background: var(--accent); transition: width 260ms ease; }
+
+  .queue-list { flex: 1; overflow-y: auto; padding: 6px 20px 12px; }
+  .q-row {
+    display: flex; align-items: flex-start; gap: 11px; padding: 11px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .q-row:last-child { border-bottom: 0; }
+  .q-dot { width: 20px; height: 20px; display: grid; place-items: center; flex-shrink: 0; margin-top: 1px; }
+  .q-dot.done { color: var(--green); }
+  .q-dot.now { color: var(--accent); }
+  .q-dot.wait { color: var(--text-muted); }
+  .q-spin {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid var(--track); border-top-color: var(--accent);
+    animation: spin 0.85s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .q-info { flex: 1; min-width: 0; }
+  .q-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .q-name { font-size: 14px; font-weight: 500; }
+  .q-row.now .q-name { font-weight: 650; color: var(--text-primary); }
+  .q-row.done .q-name { color: var(--text-soft); }
+  .q-row.wait .q-name { color: var(--text-muted); }
+  .q-detail {
+    font: 400 11px "IBM Plex Mono", monospace; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px;
+  }
+  .q-state { font: 500 11px "IBM Plex Mono", monospace; color: var(--text-muted); flex-shrink: 0; }
+  .q-row.done .q-state { color: var(--green); }
+  .q-row.now .q-state { color: var(--accent); }
+
+  /* ── NEW: iCode Downloads Center Page ── */
+  .dl-body { flex: 1; overflow-y: auto; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 16px; }
+  .dl-section-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font: 600 10.5px "IBM Plex Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-muted); margin-bottom: 8px; padding: 0 2px;
+  }
+  .dl-card {
+    background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 13px; padding: 13px 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .dl-card + .dl-card { margin-top: 9px; }
+  .dl-card.err { border-color: color-mix(in srgb, var(--error) 45%, transparent); }
+  .dl-top { display: flex; align-items: flex-start; gap: 11px; }
+  .dl-ico {
+    width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+    background: var(--surface-elevated); border: 1px solid var(--hairline);
+    display: grid; place-items: center; color: var(--accent);
+  }
+  .dl-ico.ok { color: var(--green); }
+  .dl-ico.err { color: var(--error); }
+  .dl-ico.blue { color: var(--blue); }
+  .dl-meta { flex: 1; min-width: 0; }
+  .dl-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .dl-title-row strong {
+    font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .dl-pct { font: 600 11.5px "IBM Plex Mono", monospace; color: var(--accent); flex-shrink: 0; }
+  .dl-pct.ok { color: var(--green); }
+  .dl-pct.err { color: var(--error); }
+  .dl-sub {
+    font: 400 11.2px "IBM Plex Mono", monospace; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
+  }
+  .dl-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .dl-actions .spacer { flex: 1; }
+  .dl-speed { font: 400 10.8px "IBM Plex Mono", monospace; color: var(--text-muted); }
+
+  .dl-hist {
+    background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 13px; overflow: hidden;
+  }
+  .dl-hist-row {
+    display: flex; align-items: center; gap: 11px; padding: 11px 13px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .dl-hist-row:last-child { border-bottom: 0; }
+
+  /* ── Launcher + HomeStatusBar with Downloads entry point ── */
+  .launcher-list { flex: 1; padding: 12px 18px; overflow-y: auto; }
+  .home-sec {
+    font: 600 10.5px "IBM Plex Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-muted); margin: 10px 0 6px;
+  }
+  .start-link {
+    display: flex; align-items: center; gap: 11px; padding: 10px 4px;
+    color: var(--accent); font-size: 14.5px; font-weight: 500;
+  }
+  .ws-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 4px; border-bottom: 1px solid var(--hairline);
+  }
+  .ws-row strong { display: block; font-size: 14px; font-weight: 600; }
+  .ws-row small { font: 400 11px "IBM Plex Mono", monospace; color: var(--text-muted); }
+
+  .home-statusbar {
+    height: 52px; flex-shrink: 0; background: var(--surface);
+    border-top: 1px solid var(--hairline);
+    display: flex; align-items: center;
+  }
+  .sb-remote {
+    width: 50px; height: 100%; background: var(--accent); color: var(--on-accent);
+    display: grid; place-items: center; cursor: pointer; border: 0;
+  }
+  .sb-btn {
+    width: 48px; height: 100%; border: 0; background: transparent; color: var(--text-secondary);
+    display: grid; place-items: center; position: relative; cursor: pointer;
+  }
+  .sb-btn.active-dl { color: var(--accent); }
+  .sb-badge {
+    position: absolute; top: 9px; right: 8px; min-width: 15px; height: 15px; padding: 0 4px;
+    border-radius: 8px; background: var(--accent); color: var(--on-accent);
+    font: 700 9.5px "IBM Plex Mono", monospace; display: grid; place-items: center;
+  }
+
+  /* ── Unified In-App Download Surfaces Showcase ── */
+  .surface-block {
+    background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 13px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .surface-tag {
+    font: 600 10px "IBM Plex Mono", monospace; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  /* ── Notification Shade Comparison ── */
+  .shade-bg {
+    flex: 1; background: #0c0e0d; padding: 16px 14px;
+    display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+  }
+  .shade-lbl { font: 500 11px "IBM Plex Mono", monospace; color: #8F9B8F; padding: 0 4px; }
+  .notif-card {
+    background: #1B1F1C; border-radius: 16px; padding: 14px 15px;
+    border: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .notif-card.old { border-color: rgba(255, 84, 73, 0.35); }
+  .notif-card.new { border-color: rgba(67, 217, 163, 0.35); }
+  .notif-top { display: flex; align-items: center; gap: 8px; font: 500 11.5px system-ui, sans-serif; color: #9BA59B; }
+  .notif-ico { width: 16px; height: 16px; object-fit: contain; }
+  .notif-title { font: 600 13.5px/1.35 system-ui, sans-serif; color: #EFF3EE; }
+  .notif-body { font: 400 12.5px/1.35 system-ui, sans-serif; color: #A6B0A6; }
+  .notif-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 2px; }
+  .notif-fill { height: 100%; background: var(--accent); border-radius: 2px; }
+  .notif-acts { display: flex; gap: 20px; padding-top: 4px; font: 600 12.5px system-ui, sans-serif; color: var(--accent); }
+
+  /* ── Permissions & Privacy ── */
+  .icon-mark {
+    width: 44px; height: 44px; border-radius: 12px; margin-bottom: 16px;
+    background: var(--surface-elevated); border: 1px solid var(--hairline);
+    display: grid; place-items: center; color: var(--accent);
+  }
+  .icon-mark.err { color: var(--error); }
+  .clean-points { display: flex; flex-direction: column; }
+  .clean-point {
+    display: flex; align-items: center; gap: 12px; padding: 13px 0;
+    border-top: 1px solid var(--hairline); font-size: 13.8px; color: var(--text-soft);
+  }
+  .clean-point:last-child { border-bottom: 1px solid var(--hairline); }
+  .clean-point svg { color: var(--text-secondary); flex-shrink: 0; }
+  .privacy-table { display: flex; flex-direction: column; }
+  .priv-row { padding: 12px 0; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 3px; }
+  .priv-row:last-child { border-bottom: 1px solid var(--hairline); }
+  .priv-k { font: 600 11px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); }
+  .priv-k.safe { color: var(--green); }
+  .priv-v { font-size: 13.5px; color: var(--text-soft); line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="topbar">
+    <div>
+      <h1>Onboarding, Tools, Terminal Sheet &amp; Downloads System (v6)</h1>
+      <p>Continuous light-sweep icon reveal (zero cut/stack), redesigned Runtime Install timeline, refined Tools Manager &amp; 1-by-1 progress, modal Terminal Output Sheet, and a unified <strong>iCode Downloads</strong> center updating every download surface across the app.</p>
+    </div>
+    <div class="controls">
+      <div class="pill-group" role="group" aria-label="Build environment">
+        <button class="pill-btn" data-env="Development">Dev</button>
+        <button class="pill-btn" data-env="Staging">Staging</button>
+        <button class="pill-btn" data-env="Preview">Preview</button>
+        <button class="pill-btn" data-env="Beta">Beta</button>
+        <button class="pill-btn active" data-env="Stable">Stable</button>
+      </div>
+      <button class="replay-btn" id="btnReplay">↻ Replay Icon</button>
+      <div class="pill-group" role="group" aria-label="Theme">
+        <button class="pill-btn active" data-set-theme="dark">Dark</button>
+        <button class="pill-btn" data-set-theme="amoled">AMOLED</button>
+        <button class="pill-btn" data-set-theme="light">Light</button>
+      </div>
+      <div class="swatches" role="group" aria-label="Accent color">
+        <button class="swatch active" data-accent="#FF6B2C" style="background:#FF6B2C" title="Signal Orange"></button>
+        <button class="swatch" data-accent="#43D9A3" style="background:#43D9A3" title="Emerald"></button>
+        <button class="swatch" data-accent="#6AA9FF" style="background:#6AA9FF" title="Electric Blue"></button>
+        <button class="swatch" data-accent="#C084FC" style="background:#C084FC" title="Violet"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- SECTION 1: INTERACTIVE PROTOTYPE -->
+  <div class="section-head" style="margin-top:0">
+    <h2>1 · Interactive Prototype</h2>
+    <span>Tap the bottom <strong>$_ Terminal output</strong> bar on any progress screen to slide up the real Terminal Sheet</span>
+  </div>
+
+  <section class="hero">
+    <div class="phone" id="livePhone"></div>
+
+    <div class="proto-panel">
+      <div>
+        <div class="step-group-label">Onboarding &amp; Runtime</div>
+        <div class="step-nav">
+          <button class="step-pill-btn" data-step="splash">0 · Splash</button>
+          <button class="step-pill-btn active" data-step="runtime">1A · Installing Linux</button>
+          <button class="step-pill-btn" data-step="runtimeFail">1B · Runtime Failed</button>
+        </div>
+
+        <div class="step-group-label">Runtime Tools (All Pages)</div>
+        <div class="step-nav">
+          <button class="step-pill-btn" data-step="toolsType">2A · Install Type</button>
+          <button class="step-pill-btn" data-step="toolsSelect">2B · Select Tools</button>
+          <button class="step-pill-btn" data-step="toolsVerify">2C · Verify Changes</button>
+          <button class="step-pill-btn" data-step="toolsLicence">2D · Licence Agreement</button>
+          <button class="step-pill-btn" data-step="toolsProg">2E · Installing (1-by-1 + Sheet)</button>
+        </div>
+
+        <div class="step-group-label">Preview Controls (External — Not In App UI)</div>
+        <div class="step-nav" id="extPhaseControls">
+          <button class="step-pill-btn" data-ext-rt="0">Runtime: Download</button>
+          <button class="step-pill-btn active" data-ext-rt="1">Runtime: Extract</button>
+          <button class="step-pill-btn" data-ext-rt="2">Runtime: Configure</button>
+          <button class="step-pill-btn" data-ext-rt="3">Runtime: Verify</button>
+          <button class="step-pill-btn" id="btnExtNextTool">Queue: Next Tool →</button>
+        </div>
+
+        <div class="step-group-label">Unified Downloads System (Across App)</div>
+        <div class="step-nav">
+          <button class="step-pill-btn" data-step="downloads">D1 · Downloads Page</button>
+          <button class="step-pill-btn" data-step="launcherBar">D2 · Launcher Status Bar</button>
+          <button class="step-pill-btn" data-step="allSurfaces">D3 · All Download Surfaces</button>
+          <button class="step-pill-btn" data-step="notifShade">D4 · Notification Shade</button>
+        </div>
+
+        <div class="step-group-label">Permissions &amp; Privacy</div>
+        <div class="step-nav">
+          <button class="step-pill-btn" data-step="permNotif">3A · Notifications</button>
+          <button class="step-pill-btn" data-step="permBatt">3B · Background</button>
+          <button class="step-pill-btn" data-step="consent">4 · Device Info</button>
+        </div>
+      </div>
+
+      <!-- Continuous Icon Reveal Inspector + Scrubber -->
+      <div>
+        <h3>Continuous One-Time Icon Sweep (<code>BuildConfig.ENVIRONMENT</code>)</h3>
+        <div class="reveal-box">
+          <div class="reveal-top">
+            <div class="reveal-stage-demo" id="inspectorIconWrap"></div>
+            <div style="flex:1;min-width:190px">
+              <div class="anim-preview-icons" id="envSequenceIcons"></div>
+              <div style="font-size:12px;color:var(--page-sub);margin-top:6px" id="envSequenceText"></div>
+            </div>
+          </div>
+          <div class="reveal-scrubber">
+            <span>Scrub reveal:</span>
+            <input type="range" id="revealScrub" min="0" max="1000" value="1000">
+            <span id="revealPctLbl" style="font:500 11px 'IBM Plex Mono',monospace;min-width:34px;text-align:right">100%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="principles">
+        <div class="prin">
+          <strong>1 · Fluid Diagonal Sweep (No Cut)</strong>
+          Base layer stays 100% solid while each channel wipes seamlessly across the shared 3D ribbon at 60fps via a feathered 125° gradient mask — zero slideshow cuts or dark dips.
+        </div>
+        <div class="prin">
+          <strong>2 · Engineered Runtime Install</strong>
+          Replaces the empty floating ring with a structured hero readout (smooth icon + % + MB/files) above a real 4-step pipeline timeline + slide-up Terminal Sheet.
+        </div>
+        <div class="prin">
+          <strong>3 · Terminal as a Modal Sheet</strong>
+          Main install &amp; download screens stay spacious. Tapping the bottom <code>$_</code> bar opens a full edge-to-edge <code>BackgroundDeep</code> Terminal Sheet with <strong>Open Terminal ↗</strong>.
+        </div>
+        <div class="prin">
+          <strong>4 · Unified Downloads Center</strong>
+          Lives on the Launcher bar next to Terminal &amp; Assistant. Tracks Runtime, Tools (1-by-1), Git Clone/Sync, and App APK Updates — updating every download UI consistently.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: ALL SCREENS SIDE BY SIDE -->
+  <div class="section-head">
+    <h2>2 · Complete Screen System</h2>
+    <span>Onboarding, all Tools steps, Terminal Sheet, Downloads center, updated app surfaces &amp; notification shade</span>
+  </div>
+
+  <main class="grid" id="boardsGrid"></main>
+
+</div>
+
+<script>
+(() => {
+  const CHANNEL_ICONS = {
+    Mono: { src: '../icons/development/icode-development-icon.png', label: 'Mono', mono: true },
+    Development: { src: '../icons/development/icode-development-icon.png', label: 'Dev', mono: false },
+    Staging: { src: '../icons/staging/icode-staging-icon.png', label: 'Staging', mono: false },
+    Preview: { src: '../icons/production/preview/icode-preview-icon.png', label: 'Preview', mono: false },
+    Beta: { src: '../icons/production/beta/icode-beta-icon.png', label: 'Beta', mono: false },
+    Stable: { src: '../icons/production/stable/icode-stable-icon.png', label: 'Stable', mono: false },
+  };
+
+  function envSequence(env) {
+    const pipeline = ['Development', 'Staging', 'Preview', 'Beta', 'Stable'];
+    const end = pipeline.indexOf(env);
+    if (end <= 0) return ['Mono', 'Development'];
+    return pipeline.slice(0, end + 1);
+  }
+
+  const ICONS = {
+    back: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>',
+    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>',
+    minus: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+    circle: '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7"/></svg>',
+    chevDown: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+    chevRight: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
+    chevUp: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
+    ext: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg>',
+    copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    download: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    terminal: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
+    spark: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>',
+    cube: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+    git: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>',
+    apk: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+    bell: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+    bolt: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+    shield: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    warn: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+    settings: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>',
+    folder: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    arrow: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 5l7 7-7 7"/></svg>',
+    sliders: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>',
+    wifi: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>',
+    checkCircle: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  };
+
+  // Real catalog matching RuntimeTools.kt & RuntimeToolTree.kt
+  const TOOL_TREE = [
+    {
+      section: 'Used by iCode',
+      cat: 'icode',
+      nodes: [
+        { id: 'git', name: 'Git', desc: 'Source Control, Clone, Pull & Push', mb: 28, installed: true },
+        { id: 'ssh', name: 'SSH client', desc: 'SSH keys & git@ remotes', mb: 9, installed: true },
+        { id: 'gnupg', name: 'GnuPG', desc: 'Signed commits & OpenPGP keys', mb: 14, installed: false },
+        { id: 'ripgrep', name: 'ripgrep', desc: 'Fast workspace text search', mb: 5, installed: true },
+        {
+          id: 'android-sdk', name: 'Android SDK', desc: 'JDK 17, Platform 36 & Build-Tools', mb: 410, installed: false, cat: 'android',
+          children: [
+            { id: 'cmake', name: 'CMake 3.22.1', desc: 'CMake & Ninja for ARM64 C/C++', mb: 42, installed: false },
+            {
+              id: 'ndk', name: 'NDK (Side by side)', desc: 'C/C++ toolchains for Android', isFamily: true,
+              children: [
+                { id: 'ndk-28', name: '28.2.13676358', desc: 'Android Gradle plugin 9.0–9.4', mb: 520, installed: false },
+                { id: 'ndk-27', name: '27.0.12077973', desc: 'Android Gradle plugin 8.7–8.13', mb: 495, installed: false },
+              ],
+            },
+          ],
+        },
+        { id: 'nodejs', name: 'Node.js 26.13.0', desc: 'node, npm & npx for MCP servers', mb: 78, installed: false },
+        { id: 'uv', name: 'uv 0.13.7', desc: 'Python runner (uv & uvx)', mb: 22, installed: false },
+      ],
+    },
+    {
+      section: 'More tools',
+      cat: 'more',
+      nodes: [
+        { id: 'curl', name: 'curl', desc: 'HTTP & HTTPS transfers', mb: 6, installed: false },
+        { id: 'python', name: 'Python 3', desc: 'Interpreter, pip & venv', mb: 64, installed: false },
+        { id: 'build-tools', name: 'Build tools', desc: 'gcc, g++ & make for native builds', mb: 145, installed: false },
+      ],
+    },
+  ];
+
+  const QUEUE_ITEMS = [
+    { name: 'Git', step: 'Installed git 2.43.0', cmd: 'apt-get install -y git' },
+    { name: 'SSH client', step: 'Installed openssh-client', cmd: 'apt-get install -y openssh-client' },
+    { name: 'GnuPG', step: 'Installed gnupg 2.4.4', cmd: 'apt-get install -y gnupg' },
+    { name: 'ripgrep', step: 'Installed ripgrep 14.1.0', cmd: 'apt-get install -y ripgrep' },
+    { name: 'Android SDK', step: 'Installing SDK Platform 36 and Build-Tools 36.0.0', cmd: 'sdkmanager --install "platforms;android-36" "build-tools;36.0.0"' },
+    { name: 'Node.js 26.13.0', step: 'Downloading node-v26.13.0-linux-arm64.tar.xz', cmd: 'fetchPinned node-v26.13.0-linux-arm64.tar.xz' },
+    { name: 'uv 0.13.7', step: 'Unpacking uv-aarch64-unknown-linux-gnu', cmd: 'fetchPinned uv-0.13.7-aarch64.tar.gz' },
+    { name: 'curl', step: 'Queued for apt install', cmd: 'apt-get install -y curl ca-certificates' },
+    { name: 'Python 3', step: 'Queued for apt install', cmd: 'apt-get install -y python3 python3-pip' },
+    { name: 'Build tools', step: 'Queued for apt install', cmd: 'apt-get install -y build-essential' },
+  ];
+
+  const RT_PHASES = [
+    {
+      key: 'download', pct: 45, rate: '8.4 MB/s',
+      label: 'Downloading Ubuntu 24.04', sub: '54.1 / 120 MB · SHA-256 streaming',
+      termLine: 'GET ubuntu-24.04.5-arm64.tar.gz · 54.1 / 120 MB',
+      doneIdx: 0,
+      steps: [
+        { t: 'Download Ubuntu 24.04', sub: '54.1 / 120 MB · 8.4 MB/s', tag: '45%' },
+        { t: 'Extract root filesystem', sub: '3,413 files · direct unpack', tag: 'Queued' },
+        { t: 'Configure environment', sub: 'Shell prompt, sudo & GnuPG', tag: 'Queued' },
+        { t: 'Verify health check', sub: 'Boot check inside PRoot', tag: 'Queued' },
+      ],
+    },
+    {
+      key: 'extract', pct: 68, rate: '2,340 / 3,413',
+      label: 'Extracting root filesystem', sub: 'usr/lib/aarch64-linux-gnu/libcrypto.so.3',
+      termLine: 'unpacking usr/lib/aarch64-linux-gnu/libcrypto.so.3 (2340/3413)',
+      doneIdx: 1,
+      steps: [
+        { t: 'Download Ubuntu 24.04', sub: '120 MB · SHA-256 verified', tag: 'Done' },
+        { t: 'Extract root filesystem', sub: '2,340 / 3,413 files', tag: '68%' },
+        { t: 'Configure environment', sub: 'Shell prompt, sudo & GnuPG', tag: 'Queued' },
+        { t: 'Verify health check', sub: 'Boot check inside PRoot', tag: 'Queued' },
+      ],
+    },
+    {
+      key: 'config', pct: 88, rate: 'Configuring',
+      label: 'Configuring Linux guest', sub: 'Writing /etc/icode, sudo & shell prompt',
+      termLine: 'configureGuest: wrote /etc/icode, guest-sudo, shell prompt',
+      doneIdx: 2,
+      steps: [
+        { t: 'Download Ubuntu 24.04', sub: '120 MB · SHA-256 verified', tag: 'Done' },
+        { t: 'Extract root filesystem', sub: '3,413 files unpacked', tag: 'Done' },
+        { t: 'Configure environment', sub: 'Setting up shell, sudo & GnuPG', tag: 'Active' },
+        { t: 'Verify health check', sub: 'Boot check inside PRoot', tag: 'Queued' },
+      ],
+    },
+    {
+      key: 'verify', pct: 96, rate: 'PRoot',
+      label: 'Verifying Linux runtime', sub: 'Running /bin/sh health check',
+      termLine: '$ proot /bin/sh -c ". /etc/os-release && echo $PRETTY_NAME"',
+      doneIdx: 3,
+      steps: [
+        { t: 'Download Ubuntu 24.04', sub: '120 MB · SHA-256 verified', tag: 'Done' },
+        { t: 'Extract root filesystem', sub: '3,413 files unpacked', tag: 'Done' },
+        { t: 'Configure environment', sub: 'Shell, sudo & GnuPG ready', tag: 'Done' },
+        { t: 'Verify health check', sub: 'Checking Ubuntu 24.04.5 LTS…', tag: 'Active' },
+      ],
+    },
+  ];
+
+  const proto = {
+    step: 'runtime',
+    env: 'Stable',
+    rtPhase: 1, // Extracting
+    toolsCustom: false,
+    toolFilter: 'all',
+    selectedTools: new Set(['git', 'ssh', 'ripgrep', 'android-sdk', 'cmake', 'nodejs']),
+    openNodes: new Set(['android-sdk']),
+    licenceAgreed: true,
+    activeQueueIdx: 4, // Android SDK (5 of 10)
+    dlTab: 'active', // 'active' | 'empty'
+    termSheet: null, // null or { title, sub, lines }
+    fullTerminalFrom: null, // remembers which screen opened full terminal
+  };
+
+  /* ── Smooth 60fps Feathered Diagonal Light-Sweep Reveal (Zero Cut / Zero Stack!) ── */
+  let revealRaf = null;
+  let revealProgress = 1; // 0..1
+
+  function revealIconHtml(sizeClass = '', idAttr = '') {
+    const seq = envSequence(proto.env);
+    return `
+      <div class="icode-reveal ${sizeClass}" ${idAttr ? `id="${idAttr}"` : ''} data-reveal="1" aria-label="iCode ${proto.env} icon">
+        ${seq.map((ch, idx) => {
+          const item = CHANNEL_ICONS[ch];
+          return `<img src="${item.src}" class="${item.mono ? 'mono' : ''}" data-layer="${idx}" alt="">`;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function applyRevealAt(t) {
+    revealProgress = Math.max(0, Math.min(1, t));
+    const seq = envSequence(proto.env);
+    const transitions = Math.max(1, seq.length - 1);
+    // Subtle spring-like settle on the container (0.95 -> 1.00)
+    const easeOut = 1 - Math.pow(1 - revealProgress, 3);
+    const scale = 0.95 + 0.05 * easeOut;
+
+    document.querySelectorAll('[data-reveal="1"]').forEach(box => {
+      box.style.transform = `scale(${scale.toFixed(4)})`;
+      const imgs = box.querySelectorAll('img[data-layer]');
+      const easedList = [1];
+      for (let idx = 1; idx < imgs.length; idx++) {
+        const overlap = 0.34;
+        const stepSpan = 1 / (transitions - overlap * (transitions - 1));
+        const start = (idx - 1) * stepSpan * (1 - overlap);
+        const end = start + stepSpan;
+        let local = (revealProgress - start) / Math.max(0.0001, end - start);
+        local = Math.max(0, Math.min(1, local));
+        easedList[idx] = local * local * (3 - 2 * local);
+      }
+      // Highest fully-revealed layer hides everything beneath it so anti-aliased edges stay razor sharp
+      let topOpaque = 0;
+      for (let idx = 1; idx < imgs.length; idx++) {
+        if (easedList[idx] >= 0.999) topOpaque = idx;
+      }
+      imgs.forEach((img, idx) => {
+        if (idx < topOpaque) {
+          img.style.opacity = '0';
+          img.style.maskImage = 'none';
+          img.style.webkitMaskImage = 'none';
+          return;
+        }
+        if (idx === topOpaque) {
+          img.style.opacity = '1';
+          img.style.maskImage = 'none';
+          img.style.webkitMaskImage = 'none';
+          return;
+        }
+        const eased = easedList[idx];
+        if (eased <= 0.001) {
+          img.style.opacity = '0';
+          img.style.maskImage = 'none';
+          img.style.webkitMaskImage = 'none';
+        } else {
+          // Wide 48% feathered diagonal light-wipe so colors flow smoothly across the ribbon!
+          const feather = 48;
+          const head = eased * (100 + feather);
+          const tail = head - feather;
+          const grad = `linear-gradient(128deg, #000 ${tail.toFixed(1)}%, transparent ${head.toFixed(1)}%)`;
+          img.style.opacity = '1';
+          img.style.maskImage = grad;
+          img.style.webkitMaskImage = grad;
+        }
+      });
+    });
+
+    const scrub = document.getElementById('revealScrub');
+    const lbl = document.getElementById('revealPctLbl');
+    if (scrub) scrub.value = Math.round(revealProgress * 1000);
+    if (lbl) lbl.textContent = `${Math.round(revealProgress * 100)}%`;
+  }
+
+  function playSmoothReveal() {
+    if (revealRaf) cancelAnimationFrame(revealRaf);
+    const seq = envSequence(proto.env);
+    const duration = 850 + (seq.length - 1) * 280; // 1.1s for Dev/Staging up to ~1.95s for Stable
+    const startTs = performance.now();
+    applyRevealAt(0);
+    const tick = (now) => {
+      const raw = Math.min(1, (now - startTs) / duration);
+      // Gentle easeInOutSine overall flow
+      const curved = -(Math.cos(Math.PI * raw) - 1) / 2;
+      applyRevealAt(curved);
+      if (raw < 1) {
+        revealRaf = requestAnimationFrame(tick);
+      } else {
+        revealRaf = null;
+        applyRevealAt(1);
+      }
+    };
+    revealRaf = requestAnimationFrame(tick);
+  }
+
+  function topChrome(activeIdx, isErr = false) {
+    return `
+      <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+      <div class="setup-top">
+        <div class="seg-bar">
+          ${[0,1,2,3].map(i => `<div class="seg ${i < activeIdx ? 'done' : i === activeIdx ? (isErr ? 'err' : 'active') : ''}"></div>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildToolsTerminalLines(activeIdx) {
+    const active = QUEUE_ITEMS[activeIdx];
+    const done = QUEUE_ITEMS.slice(0, activeIdx).map(t => t.name.toLowerCase());
+    const doneHtml = done.length ? `<span class="t-ok">✓</span> installed: ${done.join(' · ')}\n` : '';
+    return `<span class="t-pr">$</span> <span class="t-cmd">${active.cmd}</span>
+<span class="t-dim">Reading package lists... Done</span>
+${doneHtml}<span class="t-dim">[${activeIdx + 1}/${QUEUE_ITEMS.length}] ${active.name}</span>
+<span class="t-dim">[====================      ] 72%</span>
+<span class="t-cmd">${active.step}</span>
+<span class="t-pr">$</span> <span class="t-cursor"></span>`;
+  }
+
+  function buildRuntimeTerminalLines(phaseIdx) {
+    const p = RT_PHASES[phaseIdx];
+    return `<span class="t-pr">$</span> <span class="t-cmd">icode-runtime install --base ubuntu-24.04-arm64</span>
+<span class="t-dim">[manifest] ubuntu-24.04.5-base-arm64.tar.gz (120 MB)</span>
+<span class="t-ok">✓</span> storage check passed (42.8 GB available)
+${phaseIdx >= 1 ? '<span class="t-ok">✓</span> sha256 verified: 8d08419697671f496623d0ed...\n' : ''}<span class="t-cmd">${p.termLine}</span>
+<span class="t-dim">${p.sub}</span>
+<span class="t-pr">$</span> <span class="t-cursor"></span>`;
+  }
+
+  function terminalSheetOverlayHtml(sheet) {
+    return `
+      <div class="sheet-backdrop" data-close-sheet="1">
+        <div class="term-sheet" onclick="event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="term-sheet-head">
+            <span class="term-glyph">$_</span>
+            <div class="term-sheet-title">
+              <strong>${sheet.title}</strong>
+              <small>${sheet.sub}</small>
+            </div>
+            <button class="tb-btn" style="width:34px;height:34px;color:var(--accent)" data-open-full-term="1" title="Open in Terminal" aria-label="Open in Terminal">${ICONS.terminal}</button>
+            <button class="tb-btn" style="width:34px;height:34px" data-close-sheet="1" aria-label="Close">${ICONS.close}</button>
+          </div>
+          <div class="term-screen">${sheet.lines}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function countToolStats(sel) {
+    let installMb = 0, installCount = 0, removeCount = 0;
+    const walk = (nodes) => nodes.forEach(n => {
+      if (n.isFamily) { walk(n.children); return; }
+      const on = sel.has(n.id);
+      if (on && !n.installed) { installCount++; installMb += n.mb; }
+      if (!on && n.installed) { removeCount++; }
+      if (n.children) walk(n.children);
+    });
+    TOOL_TREE.forEach(sec => walk(sec.nodes));
+    return { installMb, installCount, removeCount };
+  }
+
+  function renderToolRows(nodes, sel, openNodes, depth = 0) {
+    return nodes.map(n => {
+      const hasKids = n.children && n.children.length > 0;
+      const isOpen = openNodes.has(n.id);
+      let state = 'off';
+      if (n.isFamily) {
+        const countOn = n.children.filter(c => sel.has(c.id)).length;
+        state = countOn === 0 ? 'off' : countOn === n.children.length ? 'on' : 'part';
+      } else {
+        state = sel.has(n.id) ? 'on' : 'off';
+      }
+      let statHtml = '';
+      if (!n.isFamily) {
+        if (n.installed && state === 'on') statHtml = `<span class="t-stat installed">Installed</span>`;
+        else if (n.installed && state === 'off') statHtml = `<span class="t-stat remove">Remove</span>`;
+        else statHtml = `<span class="t-stat">${n.mb} MB</span>`;
+      } else {
+        const countOn = n.children.filter(c => sel.has(c.id)).length;
+        statHtml = `<span class="t-stat">${countOn ? `${countOn} selected` : '2 versions'}</span>`;
+      }
+      const cls = depth === 1 ? 'child' : depth >= 2 ? 'grandchild' : '';
+      return `
+        <div class="t-row-wrap">
+          <div class="t-row ${cls}" data-toggle-tool="${n.id}" data-is-family="${n.isFamily ? '1' : '0'}">
+            <span class="chk ${state === 'on' ? 'on' : state === 'part' ? 'part' : ''}">
+              ${state === 'on' ? ICONS.check : state === 'part' ? ICONS.minus : ''}
+            </span>
+            <span class="t-info">
+              <span class="t-title-line"><strong>${n.name}</strong></span>
+              <small>${n.desc}</small>
+            </span>
+            <span class="t-right">
+              ${statHtml}
+              ${hasKids ? `<button class="t-expand" data-toggle-open="${n.id}" aria-label="Expand">${isOpen ? ICONS.chevDown : ICONS.chevRight}</button>` : ''}
+            </span>
+          </div>
+          ${hasKids && isOpen ? renderToolRows(n.children, sel, openNodes, depth + 1) : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function screenHtml(step, interactive) {
+    /* ── FULL-SCREEN TERMINAL (reached from "Open Terminal ↗" inside the Terminal Sheet) ── */
+    if (step === 'fullTerm') {
+      const sheet = proto.termSheet || {
+        title: 'Android SDK · 5 of 10',
+        sub: 'Ubuntu 24.04 · /home/icode',
+        lines: buildToolsTerminalLines(proto.activeQueueIdx),
+      };
+      return `
+        <div class="status-bar" style="background:var(--bg-deep)"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="app-topbar" style="background:var(--bg-deep)">
+          <button class="tb-btn" data-go="${proto.fullTerminalFrom || 'toolsProg'}" aria-label="Back">${ICONS.back}</button>
+          <div class="app-topbar-title">
+            <strong>Terminal</strong>
+            <small>${sheet.title}</small>
+          </div>
+        </div>
+        <div class="term-screen" style="background:var(--bg-deep);font-size:12px">${sheet.lines}</div>
+        <div class="setup-foot" style="background:var(--bg-deep)">
+          <button class="btn-secondary" data-go="${proto.fullTerminalFrom || 'toolsProg'}">← Back</button>
+        </div>
+      `;
+    }
+
+    /* ── 0 · SPLASH ── */
+    if (step === 'splash') {
+      return `
+        <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="splash-body">
+          <div></div>
+          <div style="display:flex;flex-direction:column;align-items:center">
+            ${revealIconHtml('lg')}
+            <div class="splash-wordmark">iCode</div>
+          </div>
+          <div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:16px">
+            <div class="splash-foot">Code anywhere.</div>
+            ${interactive ? '<button class="btn-primary" data-go="runtime">Continue</button>' : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    /* ── 1A · INSTALLING LINUX (Redesigned Engineered Timeline + Terminal Sheet) ── */
+    if (step === 'runtime') {
+      const pIdx = interactive ? proto.rtPhase : 1;
+      const p = RT_PHASES[pIdx];
+      return `
+        ${topChrome(0)}
+        <div class="setup-body">
+          <div class="setup-head" style="margin-bottom:16px">
+            <h3>Installing Linux</h3>
+            <p>Ubuntu 24.04 LTS · ARM64 container</p>
+          </div>
+
+          <div class="rt-hero">
+            ${revealIconHtml('sm')}
+            <div class="rt-hero-meta">
+              <div class="rt-hero-top">
+                <span class="rt-hero-pct">${p.pct}%</span>
+                <span class="rt-hero-rate">${p.rate}</span>
+              </div>
+              <div class="rt-hero-label">${p.label}</div>
+              <div class="rt-hero-sub">${p.sub}</div>
+              <div class="thin-track" style="margin-top:9px"><div class="thin-fill" style="width:${p.pct}%"></div></div>
+            </div>
+          </div>
+
+          <div class="rt-phases">
+            ${p.steps.map((st, i) => {
+              const cls = i < p.doneIdx ? 'done' : i === p.doneIdx ? 'now' : 'wait';
+              const ico = cls === 'done' ? ICONS.check : cls === 'now' ? '<span class="q-spin"></span>' : ICONS.circle;
+              return `
+                <div class="rt-phase ${cls}">
+                  <span class="rt-phase-dot ${cls}">${ico}</span>
+                  <div class="rt-phase-info">
+                    <div class="rt-phase-title">${st.t}</div>
+                    <div class="rt-phase-sub">${st.sub}</div>
+                  </div>
+                  <span class="rt-phase-tag">${st.tag}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <button class="term-trigger" data-open-sheet="runtime">
+          <span class="term-glyph">$_</span>
+          <span class="term-live-line">${p.termLine}</span>
+          <span class="term-open-pill">Output ${ICONS.chevUp}</span>
+        </button>
+
+        <div class="setup-foot">
+          <div class="foot-line"><span><strong>42.8 GB</strong> free on phone</span><span>Tracked in Downloads</span></div>
+          ${interactive ? `
+            <div class="btn-row">
+              <button class="btn-secondary" data-go="downloads">View Downloads</button>
+              <button class="btn-primary" data-go="toolsType">Next Step</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    /* ── 1B · RUNTIME FAILED ── */
+    if (step === 'runtimeFail') {
+      return `
+        ${topChrome(0, true)}
+        <div class="setup-body">
+          <div class="icon-mark err">${ICONS.warn}</div>
+          <div class="setup-head">
+            <h3>Couldn’t install Linux</h3>
+            <p>Download interrupted at 54.1 / 120 MB. Retry now or set it up later from Downloads.</p>
+          </div>
+          <div class="rt-phases">
+            <div class="rt-phase err">
+              <span class="rt-phase-dot err">${ICONS.warn}</span>
+              <div class="rt-phase-info">
+                <div class="rt-phase-title" style="color:var(--error)">Download Ubuntu 24.04</div>
+                <div class="rt-phase-sub">Connection reset by peer (54.1 / 120 MB)</div>
+              </div>
+              <span class="rt-phase-tag">Failed</span>
+            </div>
+            <div class="rt-phase wait">
+              <span class="rt-phase-dot wait">${ICONS.circle}</span>
+              <div class="rt-phase-info"><div class="rt-phase-title">Extract root filesystem</div><div class="rt-phase-sub">Not started</div></div>
+            </div>
+          </div>
+        </div>
+        <button class="term-trigger" data-open-sheet="runtimeErr">
+          <span class="term-glyph" style="color:var(--error)">$_</span>
+          <span class="term-live-line">IOException: Connection reset while fetching rootfs</span>
+          <span class="term-open-pill">Logs ${ICONS.chevUp}</span>
+        </button>
+        <div class="setup-foot">
+          <div class="foot-line"><span>42.8 GB free</span><span>Partial file discarded safely</span></div>
+          <button class="btn-primary" data-go="runtime">Retry Download</button>
+          <button class="btn-ghost" data-go="permNotif">Skip for Now</button>
+        </div>
+      `;
+    }
+
+    /* ── 2A · TOOLS INSTALL TYPE ── */
+    if (step === 'toolsType') {
+      const custom = interactive ? proto.toolsCustom : false;
+      return `
+        ${topChrome(1)}
+        <div class="setup-body">
+          <div class="setup-head">
+            <h3>Choose your tools</h3>
+            <p>Add or remove developer tools anytime in Runtime Tools.</p>
+          </div>
+          <div class="choice-stack">
+            <button class="choice-row ${!custom ? 'on' : ''}" data-pick-type="standard">
+              <span class="radio"></span>
+              <div class="choice-body">
+                <div class="choice-top"><strong>Standard</strong><span>42 MB</span></div>
+                <p>Core tools used by Source Control, SSH remotes, and search.</p>
+                <div class="choice-tags">
+                  <span class="mono-tag">Git</span>
+                  <span class="mono-tag">SSH client</span>
+                  <span class="mono-tag">ripgrep</span>
+                </div>
+              </div>
+            </button>
+            <button class="choice-row ${custom ? 'on' : ''}" data-pick-type="custom">
+              <span class="radio"></span>
+              <div class="choice-body">
+                <div class="choice-top"><strong>Custom</strong><span>Pick tools</span></div>
+                <p>Select Android SDK, NDK, Node.js, Python, uv, or C/C++ compilers.</p>
+                <div class="choice-tags">
+                  <span class="mono-tag">Android SDK</span>
+                  <span class="mono-tag">Node.js 26</span>
+                  <span class="mono-tag">Python 3</span>
+                  <span class="mono-tag">+7</span>
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+        <div class="setup-foot">
+          <div class="foot-line"><span>${custom ? 'Choose on next step' : '<strong>42 MB</strong> download'}</span><span>42.8 GB free</span></div>
+          <button class="btn-primary" data-go="${custom ? 'toolsSelect' : 'toolsProg'}">${custom ? 'Select Tools' : 'Install Standard'}</button>
+          <button class="btn-ghost" data-go="permNotif">Skip</button>
+        </div>
+      `;
+    }
+
+    /* ── 2B · SELECT TOOLS / RUNTIME TOOLS MANAGER (Clean Sections — Zero Duplicate Tabs!) ── */
+    if (step === 'toolsSelect') {
+      const sel = interactive ? proto.selectedTools : new Set(['git', 'ssh', 'ripgrep', 'android-sdk', 'cmake', 'nodejs']);
+      const openNodes = interactive ? proto.openNodes : new Set(['android-sdk']);
+      const stats = countToolStats(sel);
+
+      return `
+        <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="app-topbar">
+          <button class="tb-btn" data-go="toolsType" aria-label="Back">${ICONS.back}</button>
+          <div class="app-topbar-title">
+            <strong>Runtime Tools</strong>
+            <small>Ubuntu 24.04 · 3 installed</small>
+          </div>
+          <button class="tb-btn" data-go="downloads" title="Downloads">${ICONS.download}</button>
+        </div>
+        <div class="setup-body" style="padding-top:16px">
+          ${TOOL_TREE.map(sec => `
+            <div class="list-sec">
+              <div class="list-lbl"><span>${sec.section}</span></div>
+              <div class="flat-list">${renderToolRows(sec.nodes, sel, openNodes, 0)}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="setup-foot">
+          <div class="foot-line">
+            <span><strong>${stats.installCount ? `Download ${stats.installMb} MB` : 'Nothing to change'}</strong>${stats.removeCount ? ` · Remove ${stats.removeCount}` : ''}</span>
+            <span>42.8 GB free</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn-secondary" data-go="toolsType">Back</button>
+            <button class="btn-primary" data-go="toolsVerify" ${stats.installCount + stats.removeCount === 0 ? 'disabled' : ''}>Next</button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ── 2C · VERIFY CHANGES (Clean Install/Remove Summary — No Storage Meter View) ── */
+    if (step === 'toolsVerify') {
+      return `
+        <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="app-topbar">
+          <button class="tb-btn" data-go="toolsSelect" aria-label="Back">${ICONS.back}</button>
+          <div class="app-topbar-title">
+            <strong>Confirm Changes</strong>
+            <small>This is what will be installed</small>
+          </div>
+        </div>
+        <div class="setup-body" style="padding-top:18px">
+          <div class="list-sec">
+            <div class="list-lbl"><span>Install (3)</span><span>530 MB</span></div>
+            <div class="flat-list">
+              <div class="t-row-wrap"><div class="t-row" style="cursor:default"><span class="t-info"><strong>Android SDK</strong><small>JDK 17, Platform 36, Build-Tools 36</small></span><span class="t-stat">410 MB</span></div></div>
+              <div class="t-row-wrap"><div class="t-row" style="cursor:default"><span class="t-info"><strong>CMake 3.22.1</strong><small>CMake &amp; Ninja for ARM64</small></span><span class="t-stat">42 MB</span></div></div>
+              <div class="t-row-wrap"><div class="t-row" style="cursor:default"><span class="t-info"><strong>Node.js 26.13.0</strong><small>node, npm &amp; npx</small></span><span class="t-stat">78 MB</span></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="setup-foot">
+          <div class="foot-line"><span><strong>Download 530 MB</strong></span><span>42.8 GB available</span></div>
+          <div class="btn-row">
+            <button class="btn-secondary" data-go="toolsSelect">Back</button>
+            <button class="btn-primary" data-go="toolsLicence">Next</button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ── 2D · LICENCE AGREEMENT (Original Decline / Accept Radio Selection) ── */
+    if (step === 'toolsLicence') {
+      const agreed = interactive ? proto.licenceAgreed : true;
+      return `
+        <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="app-topbar">
+          <button class="tb-btn" data-go="toolsVerify" aria-label="Back">${ICONS.back}</button>
+          <div class="app-topbar-title">
+            <strong>License Agreement</strong>
+            <small>For Android SDK and CMake 3.22.1</small>
+          </div>
+        </div>
+        <div class="setup-body" style="padding-top:14px">
+          <div class="list-lbl"><span>android-sdk-license</span></div>
+          <div class="licence-box" style="height:240px">Terms and Conditions — Android Software Development Kit License Agreement
+
+1. Introduction
+1.1 The Android Software Development Kit (referred to in the License Agreement as the "SDK") is licensed to you subject to the terms of this License Agreement. This License Agreement forms a legally binding contract between you and Google in relation to your use of the SDK.
+
+2. Accepting this License Agreement
+2.1 In order to use the SDK, you must first agree to this License Agreement. You may not use the SDK if you do not accept this License Agreement.</div>
+
+          <div class="choice-stack">
+            <button class="choice-row ${!agreed ? 'on' : ''}" data-set-agree="0">
+              <span class="radio"></span>
+              <div class="choice-body">
+                <div class="choice-top"><strong>Decline</strong></div>
+                <p>Nothing that needs it is installed.</p>
+              </div>
+            </button>
+            <button class="choice-row ${agreed ? 'on' : ''}" data-set-agree="1">
+              <span class="radio"></span>
+              <div class="choice-body">
+                <div class="choice-top"><strong>Accept</strong></div>
+                <p>I have read the licence and agree to its terms.</p>
+              </div>
+            </button>
+          </div>
+        </div>
+        <div class="setup-foot">
+          <div class="foot-line"><span><strong>Download 530 MB</strong></span><span>42.8 GB available</span></div>
+          <div class="btn-row">
+            <button class="btn-secondary" data-go="toolsVerify">Back</button>
+            <button class="btn-primary" data-go="toolsProg" ${!agreed ? 'disabled' : ''}>Install</button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ── 2E · INSTALLING TOOLS (No Duplicated Header — 1-by-1 Queue + Terminal Sheet Trigger) ── */
+    if (step === 'toolsProg') {
+      const idx = interactive ? proto.activeQueueIdx : 4;
+      const active = QUEUE_ITEMS[idx];
+      const overallPct = Math.round(((idx + 0.72) / QUEUE_ITEMS.length) * 100);
+      return `
+        <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="app-topbar">
+          <button class="tb-btn" data-go="toolsSelect" aria-label="Back">${ICONS.back}</button>
+          <div class="app-topbar-title">
+            <strong>Installing Tools</strong>
+            <small>${idx + 1} of ${QUEUE_ITEMS.length} · ${overallPct}% · Safe to run in background</small>
+          </div>
+        </div>
+        <div class="top-progress-line"><div style="width:${overallPct}%"></div></div>
+
+        <div class="queue-list">
+          ${QUEUE_ITEMS.map((item, i) => {
+            const st = i < idx ? 'done' : i === idx ? 'now' : 'wait';
+            const dot = st === 'done' ? ICONS.check : st === 'now' ? '<span class="q-spin"></span>' : ICONS.circle;
+            const stateTxt = st === 'done' ? 'Done' : st === 'now' ? '72%' : 'Queued';
+            return `
+              <div class="q-row ${st}">
+                <span class="q-dot ${st}">${dot}</span>
+                <div class="q-info">
+                  <div class="q-head">
+                    <span class="q-name">${item.name}</span>
+                    <span class="q-state">${stateTxt}</span>
+                  </div>
+                  ${st === 'now' ? `
+                    <div class="q-detail">${item.step}</div>
+                    <div class="thin-track" style="margin-top:8px"><div class="thin-fill" style="width:72%"></div></div>
+                  ` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- Clean single-row trigger that slides up the Real Terminal Output Sheet -->
+        <button class="term-trigger" data-open-sheet="tools">
+          <span class="term-glyph">$_</span>
+          <span class="term-live-line">${active.step}</span>
+          <span class="term-open-pill" style="color:var(--accent)">Terminal ${ICONS.chevUp}</span>
+        </button>
+
+        <div class="setup-foot">
+          <div class="btn-row">
+            <button class="btn-secondary" data-go="toolsSelect">Cancel</button>
+            <button class="btn-primary" data-go="downloads">Run in Background</button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ── D1 · NEW: UNIFIED iCODE DOWNLOADS PAGE (Same level of citizenship as Terminal!) ── */
+    if (step === 'downloads') {
+      const idx = interactive ? proto.activeQueueIdx : 4;
+      const activeTool = QUEUE_ITEMS[idx];
+      const showEmpty = interactive && proto.dlTab === 'empty';
+      return `
+        <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="app-topbar">
+          <button class="tb-btn" data-go="launcherBar" aria-label="Back">${ICONS.back}</button>
+          <div class="app-topbar-title">
+            <strong>Downloads</strong>
+            <small>${showEmpty ? 'All caught up' : '3 active · 2 completed'}</small>
+          </div>
+          ${interactive ? `<button class="btn-sm" data-toggle-dl-empty="1">${showEmpty ? 'Show Active' : 'Empty State'}</button>` : ''}
+        </div>
+
+        ${showEmpty ? `
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:36px;text-align:center;gap:10px">
+            <div class="icon-mark" style="margin-bottom:4px;color:var(--text-muted)">${ICONS.download}</div>
+            <strong style="font-size:16px">No active downloads</strong>
+            <p style="font-size:13px;color:var(--text-secondary);max-width:250px">Runtime setup, tool installs, Git clones, and iCode updates appear here while running.</p>
+          </div>
+        ` : `
+          <div class="dl-body">
+            <div>
+              <div class="dl-section-head"><span>Active (3)</span><span>Live</span></div>
+
+              <!-- 1. Runtime Tools 1-by-1 -->
+              <div class="dl-card">
+                <div class="dl-top">
+                  <span class="dl-ico">${ICONS.cube}</span>
+                  <div class="dl-meta">
+                    <div class="dl-title-row">
+                      <strong>${activeTool.name} · ${idx + 1} of ${QUEUE_ITEMS.length}</strong>
+                      <span class="dl-pct">72%</span>
+                    </div>
+                    <div class="dl-sub">${activeTool.step}</div>
+                  </div>
+                </div>
+                <div class="thin-track"><div class="thin-fill" style="width:52%"></div></div>
+                <div class="dl-actions">
+                  <button class="btn-sm accent" data-open-sheet="tools">$_ Terminal ${ICONS.chevUp}</button>
+                  <button class="btn-sm" data-go="toolsProg">Queue</button>
+                  <span class="spacer"></span>
+                  <button class="btn-sm">Cancel</button>
+                </div>
+              </div>
+
+              <!-- 2. App Self-Update APK -->
+              <div class="dl-card">
+                <div class="dl-top">
+                  <span class="dl-ico blue">${ICONS.apk}</span>
+                  <div class="dl-meta">
+                    <div class="dl-title-row">
+                      <strong>iCode 0.4.0 Update</strong>
+                      <span class="dl-pct">74%</span>
+                    </div>
+                    <div class="dl-sub">16.9 / 22.8 MB · 6.2 MB/s · SHA-256</div>
+                  </div>
+                </div>
+                <div class="thin-track"><div class="thin-fill" style="width:74%"></div></div>
+                <div class="dl-actions">
+                  <span class="dl-speed">Will prompt Install APK</span>
+                  <span class="spacer"></span>
+                  <button class="btn-sm">Cancel</button>
+                </div>
+              </div>
+
+              <!-- 3. Git Clone / Sync -->
+              <div class="dl-card">
+                <div class="dl-top">
+                  <span class="dl-ico">${ICONS.git}</span>
+                  <div class="dl-meta">
+                    <div class="dl-title-row">
+                      <strong>Cloning icode-web</strong>
+                      <span class="dl-pct">48%</span>
+                    </div>
+                    <div class="dl-sub">Receiving objects · 1,240 / 2,580</div>
+                  </div>
+                </div>
+                <div class="thin-track"><div class="thin-fill" style="width:48%"></div></div>
+                <div class="dl-actions">
+                  <button class="btn-sm accent" data-open-sheet="git">$_ Output ${ICONS.chevUp}</button>
+                  <span class="spacer"></span>
+                  <button class="btn-sm">Cancel</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="dl-section-head"><span>Completed</span><span>Clear</span></div>
+              <div class="dl-hist">
+                <div class="dl-hist-row">
+                  <span class="q-dot done">${ICONS.check}</span>
+                  <div class="dl-meta">
+                    <div class="dl-title-row"><strong style="font-size:13.5px">Ubuntu 24.04 Runtime</strong><span class="dl-pct ok">Ready</span></div>
+                    <div class="dl-sub">120 MB · Verified · 4m ago</div>
+                  </div>
+                </div>
+                <div class="dl-hist-row">
+                  <span class="q-dot done">${ICONS.check}</span>
+                  <div class="dl-meta">
+                    <div class="dl-title-row"><strong style="font-size:13.5px">Git, SSH, GnuPG, ripgrep</strong><span class="dl-pct ok">Done</span></div>
+                    <div class="dl-sub">42 MB · 4 tools · 2m ago</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `}
+      `;
+    }
+
+    /* ── D2 · LAUNCHER STATUS BAR (Downloads right next to Terminal & Assistant!) ── */
+    if (step === 'launcherBar') {
+      return `
+        <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="app-topbar">
+          <div class="app-topbar-title" style="padding-left:10px"><strong>iCode</strong></div>
+          <button class="tb-btn" aria-label="Settings">${ICONS.settings}</button>
+        </div>
+        <div class="launcher-list">
+          <div class="home-sec">Start</div>
+          <div class="start-link">${ICONS.folder}<span>Import…</span></div>
+          <div class="start-link">${ICONS.git}<span>Clone Repository…</span></div>
+          <div class="start-link">${ICONS.folder}<span>Workspaces</span></div>
+
+          <div class="home-sec" style="margin-top:20px">Recent</div>
+          <div class="ws-row"><div><strong>iCode</strong><small>~/workspaces/iCode · main</small></div></div>
+          <div class="ws-row"><div><strong>icode-web_v2</strong><small>~/workspaces/icode-web · main</small></div></div>
+        </div>
+
+        <!-- HomeStatusBar: Runtime | Terminal | Assistant | Downloads (badged!) | Notifications -->
+        <div class="home-statusbar">
+          <button class="sb-remote" data-go="runtime" title="Runtime">${ICONS.cube}</button>
+          <button class="sb-btn" data-open-sheet="tools" title="Terminal">${ICONS.terminal}</button>
+          <button class="sb-btn" title="Assistant">${ICONS.spark}</button>
+          <button class="sb-btn active-dl" data-go="downloads" title="Downloads">
+            ${ICONS.download}
+            <span class="sb-badge">3</span>
+          </button>
+          <span style="flex:1"></span>
+          <button class="sb-btn" data-go="notifShade" title="Notifications">${ICONS.bell}</button>
+        </div>
+      `;
+    }
+
+    /* ── D3 · ALL OTHER DOWNLOAD SURFACES UPDATED CONSISTENTLY ── */
+    if (step === 'allSurfaces') {
+      return `
+        <div class="status-bar"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="app-topbar">
+          <button class="tb-btn" data-go="downloads" aria-label="Back">${ICONS.back}</button>
+          <div class="app-topbar-title">
+            <strong>Updated Download Surfaces</strong>
+            <small>Consistent progress + Terminal Sheet + Downloads</small>
+          </div>
+        </div>
+        <div class="dl-body">
+          <!-- 1. Terminal RuntimeGate -->
+          <div class="surface-block">
+            <span class="surface-tag">Terminal · RuntimeGate</span>
+            <div class="dl-title-row">
+              <strong>Downloading Ubuntu 24.04</strong>
+              <span class="dl-pct">45%</span>
+            </div>
+            <div class="thin-track"><div class="thin-fill" style="width:45%"></div></div>
+            <div class="dl-sub">54.1 / 120 MB · 8.4 MB/s</div>
+            <div class="dl-actions">
+              <button class="btn-sm accent" data-open-sheet="runtime">$_ Output ${ICONS.chevUp}</button>
+              <button class="btn-sm" data-go="downloads">Open Downloads</button>
+            </div>
+          </div>
+
+          <!-- 2. Source Control GitUnavailableGate -->
+          <div class="surface-block">
+            <span class="surface-tag">Source Control · Installing Git</span>
+            <div class="dl-title-row">
+              <strong>Installing Git</strong>
+              <span class="dl-pct">Setting up 5/9</span>
+            </div>
+            <div class="thin-track"><div class="thin-fill" style="width:62%"></div></div>
+            <div class="dl-sub">Unpacking git-man (1:2.43.0-1ubuntu7)</div>
+            <div class="dl-actions">
+              <button class="btn-sm accent" data-open-sheet="tools">$_ Output ${ICONS.chevUp}</button>
+              <button class="btn-sm" data-go="downloads">Open Downloads</button>
+            </div>
+          </div>
+
+          <!-- 3. About Screen In-App Update -->
+          <div class="surface-block">
+            <span class="surface-tag">Settings › About · App Update</span>
+            <div class="dl-title-row">
+              <strong>iCode 0.4.0 available</strong>
+              <span class="dl-pct">22.8 MB</span>
+            </div>
+            <div class="thin-track"><div class="thin-fill ok" style="width:100%"></div></div>
+            <div class="dl-sub">Downloaded · SHA-256 verified</div>
+            <div class="dl-actions">
+              <button class="btn-sm solid">Install APK</button>
+              <button class="btn-sm" data-go="downloads">Downloads</button>
+            </div>
+          </div>
+
+          <!-- 4. Clone / Pull Progress -->
+          <div class="surface-block">
+            <span class="surface-tag">Clone &amp; Git Sync Progress</span>
+            <div class="dl-title-row">
+              <strong>Cloning icode-web</strong>
+              <span class="dl-pct">48%</span>
+            </div>
+            <div class="thin-track"><div class="thin-fill" style="width:48%"></div></div>
+            <div class="dl-sub">Receiving objects · 1,240 / 2,580</div>
+            <div class="dl-actions">
+              <button class="btn-sm accent" data-open-sheet="git">$_ Output ${ICONS.chevUp}</button>
+              <button class="btn-sm" data-go="downloads">Run in Background</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ── D4 · NOTIFICATION SHADE (BEFORE vs AFTER) ── */
+    if (step === 'notifShade') {
+      const iconSrc = CHANNEL_ICONS[proto.env].src;
+      return `
+        <div class="status-bar" style="background:#0c0e0d;color:#98a597"><span>15:02</span><span>5G · 68%</span></div>
+        <div class="shade-bg">
+          <div class="shade-lbl">Current (your screenshot · overflows all 10 names)</div>
+          <div class="notif-card old">
+            <div class="notif-top"><img class="notif-ico" src="${iconSrc}" alt=""><span>iCode · now</span></div>
+            <div class="notif-title">Installing Git, SSH client, GnuPG, ripgrep, Android SDK, Node.js 26.13.0, uv 0.13.7, curl, ...</div>
+            <div class="notif-body">Installing SDK Platform 36 and Build-Tools 36.0.0</div>
+            <div class="notif-bar"><div class="notif-fill" style="width:72%"></div></div>
+            <div class="notif-acts"><span>Cancel</span></div>
+          </div>
+
+          <div class="shade-lbl" style="margin-top:8px;color:#43D9A3">Redesigned (1-by-1 · opens Downloads / Terminal)</div>
+          <div class="notif-card new">
+            <div class="notif-top"><img class="notif-ico" src="${iconSrc}" alt=""><span>iCode · now</span></div>
+            <div class="notif-title">Installing Android SDK · 5 of 10</div>
+            <div class="notif-body">Installing SDK Platform 36 and Build-Tools 36.0.0</div>
+            <div class="notif-bar"><div class="notif-fill" style="width:52%"></div></div>
+            <div class="notif-acts"><span>Cancel</span><span>Downloads</span></div>
+          </div>
+
+          <div style="flex:1"></div>
+          ${interactive ? '<button class="btn-primary" data-go="downloads">Open Downloads Page</button>' : ''}
+        </div>
+      `;
+    }
+
+    /* ── 3A · NOTIFICATIONS PERMISSION ── */
+    if (step === 'permNotif') {
+      return `
+        ${topChrome(2)}
+        <div class="setup-body">
+          <div class="icon-mark">${ICONS.bell}</div>
+          <div class="setup-head">
+            <h3>Terminal notifications</h3>
+            <p>Keep downloads and running terminals reachable when you switch apps.</p>
+          </div>
+          <div class="clean-points">
+            <div class="clean-point">${ICONS.arrow}<span>Tap a notification to jump straight to Downloads or Terminal</span></div>
+            <div class="clean-point">${ICONS.sliders}<span>Keep awake or cancel active runs from the shade</span></div>
+            <div class="clean-point">${ICONS.checkCircle}<span>Optional — everything still works without this</span></div>
+          </div>
+        </div>
+        <div class="setup-foot">
+          <button class="btn-primary" data-go="permBatt">Allow Notifications</button>
+          <button class="btn-ghost" data-go="permBatt">Not Now</button>
+        </div>
+      `;
+    }
+
+    /* ── 3B · BACKGROUND RUNS PERMISSION ── */
+    if (step === 'permBatt') {
+      return `
+        ${topChrome(2)}
+        <div class="setup-body">
+          <div class="icon-mark">${ICONS.bolt}</div>
+          <div class="setup-head">
+            <h3>Background runs</h3>
+            <p>Prevent Android from pausing installs, builds, and servers while idle.</p>
+          </div>
+          <div class="clean-points">
+            <div class="clean-point">${ICONS.wifi}<span>Keeps downloads and network active when locked</span></div>
+            <div class="clean-point">${ICONS.bolt}<span>Lets “Keep Awake” hold CPU for long installs</span></div>
+            <div class="clean-point">${ICONS.sliders}<span>Change anytime in Terminal Settings</span></div>
+          </div>
+        </div>
+        <div class="setup-foot">
+          <button class="btn-primary" data-go="consent">Allow Background Use</button>
+          <button class="btn-ghost" data-go="consent">Not Now</button>
+        </div>
+      `;
+    }
+
+    /* ── 4 · DEVICE INFO CONSENT ── */
+    return `
+      ${topChrome(3)}
+      <div class="setup-body">
+        <div class="icon-mark">${ICONS.shield}</div>
+        <div class="setup-head">
+          <h3>Anonymous device info</h3>
+          <p>Helps prioritize Android versions and devices. Optional.</p>
+        </div>
+        <div class="privacy-table">
+          <div class="priv-row">
+            <span class="priv-k">Shared</span>
+            <span class="priv-v">App &amp; Android version, phone model, language, runtime status.</span>
+          </div>
+          <div class="priv-row">
+            <span class="priv-k safe">Never shared</span>
+            <span class="priv-v">Workspaces, files, Git remotes, keys, terminal, or AI chats.</span>
+          </div>
+          <div class="priv-row">
+            <span class="priv-k">Your control</span>
+            <span class="priv-v">Random install ID. Turn off anytime in Settings to delete sent data.</span>
+          </div>
+        </div>
+      </div>
+      <div class="setup-foot">
+        <button class="btn-primary" data-go="launcherBar">Share Device Info</button>
+        <button class="btn-ghost" data-go="launcherBar">Not Now</button>
+      </div>
+    `;
+  }
+
+  function makeSheetData(kind) {
+    if (kind === 'runtime') {
+      const p = RT_PHASES[proto.rtPhase];
+      return {
+        title: `Linux Runtime · ${p.label}`,
+        sub: 'Ubuntu 24.04 · ARM64',
+        lines: buildRuntimeTerminalLines(proto.rtPhase),
+      };
+    }
+    if (kind === 'runtimeErr') {
+      return {
+        title: 'Linux Runtime · Error Log',
+        sub: 'Ubuntu 24.04 · Download failed',
+        lines: `<span class="t-pr">$</span> <span class="t-cmd">icode-runtime install --base ubuntu-24.04-arm64</span>
+<span class="t-dim">GET https://releases.icode.dev/ubuntu-24.04.5-arm64.tar.gz</span>
+<span class="t-dim">[===========               ] 54.1 / 120 MB</span>
+<span class="t-err">IOException: Connection reset by peer</span>
+<span class="t-dim">Discarded partial archive · 42.8 GB free</span>`,
+      };
+    }
+    if (kind === 'git') {
+      return {
+        title: 'Git Clone · icode-web',
+        sub: 'git clone https://github.com/itzmejanak/icode-web',
+        lines: `<span class="t-pr">$</span> <span class="t-cmd">git clone --progress https://github.com/itzmejanak/icode-web</span>
+<span class="t-dim">Cloning into '/home/icode/workspaces/icode-web'...</span>
+<span class="t-ok">✓</span> remote: Enumerating objects: 2580, done.
+<span class="t-ok">✓</span> remote: Counting objects: 100% (412/412), done.
+<span class="t-cmd">Receiving objects:  48% (1240/2580), 4.12 MiB | 3.40 MiB/s</span>
+<span class="t-pr">$</span> <span class="t-cursor"></span>`,
+      };
+    }
+    const active = QUEUE_ITEMS[proto.activeQueueIdx];
+    return {
+      title: `${active.name} · ${proto.activeQueueIdx + 1} of ${QUEUE_ITEMS.length}`,
+      sub: 'Ubuntu 24.04 · Package Installer',
+      lines: buildToolsTerminalLines(proto.activeQueueIdx),
+    };
+  }
+
+  function renderLive() {
+    const phone = document.getElementById('livePhone');
+    phone.innerHTML = screenHtml(proto.step, true) + (proto.termSheet ? terminalSheetOverlayHtml(proto.termSheet) : '');
+    applyRevealAt(revealProgress);
+
+    phone.querySelectorAll('[data-go]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.termSheet = null;
+        proto.step = el.dataset.go;
+        syncNav();
+        renderLive();
+        if (proto.step === 'splash' || proto.step === 'runtime') playSmoothReveal();
+      });
+    });
+
+    phone.querySelectorAll('[data-rt-phase]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.rtPhase = Number(el.dataset.rtPhase);
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-pick-type]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.toolsCustom = el.dataset.pickType === 'custom';
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-tool-filter]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.toolFilter = el.dataset.toolFilter;
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-toggle-open]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = el.dataset.toggleOpen;
+        if (proto.openNodes.has(id)) proto.openNodes.delete(id);
+        else proto.openNodes.add(id);
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-toggle-tool]').forEach(el => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.toggleTool;
+        if (el.dataset.isFamily === '1') {
+          const hasAny = proto.selectedTools.has('ndk-28') || proto.selectedTools.has('ndk-27');
+          if (hasAny) { proto.selectedTools.delete('ndk-28'); proto.selectedTools.delete('ndk-27'); }
+          else { proto.selectedTools.add('ndk-28'); proto.selectedTools.add('cmake'); proto.selectedTools.add('android-sdk'); }
+        } else if (proto.selectedTools.has(id)) {
+          proto.selectedTools.delete(id);
+          if (id === 'android-sdk') { proto.selectedTools.delete('cmake'); proto.selectedTools.delete('ndk-28'); proto.selectedTools.delete('ndk-27'); }
+        } else {
+          proto.selectedTools.add(id);
+          if (id === 'cmake' || id === 'ndk-28' || id === 'ndk-27') proto.selectedTools.add('android-sdk');
+        }
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-set-agree]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.licenceAgreed = el.dataset.setAgree === '1';
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-next-tool]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.activeQueueIdx = (proto.activeQueueIdx + 1) % QUEUE_ITEMS.length;
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-toggle-dl-empty]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.dlTab = proto.dlTab === 'empty' ? 'active' : 'empty';
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-open-sheet]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.termSheet = makeSheetData(el.dataset.openSheet);
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-close-sheet]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.termSheet = null;
+        renderLive();
+      });
+    });
+
+    phone.querySelectorAll('[data-open-full-term]').forEach(el => {
+      el.addEventListener('click', () => {
+        proto.fullTerminalFrom = proto.step;
+        proto.step = 'fullTerm';
+        renderLive();
+      });
+    });
+  }
+
+  function syncNav() {
+    document.querySelectorAll('[data-step]').forEach(b => b.classList.toggle('active', b.dataset.step === proto.step));
+  }
+
+  const BOARDS = [
+    { id: 'runtime', title: '1A · Installing Linux (Redesigned)', cap: 'Clean hero progress block + real 4-stage pipeline + slide-up Terminal Sheet bar (zero duplicate phase tabs).' },
+    { id: 'toolsProg', title: '2E · Installing Tools (1-by-1 Queue + Sheet Bar)', cap: 'Zero duplicated header — slim top progress line + active tool row carries its own bar, % and step + bottom $_ bar.' },
+    { id: 'toolsProgSheet', title: '2F · Terminal Output Modal Sheet', cap: 'Edge-to-edge BackgroundDeep TerminalHost sheet with accent Terminal icon right beside close ×.' },
+    { id: 'downloads', title: 'D1 · iCode Downloads Page', cap: 'Dedicated first-class Downloads center tracking Runtime, 1-by-1 Tools, App APK Update, and Git Clone/Sync in one calm place.' },
+    { id: 'launcherBar', title: 'D2 · Launcher Status Bar Entry', cap: 'Home screen stays completely clean — Downloads icon sits quietly beside Terminal & Assistant with a live active badge.' },
+    { id: 'allSurfaces', title: 'D3 · All Download Surfaces Unified', cap: 'Terminal RuntimeGate, Source Control Git install, About APK Update, and Git Clone/Sync all share consistent progress + Terminal Sheet + Downloads links.' },
+    { id: 'toolsSelect', title: '2B · Runtime Tools Manager', cap: 'Clean Used by iCode / More tools sections (zero extra tabs), collapsible Android SDK → CMake / NDK tree, and live footer cost.' },
+    { id: 'toolsVerify', title: '2C · Confirm Changes', cap: 'Clean grouped Install/Remove list with footer download cost and available space (no extra storage meter card).' },
+    { id: 'toolsLicence', title: '2D · License Agreement', cap: 'Readable licence viewer with original explicit Decline / Accept radio options.' },
+    { id: 'toolsType', title: '2A · Install Type', cap: 'Calm Standard vs Custom rows with compact mono tool chips and live MB download.' },
+    { id: 'notifShade', title: 'D4 · Notification Shade (Before vs After)', cap: 'Fixes your phone screenshot: crisp 1-line active tool title + active step + Cancel / Downloads actions.' },
+    { id: 'splash', title: '0 · Splash (Smooth Continuous Reveal)', cap: '60fps diagonal light-sweep reveal settling permanently on this build’s environment icon.' },
+    { id: 'runtimeFail', title: '1B · Runtime Failed', cap: 'Pinpoints exact failed stage + real error Terminal Sheet + Retry / Skip.' },
+    { id: 'permNotif', title: '3A · Notifications', cap: 'Clean 3-row hairline list with zero clutter.' },
+    { id: 'permBatt', title: '3B · Background Runs', cap: 'Scannable in 2 seconds with zero fake mockup cards.' },
+    { id: 'consent', title: '4 · Device Info', cap: 'Honest 3-row privacy table with clear Share / Not Now actions.' },
+  ];
+
+  function renderBoards() {
+    document.getElementById('boardsGrid').innerHTML = BOARDS.map(b => {
+      let inner;
+      if (b.id === 'toolsProgSheet') {
+        inner = screenHtml('toolsProg', false) + terminalSheetOverlayHtml(makeSheetData('tools'));
+      } else {
+        inner = screenHtml(b.id, false);
+      }
+      return `
+        <section class="board">
+          <h2>${b.title}</h2>
+          <div class="phone">${inner}</div>
+          <p class="caption">${b.cap}</p>
+        </section>
+      `;
+    }).join('');
+    applyRevealAt(revealProgress);
+  }
+
+  function syncEnvPreview() {
+    const seq = envSequence(proto.env);
+    document.getElementById('inspectorIconWrap').innerHTML = revealIconHtml('xs', 'inspectorReveal');
+    document.getElementById('envSequenceIcons').innerHTML = seq.map((ch, i) => {
+      const item = CHANNEL_ICONS[ch];
+      const arrow = i > 0 ? '<span class="mini-arrow">→</span>' : '';
+      const isFinal = i === seq.length - 1;
+      const style = item.mono ? 'filter:grayscale(1) opacity(0.42)' : '';
+      return `${arrow}<img class="mini-stage-icon ${isFinal ? 'final' : ''}" src="${item.src}" style="${style}" title="${item.label}" alt="${item.label}">`;
+    }).join('');
+    document.getElementById('envSequenceText').innerHTML =
+      `Continuous 1-time sweep for <strong>${proto.env}</strong>: <code>${seq.map(c => CHANNEL_ICONS[c].label).join(' → ')}</code> — zero cuts, zero loop.`;
+  }
+
+  document.querySelectorAll('[data-ext-rt]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-ext-rt]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      proto.rtPhase = Number(btn.dataset.extRt);
+      proto.step = 'runtime';
+      proto.termSheet = null;
+      syncNav();
+      renderLive();
+    });
+  });
+
+  document.getElementById('btnExtNextTool').addEventListener('click', () => {
+    proto.activeQueueIdx = (proto.activeQueueIdx + 1) % QUEUE_ITEMS.length;
+    if (proto.step !== 'toolsProg' && proto.step !== 'downloads') {
+      proto.step = 'toolsProg';
+      syncNav();
+    }
+    if (proto.termSheet) proto.termSheet = makeSheetData('tools');
+    renderLive();
+  });
+
+  document.querySelectorAll('[data-step]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      proto.termSheet = null;
+      proto.step = btn.dataset.step;
+      syncNav();
+      renderLive();
+      if (proto.step === 'splash' || proto.step === 'runtime') playSmoothReveal();
+    });
+  });
+
+  document.querySelectorAll('[data-env]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-env]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      proto.env = btn.dataset.env;
+      syncEnvPreview();
+      renderLive();
+      renderBoards();
+      playSmoothReveal();
+    });
+  });
+
+  document.getElementById('btnReplay').addEventListener('click', () => {
+    playSmoothReveal();
+  });
+
+  document.getElementById('revealScrub').addEventListener('input', (e) => {
+    if (revealRaf) { cancelAnimationFrame(revealRaf); revealRaf = null; }
+    applyRevealAt(Number(e.target.value) / 1000);
+  });
+
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const t = btn.dataset.setTheme;
+      if (t === 'dark') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', t);
+    });
+  });
+
+  document.querySelectorAll('[data-accent]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-accent]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.documentElement.style.setProperty('--accent', btn.dataset.accent);
+    });
+  });
+
+  syncEnvPreview();
+  renderLive();
+  renderBoards();
+  playSmoothReveal();
+})();
+</script>
+</body>
+</html>

@@ -10,6 +10,8 @@ import dev.icode.mobile.domain.notices.TerminalNotices
 import dev.icode.mobile.domain.TerminalSettings
 import dev.icode.mobile.domain.TerminalSnapshot
 import dev.icode.mobile.domain.ICodeEffect
+import java.io.File
+import java.io.FileOutputStream
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -86,6 +90,8 @@ internal class TerminalCoordinator(
     private val openWorkspaceTerminal: suspend (location: String) -> Unit,
     /** A command that ran in the open workspace may have written to it. */
     private val workspaceChanged: () -> Unit,
+    /** Host rootfs path for live output logs followed in dedicated Terminal tabs. */
+    private val rootfs: () -> File? = { null },
     /** Sessions are confined to the main thread. */
     private val main: CoroutineContext = Dispatchers.Main.immediate,
 ) {
@@ -93,6 +99,28 @@ internal class TerminalCoordinator(
     fun follow(scope: CoroutineScope, settings: Flow<TerminalSettings>) {
         scope.launch {
             terminals.snapshot.collect { terminal -> stateHolder.update { it.copy(terminal = terminal) } }
+        }
+        scope.launch(Dispatchers.IO) {
+            var written = 0
+            stateHolder.snapshot.map { it.gitOperation.transcript }.distinctUntilChanged().collect { lines ->
+                val root = rootfs() ?: return@collect
+                val hasFollower = terminals.snapshot.value.sessions.any { it.follows == GIT_OUTPUT_KEY && it.isRunning }
+                if (!hasFollower) {
+                    written = 0
+                    return@collect
+                }
+                val file = File(root, GIT_LOG_PATH.removePrefix("/"))
+                runCatching {
+                    file.parentFile?.mkdirs()
+                    if (lines.size < written || written == 0) {
+                        file.writeText(lines.joinToString("\n") + if (lines.isNotEmpty()) "\n" else "", Charsets.UTF_8)
+                    } else if (lines.size > written) {
+                        val delta = lines.subList(written, lines.size).joinToString("\n") + "\n"
+                        FileOutputStream(file, true).use { it.write(delta.toByteArray(Charsets.UTF_8)) }
+                    }
+                    written = lines.size
+                }
+            }
         }
         // A tab closes when its shell exits. A clean exit needs no comment; any
         // other code is said once, so a shell that failed on its own is not silent.
@@ -195,6 +223,40 @@ internal class TerminalCoordinator(
         val id = terminals.follow(FollowedOutput(process.id, process.name, process.workspace, log))
             ?: return stateHolder.tell(TerminalNotices.outputNotShown(process.name, process.workspace?.let(::placeOf) ?: NoticePlace(NoticePlaces.RUNTIME)))
         show(id)
+    }
+
+    /**
+     * Opens [key]'s live or captured output (e.g. Runtime Tools, Git Clone/Sync, Runtime log) in its
+     * own dedicated tab on the Terminal panel (`tail -F`), selecting that exact session.
+     */
+    suspend fun openOutputTab(key: String, title: String, lines: List<String>) {
+        if (!runtimeInstalled()) return stateHolder.tell(TerminalNotices.needsRuntime())
+        val safeKey = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val guestLog = when (key) {
+            ToolRuns.OUTPUT_KEY -> ToolRuns.GUEST_LOG_PATH
+            GIT_OUTPUT_KEY -> GIT_LOG_PATH
+            else -> "/tmp/icode/output-$safeKey.log"
+        }
+        withContext(Dispatchers.IO) {
+            rootfs()?.let { root ->
+                val hostFile = File(root, guestLog.removePrefix("/"))
+                if (key != ToolRuns.OUTPUT_KEY || !hostFile.isFile) {
+                    runCatching {
+                        hostFile.parentFile?.mkdirs()
+                        val body = lines.ifEmpty { listOf("Waiting for output…") }.joinToString("\n") + "\n"
+                        hostFile.writeText(body, Charsets.UTF_8)
+                    }
+                }
+            }
+        }
+        val id = terminals.follow(FollowedOutput(key, title, workspaceHostPath = null, log = guestLog))
+            ?: return stateHolder.tell(TerminalNotices.outputNotShown(title, NoticePlace(NoticePlaces.RUNTIME)))
+        show(id)
+    }
+
+    private companion object {
+        const val GIT_OUTPUT_KEY = "git"
+        const val GIT_LOG_PATH = "/tmp/icode/output-git.log"
     }
 
     /**

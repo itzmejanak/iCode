@@ -1,84 +1,100 @@
 package dev.icode.mobile.ui.screens.entry
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.icode.mobile.designsystem.Divider
 import dev.icode.mobile.designsystem.IcodeActionBar
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.IconBadge
 import dev.icode.mobile.designsystem.PageHeading
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.SystemPermission
 
-/** What iCode says when it asks for a permission: why, what the user keeps control of. */
-private class PermissionStep(
+private data class PermissionPoint(val icon: ImageVector, val text: String)
+
+private data class PermissionStep(
+    val icon: ImageVector,
     val title: String,
     val description: String,
-    val reasons: List<String>,
+    val points: List<PermissionPoint>,
     val allowLabel: String,
 )
 
 private fun stepOf(permission: SystemPermission): PermissionStep = when (permission) {
     SystemPermission.Notifications -> PermissionStep(
-        title = "Notifications",
-        description = "Terminal sessions keep running after you leave iCode. Android asks whether iCode may show them in the notification drawer.",
-        reasons = listOf(
-            "Each running session has its own notification: its name, its workspace and what it is running.",
-            "Exit a session, or keep the phone awake for it, right from its notification.",
-            "Tapping a notification opens that exact terminal.",
-            "Sessions run either way. Without this, Android lists them only in its Task Manager.",
+        icon = Icons.Outlined.Notifications,
+        title = "Terminal notifications",
+        description = "Keep downloads and running terminals reachable when you switch apps.",
+        points = listOf(
+            PermissionPoint(Icons.AutoMirrored.Outlined.ArrowForward, "Tap a notification to jump straight to Downloads or Terminal"),
+            PermissionPoint(Icons.Outlined.Tune, "Keep awake or cancel active runs from the shade"),
+            PermissionPoint(Icons.Outlined.CheckCircle, "Optional — everything still works without this"),
         ),
         allowLabel = "Allow Notifications",
     )
     SystemPermission.Battery -> PermissionStep(
-        title = "Battery Optimization",
-        description = "While the phone is idle, battery optimization cuts apps off from the network and lets the processor sleep. Exempting iCode lets long commands such as installs, builds and servers keep going.",
-        reasons = listOf(
-            "Running sessions keep their network access while the phone is idle.",
-            "A session you keep awake from its notification can hold the processor awake.",
-            "Some phone makers pause background apps on their own; this setting does not change that.",
-            "You remain in control. Change it at any time in Terminal Settings.",
+        icon = Icons.Outlined.BatteryChargingFull,
+        title = "Background runs",
+        description = "Prevent Android from pausing installs, builds, and servers while idle.",
+        points = listOf(
+            PermissionPoint(Icons.Outlined.Wifi, "Keeps downloads and network active when locked"),
+            PermissionPoint(Icons.Outlined.BatteryChargingFull, "Lets Keep Awake hold CPU for long installs"),
+            PermissionPoint(Icons.Outlined.Tune, "Change anytime in Terminal Settings"),
         ),
         allowLabel = "Allow Background Use",
     )
     SystemPermission.Storage -> PermissionStep(
+        icon = Icons.Outlined.FolderOpen,
         title = "All Files Access",
-        description = "Shared is your phone's storage, the files other apps see. Android asks whether iCode may read and change them.",
-        reasons = listOf(
-            "Browse phone storage in iCode's file explorer, beside your workspaces.",
-            "Copy or move files and folders between phone storage and iCode's own storage.",
-            "iCode changes phone storage only when you paste, rename, delete or create something there.",
-            "Your workspaces never need this: they live in iCode's own storage.",
-            "You remain in control. Change it at any time in Storage Settings.",
+        description = "Read and edit files on shared phone storage beside your workspaces.",
+        points = listOf(
+            PermissionPoint(Icons.Outlined.FolderOpen, "Browse phone storage directly in iCode's explorer"),
+            PermissionPoint(Icons.AutoMirrored.Outlined.ArrowForward, "Copy or move folders between phone storage and workspaces"),
+            PermissionPoint(Icons.Outlined.Tune, "Workspaces work without this — change anytime in Storage Settings"),
         ),
         allowLabel = "Allow Access",
     )
     SystemPermission.InstallApps -> PermissionStep(
-        title = "Install Unknown Apps",
-        description = "Build & Run installs the app it built on this phone, as Android Studio does on a device. Android asks whether iCode may install apps.",
-        reasons = listOf(
-            "Android shows its own confirmation before each app is installed or updated.",
-            "iCode installs only an app you build with Build & Run, or the assistant does when you approve it.",
-            "The app is installed as any other: uninstall it from Android's settings.",
-            "You remain in control. Change it at any time in Android's settings for iCode.",
+        icon = Icons.Outlined.SystemUpdate,
+        title = "Install apps",
+        description = "Let Build & Run and in-app updates hand verified APKs to Android's installer.",
+        points = listOf(
+            PermissionPoint(Icons.Outlined.Security, "Android always shows its own confirmation before installing"),
+            PermissionPoint(Icons.Outlined.CheckCircle, "Only installs apps you build or updates you approve"),
+            PermissionPoint(Icons.Outlined.Tune, "Change anytime in Android's settings for iCode"),
         ),
         allowLabel = "Allow Installs",
     )
 }
 
-/**
- * [permission]'s explanation and its two answers, where a feature asks for it in its own page (the
- * file explorer's Shared asks for All Files Access, the Run tab for installing apps).
- */
+/** In-page explanation and actions where a feature asks for [permission] directly. */
 @Composable
 internal fun PermissionExplanation(
     permission: SystemPermission,
@@ -93,33 +109,39 @@ internal fun PermissionExplanation(
     }
 }
 
-/** Why iCode asks for [permission], and what the user keeps control of: one text, wherever it is asked. */
+/** Clean icon mark + short heading + 3 scannable hairline rows. */
 @Composable
 internal fun PermissionReasons(permission: SystemPermission, modifier: Modifier = Modifier) {
     val step = stepOf(permission)
-    Column(modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space5)) {
+        Box(
+            modifier = Modifier
+                .size(IcodeSizes.MarkMd)
+                .clip(IcodeShapes.Small)
+                .background(IcodeColors.SurfaceElevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(step.icon, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconLg))
+        }
         PageHeading(title = step.title, description = step.description)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            step.reasons.forEachIndexed { index, text ->
+        Column(Modifier.fillMaxWidth()) {
+            step.points.forEach { point ->
+                Divider()
                 Row(
-                    Modifier.padding(vertical = IcodeSpacing.Space2),
-                    horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space4),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = IcodeSpacing.Space3),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
                 ) {
-                    IconBadge(
-                        text = "${index + 1}",
-                        tint = IcodeColors.Accent,
-                        size = IcodeSizes.IconXl,
-                        background = IcodeColors.SurfaceElevated,
-                        style = IcodeType.MonoSmall,
-                    )
-                    Text(text, modifier = Modifier.weight(1f), style = IcodeType.Body)
+                    Icon(point.icon, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
+                    Text(point.text, modifier = Modifier.weight(1f), style = IcodeType.Body)
                 }
             }
+            Divider()
         }
     }
 }
 
-/** [permission]'s two answers in a setup page's bar, as onboarding asks: Not Now, or Android's own prompt. */
+/** Onboarding setup bar: Not Now and Allow. */
 @Composable
 internal fun PermissionBar(permission: SystemPermission, onAllow: () -> Unit, onNotNow: () -> Unit) {
     IcodeActionBar(title = null) {

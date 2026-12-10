@@ -12,9 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodeSetupPage
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.OnboardingRoute
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -26,14 +26,7 @@ private val stepsSaver = listSaver<List<SystemPermission>, String>(
 )
 
 /**
- * The permissions onboarding asks for, one at a time on this one screen. Both are optional:
- * workspaces live in iCode's own storage and need none; All Files Access is asked where the file
- * explorer's Shared needs it, in the same words ([PermissionReasons]).
- *
- * The steps are fixed when the screen opens, so answering one does not
- * reshuffle the rest, and the position survives the trip to Android's own
- * prompt. A step moves on when that prompt closes, whatever the answer, or on
- * "Not Now".
+ * The optional permissions onboarding asks for, one at a time on this screen.
  */
 @Composable
 fun PermissionScreen(actions: NavigationActions) {
@@ -56,6 +49,7 @@ fun PermissionScreen(actions: NavigationActions) {
     }
     IcodeSetupPage(
         stage = if (steps.size > 1) "Permissions · Step ${position + 1} of ${steps.size}" else "Permissions",
+        stepIndex = 2,
         bar = {
             PermissionBar(
                 current,

@@ -140,7 +140,7 @@ class RuntimePackageInstallerTest {
     )
 
     @Test fun `an installed tool needs no apt`() = runBlocking {
-        val apt = FakeApt().apply { installed += "git" }
+        val apt = FakeApt().apply { installed += setOf("git", "ca-certificates") }
         assertEquals(RuntimePackageInstaller.Outcome.Ready, apt.installer().ensure(RuntimeTools.Git))
         assertEquals(emptyList<String>(), calls)
     }
@@ -164,7 +164,7 @@ class RuntimePackageInstallerTest {
         val installer = FakeApt(listsFresh = false).installer()
         assertEquals(RuntimePackageInstaller.Outcome.Ready, installer.ensure(RuntimeTools.Git))
         assertEquals(
-            listOf("apt-get install -d -y --no-install-recommends git", "apt-get update") + installOf("git"),
+            listOf("apt-get install -d -y --no-install-recommends git ca-certificates", "apt-get update") + installOf("git ca-certificates"),
             calls,
         )
     }
@@ -195,7 +195,7 @@ class RuntimePackageInstallerTest {
         delay(100)
         apt.downloadGate!!.complete(Unit)
         assertEquals(List(3) { RuntimePackageInstaller.Outcome.Ready }, withTimeout(2_000) { requests.awaitAll() })
-        assertEquals(installOf("git"), calls)
+        assertEquals(installOf("git ca-certificates"), calls)
     }
 
     @Test fun `different tools never run apt at the same time`() = runBlocking {
@@ -255,7 +255,7 @@ class RuntimePackageInstallerTest {
         withTimeout(2_000) { while (installer.work.value?.progress?.total == null) delay(5) }
         installer.cancel()
         assertEquals(RuntimePackageInstaller.Outcome.Cancelled, withTimeout(2_000) { outcome.await() })
-        assertEquals(listOf("apt-get install -d -y --no-install-recommends git"), calls)
+        assertEquals(listOf("apt-get install -d -y --no-install-recommends git ca-certificates"), calls)
         assertFalse("git" in apt.installed)
         assertNull(installer.work.value)
     }
@@ -277,9 +277,9 @@ class RuntimePackageInstallerTest {
             auto += "libcurl4t64"
         }
         val installer = apt.installer()
-        val plan = RuntimeToolRules.plan(setOf("git"), RuntimeInventory(apt.installed.toSet()))
+        val plan = RuntimeToolRules.plan(setOf("ripgrep"), RuntimeInventory(apt.installed.toSet()))
         assertEquals(RuntimePackageInstaller.Outcome.Ready, installer.apply(plan, emptySet()))
-        assertEquals(setOf("git"), apt.installed.toSet())
+        assertEquals(setOf("ripgrep"), apt.installed.toSet())
         assertTrue(calls.contains("apt-get remove -y ca-certificates curl libcurl4t64"))
         assertNull(installer.work.value)
     }
@@ -317,13 +317,13 @@ class RuntimePackageInstallerTest {
     }
 
     @Test fun `measuring reads what each tool would download, reading the lists once when apt has none`() = runBlocking {
-        val apt = FakeApt(listsFresh = false).apply { installed += "git" }
+        val apt = FakeApt(listsFresh = false).apply { installed += setOf("git", "ca-certificates") }
         var listsSaid = 0
         val (sizes, failure) = apt.installer().measured(listOf(RuntimeTools.Git, RuntimeTools.Ripgrep, RuntimeTools.Curl)) { listsSaid++ }
         assertNull(failure)
         assertEquals(emptyMap<String, Long>(), sizes.getValue("git").archives)
         assertEquals(mapOf("ripgrep_1_arm64.deb" to 1000L), sizes.getValue("ripgrep").archives)
-        assertEquals(2, sizes.getValue("curl").archives.size)
+        assertEquals(1, sizes.getValue("curl").archives.size)
         assertEquals(1, calls.count { it == "apt-get update" })
         assertEquals("the page is told once", 1, listsSaid)
     }
@@ -348,7 +348,7 @@ class RuntimePackageInstallerTest {
     }
 
     @Test fun `an install never waits for sizes, and they stop once it begins`() = runBlocking {
-        val apt = FakeApt(available = setOf("git", "a", "b", "c", "d")).apply {
+        val apt = FakeApt(available = setOf("git", "ca-certificates", "a", "b", "c", "d")).apply {
             printGate = CompletableDeferred()
             installGate = CompletableDeferred()
         }

@@ -9,6 +9,7 @@ import dev.icode.mobile.data.notify.NotificationLink
 import dev.icode.mobile.data.runtime.RuntimeForegroundService
 import dev.icode.mobile.data.runtime.TerminalNotifications
 import dev.icode.mobile.domain.BackgroundItem
+import dev.icode.mobile.domain.BackgroundPlace
 
 /**
  * Background work in the notification drawer (docs/runtime-and-terminal.md), as the reference
@@ -79,6 +80,9 @@ internal class WorkNotifications(private val shade: IcodeNotifications) {
         // Counting, or a step with no measure: the bar sweeps, as the sheet's does. What runs until stopped has none.
         if (item.progresses) builder.setProgress(PROGRESS_MAX, ((fraction ?: 0f) * PROGRESS_MAX).toInt(), fraction == null)
         if (item.cancel != null) builder.addAction(shade.action(item.cancelLabel, cancel(item)))
+        if (item.place in DOWNLOAD_PLACES) {
+            builder.addAction(shade.action("Downloads", shade.open(NotificationLink.Work(BackgroundPlace.Downloads))))
+        }
         return builder.build()
     }
 
@@ -99,5 +103,11 @@ internal class WorkNotifications(private val shade: IcodeNotifications) {
 
     private companion object {
         const val PROGRESS_MAX = 1000
+        val DOWNLOAD_PLACES = setOf(
+            BackgroundPlace.Runtime,
+            BackgroundPlace.RuntimeTools,
+            BackgroundPlace.Clone,
+            BackgroundPlace.Downloads,
+        )
     }
 }

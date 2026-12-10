@@ -189,9 +189,11 @@ fun TerminalScreen(actions: NavigationActions) {
                     // The bar keeps to the foot of the panel, whatever stands above it.
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when {
-                            !runtimeReady -> RuntimeGate(state.runtime) {
-                                actions.navigate(Route.RuntimeInstalling)
-                            }
+                            !runtimeReady -> RuntimeGate(
+                                runtime = state.runtime,
+                                onInstall = { actions.navigate(Route.RuntimeInstalling) },
+                                onOpenDownloads = { actions.navigate(Route.Downloads) },
+                            )
                             session == null -> EmptyState(
                                 title = "No terminal sessions",
                                 description = "Use + in the header to open a shell in this workspace.",

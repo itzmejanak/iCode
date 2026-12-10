@@ -4,6 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,8 +17,8 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeActionBar
+import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSetupPage
 import dev.icode.mobile.designsystem.IcodeTopBar
@@ -22,24 +27,28 @@ import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.RuntimeToolAction
 import dev.icode.mobile.domain.RuntimeToolPlan
 import dev.icode.mobile.domain.RuntimeToolRules
 import dev.icode.mobile.domain.RuntimeToolStep
 import dev.icode.mobile.domain.RuntimeToolTree
+import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.RuntimeToolsState
+import dev.icode.mobile.domain.percentOf
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.OnboardingRoute
+import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.TerminalOutputBar
+import dev.icode.mobile.ui.TerminalOutputSheet
 
 /**
- * The Linux runtime's tools (docs/runtime-and-terminal.md), as Android Studio sets up its SDK.
- * Offered once after a runtime is built, **Set Up Tools**: Install Type (Standard or Custom), Select
- * Tools (Custom only), Verify Settings, the install, Finish. From Settings, **Runtime Tools**, the SDK
- * Manager: what is installed is ticked; tick to add, untick to remove, Apply, Confirm Changes. A tool
- * with a licence adds the License Agreement last (docs/runtime-and-terminal.md). While the
- * run goes the page is its progress; Run in Background leaves it to its notification.
+ * Runtime tools wizard (Set Up Tools during onboarding) and SDK Manager (from Settings).
+ *
+ * Installs progress 1-by-1 with the active tool highlighted in a Calm Glass Wash liquid card and
+ * full live output available in the slide-up [TerminalOutputSheet].
  */
 @Composable
 fun RuntimeToolsScreen(actions: NavigationActions) {
@@ -47,17 +56,14 @@ fun RuntimeToolsScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
     val tools = state.runtimeTools
     val installed = tools.installed
-    // Decided on arrival: answering the offer ends it, and the page must not change what it is meanwhile.
     val setup by rememberSaveable { mutableStateOf(tools.offerPending) }
     var custom by rememberSaveable { mutableStateOf(false) }
     var chosen by rememberSaveable(stateSaver = ChoiceSaver) { mutableStateOf<Set<String>?>(null) }
-    // Select Tools' open rows, by id: those with a ticked tool beneath them when the page opens, then the user's.
     var open by rememberSaveable(stateSaver = ChoiceSaver) { mutableStateOf<Set<String>?>(null) }
-    // The licences accepted on the License Agreement, by id.
     var accepted by rememberSaveable(stateSaver = ChoiceSaver) { mutableStateOf<Set<String>?>(null) }
     var stepIndex by rememberSaveable { mutableStateOf(0) }
-    // What this page asked apt for, by name: said as done once the plan is empty.
     var applied by rememberSaveable(stateSaver = AppliedSaver) { mutableStateOf<Applied?>(null) }
+    var showTerminal by rememberSaveable { mutableStateOf(false) }
 
     val initial = installed?.let(RuntimeToolRules::initialChoice).orEmpty()
     val choice = if (setup && !custom) initial else chosen ?: initial
@@ -93,9 +99,8 @@ fun RuntimeToolsScreen(actions: NavigationActions) {
     val page: @Composable ColumnScope.() -> Unit = {
         IcodePageColumn(Modifier.weight(1f)) {
             when {
-                work != null -> ToolProgress(work)
+                work != null -> ToolProgressQueue(work)
                 done -> applied?.let { ToolsApplied(it) }
-                // Asked, and apt has not published its run yet.
                 applied != null -> ToolsStarting(tools.measuring)
                 else -> {
                     val heading = headingOf(step, setup)
@@ -114,86 +119,128 @@ fun RuntimeToolsScreen(actions: NavigationActions) {
             }
         }
     }
+
     val bar: @Composable () -> Unit = {
-        when {
-            work?.failure != null -> IcodeActionBar(title = null) {
-                SecondaryButton("Back", {
-                    applied = null
-                    gateway.dispatch(ICodeIntent.DismissRuntimeTools)
-                })
-                PrimaryButton("Retry", { plan?.let(::apply) }, enabled = plan?.isEmpty == false)
+        Column(Modifier.fillMaxWidth()) {
+            if (work != null) {
+                TerminalOutputBar(
+                    liveLine = work.failure ?: work.log.lastOrNull() ?: listOfNotNull(work.step, work.item).joinToString(" · "),
+                    onClick = { showTerminal = true },
+                    label = if (work.failure != null) "Logs" else "Terminal",
+                    error = work.failure != null,
+                )
             }
-            work != null || (applied != null && !done) -> {
-                // A step that can't be stopped says why in Cancel's place.
-                val unstoppable = work?.takeUnless { it.cancellable }
-                IcodeActionBar(
-                    title = unstoppable?.let { if (it.setup == null) "Packages being set up can't be stopped" else "This step can't be stopped" },
-                    caption = unstoppable?.let { if (it.setup == null) "dpkg would be left half done." else "It would be left half done." },
-                ) {
-                    if (unstoppable == null) {
-                        SecondaryButton("Cancel", { gateway.dispatch(ICodeIntent.CancelRuntimeTools) }, enabled = work?.cancellable == true)
-                    }
-                    PrimaryButton("Run in Background", ::leave)
+            when {
+                work?.failure != null -> IcodeActionBar(title = null) {
+                    SecondaryButton("Back", {
+                        applied = null
+                        gateway.dispatch(ICodeIntent.DismissRuntimeTools)
+                    })
+                    PrimaryButton("Retry", { plan?.let(::apply) }, enabled = plan?.isEmpty == false)
                 }
-            }
-            done -> IcodeActionBar(title = null) {
-                PrimaryButton(if (setup) "Finish" else "Done", {
-                    applied = null
-                    stepIndex = 0
-                    if (setup) leave()
-                })
-            }
-            else -> StepBar(
-                step,
-                last = stepIndex >= steps.lastIndex,
-                setup = setup,
-                plan = plan,
-                accepted = plan?.licences.orEmpty().all { it in accepted.orEmpty() },
-                tools = tools,
-                availableBytes = state.storage?.availableBytes,
-                onBack = ::back,
-                onSkip = ::finish,
-            ) {
-                when {
-                    stepIndex < steps.lastIndex -> stepIndex++
-                    plan == null -> Unit
-                    plan.isEmpty -> finish()
-                    else -> apply(plan)
+                work != null || (applied != null && !done) -> {
+                    val unstoppable = work?.takeUnless { it.cancellable }
+                    IcodeActionBar(
+                        title = unstoppable?.let { if (it.setup == null) "Packages being set up can't be stopped" else "This step can't be stopped" },
+                        caption = unstoppable?.let { if (it.setup == null) "dpkg would be left half done." else "It would be left half done." },
+                    ) {
+                        if (unstoppable == null) {
+                            SecondaryButton("Cancel", { gateway.dispatch(ICodeIntent.CancelRuntimeTools) }, enabled = work?.cancellable == true)
+                        }
+                        PrimaryButton("Run in Background", ::leave)
+                    }
+                }
+                done -> IcodeActionBar(title = null) {
+                    PrimaryButton(if (setup) "Finish" else "Done", {
+                        applied = null
+                        stepIndex = 0
+                        if (setup) leave()
+                    })
+                }
+                else -> StepBar(
+                    step = step,
+                    last = stepIndex >= steps.lastIndex,
+                    setup = setup,
+                    plan = plan,
+                    accepted = plan?.licences.orEmpty().all { it in accepted.orEmpty() },
+                    tools = tools,
+                    availableBytes = state.storage?.availableBytes,
+                    onBack = ::back,
+                    onSkip = ::finish,
+                ) {
+                    when {
+                        stepIndex < steps.lastIndex -> stepIndex++
+                        plan == null -> Unit
+                        plan.isEmpty -> finish()
+                        else -> apply(plan)
+                    }
                 }
             }
         }
     }
+
     if (setup) {
-        IcodeSetupPage("Set Up Tools · Step ${if (atStep) stepIndex + 1 else steps.size} of ${steps.size}", bar, content = page)
+        IcodeSetupPage(
+            stage = "Set Up Tools",
+            stepIndex = 1,
+            stepError = work?.failure != null,
+            bar = bar,
+            content = page,
+        )
     } else {
+        val topTitle = work?.let { if (it.action == RuntimeToolAction.Install) "Installing Tools" else "Removing Tools" } ?: "Runtime Tools"
+        val topSubtitle = work?.let(::workSubtitle) ?: "Ubuntu 24.04 · ${RuntimeTools.all.count(tools::isInstalled)} installed"
         Column(Modifier.fillMaxSize()) {
-            IcodeTopBar("Runtime Tools", subtitle = "Linux runtime · Ubuntu 24.04", onBack = { if (atStep) back() else leave() })
+            IcodeTopBar(
+                title = topTitle,
+                subtitle = topSubtitle,
+                onBack = { if (atStep) back() else leave() },
+                actions = {
+                    if (atStep) {
+                        IconButton(onClick = { actions.navigate(Route.Downloads) }) {
+                            Icon(Icons.Outlined.Download, contentDescription = "Downloads", tint = IcodeColors.TextSecondary)
+                        }
+                    }
+                },
+            )
             page()
             bar()
         }
     }
+
+    if (showTerminal && work != null) {
+        val logLines = work.log.ifEmpty { listOf(work.step) }
+        TerminalOutputSheet(
+            title = work.headline,
+            subtitle = "Ubuntu 24.04 · Package Installer",
+            lines = logLines,
+            onClose = { showTerminal = false },
+            onOpenTerminal = if (state.runtimeHealthy) {
+                { gateway.dispatch(ICodeIntent.OpenOutputInTerminal("runtime-tools", work.headline, logLines)) }
+            } else {
+                null
+            },
+        )
+    }
 }
 
-/** Each step's title and what it asks, as Android Studio's wizard words them. */
-private fun headingOf(step: RuntimeToolStep, setup: Boolean): Pair<String, String> = when (step) {
-    RuntimeToolStep.InstallType -> "Install Type" to
-        "Choose how the Linux runtime gets its tools. Change them any time in ${RuntimeTools.PAGE}."
-    RuntimeToolStep.Select -> "Select Tools" to
-        if (setup) "Tick each tool to install." else "Ticked tools are installed. Tick to add one, untick to remove it."
-    RuntimeToolStep.Verify -> if (setup) {
-        "Verify Settings" to "This is what will be installed. Go back to change it."
-    } else {
-        "Confirm Changes" to "This is what will change. Go back to change it."
+private fun workSubtitle(work: RuntimeToolWork): String {
+    if (work.failure != null) return "Stopped · Tap Logs below"
+    val parts = buildList {
+        if (work.tools.size > 1) add("${work.activeIndex + 1} of ${work.tools.size}")
+        work.overallFraction?.let { add(percentOf(it)) }
+        add("Safe to run in background")
     }
+    return parts.joinToString(" · ")
+}
+
+private fun headingOf(step: RuntimeToolStep, setup: Boolean): Pair<String, String> = when (step) {
+    RuntimeToolStep.InstallType -> "Choose your tools" to "Add or remove developer tools anytime in ${RuntimeTools.PAGE}."
+    RuntimeToolStep.Select -> "Select tools" to if (setup) "Tick each tool to install." else "Ticked tools are installed. Tick to add, untick to remove."
+    RuntimeToolStep.Verify -> if (setup) "Verify settings" to "This is what will be installed." else "Confirm changes" to "This is what will change."
     RuntimeToolStep.Licence -> "License Agreement" to "Read each licence, then accept it to install."
 }
 
-/**
- * The bar of a step: what it costs, the free space under it (or why a size could not be measured),
- * then Back (Skip, on the first step of Set Up Tools) and the way on — Next, then on the [last] step
- * Install, Apply, or Finish when there is nothing to do; the License Agreement's only once each
- * licence is [accepted].
- */
 @Composable
 private fun StepBar(
     step: RuntimeToolStep,
@@ -209,14 +256,12 @@ private fun StepBar(
 ) {
     val first = step == RuntimeToolStep.InstallType || (!setup && step == RuntimeToolStep.Select)
     val forward = when {
-        // Runtime Tools' list moves on as Android Studio's SDK Manager does: Apply, then a confirmation.
         !last -> if (setup || step != RuntimeToolStep.Select) "Next" else "Apply"
         plan == null || plan.isEmpty -> "Finish"
         plan.remove.isEmpty() -> "Install"
         plan.install.isEmpty() -> "Remove"
         else -> "Apply"
     }
-    // Runtime Tools moves on only with something to change; Set Up Tools may finish with nothing.
     val enabled = plan != null && (setup || step != RuntimeToolStep.Select || !plan.isEmpty) &&
         (step != RuntimeToolStep.Licence || accepted)
     IcodeActionBar(
@@ -232,7 +277,6 @@ private fun StepBar(
     }
 }
 
-/** What Apply asked apt for, by name, for its Done page. */
 internal data class Applied(val installed: List<String>, val removed: List<String>)
 
 private val AppliedSaver = Saver<Applied?, ArrayList<ArrayList<String>>>(
@@ -240,15 +284,12 @@ private val AppliedSaver = Saver<Applied?, ArrayList<ArrayList<String>>>(
     restore = { saved -> Applied(saved[0], saved[1]) },
 )
 
-/** A Custom choice survives the page being recreated. */
 private val ChoiceSaver = Saver<Set<String>?, ArrayList<String>>(
-    save = { choice -> choice?.let(::ArrayList) },
+    save = { choice -> choice?.let { ArrayList(it) } },
     restore = { saved -> saved.toSet() },
 )
 
-/** "Git, SSH client and ripgrep". */
 internal fun spoken(names: List<String>): String =
     if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
 
-/** Standard's tools by name, as its option says them. */
 internal val STANDARD_NAMES: String = spoken(RuntimeTools.all.filter { it.id in RuntimeTools.standard }.map { it.name })

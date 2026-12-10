@@ -108,7 +108,7 @@ internal class TerminalSessionManager private constructor(
         }
 
     override suspend fun follow(output: FollowedOutput): String? =
-        openOr({ entries.values.firstOrNull { it.follows == output.key && it.state.isRunning }?.also { publish(selectedId = it.id) }?.id }) {
+        openOr({ entries.values.firstOrNull { it.follows == output.key && it.state.isRunning }?.also { it.state = it.state.copy(title = output.title); publish(selectedId = it.id) }?.id }) {
             TerminalLaunch.following(layout, settings, output)
         }
 

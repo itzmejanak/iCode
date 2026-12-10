@@ -38,7 +38,7 @@ object RuntimeTools {
     const val PAGE = "Settings › Runtime Environment › Runtime Tools"
 
     val Git = RuntimeTool(
-        "git", "Git", "Version control", "Source Control, Clone, Pull and Push", listOf("git"), recommended = true,
+        "git", "Git", "Version control", "Source Control, Clone, Pull and Push", listOf("git", "ca-certificates"), recommended = true,
     )
     val SshClient = RuntimeTool(
         "ssh-client", "SSH client", "OpenSSH: ssh, scp and ssh-keygen", "SSH keys and git@ remotes",
@@ -81,7 +81,7 @@ object RuntimeTools {
     val ndks: Map<String, RuntimeTool> = ndkRevisions.associate { it.revision to ndk(it) }
 
     val Curl = RuntimeTool("curl", "curl", "Downloads over HTTP and HTTPS", null, listOf("curl", "ca-certificates"))
-    val Python = RuntimeTool("python", "Python 3", "The interpreter, pip and venv", null, listOf("python3", "python3-pip", "python3-venv"))
+    val Python = RuntimeTool("python", "Python 3", "The interpreter, pip and venv", null, listOf("python3", "python3-pip", "python3-venv", "ca-certificates"))
     val BuildTools = RuntimeTool(
         "build-tools", "Build tools", "gcc, g++ and make: native npm and pip modules compile with them", null,
         listOf("build-essential"),

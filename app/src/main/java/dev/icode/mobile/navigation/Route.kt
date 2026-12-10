@@ -36,6 +36,8 @@ enum class Route(
     LauncherEmpty("3:202", "Launcher empty", RouteGroup.ENTRY, leavesWorkspace = true),
     // Owner's request (2026-09-25): notices move off the launcher onto their own page.
     Notifications(null, "Notifications", RouteGroup.ENTRY),
+    // Unified Downloads page: active runtime, tools, app updates, Git transfers and background tasks.
+    Downloads(null, "Downloads", RouteGroup.ENTRY),
     // Owner's request (2026-09-30): choose the runtime's tools, as Android Studio's setup does
     // (docs/runtime-and-terminal.md).
     RuntimeTools(null, "Runtime tools", RouteGroup.ENTRY),

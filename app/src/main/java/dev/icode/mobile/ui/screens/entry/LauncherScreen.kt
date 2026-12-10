@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -48,6 +49,7 @@ import dev.icode.mobile.designsystem.IcodeWatermark
 import dev.icode.mobile.designsystem.SectionLabel
 import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.designsystem.floor
+import dev.icode.mobile.domain.DownloadsRules
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.ToolBadges
@@ -195,6 +197,14 @@ private fun HomeStatusBar(state: ICodeSnapshot, actions: NavigationActions) {
         StatusTool(WorkspaceTool.Terminal, state) { actions.openPanel(ToolPanelTab.Terminal) }
         // Both open outside the workspace: Terminal's tabs and the Assistant's chats start in `$HOME` (docs/design-and-navigation.md).
         StatusTool(WorkspaceTool.Assistant, state) { actions.navigate(Route.Assistant) }
+        val activeDownloads = DownloadsRules.activeCount(state)
+        IcodeDockedAction(
+            Icons.Outlined.Download,
+            description = if (activeDownloads > 0) "Downloads, $activeDownloads active" else "Downloads",
+            tint = if (activeDownloads > 0) IcodeColors.Accent else IcodeColors.TextSecondary,
+            onClick = { actions.navigate(Route.Downloads) },
+            badge = activeDownloads.takeIf { it > 0 },
+        )
         Spacer(Modifier.weight(1f))
         // Unsaved work waiting in Document Recovery keeps the dot until it is resolved.
         val unread = state.notices.any { !it.read } || state.recoverableDrafts.isNotEmpty()

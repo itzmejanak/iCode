@@ -1,7 +1,10 @@
 package dev.icode.mobile.ui.screens.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,15 +37,18 @@ import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeFact
 import dev.icode.mobile.designsystem.IcodeFactGrid
+import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeSpinner
+import dev.icode.mobile.designsystem.IcodeTextButton
 import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.LiquidTone
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.AppLinks
@@ -50,6 +56,7 @@ import dev.icode.mobile.domain.DeviceInfoConsent
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.UpdateCheck
 import dev.icode.mobile.domain.WebIntent
+import dev.icode.mobile.domain.percentOf
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -73,6 +80,8 @@ private fun updateSubtitle(check: UpdateCheck): String = when (check) {
     UpdateCheck.Checking -> CHECKING
     UpdateCheck.UpToDate -> "You're on the latest version"
     is UpdateCheck.Available -> if (check.required) "Update required: ${check.versionName} — tap to download" else "${check.versionName} available — tap to download"
+    is UpdateCheck.Downloading -> "Downloading ${check.versionName} · ${check.transferred}"
+    is UpdateCheck.ReadyToInstall -> "${check.versionName} verified — tap to install"
     is UpdateCheck.Failed -> check.reason
 }
 
@@ -112,19 +121,43 @@ fun AboutScreen(actions: NavigationActions) {
                     IcodeCard(Modifier.fillMaxWidth()) { IcodeFactGrid(build) }
                 }
                 IcodeSection("Diagnostics") {
-                    val update = web.update
-                    SettingRow(
-                        "Check for Updates",
-                        Modifier.fillMaxWidth(),
-                        subtitle = updateSubtitle(update),
-                        leadingIcon = Icons.Outlined.SystemUpdate,
-                        onClick = when (update) {
-                            is UpdateCheck.Available -> ({ uri.openUri(update.downloadUrl) })
-                            UpdateCheck.Checking -> null
-                            else -> ({ gateway.dispatch(WebIntent.CheckForUpdates) })
-                        },
-                        trailing = { if (update == UpdateCheck.Checking) IcodeSpinner() },
-                    )
+                    when (val update = web.update) {
+                        is UpdateCheck.Downloading -> IcodeLiquidCard(progress = update.fraction, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Downloading iCode ${update.versionName}", style = IcodeType.Title)
+                                Text(update.fraction?.let(::percentOf) ?: "…", style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent))
+                            }
+                            Text("${update.transferred} · SHA-256", style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary))
+                            Row(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), verticalAlignment = Alignment.CenterVertically) {
+                                IcodeTextButton("Downloads", { actions.navigate(Route.Downloads) })
+                                Spacer(Modifier.weight(1f))
+                                IcodeTextButton("Cancel", { gateway.dispatch(WebIntent.CancelUpdateDownload) })
+                            }
+                        }
+                        is UpdateCheck.ReadyToInstall -> IcodeLiquidCard(progress = 1f, tone = LiquidTone.Done, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("iCode ${update.versionName} ready", style = IcodeType.Title)
+                                Text("Verified", style = IcodeType.MonoSmall.copy(color = IcodeColors.Green))
+                            }
+                            Row(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), verticalAlignment = Alignment.CenterVertically) {
+                                IcodeTextButton("Downloads", { actions.navigate(Route.Downloads) })
+                                Spacer(Modifier.weight(1f))
+                                IcodeTextButton("Install APK", { gateway.dispatch(WebIntent.InstallDownloadedUpdate) })
+                            }
+                        }
+                        else -> SettingRow(
+                            "Check for Updates",
+                            Modifier.fillMaxWidth(),
+                            subtitle = updateSubtitle(update),
+                            leadingIcon = Icons.Outlined.SystemUpdate,
+                            onClick = when (update) {
+                                is UpdateCheck.Available -> ({ gateway.dispatch(WebIntent.DownloadUpdate) })
+                                UpdateCheck.Checking -> null
+                                else -> ({ gateway.dispatch(WebIntent.CheckForUpdates) })
+                            },
+                            trailing = { if (update == UpdateCheck.Checking) IcodeSpinner() },
+                        )
+                    }
                     diagnosticLinks(web.links).forEach { (link, url) -> LinkRow(link, url) { uri.openUri(it) } }
                 }
                 IcodeSection("Resources") {

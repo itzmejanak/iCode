@@ -27,6 +27,7 @@ internal class WebCoordinator(
     private val client = ICodeWebClient()
     private val reporter = DeviceInfoReporter(context.applicationContext, prefs, client)
     private val reports = ReportSender(context.applicationContext, client)
+    private val updateDownloader = AppUpdateDownloader(context.applicationContext, stateHolder, scope)
     private val notices = NoticeStore.get(context)
     private val sendingReport = AtomicBoolean(false)
     private val checkingUpdate = AtomicBoolean(false)
@@ -75,6 +76,9 @@ internal class WebCoordinator(
                 prefs.reportDraft = ReportDraft()
                 updateReport { it.copy(draft = ReportDraft(), sending = ReportSending.Idle) }
             }
+            WebIntent.DownloadUpdate -> updateDownloader.start()
+            WebIntent.CancelUpdateDownload -> updateDownloader.cancel()
+            WebIntent.InstallDownloadedUpdate -> updateDownloader.install()
         }
     }
 

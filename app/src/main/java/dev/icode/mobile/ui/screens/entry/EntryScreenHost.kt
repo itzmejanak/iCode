@@ -23,6 +23,7 @@ fun EntryScreenHost(screen: Route, actions: NavigationActions) {
         Route.Workspaces -> FilesScreen(actions)
         Route.ChooseDestination -> FilesScreen(actions, choosing = true)
         Route.Notifications -> NotificationsScreen(actions)
+        Route.Downloads -> DownloadsScreen(actions)
         Route.CloneRepository -> CloneRepositoryScreen(actions)
         Route.CloneProgress -> CloneProgressScreen(actions)
         else -> Unit

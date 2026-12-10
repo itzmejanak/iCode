@@ -168,4 +168,12 @@ object IcodeSizes {
     val MarkIconSm = 18.dp
     val MarkIconMd = 30.dp
     val MarkIconLg = 36.dp
+
+    /** Onboarding environment icon sizes, setup progress bar, phase dots, and Terminal Output Sheet. */
+    val EnvIconSplash = 104.dp
+    val EnvIconHero = 52.dp
+    val SetupSegmentHeight = 3.dp
+    val PhaseDot = 20.dp
+    val TerminalTriggerBar = 42.dp
+    val TerminalSheetHeight = 460.dp
 }

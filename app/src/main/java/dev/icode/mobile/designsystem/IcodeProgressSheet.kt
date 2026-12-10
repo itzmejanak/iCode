@@ -13,11 +13,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
- * A long operation in hand, as a sheet (owner's request, 2026-11-04: no dialogs), drawn as the
- * reference file manager draws one: its title, the item in hand on one line, a bar, and under it the
- * counts and share its notification shows too. While the total is still being counted the bar sweeps —
- * one frozen at zero reads as a hang. Hide, ×, Back, a swipe down or a tap outside send the work to
- * the background, where it goes on and its notification carries it.
+ * A long operation in hand, as a sheet (owner's request, 2026-11-04: no dialogs): its title, and a
+ * Calm Glass Wash liquid progress card holding the item in hand, counts and share. Hide, ×, Back,
+ * a swipe down or a tap outside send the work to the background, where its notification and the
+ * Downloads page carry it.
  */
 @Composable
 fun IcodeProgressSheet(
@@ -50,19 +49,23 @@ fun IcodeProgressSheet(
                 }
             },
         ) {
-            Text(
-                detail,
-                style = IcodeType.Body.copy(color = IcodeColors.TextSecondary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            ProgressTrack(progress, Modifier.fillMaxWidth())
-            if (counts != null || share != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(counts.orEmpty(), style = IcodeType.Caption)
-                    Text(share.orEmpty(), style = IcodeType.Caption)
+            IcodeLiquidCard(
+                progress = progress,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (counts != null || share != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(counts.orEmpty(), style = IcodeType.Body)
+                        share?.let { Text(it, style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent)) }
+                    }
                 }
+                Text(
+                    detail,
+                    style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
         }
     }

@@ -66,6 +66,7 @@ internal fun ArrivalEffect(
                 BackgroundPlace.Sync -> show(Route.PullFetchProgress)
                 BackgroundPlace.Runtime -> show(Route.RuntimeInstalling)
                 BackgroundPlace.RuntimeTools -> show(Route.RuntimeTools)
+                BackgroundPlace.Downloads -> show(Route.Downloads)
                 BackgroundPlace.AssistantProviders -> show(Route.AssistantProviders)
                 BackgroundPlace.AssistantSettings -> show(Route.AssistantSettings)
                 // The chat at work, else the one shown: one in no workspace is outside it (docs/design-and-navigation.md).

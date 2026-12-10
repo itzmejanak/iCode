@@ -27,6 +27,7 @@ class RouteTest {
     /** Pages the design does not have, each added at the owner's request. */
     private val routesWithoutFrame = setOf(
         Route.Notifications, // 2026-09-25: notices off the launcher
+        Route.Downloads, // 2026-12-10: unified Downloads page (runtime, tools, app updates, Git transfers)
         Route.RuntimeTools, // 2026-09-30: choose the runtime's tools, as Android Studio's setup (docs/runtime-and-terminal.md)
         Route.ChooseDestination, // 2026-10-01: the file explorer choosing where a project goes (docs/workspaces-and-files.md)
         Route.RepositorySelector, // 2026-10-01: the repository chosen as the branch is (docs/workspaces-and-files.md)

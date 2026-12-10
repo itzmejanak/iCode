@@ -165,6 +165,19 @@ class TerminalCoordinatorTest {
         assertEquals(listOf(process.workspace), harness.opened)
     }
 
+    @Test fun `opening sheet output in terminal follows its exact live log tab outside workspace`() = runBlocking {
+        val harness = Harness()
+        harness.sessions.snapshot.value = TerminalSnapshot(listOf(running("session-1")))
+
+        val effect = harness.nextEffect {
+            harness.coordinator.openOutputTab("runtime-tools", "Installing Android SDK · 5 of 10", listOf("sdkmanager..."))
+        }
+
+        val expected = FollowedOutput("runtime-tools", "Installing Android SDK · 5 of 10", null, ToolRuns.GUEST_LOG_PATH)
+        assertEquals(listOf("follow $expected", "select session-1"), harness.sessions.calls)
+        assertEquals(ICodeEffect.TerminalOutsideWorkspace, effect)
+    }
+
     @Test fun `a session with no workspace is shown outside the workspace, though one is open`() = runBlocking {
         val harness = Harness()
         harness.sessions.snapshot.value = TerminalSnapshot(listOf(running("session-3")))

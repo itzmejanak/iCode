@@ -21,7 +21,8 @@ class RuntimeToolsTest {
     }
 
     @Test fun `a tool is installed only when dpkg has every one of its packages`() {
-        assertTrue(RuntimeToolRules.isInstalled(git, RuntimeInventory(setOf("git", "libc6"))))
+        assertTrue(RuntimeToolRules.isInstalled(git, RuntimeInventory(setOf("git", "ca-certificates", "libc6"))))
+        assertFalse("git without ca-certificates cannot clone over HTTPS", RuntimeToolRules.isInstalled(git, RuntimeInventory(setOf("git"))))
         assertFalse(RuntimeToolRules.isInstalled(python, RuntimeInventory(setOf("python3", "python3-pip"))))
     }
 
@@ -80,11 +81,11 @@ class RuntimeToolsTest {
     }
 
     @Test fun `a plan reads the choice with its requirements, and installs in the catalog's order`() {
-        val jdk = RuntimeInventory(setOf("git"))
+        val jdk = RuntimeInventory(setOf("git", "ca-certificates"))
         val plan = RuntimeToolRules.plan(setOf("git", "android-ndk-28"), jdk)
         assertEquals(listOf(RuntimeTools.AndroidSdk, RuntimeTools.Cmake, ndk28), plan.install)
         assertEquals(listOf("android-sdk-license"), plan.licences)
-        val all = RuntimeInventory(setOf("git", "openjdk-17-jdk-headless", "xz-utils"), setOf("android-sdk", "cmake", "android-ndk-28"))
+        val all = RuntimeInventory(setOf("git", "ca-certificates", "openjdk-17-jdk-headless", "xz-utils"), setOf("android-sdk", "cmake", "android-ndk-28"))
         assertEquals(listOf(RuntimeTools.AndroidSdk, RuntimeTools.Cmake, ndk28), RuntimeToolRules.plan(setOf("git"), all).remove)
     }
 
@@ -96,9 +97,9 @@ class RuntimeToolsTest {
         val installed = RuntimeInventory(setOf("git", "ripgrep", "curl", "ca-certificates"))
         val plan = RuntimeToolRules.plan(setOf("git", "ssh-client", "python"), installed)
         assertEquals(listOf(ssh, python), plan.install)
-        assertEquals(listOf("openssh-client", "python3", "python3-pip", "python3-venv"), plan.installPackages)
+        assertEquals(listOf("openssh-client", "python3", "python3-pip", "python3-venv", "ca-certificates"), plan.installPackages)
         assertEquals(listOf(RuntimeTools.Ripgrep, curl), plan.remove)
-        assertEquals(listOf("ripgrep", "curl", "ca-certificates"), plan.removePackages)
+        assertEquals(listOf("ripgrep", "curl"), plan.removePackages)
         assertTrue(RuntimeToolRules.plan(setOf("git", "ripgrep", "curl"), installed).isEmpty)
     }
 
@@ -158,7 +159,7 @@ class RuntimeToolsTest {
     }
 
     @Test fun `installing a tool with a licence ends on the License Agreement`() {
-        val plan = RuntimeToolRules.plan(setOf("git", "android-sdk"), RuntimeInventory(setOf("git")))
+        val plan = RuntimeToolRules.plan(setOf("git", "android-sdk"), RuntimeInventory(setOf("git", "ca-certificates")))
         assertEquals(listOf("android-sdk-license"), plan.licences)
         assertEquals(emptyList<String>(), RuntimeToolRules.plan(setOf("python"), RuntimeInventory(emptySet())).licences)
         assertEquals(
@@ -182,7 +183,7 @@ class RuntimeToolsTest {
 
     @Test fun `a row says Installed, Will be removed, its download, or that it is being measured`() {
         val state = RuntimeToolsState(
-            installed = RuntimeInventory(setOf("git")),
+            installed = RuntimeInventory(setOf("git", "ca-certificates")),
             downloads = mapOf("ssh-client" to RuntimeToolDownload(mapOf("a.deb" to 1_000L, "b.deb" to 500L))),
         )
         assertEquals(RuntimeToolStatus.Installed, RuntimeToolRules.status(git, ticked = true, state))
@@ -206,5 +207,19 @@ class RuntimeToolsTest {
         assertEquals("Download size unknown", RuntimeToolRules.cost(unmeasured, state))
         assertEquals("Reading the package lists…", RuntimeToolRules.cost(unmeasured, state.copy(measuring = RuntimeToolMeasuring.Lists)))
         assertEquals("Measuring the download…", RuntimeToolRules.cost(unmeasured, state.copy(measuring = RuntimeToolMeasuring.Sizes)))
+    }
+
+    @Test fun `multi-tool work reports 1-by-1 headline, package matching, and combined fraction`() {
+        val batch = RuntimeToolWork(
+            action = RuntimeToolAction.Install,
+            tools = listOf(git, ssh, RuntimeTools.AndroidSdk, curl),
+            setup = ToolSetupProgress("Installing SDK Platform 36", fraction = 0.5f, cancellable = true),
+            activeToolId = RuntimeTools.AndroidSdk.id,
+            completedIds = setOf(git.id, ssh.id),
+        )
+        assertEquals("Installing Android SDK · 3 of 4", batch.headline)
+        assertEquals(0.625f, batch.overallFraction ?: -1f, 0.001f)
+        assertEquals(ssh.id, batch.toolForPackage("openssh-client:arm64"))
+        assertEquals("Installing Git", RuntimeToolWork(RuntimeToolAction.Install, listOf(git)).headline)
     }
 }

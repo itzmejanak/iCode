@@ -177,18 +177,48 @@ fun IcodeSetupPage(
     stage: String,
     bar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    /** When set (0-based), draws a thin segmented onboarding progress bar across the top instead of a text stage header. */
+    stepIndex: Int? = null,
+    stepCount: Int = 4,
+    stepError: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxSize()) {
-        Text(
-            stage.uppercase(),
-            modifier = Modifier.padding(start = IcodeSpacing.Gutter, top = IcodeSpacing.Space6, end = IcodeSpacing.Gutter),
-            style = IcodeType.MonoSmall,
-        )
+        if (stepIndex != null && stepCount > 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = IcodeSpacing.Gutter, top = IcodeSpacing.Space4, end = IcodeSpacing.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
+            ) {
+                repeat(stepCount) { index ->
+                    val color = when {
+                        index < stepIndex -> IcodeColors.Accent.copy(alpha = DONE_SEGMENT_ALPHA)
+                        index == stepIndex -> if (stepError) IcodeColors.Error else IcodeColors.Accent
+                        else -> IcodeColors.SurfaceTrack
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(IcodeSizes.SetupSegmentHeight)
+                            .clip(IcodeShapes.Track)
+                            .background(color),
+                    )
+                }
+            }
+        } else {
+            Text(
+                stage.uppercase(),
+                modifier = Modifier.padding(start = IcodeSpacing.Gutter, top = IcodeSpacing.Space6, end = IcodeSpacing.Gutter),
+                style = IcodeType.MonoSmall,
+            )
+        }
         Column(Modifier.weight(1f).fillMaxWidth(), content = content)
         bar()
     }
 }
+
+private const val DONE_SEGMENT_ALPHA = 0.45f
 
 /** Full-page heading used by setup and permission screens without a top bar. */
 @Composable

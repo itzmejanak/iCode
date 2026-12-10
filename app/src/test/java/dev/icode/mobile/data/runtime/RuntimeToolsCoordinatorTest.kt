@@ -25,7 +25,7 @@ class RuntimeToolsCoordinatorTest {
     private val originalWriter = BackendLog.writer
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val stateHolder = ICodeStateHolder()
-    private val installed: MutableSet<String> = Collections.synchronizedSet(mutableSetOf("git"))
+    private val installed: MutableSet<String> = Collections.synchronizedSet(mutableSetOf("git", "ca-certificates"))
 
     /** A catalog setup, as the page measures it: [file] its one download. */
     private fun setup(id: String, file: String, bytes: Long) = object : RuntimeToolSetup {
@@ -93,7 +93,7 @@ class RuntimeToolsCoordinatorTest {
 
     @Test fun `the page sees what is installed, what the rest would download, and an install that lands`() {
         coordinator.start()
-        until { tools().installed == RuntimeInventory(setOf("git")) }
+        until { tools().installed == RuntimeInventory(setOf("git", "ca-certificates")) }
 
         coordinator.handle(ICodeIntent.MeasureRuntimeTools)
         until { tools().measuring == null && tools().downloads.isNotEmpty() }
@@ -116,7 +116,7 @@ class RuntimeToolsCoordinatorTest {
     @Test fun `a size measured against what was installed before is dropped, and the measure asked for meanwhile follows`() {
         printGate = CompletableDeferred()
         coordinator.start()
-        until { tools().installed == RuntimeInventory(setOf("git")) }
+        until { tools().installed == RuntimeInventory(setOf("git", "ca-certificates")) }
         coordinator.handle(ICodeIntent.MeasureRuntimeTools)
         until { tools().measuring == RuntimeToolMeasuring.Sizes }
         // Installed elsewhere, as the terminal's apt would, while ripgrep's size is being measured.

@@ -2,6 +2,7 @@ package dev.icode.mobile.ui.screens.entry
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,34 +13,39 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.Divider
-import dev.icode.mobile.designsystem.IcodeCard
+import androidx.compose.ui.text.style.TextOverflow
+import dev.icode.mobile.designsystem.IcodeActionBar
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeLiquidCard
+import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeSpinner
+import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MonoLine
-import dev.icode.mobile.designsystem.ProgressTrack
+import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.GitOperationState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.WorkspaceRuntimePath
+import dev.icode.mobile.domain.percentOf
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.TerminalOutputBar
+import dev.icode.mobile.ui.TerminalOutputSheet
 
-/** Clone progress with streaming Git output; auto-advances into the explorer. */
+/** Clone progress with Calm Glass Wash liquid card and slide-up Terminal Output Sheet. */
 @Composable
 fun CloneProgressScreen(actions: NavigationActions) {
     val state = LocalICodeSnapshot.current
     val gateway = LocalICodeGateway.current
     val operation = state.gitOperation
-    // The clone finishes when Git exits, not after a fixed delay. A failure
-    // returns to the form so the address or the name can be corrected. Success
-    // takes this screen's place: stacked under the new workspace, Back would
-    // show it again, still succeeded, and it would open the workspace again.
     LaunchedEffect(actions.captureMode, operation) {
         if (actions.captureMode) return@LaunchedEffect
         when (operation) {
@@ -49,61 +55,81 @@ fun CloneProgressScreen(actions: NavigationActions) {
         }
     }
     var cancelling by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(IcodeSpacing.Gutter)) {
-        Text("GIT CLONE IN PROGRESS", style = IcodeType.Label.copy(color = IcodeColors.Accent))
-        Text(
-            state.cloneName,
-            style = IcodeType.PageTitle,
-            modifier = Modifier.padding(top = IcodeSpacing.Space2 + IcodeSpacing.Micro),
+    var showTerminal by rememberSaveable { mutableStateOf(false) }
+    val running = operation as? GitOperationState.Running
+    val phase = running?.progress?.phase ?: "Starting git clone…"
+    val transcript = operation.transcript
+
+    Column(Modifier.fillMaxSize()) {
+        IcodeTopBar(
+            title = "Cloning ${state.cloneName}".trim(),
+            subtitle = WorkspaceRuntimePath.of(state.cloneName),
+            onBack = actions.back,
         )
-        MonoLine(
-            text = "Dest: ${WorkspaceRuntimePath.of(state.cloneName)}",
-            modifier = Modifier.padding(top = IcodeSpacing.Space1 + IcodeSpacing.Micro),
-            style = IcodeType.MonoSmall,
-        )
-        Divider()
-        // Git's stderr is tailed while the clone runs, so both the bar and the
-        // transcript below are Git's own reporting, not an animation.
-        val running = operation as? GitOperationState.Running
-        ProgressTrack(operation.fraction, Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space5))
-        running?.progress?.let { progress ->
-            MonoLine(
-                progress.phase,
-                modifier = Modifier.padding(top = IcodeSpacing.Space2),
-                color = IcodeColors.Accent,
-                style = IcodeType.MonoSmall,
-            )
-        }
-        IcodeCard(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space4)) {
-            Column(verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2)) {
-                val transcript = operation.transcript
-                if (transcript.isEmpty()) {
-                    MonoLine("Starting git clone…", color = IcodeColors.TextSecondary, style = IcodeType.MonoSmall)
-                } else {
-                    transcript.forEach { line ->
-                        MonoLine(
-                            line,
-                            color = if (line.contains("done.")) IcodeColors.Green else IcodeColors.TextSecondary,
-                            style = IcodeType.MonoSmall,
-                        )
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(IcodeSpacing.Gutter),
+            verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space4),
+        ) {
+            IcodeLiquidCard(
+                progress = operation.fraction,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
+                ) {
+                    IcodeSpinner(size = IcodeSizes.IconSm)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(state.cloneName.ifBlank { "Repository" }, style = IcodeType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(operation.fraction?.let(::percentOf) ?: "…", style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent))
+                        }
+                        MonoLine(phase, color = IcodeColors.TextSecondary, style = IcodeType.MonoSmall, maxLines = 1)
                     }
                 }
             }
+            Spacer(Modifier.weight(1f))
         }
-        Spacer(Modifier.weight(1f))
-        // Cancelling stops Git; the screen leaves once it has actually stopped.
-        SecondaryButton(
-            "Cancel Clone",
-            {
-                if (operation is GitOperationState.Running) {
-                    cancelling = true
-                    gateway.dispatch(ICodeIntent.CancelGitTransfer)
-                } else {
-                    actions.back()
-                }
+        TerminalOutputBar(
+            liveLine = transcript.lastOrNull() ?: phase,
+            onClick = { showTerminal = true },
+            label = "Output",
+        )
+        IcodeActionBar(title = null) {
+            SecondaryButton(
+                "Cancel",
+                {
+                    if (operation is GitOperationState.Running) {
+                        cancelling = true
+                        gateway.dispatch(ICodeIntent.CancelGitTransfer)
+                    } else {
+                        actions.back()
+                    }
+                },
+                busy = cancelling,
+            )
+            PrimaryButton("Downloads", { actions.navigate(Route.Downloads) })
+        }
+    }
+
+    if (showTerminal) {
+        val logLines = transcript.ifEmpty { listOf("Starting git clone…") }
+        val sheetTitle = "Git Clone · ${state.cloneName}"
+        TerminalOutputSheet(
+            title = sheetTitle,
+            subtitle = phase,
+            lines = logLines,
+            onClose = { showTerminal = false },
+            onOpenTerminal = if (state.runtimeHealthy) {
+                { gateway.dispatch(ICodeIntent.OpenOutputInTerminal("git", sheetTitle, logLines)) }
+            } else {
+                null
             },
-            Modifier.fillMaxWidth(),
-            busy = cancelling,
         )
     }
 }

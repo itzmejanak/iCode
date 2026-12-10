@@ -32,6 +32,28 @@ sealed interface UpdateCheck {
     data object UpToDate : UpdateCheck
     /** [required]: this build is below the website's minimum supported version. */
     data class Available(val versionName: String, val downloadUrl: String, val sha256: String, val required: Boolean) : UpdateCheck
+    /** Downloading the verified APK inside iCode; shown in Downloads, About, and Android's shade. */
+    data class Downloading(
+        val versionName: String,
+        val receivedBytes: Long,
+        val totalBytes: Long,
+        val downloadUrl: String,
+        val sha256: String,
+        val required: Boolean,
+    ) : UpdateCheck {
+        val fraction: Float? get() = if (totalBytes > 0L) (receivedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else null
+        val transferred: String
+            get() = if (totalBytes > 0L) "${ByteSize.format(receivedBytes)} / ${ByteSize.format(totalBytes)}"
+            else ByteSize.format(receivedBytes)
+    }
+    /** Downloaded and SHA-256 verified, ready for Android's installer prompt. */
+    data class ReadyToInstall(
+        val versionName: String,
+        val filePath: String,
+        val downloadUrl: String,
+        val sha256: String,
+        val required: Boolean,
+    ) : UpdateCheck
     data class Failed(val reason: String) : UpdateCheck
 }
 
@@ -94,4 +116,10 @@ sealed interface WebIntent : ICodeIntent {
     data object SendReport : WebIntent
     /** After Sent: an empty draft for the next one. */
     data object NewReport : WebIntent
+    /** Downloads the available app update APK in-app with SHA-256 verification. */
+    data object DownloadUpdate : WebIntent
+    /** Cancels an active in-app update download. */
+    data object CancelUpdateDownload : WebIntent
+    /** Prompts Android's installer for the verified downloaded APK. */
+    data object InstallDownloadedUpdate : WebIntent
 }

@@ -20,6 +20,9 @@ sealed interface BackgroundPlace {
     /** The tools' page: a tools install or removal, wherever it was asked for. */
     data object RuntimeTools : BackgroundPlace
 
+    /** The unified Downloads page: active runtime, tools, updates, Git transfers and tasks. */
+    data object Downloads : BackgroundPlace
+
     /** The Assistant page: its turn in hand. */
     data object Assistant : BackgroundPlace
 
@@ -42,6 +45,7 @@ sealed interface BackgroundPlace {
         Sync -> "sync"
         Runtime -> "runtime"
         RuntimeTools -> "runtime-tools"
+        Downloads -> "downloads"
         Assistant -> "assistant"
         Processes -> "processes"
         AssistantProviders -> "providers"
@@ -60,6 +64,7 @@ sealed interface BackgroundPlace {
             value == "sync" -> Sync
             value == "runtime" -> Runtime
             value == "runtime-tools" -> RuntimeTools
+            value == "downloads" -> Downloads
             value == "assistant" -> Assistant
             value == "processes" -> Processes
             value == "providers" -> AssistantProviders
@@ -112,6 +117,7 @@ object BackgroundWorkRules {
         git(snapshot)?.let(::add)
         runtime(snapshot)?.let(::add)
         snapshot.runtimeTools.work?.takeIf { it.failure == null }?.let { add(runtimeTools(it)) }
+        appUpdate(snapshot)?.let(::add)
         snapshot.assistant.turn?.let { add(assistant(it, snapshot.assistant, snapshot.mcp.question)) }
         processes(snapshot.processes.filter { it.running })?.let(::add)
         snapshot.gpgPrompts.firstOrNull()?.let { add(gpg(it)) }
@@ -167,16 +173,28 @@ object BackgroundWorkRules {
         cancelLabel = "Stop",
     )
 
-    /** Its progress shows on the tools' page, and on a button waiting for it. */
+    /** Its progress shows on the tools' page, in Downloads, and on a button waiting for it. */
     private fun runtimeTools(work: RuntimeToolWork) = BackgroundItem(
         key = "runtime-tools",
-        title = work.title,
+        title = work.headline,
         detail = listOfNotNull(work.step, work.item).joinToString(" · "),
-        counts = work.counts,
-        fraction = work.fraction,
+        counts = work.counts.takeIf { work.tools.size == 1 },
+        fraction = work.overallFraction,
         cancel = ICodeIntent.CancelRuntimeTools.takeIf { work.cancellable },
         place = BackgroundPlace.RuntimeTools,
     )
+
+    private fun appUpdate(snapshot: ICodeSnapshot): BackgroundItem? {
+        val dl = snapshot.web.update as? UpdateCheck.Downloading ?: return null
+        return BackgroundItem(
+            key = "app-update",
+            title = "Downloading iCode ${dl.versionName}",
+            detail = dl.transferred,
+            fraction = dl.fraction,
+            cancel = WebIntent.CancelUpdateDownload,
+            place = BackgroundPlace.Downloads,
+        )
+    }
 
     private fun task(task: WorkTask) = BackgroundItem(
         key = "task:${task.id}",
