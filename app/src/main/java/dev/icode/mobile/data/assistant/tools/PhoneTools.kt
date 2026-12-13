@@ -8,29 +8,31 @@ import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.phone.PhoneControl
+import dev.icode.mobile.data.phone.PhoneGestures
 import dev.icode.mobile.domain.AssistantElsewhere
 import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneDirection
-import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneException
+import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneReading
+import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneShot
+import dev.icode.mobile.domain.phone.PhoneWeb
 import org.json.JSONObject
 
 /**
  * The tools that see and operate the phone (docs/voice-and-phone-control.md), offered while phone control
  * is on. Reading never asks; an act asks about the app it is in ([AssistantPlaceActor]). The last act of
- * a reply reads the settled screen into its own result, so the model sees what it did in the same
- * step; a picture goes with it where the text cannot tell. Before each act the screen is cleared of
- * iCode's floating panel ([PhoneControl.clear]), and `phone_done` says what the user sees after.
+ * a reply reads the settled screen into its own result, verifies whether the UI changed, and attaches a
+ * Set-of-Mark picture whenever visual grounding is requested or needed for recovery.
  */
 internal class PhoneTools(private val phone: PhoneControl, private val step: AssistantStep) {
     fun all(): List<AssistantTool> = listOf(
-        Read("phone_screen", "Reads the phone's screen now: its app, and each element that shows text or can be acted on, numbered. Numbers are good for this screen only.", picture = false),
-        Read("phone_look", "Reads the screen with a picture of it, for what its text cannot tell: a game, a map, an image, a view without text.", picture = true),
+        Read("phone_screen", "Reads the phone's screen now: its app, loading state, and each visible element numbered. Numbers are good for this screen only.", picture = false),
+        Read("phone_look", "Reads the screen with a Set-of-Mark picture (numbered boxes matching element numbers) for icons, custom JS controls, canvas, maps, or layout.", picture = true),
         Act("phone_open_app", "Opens an app by its name, straight from its launch intent — faster than the launcher's pages.", listOf(text("name", "The app's name, as the launcher shows it"))) { a -> phone.openApp(a.text("name")) },
         Act(
             "phone_open",
@@ -39,38 +41,65 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         ) { a -> a.textOrNull("link")?.let { phone.openLink(it) } ?: phone.openSettings(a.textOrNull("settings") ?: "App info", a.textOrNull("app")) },
         Act(
             "phone_tap",
-            "Taps an element by its number; a long press with hold. Or a point of the last picture (x, y in its pixels), for what has no element.",
-            listOf(int("element", "The element's number", required = false), int("x", "A point of the picture", required = false), int("y", "A point of the picture", required = false), flag("hold", "A long press")),
+            "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap. Or tap a point (x, y) of the last picture.",
+            listOf(int("element", "The element's number", required = false), int("x", "A point of the picture", required = false), int("y", "A point of the picture", required = false), flag("hold", "A long press"), flag("double_tap", "A double tap")),
         ) { a -> tap(a) },
         Act(
             "phone_type",
-            "Types text into a field by its number, in place of what it holds (or after it, with replace false); submit presses the keyboard's action (send, search, go).",
-            listOf(int("element", "The field's number"), text("text", "The text"), flag("replace", "Replace what the field holds (default true)"), flag("submit", "Then press the keyboard's action")),
-        ) { a -> phone.act(a.number("element"), PhoneAct.Type(a.text("text"), replace = !a.has("replace") || a.flag("replace"), submit = a.flag("submit"))) },
+            "Types text into a field by its number, into a point (x, y) of the last picture, or into whichever input is already focused; submit presses the keyboard's action or Enter.",
+            listOf(text("text", "The text"), int("element", "The field's number (omit for focused field)", required = false), int("x", "Optional picture x to tap before typing", required = false), int("y", "Optional picture y to tap before typing", required = false), flag("replace", "Replace existing text (default true)"), flag("submit", "Then press the keyboard's action or Enter")),
+        ) { a -> type(a) },
         Act(
             "phone_scroll",
-            "Scrolls an element (a list) by its number, or the screen itself without one: up, down, left or right.",
-            listOf(text("direction", "up, down, left or right"), int("element", "The list's number", required = false)),
+            "Scrolls an element (a webpage, list, or inner scrollable container) by its number, or the screen itself without one: up, down, left or right.",
+            listOf(text("direction", "up, down, left or right"), int("element", "The scrollable container's number", required = false)),
         ) { a ->
             val direction = direction(a.text("direction"))
             if (a.has("element")) phone.act(a.number("element"), PhoneAct.Scroll(direction)) else phone.swipe(direction)
         },
-        Act("phone_key", "Presses one of Android's keys: back, home, recents, notifications, quick settings.", listOf(text("key", "back, home, recents, notifications or quick settings"))) { a -> phone.key(key(a.text("key"))) },
+        Act(
+            "phone_drag",
+            "Drags between two points (x1, y1) -> (x2, y2) of the last picture (for carousels, sliders, drag-and-drop, text selection), or sets a slider element by percent (0..100).",
+            listOf(int("element", "Slider element number (with percent)", required = false), int("percent", "Slider target 0..100 (with element)", required = false), int("x1", "Start x in picture pixels", required = false), int("y1", "Start y in picture pixels", required = false), int("x2", "End x in picture pixels", required = false), int("y2", "End y in picture pixels", required = false), int("duration_ms", "Drag duration in ms (default 350)", required = false), flag("hold_start", "Long-press at start before dragging")),
+        ) { a -> drag(a) },
+        Act(
+            "phone_pinch",
+            "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).",
+            listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out")),
+        ) { a -> pinch(a) },
+        Act(
+            "phone_key",
+            "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).",
+            listOf(text("key", "Key name")),
+        ) { a -> phone.key(key(a.text("key"))) },
+        Wait(),
         HandOver(),
         Done(),
     )
 
-    /** A tool that reads the screen; [picture]: with a picture of it. */
     private inner class Read(override val name: String, override val description: String, private val picture: Boolean) : AssistantTool {
         override val parameters = emptyList<AssistantParameter>()
         override val kind = AssistantToolKind.Read
 
         override fun summary(arguments: JSONObject) = if (picture) "Look at the screen" else "Read the screen"
 
-        override suspend fun run(arguments: JSONObject): String = guarded { screen(picture) }
+        override suspend fun run(arguments: JSONObject): String = guarded { screen(picture = picture) }
     }
 
-    /** A tool that acts on the phone, in the app the screen or its arguments name. */
+    private inner class Wait : AssistantTool {
+        override val name = "phone_wait"
+        override val description = "Waits 1 to 10 seconds for a webpage or animation to finish loading, then reads the screen."
+        override val parameters = listOf(int("seconds", "Seconds to wait (1..10, default 2)", required = false))
+        override val kind = AssistantToolKind.Read
+
+        override fun summary(arguments: JSONObject) = "Wait ${arguments.optInt("seconds", 2).coerceIn(1, 10)}s"
+
+        override suspend fun run(arguments: JSONObject): String = guarded {
+            val done = phone.waitFor(arguments.optInt("seconds", 2))
+            "$done\n\n${screen(picture = false)}"
+        }
+    }
+
     private inner class Act(
         override val name: String,
         override val description: String,
@@ -90,13 +119,22 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
 
         override suspend fun run(arguments: JSONObject): String = guarded {
             phone.clear()
+            val before = phone.latest
             val done = act(arguments)
             val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
-            if (last) "$done\n\n${screen(picture = false)}" else done
+            if (!last) return@guarded done
+            val after = phone.screen()
+            val unchanged = before != null && name in CHANGE_EXPECTING && !PhoneWeb.changed(before, after)
+            val autoLook = step.seesPictures && (
+                after.elements.isEmpty() ||
+                    unchanged ||
+                    (after.web && name == "phone_open" && arguments.has("link"))
+                )
+            val notice = if (unchanged) "\n(Note: the screen did not visibly change after that action — check the picture, scroll, or try another target.)" else ""
+            "$done$notice\n\n${formatScreen(after, picture = autoLook)}"
         }
     }
 
-    /** The user takes a step themselves; the turn waits for Done, then reads the screen. */
     private inner class HandOver : AssistantTool {
         override val name = "phone_hand_over"
         override val description = "Hands a step to the user — a password, a payment, a CAPTCHA, a permission dialog, or a view Android withholds — and waits until they tap Done."
@@ -111,7 +149,6 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         }
     }
 
-    /** What the user sees once the work is done: the app, with the reply as a short note, or the reply in iCode's panel. */
     private inner class Done : AssistantTool {
         override val name = "phone_done"
         override val description = "Says what the user sees when you finish working on the phone: \"app\" leaves the app on screen with your reply as a short note, for a result " +
@@ -129,28 +166,77 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         }
     }
 
-    /** The screen as text; with a picture when asked, or when it has nothing readable, for a model that sees. */
-    private suspend fun screen(picture: Boolean): String {
-        val screen = phone.screen()
+    private suspend fun screen(picture: Boolean): String = formatScreen(phone.screen(), picture)
+
+    private suspend fun formatScreen(screen: PhoneScreen, picture: Boolean): String {
         val text = PhoneReading.text(screen)
-        if (!picture && screen.elements.isNotEmpty()) return text
-        if (!step.seesPictures) return if (picture) "$text\n\n(This model does not see pictures: the text is all there is.)" else text
-        val shot = phone.picture() ?: return "$text\n\n(Android gave no picture: the window is secure.)"
+        if (!picture && screen.elements.isNotEmpty()) {
+            lastShot = null
+            return text
+        }
+        if (!step.seesPictures) {
+            lastShot = null
+            return if (picture) "$text\n\n(This model does not see pictures: the text is all there is.)" else text
+        }
+        val shot = phone.picture(marked = screen.elements.isNotEmpty()) ?: run {
+            lastShot = null
+            return "$text\n\n(Android gave no picture: the window is secure.)"
+        }
         step.leave(AssistantPicture(shot.jpeg))
         lastShot = shot
-        return "$text\n\nA picture of the screen, ${shot.width}×${shot.height}, goes with this result: tap its points with phone_tap x, y."
+        return "$text\n\nA picture of the screen, ${shot.width}×${shot.height} (numbered boxes match the elements above), goes with this result: tap by element number or picture x, y."
     }
 
     private suspend fun tap(arguments: JSONObject): String {
         val hold = arguments.flag("hold")
-        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Tap(hold))
+        val doubleTap = arguments.flag("double_tap")
+        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Tap(hold = hold, doubleTap = doubleTap))
         if (!arguments.has("x") || !arguments.has("y")) throw AssistantToolException("Give an element's number, or x and y of the picture")
-        val shot = lastShot ?: throw AssistantToolException("Look at the screen first: x and y are the picture's")
-        val (x, y) = shot.onScreen(arguments.optInt("x"), arguments.optInt("y"))
-        return phone.tapAt(x, y, hold)
+        val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
+        return phone.tapAt(x, y, hold = hold, doubleTap = doubleTap)
     }
 
-    /** The last picture sent: its points are mapped to the screen's for a tap. */
+    private suspend fun type(arguments: JSONObject): String {
+        val text = arguments.text("text")
+        val replace = !arguments.has("replace") || arguments.flag("replace")
+        val submit = arguments.flag("submit")
+        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Type(text, replace = replace, submit = submit))
+        if (arguments.has("x") && arguments.has("y")) {
+            val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
+            phone.tapAt(x, y)
+        }
+        return phone.typeFocused(text, replace = replace, submit = submit)
+    }
+
+    private suspend fun drag(arguments: JSONObject): String {
+        if (arguments.has("element")) {
+            val percent = arguments.optInt("percent", -1)
+            if (percent !in 0..100) throw AssistantToolException("Give percent between 0 and 100 for a slider element")
+            return phone.act(arguments.number("element"), PhoneAct.Progress(percent / 100f))
+        }
+        if (!arguments.has("x1") || !arguments.has("y1") || !arguments.has("x2") || !arguments.has("y2")) {
+            throw AssistantToolException("Give element and percent, or x1, y1, x2, y2 of the picture")
+        }
+        val (x1, y1) = picturePoint(arguments.optInt("x1"), arguments.optInt("y1"))
+        val (x2, y2) = picturePoint(arguments.optInt("x2"), arguments.optInt("y2"))
+        val duration = arguments.optLong("duration_ms", PhoneGestures.SWIPE_MILLIS)
+        val holdStart = if (arguments.flag("hold_start")) PhoneGestures.HOLD_MILLIS else 0L
+        return phone.drag(x1, y1, x2, y2, durationMillis = duration, holdStartMillis = holdStart)
+    }
+
+    private suspend fun pinch(arguments: JSONObject): String {
+        val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
+        val scale = arguments.optDouble("scale", 1.0).toFloat()
+        if (scale <= 0f || scale == 1f) throw AssistantToolException("Give a scale > 1 to zoom in or < 1 to zoom out")
+        return phone.pinch(x, y, scale)
+    }
+
+    private fun picturePoint(x: Int, y: Int): Pair<Int, Int> {
+        val shot = lastShot ?: throw AssistantToolException("Look at the screen first: x and y are the picture's")
+        return shot.onScreen(x, y)
+    }
+
+    /** The last picture sent: invalidated whenever a non-picture screen read supersedes it. */
     @Volatile private var lastShot: PhoneShot? = null
 
     private suspend fun guarded(block: suspend () -> String): String = try {
@@ -166,7 +252,7 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
 
     private fun key(word: String): PhoneKey =
         PhoneKey.entries.firstOrNull { it.word.equals(word.trim().replace('_', ' '), ignoreCase = true) }
-            ?: throw AssistantToolException("A key is back, home, recents, notifications or quick settings")
+            ?: throw AssistantToolException("Unknown key \"$word\": use back, home, recents, enter, tab, escape, backspace, select all, copy, paste, refresh, address bar, or arrow keys")
 
     private fun JSONObject.number(name: String): Int {
         if (!has(name) || isNull(name)) throw AssistantToolException("Missing the “$name” argument")
@@ -175,12 +261,14 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
 
     companion object {
         /** The tools that act: the last of them in a reply reads the screen after it. */
-        val ACTS = setOf("phone_open_app", "phone_open", "phone_tap", "phone_type", "phone_scroll", "phone_key")
+        val ACTS = setOf("phone_open_app", "phone_open", "phone_tap", "phone_type", "phone_scroll", "phone_drag", "phone_pinch", "phone_key")
+        private val CHANGE_EXPECTING = setOf("phone_tap", "phone_scroll", "phone_drag", "phone_pinch", "phone_type", "phone_key")
         private const val SUMMARY = 60
         private const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"
 
         private fun text(name: String, description: String, required: Boolean = true) = AssistantParameter(name, description, AssistantParameterType.Text, required)
         private fun int(name: String, description: String, required: Boolean = true) = AssistantParameter(name, description, AssistantParameterType.Integer, required)
+        private fun numberParam(name: String, description: String, required: Boolean = true) = AssistantParameter(name, description, AssistantParameterType.Number, required)
         private fun flag(name: String, description: String) = AssistantParameter(name, description, AssistantParameterType.Boolean, required = false)
     }
 }

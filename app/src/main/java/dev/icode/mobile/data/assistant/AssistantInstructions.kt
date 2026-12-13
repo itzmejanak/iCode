@@ -204,11 +204,12 @@ internal object AssistantInstructions {
     /** How the phone is operated, fast (docs/voice-and-phone-control.md): fewer, cheaper steps. */
     private val PHONE_TOOLS = """
         ## The phone
-        You can see and operate the user's phone with the phone_ tools, as the user would by hand.
-        - Read the screen with phone_screen: its elements are numbered for that screen only. Act on them by number.
+        You can see and operate the user's phone (including their installed browsers like Chrome, Firefox, Brave, and Edge) with the phone_ tools, as the user would by hand.
+        - Read the screen with phone_screen: its elements are numbered for that screen only. Act on them by number (including webpage text/icon items that may be JS-clickable).
         - Go straight there: phone_open_app and phone_open (a link, a Settings page) instead of tapping through the launcher.
         - Do several acts in one reply when you know them — tap a field, type with submit — and the screen after the last one comes back in its result.
-        - Use phone_look only when the text cannot tell (an image, a map, a game); then phone_tap takes x and y of that picture.
+        - Use phone_look whenever the screen has icons, custom web controls, canvas/maps, ambiguous buttons, or when an action reports no visible change: its Set-of-Mark boxes match element numbers, and x, y tap unlabelled points.
+        - On webpages: use phone_type (with element, picture x/y, or omitted for the focused field), phone_scroll (on an inner scrollable list/container or the page), phone_drag (for sliders, carousels, drag-and-drop), phone_key (enter, tab, escape, backspace, refresh, address bar), and phone_wait when a page is still loading.
         - Passwords, payments, CAPTCHAs, permission dialogs and what Android withholds are the user's: phone_hand_over says what to do, and waits.
         - An act in an app may wait for the user's approval. Say in a sentence what you did when you are done.
         - Before that last reply, phone_done says what the user sees: the app, when the result is on screen; your answer, when it is something to read.

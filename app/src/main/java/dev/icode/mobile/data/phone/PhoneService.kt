@@ -1,7 +1,9 @@
 package dev.icode.mobile.data.phone
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import dev.icode.mobile.domain.phone.PhoneBounds
@@ -23,12 +25,29 @@ class PhoneService : AccessibilityService() {
     internal var lastEvent: Long = 0L
         private set
 
+    /** When another app's top-level window structure last changed (navigation, dialog, tab switch). */
+    @Volatile
+    internal var lastWindowChange: Long = 0L
+        private set
+
     /** The glow and the bubble, while the service runs ([overlayFactory]'s). */
     internal var overlays: PhoneOverlayHost? = null
         private set
 
     override fun onServiceConnected() {
-        lastEvent = SystemClock.uptimeMillis()
+        val now = SystemClock.uptimeMillis()
+        lastEvent = now
+        lastWindowChange = now
+        // Enable AccessibilityService.InputMethod on Android 13+ (API 33+) for Unicode/IME typing
+        // into web inputs and contenteditable fields without Shizuku or clipboard mutation.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            serviceInfo?.let { info ->
+                if (info.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR == 0) {
+                    info.flags = info.flags or AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
+                    serviceInfo = info
+                }
+            }
+        }
         connected.value = this
         // Connected again without an unbind between: the earlier overlays are put away, not left drawing.
         overlays?.detach()
@@ -38,7 +57,12 @@ class PhoneService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // iCode's own windows — the bubble, the glow — never count as the screen changing.
         if (event?.packageName?.toString() == packageName) return
-        lastEvent = SystemClock.uptimeMillis()
+        val now = SystemClock.uptimeMillis()
+        lastEvent = now
+        val type = event?.eventType ?: 0
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            lastWindowChange = now
+        }
     }
 
     override fun onInterrupt() = Unit
@@ -79,10 +103,16 @@ interface PhoneOverlayHost {
     /** The service goes: every overlay with it. */
     fun detach()
 
-    /** Hidden for a screenshot below Android 14, where it cannot be taken beneath them; back after. */
+    /** Hidden for a screenshot so iCode's own overlays never appear in the captured image; back after. */
     suspend fun hideForCapture()
 
     suspend fun showAfterCapture()
+
+    /**
+     * Temporarily makes touchable iCode overlays pass touches straight through to the app underneath
+     * while an injected gesture or touch executes, then restores them unconditionally.
+     */
+    suspend fun <T> withTouchPassthrough(block: suspend () -> T): T = block()
 
     /**
      * The turn is about to act on the phone: the floating panel gives way to it — or, opened by the user

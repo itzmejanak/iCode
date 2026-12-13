@@ -63,6 +63,8 @@ internal class BubblePlacement(
 
     /** Nothing goes on, and the panel is closed: it tucks after a while. */
     private var resting = false
+    private var touchPassthrough = false
+    private var lastSurface = PanelSurface.Closed
     private var tucking: Job? = null
     private var gliding: ValueAnimator? = null
 
@@ -94,7 +96,8 @@ internal class BubblePlacement(
 
     /** Updates both the bubble and panel overlay windows for [surface]. */
     fun panel(surface: PanelSurface) {
-        params.flags = if (surface == PanelSurface.Open) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        lastSurface = surface
+        params.flags = if (surface == PanelSurface.Open || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
         panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) {
             WindowManager.LayoutParams.MATCH_PARENT
         } else {
@@ -109,6 +112,14 @@ internal class BubblePlacement(
         }
         update(view, params)
         update(panel, panelParams)
+    }
+
+    /** Temporarily lets injected gestures pass straight through the floating bubble window. */
+    fun setTouchPassthrough(enabled: Boolean) {
+        if (touchPassthrough == enabled) return
+        touchPassthrough = enabled
+        params.flags = if (lastSurface == PanelSurface.Open || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        update(view, params)
     }
 
     /** Idle a while, it sinks half behind its edge, as Gemini's overlay recedes; anything new brings it out. */

@@ -42,6 +42,7 @@ import dev.icode.mobile.ui.appearancePalette
 import dev.icode.mobile.ui.systemDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -167,6 +168,19 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         cursor.showAfterCapture()
     }
 
+    override suspend fun <T> withTouchPassthrough(block: suspend () -> T): T {
+        if (!bubbleOut) return block()
+        withContext(Dispatchers.Main) {
+            place.setTouchPassthrough(true)
+            delay(TOUCH_FRAME_MILLIS)
+        }
+        return try {
+            block()
+        } finally {
+            withContext(Dispatchers.Main + NonCancellable) { place.setTouchPassthrough(false) }
+        }
+    }
+
     override suspend fun clearScreen() = withContext(Dispatchers.Main) { control.clearScreen() }
 
     override fun finish(what: PhoneFinish) = control.finish(what)
@@ -249,6 +263,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
 
     private companion object {
         const val FRAME_MILLIS = 50L
+        const val TOUCH_FRAME_MILLIS = 18L
         const val NOTE_MILLIS = 5_000L
         const val PLACE_PREFERENCES = "phone_bubble"
     }

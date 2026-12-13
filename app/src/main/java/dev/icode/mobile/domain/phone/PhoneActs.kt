@@ -2,24 +2,40 @@ package dev.icode.mobile.domain.phone
 
 /** What the agent does to an element of the screen (docs/voice-and-phone-control.md). */
 sealed interface PhoneAct {
-    /** A tap; a long press when [hold]. */
-    data class Tap(val hold: Boolean = false) : PhoneAct
+    /** A tap; a long press when [hold], or a double tap when [doubleTap]. */
+    data class Tap(val hold: Boolean = false, val doubleTap: Boolean = false) : PhoneAct
 
     /** [text] into a field — in place of what it holds, or after it — then its keyboard's action when [submit]. */
     data class Type(val text: String, val replace: Boolean = true, val submit: Boolean = false) : PhoneAct
 
     data class Scroll(val direction: PhoneDirection) : PhoneAct
+
+    /** Sets a slider / range input (`<input type="range">`, `SeekBar`) to normalized [fraction] in `0f..1f`. */
+    data class Progress(val fraction: Float) : PhoneAct
 }
 
 enum class PhoneDirection { Up, Down, Left, Right }
 
-/** Android's own keys, as an accessibility service presses them. */
-enum class PhoneKey(val word: String) {
+/** Android global navigation keys (`global = true`) and editor/browser keys (`global = false`). */
+enum class PhoneKey(val word: String, val global: Boolean = true) {
     Back("back"),
     Home("home"),
     Recents("recents"),
     Notifications("notifications"),
     QuickSettings("quick settings"),
+    Enter("enter", global = false),
+    Tab("tab", global = false),
+    Escape("escape", global = false),
+    Backspace("backspace", global = false),
+    SelectAll("select all", global = false),
+    Copy("copy", global = false),
+    Paste("paste", global = false),
+    Up("up", global = false),
+    Down("down", global = false),
+    Left("left", global = false),
+    Right("right", global = false),
+    Refresh("refresh", global = false),
+    AddressBar("address bar", global = false),
 }
 
 /** A picture of the screen, as the model sees it: JPEG at the phone's aspect, its longest side at most [MAX_SIDE]. */

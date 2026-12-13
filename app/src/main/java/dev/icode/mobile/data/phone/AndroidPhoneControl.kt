@@ -1,12 +1,7 @@
 package dev.icode.mobile.data.phone
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
-import android.graphics.Path
-import android.os.Bundle
 import android.os.SystemClock
-import android.view.accessibility.AccessibilityNodeInfo
-import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneDirection
@@ -19,19 +14,17 @@ import dev.icode.mobile.domain.phone.PhoneRefusals
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneShot
 import dev.icode.mobile.domain.phone.PhoneSwipes
-import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * The phone through iCode's accessibility service (docs/voice-and-phone-control.md): node actions
- * first — no coordinates, no gesture to animate — a gesture where a node has none, and Shizuku's real
- * input where Android refuses both. After an act the screen is given time to settle: until a
- * window changes, then until they are quiet, never a fixed wait.
+ * The phone through iCode's accessibility service (docs/voice-and-phone-control.md):
+ * coordinates screen reading, safety refusals, visual cursor staging, native-vs-browser node
+ * execution ([PhoneNodeActions]), physical gestures ([PhoneGestures]), IME/text input
+ * ([PhoneInput]), adaptive settling ([PhoneSettler]), and Set-of-Mark capture ([PhoneMarks]).
  */
 internal class AndroidPhoneControl(
     private val launcher: PhoneLauncher,
@@ -40,7 +33,11 @@ internal class AndroidPhoneControl(
     private val own: String,
     private val stage: PhoneActionStage = PhoneActionStage(),
 ) : PhoneControl {
+    private val gestures = PhoneGestures(shizuku)
+    private val nodeActions = PhoneNodeActions(gestures)
+    private val input = PhoneInput(gestures, shizuku)
     private val lock = Mutex()
+
     /** The latest screen as read, with its elements' nodes. */
     @Volatile private var lastRead: PhoneTree.Read? = null
     private var reads = 0
@@ -57,82 +54,163 @@ internal class AndroidPhoneControl(
     private fun service(): PhoneService = PhoneService.current.value ?: throw PhoneException(OFF)
 
     override suspend fun screen(): PhoneScreen = lock.withLock {
-        settle(since = 0L)
-        withContext(Dispatchers.Default) { PhoneTree.read(service(), ++reads) }.also { lastRead = it }.screen
+        PhoneSettler.settle(since = 0L)
+        val read = PhoneSettler.waitWhileLoading {
+            withContext(Dispatchers.Default) { PhoneTree.read(service(), ++reads, own) }
+        }
+        lastRead = read
+        read.screen
     }
 
     override suspend fun act(number: Int, act: PhoneAct): String {
+        val service = service()
         val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
         val element = read.screen.elements.firstOrNull { it.number == number }
             ?: throw PhoneException("Screen ${read.screen.id} has no element $number: read the screen again")
         PhoneRefusals.refusal(read.screen, element, own)?.let { throw PhoneException(it) }
         val node = read.nodes[element.path]?.takeIf { it.refresh() }
             ?: throw PhoneException("Element $number is no longer on the screen: read it again")
+        val live = nodeActions.liveBounds(node, element.bounds, read.screen)
+        val webContext = element.inWeb || read.screen.web
+
         val (started, done) = when (act) {
             is PhoneAct.Tap -> {
                 stage.beforeTap(
-                    PhonePoint(element.bounds.centerX.toFloat(), element.bounds.centerY.toFloat()),
-                    element.bounds.takeUnless { it.empty },
-                    if (act.hold) HOLD_MILLIS else 0L,
+                    PhonePoint(live.centerX.toFloat(), live.centerY.toFloat()),
+                    live.takeUnless { it.empty },
+                    if (act.hold) PhoneGestures.HOLD_MILLIS else 0L,
                 )
-                SystemClock.uptimeMillis() to tap(node, element.bounds.centerX, element.bounds.centerY, act.hold)
+                SystemClock.uptimeMillis() to nodeActions.tap(service, node, live, act, inWeb = element.inWeb, refused = REFUSED)
             }
             is PhoneAct.Type -> {
-                stage.beforeType(element.bounds, act.submit)
-                SystemClock.uptimeMillis() to type(node, element.bounds.centerX, element.bounds.centerY, act)
+                stage.beforeType(live, act.submit)
+                SystemClock.uptimeMillis() to input.typeIntoNode(service, node, live.centerX, live.centerY, act, inWeb = webContext)
             }
             is PhoneAct.Scroll -> {
-                stage.beforeScroll(element.bounds, act.direction)
-                SystemClock.uptimeMillis() to scroll(node, act.direction)
+                stage.beforeScroll(live, act.direction)
+                SystemClock.uptimeMillis() to nodeActions.scroll(service, node, live, act.direction)
+            }
+            is PhoneAct.Progress -> {
+                val (tx, ty) = PhoneSwipes.sliderPoint(live, act.fraction)
+                stage.beforeTap(PhonePoint(tx.toFloat(), ty.toFloat()), live.takeUnless { it.empty }, 0L)
+                SystemClock.uptimeMillis() to nodeActions.progress(service, node, live, act.fraction, refused = REFUSED)
             }
         }
-        settle(started)
+        val expectNav = webContext && (act is PhoneAct.Tap || (act is PhoneAct.Type && act.submit))
+        PhoneSettler.settle(started, webNavigation = expectNav)
         return done
     }
 
-    override suspend fun tapAt(x: Int, y: Int, hold: Boolean): String {
-        stage.beforeTap(PhonePoint(x.toFloat(), y.toFloat()), bounds = null, holdMillis = if (hold) HOLD_MILLIS else 0L)
+    override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean): String {
+        val service = service()
+        PhoneRefusals.refusalAt(lastRead?.screen, x, y, own)?.let { throw PhoneException(it) }
+        stage.beforeTap(PhonePoint(x.toFloat(), y.toFloat()), bounds = null, holdMillis = if (hold) PhoneGestures.HOLD_MILLIS else 0L)
         val started = SystemClock.uptimeMillis()
-        if (!gesture(x, y, x, y, if (hold) HOLD_MILLIS else TAP_MILLIS) && !shizuku.input(if (hold) "swipe $x $y $x $y $HOLD_MILLIS" else "tap $x $y")) {
-            throw PhoneException(REFUSED)
+        if (!gestures.tap(service, x, y, hold = hold, doubleTap = doubleTap)) throw PhoneException(REFUSED)
+        PhoneSettler.settle(started, webNavigation = lastRead?.screen?.web == true)
+        return when {
+            doubleTap -> "Double-tapped ($x, $y)"
+            hold -> "Held ($x, $y)"
+            else -> "Tapped ($x, $y)"
         }
-        settle(started)
-        return if (hold) "Held ($x, $y)" else "Tapped ($x, $y)"
+    }
+
+    override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean): String {
+        val service = service()
+        PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
+        val started = SystemClock.uptimeMillis()
+        val done = input.typeFocused(service, text, replace, submit)
+        PhoneSettler.settle(started, webNavigation = submit && lastRead?.screen?.web == true)
+        return done
     }
 
     override suspend fun swipe(direction: PhoneDirection): String {
-        val metrics = service().resources.displayMetrics
+        val service = service()
+        PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
+        val metrics = service.resources.displayMetrics
         val (x1, y1, x2, y2) = PhoneSwipes.across(metrics.widthPixels, metrics.heightPixels, direction)
-        stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), SWIPE_MILLIS)
+        stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), PhoneGestures.SWIPE_MILLIS)
         val started = SystemClock.uptimeMillis()
-        if (!gesture(x1, y1, x2, y2, SWIPE_MILLIS) && !shizuku.input("swipe $x1 $y1 $x2 $y2 $SWIPE_MILLIS")) throw PhoneException(REFUSED)
-        settle(started)
+        if (!gestures.drag(service, x1, y1, x2, y2, PhoneGestures.SWIPE_MILLIS)) throw PhoneException(REFUSED)
+        PhoneSettler.settle(started)
         return "Scrolled the screen ${direction.name.lowercase()}"
     }
 
-    override suspend fun key(key: PhoneKey): String {
+    override suspend fun drag(
+        x1: Int,
+        y1: Int,
+        x2: Int,
+        y2: Int,
+        durationMillis: Long,
+        holdStartMillis: Long,
+    ): String {
+        val service = service()
+        PhoneRefusals.refusalAt(lastRead?.screen, x1, y1, own)?.let { throw PhoneException(it) }
+        PhoneRefusals.refusalAt(lastRead?.screen, x2, y2, own)?.let { throw PhoneException(it) }
+        stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), durationMillis)
         val started = SystemClock.uptimeMillis()
-        val action = when (key) {
-            PhoneKey.Back -> AccessibilityService.GLOBAL_ACTION_BACK
-            PhoneKey.Home -> AccessibilityService.GLOBAL_ACTION_HOME
-            PhoneKey.Recents -> AccessibilityService.GLOBAL_ACTION_RECENTS
-            PhoneKey.Notifications -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
-            PhoneKey.QuickSettings -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
-        }
-        stage.onSystemKey(key)
-        if (!service().performGlobalAction(action)) throw PhoneException("Android refused ${key.word}")
-        settle(started)
-        return "Pressed ${key.word}"
+        if (!gestures.drag(service, x1, y1, x2, y2, durationMillis, holdStartMillis)) throw PhoneException(REFUSED)
+        PhoneSettler.settle(started)
+        return "Dragged ($x1, $y1) to ($x2, $y2)"
     }
 
-    override suspend fun openApp(name: String): String = opened { launcher.openApp(name) }
+    override suspend fun pinch(x: Int, y: Int, scale: Float): String {
+        val service = service()
+        PhoneRefusals.refusalAt(lastRead?.screen, x, y, own)?.let { throw PhoneException(it) }
+        val started = SystemClock.uptimeMillis()
+        if (!gestures.pinch(service, x, y, scale)) throw PhoneException(REFUSED)
+        PhoneSettler.settle(started)
+        return if (scale >= 1f) "Zoomed in at ($x, $y)" else "Zoomed out at ($x, $y)"
+    }
 
-    override suspend fun openLink(link: String): String = opened { launcher.openLink(link) }
+    override suspend fun waitFor(seconds: Int): String {
+        service()
+        val clamped = seconds.coerceIn(1, MAX_WAIT_SECONDS)
+        delay(clamped * 1_000L)
+        return "Waited ${clamped}s"
+    }
 
-    override suspend fun openSettings(name: String, app: String?): String = opened { launcher.openSettings(name, app) }
+    override suspend fun key(key: PhoneKey): String {
+        val service = service()
+        val started = SystemClock.uptimeMillis()
+        if (key.global) {
+            val action = when (key) {
+                PhoneKey.Back -> AccessibilityService.GLOBAL_ACTION_BACK
+                PhoneKey.Home -> AccessibilityService.GLOBAL_ACTION_HOME
+                PhoneKey.Recents -> AccessibilityService.GLOBAL_ACTION_RECENTS
+                PhoneKey.Notifications -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+                PhoneKey.QuickSettings -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+                else -> error("Non-global key")
+            }
+            stage.onSystemKey(key)
+            if (!service.performGlobalAction(action)) throw PhoneException("Android refused ${key.word}")
+            PhoneSettler.settle(started, webNavigation = key == PhoneKey.Back && lastRead?.screen?.web == true)
+            return "Pressed ${key.word}"
+        }
+        PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
+        val done = input.pressKey(service, key)
+        val nav = lastRead?.screen?.web == true && (key == PhoneKey.Enter || key == PhoneKey.Refresh)
+        PhoneSettler.settle(started, webNavigation = nav)
+        return done
+    }
 
-    override suspend fun picture(): PhoneShot? = stage.forCapture {
-        PhoneCapture.shot(service()) ?: shizuku.screenshot()
+    override suspend fun openApp(name: String): String = opened(webNavigation = false) { launcher.openApp(name) }
+
+    override suspend fun openLink(link: String): String = opened(webNavigation = true) { launcher.openLink(link) }
+
+    override suspend fun openSettings(name: String, app: String?): String = opened(webNavigation = false) { launcher.openSettings(name, app) }
+
+    override suspend fun picture(marked: Boolean): PhoneShot? = stage.forCapture {
+        val service = service()
+        val screen = lastRead?.screen
+        val annotate = if (marked && screen != null) { bitmap: android.graphics.Bitmap, scale: Float ->
+            PhoneMarks.draw(bitmap, screen, scale)
+        } else {
+            null
+        }
+        PhoneCapture.shot(service, annotate) ?: shizuku.screenshot()?.let { raw ->
+            if (marked && screen != null) PhoneMarks.annotateShot(raw, screen) else raw
+        }
     }
 
     override suspend fun clear() {
@@ -143,109 +221,16 @@ internal class AndroidPhoneControl(
         PhoneService.current.value?.overlays?.finish(what)
     }
 
-    private suspend fun opened(open: () -> String): String {
+    private suspend fun opened(webNavigation: Boolean, open: () -> String): String {
         service()
         stage.onScreenChange()
         val started = SystemClock.uptimeMillis()
-        return withContext(Dispatchers.Default) { open() }.also { settle(started) }
+        return withContext(Dispatchers.Default) { open() }.also { PhoneSettler.settle(started, webNavigation = webNavigation) }
     }
 
-    private suspend fun tap(node: AccessibilityNodeInfo, x: Int, y: Int, hold: Boolean): String {
-        val action = if (hold) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
-        val word = if (hold) "Held" else "Tapped"
-        if (node.performAction(action)) return word
-        // No action on the node: a gesture where it is, then a real touch (a view Android withholds).
-        if (gesture(x, y, x, y, if (hold) HOLD_MILLIS else TAP_MILLIS)) return "$word (by touch)"
-        if (shizuku.input(if (hold) "swipe $x $y $x $y $HOLD_MILLIS" else "tap $x $y")) return "$word (by Shizuku)"
-        throw PhoneException(REFUSED)
-    }
-
-    private suspend fun type(node: AccessibilityNodeInfo, x: Int, y: Int, act: PhoneAct.Type): String {
-        val before = node.text?.toString()?.takeUnless { node.isShowingHintText }.orEmpty()
-        val text = if (act.replace) act.text else before + act.text
-        val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-        var typed = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
-        // Refused: typed as keys through Shizuku, into the field once it has the cursor. `input` types ASCII only.
-        if (!typed && act.text.all { it.code in PRINTABLE }) {
-            tap(node, x, y, hold = false)
-            typed = shizuku.input("text ${PhoneSwipes.inputText(act.text)}")
-        }
-        if (!typed) throw PhoneException("This field refused the text")
-        if (!act.submit) return "Typed"
-        delay(SUBMIT_GAP_MILLIS)
-        val submitted = node.performAction(AccessibilityAction.ACTION_IME_ENTER.id) || shizuku.input("keyevent $KEYCODE_ENTER")
-        return if (submitted) "Typed and submitted" else "Typed; the keyboard has no action to submit with: tap the button that sends"
-    }
-
-    private suspend fun scroll(node: AccessibilityNodeInfo, direction: PhoneDirection): String {
-        val exact = when (direction) {
-            PhoneDirection.Up -> AccessibilityAction.ACTION_SCROLL_UP
-            PhoneDirection.Down -> AccessibilityAction.ACTION_SCROLL_DOWN
-            PhoneDirection.Left -> AccessibilityAction.ACTION_SCROLL_LEFT
-            PhoneDirection.Right -> AccessibilityAction.ACTION_SCROLL_RIGHT
-        }
-        val along = if (direction == PhoneDirection.Down || direction == PhoneDirection.Right) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        val moved = (node.actionList.any { it.id == exact.id } && node.performAction(exact.id)) || node.performAction(along)
-        if (!moved) throw PhoneException("It did not scroll ${direction.name.lowercase()}: it may be at its end")
-        return "Scrolled ${direction.name.lowercase()}"
-    }
-
-    /** A stroke from (x1, y1) to (x2, y2) over [millis]: true once Android ran it whole. */
-    private suspend fun gesture(x1: Int, y1: Int, x2: Int, y2: Int, millis: Long): Boolean {
-        val service = PhoneService.current.value ?: return false
-        val path = Path().apply {
-            moveTo(x1.toFloat(), y1.toFloat())
-            lineTo(x2.toFloat(), y2.toFloat())
-        }
-        val stroke = GestureDescription.StrokeDescription(path, 0, millis)
-        return withContext(Dispatchers.Main) {
-            suspendCancellableCoroutine { waiting ->
-                val callback = object : AccessibilityService.GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        if (waiting.isActive) waiting.resume(true)
-                    }
-
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (waiting.isActive) waiting.resume(false)
-                    }
-                }
-                if (!service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), callback, null)) waiting.resume(false)
-            }
-        }
-    }
-
-    /**
-     * The screen settled: a window changed after [since] — or none did within [START_MILLIS], the
-     * act changing nothing — then [QUIET_MILLIS] passed with no change; at most [CAP_MILLIS] in all.
-     */
-    private suspend fun settle(since: Long) {
-        val start = SystemClock.uptimeMillis()
-        while (true) {
-            val service = PhoneService.current.value ?: return
-            val now = SystemClock.uptimeMillis()
-            val changed = service.lastEvent > since
-            val quiet = now - service.lastEvent
-            when {
-                now - start >= CAP_MILLIS -> return
-                !changed && now - start >= START_MILLIS -> return
-                changed && quiet >= QUIET_MILLIS -> return
-            }
-            delay(STEP_MILLIS)
-        }
-    }
-
-    private companion object {
-        const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"
-        const val REFUSED = "Android refused the touch: the view may be withheld from accessibility. Hand it over with phone_hand_over, or turn Shizuku on"
-        const val TAP_MILLIS = 50L
-        const val HOLD_MILLIS = 600L
-        const val SWIPE_MILLIS = 300L
-        const val SUBMIT_GAP_MILLIS = 100L
-        const val START_MILLIS = 500L
-        const val QUIET_MILLIS = 300L
-        const val CAP_MILLIS = 3_000L
-        const val STEP_MILLIS = 50L
-        const val KEYCODE_ENTER = 66
-        val PRINTABLE = 0x20..0x7e
+    companion object {
+        private const val MAX_WAIT_SECONDS = 10
+        private const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"
+        private const val REFUSED = "Android refused that action: hand this step to the user with phone_hand_over"
     }
 }

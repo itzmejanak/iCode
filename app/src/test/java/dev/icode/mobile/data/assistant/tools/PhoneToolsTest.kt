@@ -34,10 +34,11 @@ class PhoneToolsTest {
         val done = mutableListOf<String>()
         var reads = 0
         var finished: PhoneFinish? = null
+        var markedPictureRequested = false
         var screenNow = PhoneScreen(1, "com.whatsapp", "WhatsApp", listOf(element(1, "Alex"), element(2, "Send")), keyboard = false)
         override var on = true
         override var latest: PhoneScreen? = null
-        override fun label(packageName: String) = mapOf("com.whatsapp" to "WhatsApp", "com.android.settings" to "Settings")[packageName] ?: packageName
+        override fun label(packageName: String) = mapOf("com.whatsapp" to "WhatsApp", "com.android.settings" to "Settings", "com.android.chrome" to "Chrome")[packageName] ?: packageName
         override fun appNamed(name: String) = if (name.equals("whatsapp", true)) "WhatsApp" to "com.whatsapp" else null
         override suspend fun screen(): PhoneScreen {
             reads++
@@ -48,13 +49,30 @@ class PhoneToolsTest {
             done += "$act on $number"
             return "Tapped"
         }
-        override suspend fun tapAt(x: Int, y: Int, hold: Boolean) = "Tapped ($x, $y)".also { done += it }
+        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean): String {
+            val label = when {
+                doubleTap -> "Double-tapped ($x, $y)"
+                hold -> "Held ($x, $y)"
+                else -> "Tapped ($x, $y)"
+            }
+            return label.also { done += it }
+        }
+        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean) =
+            "Typed focused".also { done += "typeFocused($text, replace=$replace, submit=$submit)" }
         override suspend fun swipe(direction: PhoneDirection) = "Scrolled the screen".also { done += "swipe $direction" }
+        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long) =
+            "Dragged ($x1, $y1) to ($x2, $y2)".also { done += "drag($x1,$y1->$x2,$y2,hold=$holdStartMillis)" }
+        override suspend fun pinch(x: Int, y: Int, scale: Float) =
+            "Pinched ($x, $y) $scale".also { done += "pinch($x,$y,$scale)" }
+        override suspend fun waitFor(seconds: Int) = "Waited ${seconds}s".also { done += "wait $seconds" }
         override suspend fun key(key: PhoneKey) = "Pressed ${key.word}".also { done += it }
         override suspend fun openApp(name: String) = "Opened $name".also { done += it }
         override suspend fun openLink(link: String) = "Opened $link".also { done += it }
         override suspend fun openSettings(name: String, app: String?) = "Opened $name".also { done += it }
-        override suspend fun picture() = PhoneShot(byteArrayOf(7), 540, 1280, 0.5f)
+        override suspend fun picture(marked: Boolean): PhoneShot {
+            markedPictureRequested = marked
+            return PhoneShot(byteArrayOf(7), 540, 1280, 0.5f)
+        }
         override suspend fun clear() {
             done += "clear"
         }
@@ -89,7 +107,7 @@ class PhoneToolsTest {
         val typed = tool("phone_type").run(args("element" to 1, "text" to "on my way", "submit" to true))
         assertTrue(typed.startsWith("Tapped\n\nScreen 1"))
         // Each act clears iCode's panel off the screen first.
-        assertEquals(listOf("clear", "Tap(hold=false) on 1", "clear", "Type(text=on my way, replace=true, submit=true) on 1"), phone.done)
+        assertEquals(listOf("clear", "Tap(hold=false, doubleTap=false) on 1", "clear", "Type(text=on my way, replace=true, submit=true) on 1"), phone.done)
         assertEquals(1, phone.reads)
     }
 
@@ -153,5 +171,61 @@ class PhoneToolsTest {
         assertEquals(PhoneFinish.App, phone.finished)
         assertTrue(runCatching { tool("phone_done").run(args("show" to "both")) }.exceptionOrNull()!!.message!!.contains("app or answer"))
         assertTrue(phone.done.isEmpty())
+    }
+
+    @Test fun `browser tools support double tap, focused typing, drag, slider, pinch, wait, and editor keys`() = runBlocking {
+        phone.screenNow = PhoneScreen(
+            id = 1,
+            app = "com.android.chrome",
+            title = "Chrome",
+            elements = listOf(element(1, "Volume", "com.android.chrome")),
+            keyboard = false,
+            web = true,
+        )
+        step.seesPictures = true
+        tool("phone_look").run(JSONObject())
+        assertTrue(phone.markedPictureRequested)
+        assertTrue(step.take() != null)
+
+        tool("phone_tap").run(args("element" to 1, "double_tap" to true))
+        tool("phone_type").run(args("text" to "hello", "submit" to true))
+        tool("phone_drag").run(args("element" to 1, "percent" to 75))
+        // Refresh picture before coordinate drag and pinch (non-picture trailing screen clears stale shots).
+        tool("phone_look").run(JSONObject())
+        step.take()
+        tool("phone_drag").run(args("x1" to 100, "y1" to 200, "x2" to 300, "y2" to 200, "hold_start" to true))
+        tool("phone_look").run(JSONObject())
+        step.take()
+        tool("phone_pinch").run(args("x" to 200, "y" to 400, "scale" to 2.0))
+        tool("phone_key").run(args("key" to "enter"))
+        val waited = tool("phone_wait").run(args("seconds" to 2))
+
+        assertTrue(waited.startsWith("Waited 2s\n\nScreen "))
+        assertTrue(phone.done.contains("Tap(hold=false, doubleTap=true) on 1"))
+        assertTrue(phone.done.contains("typeFocused(hello, replace=true, submit=true)"))
+        assertTrue(phone.done.contains("Progress(fraction=0.75) on 1"))
+        assertTrue(phone.done.contains("drag(200,400->600,400,hold=600)"))
+        assertTrue(phone.done.contains("pinch(400,800,2.0)"))
+        assertTrue(phone.done.contains("Pressed enter"))
+        assertTrue(phone.done.contains("wait 2"))
+        // Editor/browser keys belong to the active browser app, not Android SystemUI.
+        val keyPlace = (tool("phone_key") as AssistantPlaceActor).place(args("key" to "refresh"))
+        assertEquals("app:com.android.chrome", keyPlace?.root)
+    }
+
+    @Test fun `unchanged screen triggers explicit note and automatic SoM visual recovery, and stale shots invalidate`() = runBlocking {
+        step.seesPictures = true
+        tool("phone_look").run(JSONObject())
+        step.take()
+        // A plain phone_screen supersedes the earlier screenshot so stale x/y cannot be tapped.
+        tool("phone_screen").run(JSONObject())
+        val stale = runCatching { tool("phone_tap").run(args("x" to 10, "y" to 10)) }.exceptionOrNull()
+        assertTrue(stale is AssistantToolException && stale.message!!.contains("Look at the screen first"))
+
+        // When an action leaves the screen identical, PhoneTools flags it and auto-attaches a marked picture.
+        val result = tool("phone_tap").run(args("element" to 1))
+        assertTrue(result.contains("screen did not visibly change"))
+        assertTrue(step.take() != null)
+        assertTrue(phone.markedPictureRequested)
     }
 }

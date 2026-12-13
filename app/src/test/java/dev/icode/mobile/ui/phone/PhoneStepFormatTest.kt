@@ -63,6 +63,26 @@ class PhoneStepFormatTest {
         assertEquals(listOf("s1"), visible.map { it.key })
     }
 
+    @Test fun `floatingVisibleEntries drops reasoning and compaction while keeping chronological order for bottom-anchored reversal`() {
+        val rows = listOf(
+            AssistantEntry.Said("m0", "First question"),
+            AssistantEntry.Reasoning("m1r", "Thinking"),
+            AssistantEntry.Steps("m1c0", listOf(step("c1", "phone_screen", "Read the screen"), step("c2", "phone_done", "Finish on the phone"))),
+            AssistantEntry.Answer("m1", "First answer"),
+            AssistantEntry.Compacted("m2", "Summary"),
+            AssistantEntry.Said("m3", "Second question"),
+            AssistantEntry.Answer("m4", "Latest answer"),
+        )
+        val visible = floatingVisibleEntries(rows, AssistantState())
+        assertEquals(listOf("m0", "m1c0", "m1", "m3", "m4"), visible.map { it.key })
+        val reversed = visible.asReversed()
+        // Index 0 in reverseLayout = true is the latest entry so long chats open directly at the end.
+        assertEquals("m4", reversed.first().key)
+        assertEquals("m0", reversed.last().key)
+        // Reconstructed chronological index preserves original order and header grouping.
+        assertEquals(visible.map { it.key }, reversed.indices.map { rev -> visible[visible.lastIndex - rev].key }.reversed())
+    }
+
     private fun call(id: String, tool: String, summary: String) =
         AssistantCall(id = id, tool = tool, arguments = "{}", summary = summary, kind = AssistantToolKind.Change)
 

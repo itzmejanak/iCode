@@ -1,5 +1,11 @@
 package dev.icode.mobile.ui.phone
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +89,25 @@ internal fun FloatingStepRow(step: AssistantEntry.Step) {
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** State 7: Animated shimmer gradient on "Thinking…"; static when system animations are off. */
+@Composable
+internal fun ThinkingShimmerText() {
+    val moving = remember { ValueAnimator.areAnimatorsEnabled() }
+    val shift by rememberInfiniteTransition(label = "thinking_shimmer").animateFloat(
+        initialValue = -150f,
+        targetValue = 350f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+        label = "shift",
+    )
+    val style = if (moving) {
+        val brush = Brush.linearGradient(listOf(IcodeColors.TextMuted, IcodeColors.TextPrimary, IcodeColors.TextMuted), Offset(shift, 0f), Offset(shift + 160f, 0f))
+        floatingText(15f).copy(brush = brush)
+    } else {
+        floatingText(15f, color = IcodeColors.TextSecondary)
+    }
+    Text("Thinking…", style = style)
 }
 
 /** State 12 fallback line when looking in before the first step entry is recorded. */

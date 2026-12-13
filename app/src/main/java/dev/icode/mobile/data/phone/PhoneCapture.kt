@@ -2,7 +2,6 @@ package dev.icode.mobile.data.phone
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
-import android.os.Build
 import android.os.SystemClock
 import android.view.Display
 import dev.icode.mobile.domain.phone.PhoneShot
@@ -17,23 +16,23 @@ import kotlinx.coroutines.withContext
  * A picture of the screen through accessibility (`takeScreenshot`, Android 11;
  * docs/voice-and-phone-control.md), made small for the model: JPEG, its longest side at most
  * [PhoneShot.MAX_SIDE]. Android allows one every 333 ms and none of a secure window; iCode's own
- * overlays are hidden for it below Android 14, where a capture cannot be taken beneath them.
+ * overlays are hidden for full-display capture on all API levels so the bubble and glow never
+ * contaminate the picture and multi-window popups keep 1:1 display coordinates.
  */
 internal object PhoneCapture {
     @Volatile private var last = 0L
 
-    suspend fun shot(service: PhoneService): PhoneShot? {
+    suspend fun shot(service: PhoneService, annotate: ((Bitmap, Float) -> Unit)? = null): PhoneShot? {
         val wait = INTERVAL_MILLIS - (SystemClock.uptimeMillis() - last)
         if (wait > 0) delay(wait)
-        val hide = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        if (hide) service.overlays?.hideForCapture()
+        service.overlays?.hideForCapture()
         try {
             val result = take(service) ?: return null
             last = SystemClock.uptimeMillis()
             val full = try {
                 val hardware = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
                 try {
-                    hardware?.copy(Bitmap.Config.ARGB_8888, false)
+                    hardware?.copy(Bitmap.Config.ARGB_8888, annotate != null)
                 } finally {
                     hardware?.recycle()
                 }
@@ -41,24 +40,27 @@ internal object PhoneCapture {
                 result.hardwareBuffer.close()
             } ?: return null
             return try {
-                shrink(full)
+                shrink(full, annotate)
             } finally {
                 full.recycle()
             }
         } finally {
-            if (hide) withContext(NonCancellable) { service.overlays?.showAfterCapture() }
+            withContext(NonCancellable) { service.overlays?.showAfterCapture() }
         }
     }
 
-    /** [full] at the model's size, as JPEG. */
-    fun shrink(full: Bitmap): PhoneShot {
+    /** [full] at the model's size, optionally drawn with [annotate] in memory, as JPEG. */
+    fun shrink(full: Bitmap, annotate: ((Bitmap, Float) -> Unit)? = null): PhoneShot {
         val scale = PhoneShot.scaleFor(full.width, full.height)
         val small = if (scale < 1f) {
             Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true)
+        } else if (annotate != null && !full.isMutable) {
+            full.copy(Bitmap.Config.ARGB_8888, true)
         } else {
             full
         }
         return try {
+            annotate?.invoke(small, scale)
             val jpeg = ByteArrayOutputStream().use { out ->
                 small.compress(Bitmap.CompressFormat.JPEG, PhoneShot.QUALITY, out)
                 out.toByteArray()

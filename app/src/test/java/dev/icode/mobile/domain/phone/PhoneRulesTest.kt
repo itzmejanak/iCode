@@ -66,6 +66,12 @@ class PhoneRulesTest {
         val inside = screen("com.android.settings", "Settings", "Navigate up", "Accessibility", "iCode assistant", headings = setOf("Accessibility"))
         assertTrue(PhoneRefusals.refusal(inside, inside.elements[2], own)!!.contains("Accessibility settings"))
         assertNull(PhoneRefusals.refusal(screen("com.whatsapp", "WhatsApp", "Send"), null, own))
+        // Coordinate actions enforce the same refusals on permission dialogs, iCode itself, and Accessibility settings.
+        val perm = screen("com.google.android.permissioncontroller", null, "Allow")
+        assertTrue(PhoneRefusals.refusalAt(perm, 0, 0, own)!!.contains("permission dialog"))
+        assertTrue(PhoneRefusals.refusalAt(settings, 0, 0, own) == null)
+        assertTrue(PhoneRefusals.refusalAt(inside, 0, 0, own)!!.contains("Accessibility settings"))
+        assertTrue(PhoneRefusals.refusalForScreen(screen(own, "iCode", "Allow"), own)!!.contains("iCode itself"))
     }
 
     @Test fun `a swipe that scrolls down moves the finger up, across the middle, and typed text is quoted for the shell`() {
@@ -74,6 +80,16 @@ class PhoneRulesTest {
         assertEquals(PhoneSwipes.Stroke(800, 1000, 200, 1000), PhoneSwipes.across(1000, 2000, PhoneDirection.Right))
         assertEquals("'on%smy%sway'", PhoneSwipes.inputText("on my way"))
         assertEquals("'it'\\''s'", PhoneSwipes.inputText("it's"))
+        val box = PhoneBounds(48, 1779, 1032, 2166)
+        val innerDown = PhoneSwipes.inside(box, PhoneDirection.Down)
+        assertTrue(innerDown.y1 > innerDown.y2 && innerDown.y1 < box.bottom && innerDown.y2 > box.top)
+        val innerRight = PhoneSwipes.inside(box, PhoneDirection.Right)
+        assertTrue(innerRight.x1 > innerRight.x2 && innerRight.x1 < box.right && innerRight.x2 > box.left)
+        val (p1, p2) = PhoneSwipes.pinch(500, 1000, scale = 2.0f, width = 1080, height = 2400)
+        assertTrue(p1.x2 < p1.x1 && p2.x2 > p2.x1)
+        val (sx, sy) = PhoneSwipes.sliderPoint(PhoneBounds(100, 200, 500, 240), 0.5f)
+        assertEquals(300, sx)
+        assertEquals(220, sy)
     }
 
     @Test fun `a picture is at most 1280 on its longest side, and its points map back to the screen`() {

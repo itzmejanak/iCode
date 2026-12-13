@@ -161,7 +161,7 @@ internal fun actingKeyIcon(key: PhoneKey?): ImageVector = when (key) {
     PhoneKey.Recents -> Icons.Outlined.ViewCarousel
     PhoneKey.Notifications -> Icons.Outlined.Notifications
     PhoneKey.QuickSettings -> Icons.Outlined.Tune
-    null -> Icons.Outlined.TouchApp
+    else -> Icons.Outlined.TouchApp
 }
 
 private const val KEY_SWAP_MILLIS = 150

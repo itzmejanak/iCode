@@ -94,4 +94,95 @@ class PhoneReadingTest {
         assertEquals(PhoneReading.MAX_LABEL, screen.elements.first().label.length)
         assertTrue(PhoneReading.text(screen).endsWith("(5 more elements not listed: scroll, or look at the screen)"))
     }
+
+    @Test fun `scrollable WebView preserves webpage text, non-clickable JS controls, SVG icons, and canvas`() {
+        val article = "This is a long readable paragraph of plain webpage text that exceeds one hundred characters so we verify PhoneReading keeps article content readable inside a scrollable WebView."
+        val webView = node("android.webkit.WebView", bounds = PhoneBounds(0, 276, 1080, 2436), children = listOf(
+            node("android.widget.TextView", "iCode Browser Control Probe") { copy(roleDescription = "heading", bounds = PhoneBounds(48, 339, 1032, 420)) },
+            node("android.widget.TextView", article) { copy(bounds = PhoneBounds(48, 440, 1032, 620)) },
+            node("android.widget.Button", "Standard Button", clickable = true) { copy(bounds = PhoneBounds(48, 650, 387, 720)) },
+            node("android.view.View", clickable = true, children = listOf(
+                node("android.widget.TextView", "Standard Link") { copy(bounds = PhoneBounds(408, 650, 702, 720)) },
+            )) { copy(description = "Standard Link", roleDescription = "link", bounds = PhoneBounds(408, 650, 702, 720)) },
+            node("android.widget.TextView", "Div Onclick Only") { copy(viewId = "div-onclick", bounds = PhoneBounds(48, 760, 468, 840)) },
+            node("android.widget.TextView", "Div Pointerdown Only") { copy(viewId = "div-pointer", bounds = PhoneBounds(48, 860, 582, 940)) },
+            node("android.view.View", children = listOf(
+                node("android.widget.Image") { copy(bounds = PhoneBounds(636, 870, 699, 933)) },
+            )) { copy(viewId = "svg-icon", bounds = PhoneBounds(603, 860, 732, 940)) },
+            node("android.widget.Image") { copy(viewId = "canvas-btn", bounds = PhoneBounds(48, 980, 474, 1120)) },
+            node("android.widget.SeekBar") { copy(clickable = true, supportsProgress = true, progress = 0.5f, bounds = PhoneBounds(147, 1150, 534, 1200)) },
+        )) { copy(scrollable = true) }
+
+        val screen = PhoneReading.screen(
+            id = 10,
+            windows = listOf(app(webView, "Chrome: Probe", "com.android.chrome")),
+            display = PhoneBounds(0, 0, 1080, 2436),
+            ownPackage = "dev.icode.mobile",
+        )
+        val out = PhoneReading.text(screen)
+        assertTrue(screen.web)
+        assertTrue(out.contains("""heading "iCode Browser Control Probe""""))
+        assertTrue(out.contains(article))
+        assertTrue(out.contains("""link "Standard Link" · tap"""))
+        assertTrue(out.contains("""text "Div Onclick Only""""))
+        assertTrue(out.contains("""text "Div Pointerdown Only""""))
+        assertTrue(out.contains(""""svg icon""""))
+        assertTrue(out.contains("""image "canvas btn""""))
+        assertTrue(out.contains("""slider · 50% · tap/slide"""))
+        // Unlabelled child Image under svg-icon must not produce a duplicate empty image row.
+        assertEquals(1, screen.elements.count { it.label == "svg icon" })
+        assertEquals(0, screen.elements.count { it.role == "image" && it.label.isEmpty() })
+        assertTrue(screen.elements.all { it.inWeb })
+    }
+
+    @Test fun `nested scrollable containers clip overflowing children, and loading state plus app popups surface`() {
+        val innerScroll = node("android.view.View", children = listOf(
+            node("android.widget.TextView", "Visible Line") { copy(bounds = PhoneBounds(75, 1850, 1005, 1920)) },
+            node("android.widget.TextView", "Clipped Overflow Line") { copy(bounds = PhoneBounds(75, 2202, 1005, 2271)) },
+        )) { copy(scrollable = true, bounds = PhoneBounds(48, 1779, 1032, 2166)) }
+        val chromeRoot = node("android.widget.FrameLayout", children = listOf(
+            node("android.widget.ProgressBar") { copy(loading = true, bounds = PhoneBounds(0, 276, 540, 282)) },
+            node("android.webkit.WebView", children = listOf(innerScroll)) { copy(scrollable = true, bounds = PhoneBounds(0, 276, 1080, 2436)) },
+        )) { copy(bounds = PhoneBounds(0, 0, 1080, 2436)) }
+        val appPopup = PhoneWindow(
+            kind = PhoneWindow.Kind.Overlay,
+            app = "com.android.chrome",
+            title = null,
+            active = false,
+            root = node("android.widget.TextView", "Popup Menu Item", clickable = true) { copy(bounds = PhoneBounds(600, 300, 1000, 400)) },
+        )
+        val ownOverlay = PhoneWindow(
+            kind = PhoneWindow.Kind.Overlay,
+            app = "dev.icode.mobile",
+            title = "iCode bubble",
+            active = false,
+            root = node("android.widget.Button", "iCode", clickable = true) { copy(bounds = PhoneBounds(461, 2250, 617, 2406)) },
+        )
+
+        val screen = PhoneReading.screen(
+            id = 11,
+            windows = listOf(ownOverlay, appPopup, app(chromeRoot, "Chrome", "com.android.chrome")),
+            display = PhoneBounds(0, 0, 1080, 2436),
+            ownPackage = "dev.icode.mobile",
+        )
+        val labels = screen.elements.map { it.label }
+        assertTrue(screen.loading)
+        assertTrue(PhoneReading.text(screen).contains("The page is still loading."))
+        assertTrue("Visible Line" in labels)
+        assertFalse("Clipped Overflow Line" in labels)
+        assertTrue("Popup Menu Item" in labels)
+        assertFalse("iCode" in labels)
+        assertEquals("Popup Menu Item", screen.elementAt(700, 350)?.label)
+        assertTrue(PhoneWeb.changed(screen, screen.copy(loading = false)))
+        assertFalse(PhoneWeb.changed(screen, screen.copy(id = 12)))
+    }
+
+    private fun node(
+        className: String = "android.view.View",
+        text: String? = null,
+        bounds: PhoneBounds,
+        children: List<PhoneNode> = emptyList(),
+        clickable: Boolean = false,
+        block: PhoneNode.() -> PhoneNode = { this },
+    ) = PhoneNode(className = className, text = text, bounds = bounds, clickable = clickable, children = children).block()
 }

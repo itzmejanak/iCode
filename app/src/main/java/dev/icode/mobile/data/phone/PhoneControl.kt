@@ -31,11 +31,30 @@ internal interface PhoneControl {
     /** Element [number] of the latest screen read, acted on; then the screen settles. What happened, in words. */
     suspend fun act(number: Int, act: PhoneAct): String
 
-    /** A point of the screen, in its pixels: tapped, or held. */
-    suspend fun tapAt(x: Int, y: Int, hold: Boolean): String
+    /** A point of the screen, in its pixels: tapped, held, or double-tapped. */
+    suspend fun tapAt(x: Int, y: Int, hold: Boolean = false, doubleTap: Boolean = false): String
+
+    /** Types into whichever input field currently has focus, without needing an element number. */
+    suspend fun typeFocused(text: String, replace: Boolean = true, submit: Boolean = false): String
 
     /** The screen itself scrolled, by a swipe across its middle. */
     suspend fun swipe(direction: PhoneDirection): String
+
+    /** A custom drag or swipe between two screen points; [holdStartMillis] > 0 long-presses before dragging. */
+    suspend fun drag(
+        x1: Int,
+        y1: Int,
+        x2: Int,
+        y2: Int,
+        durationMillis: Long = PhoneGestures.SWIPE_MILLIS,
+        holdStartMillis: Long = 0L,
+    ): String
+
+    /** Two-finger pinch around ([x], [y]): [scale] > 1 zooms in, [scale] < 1 zooms out. */
+    suspend fun pinch(x: Int, y: Int, scale: Float): String
+
+    /** Waits up to [seconds] (bounded 1..10) for async webpage rendering or animations. */
+    suspend fun waitFor(seconds: Int): String
 
     suspend fun key(key: PhoneKey): String
 
@@ -48,8 +67,8 @@ internal interface PhoneControl {
     /** A Settings page by its name; [app]'s own App info page when it is named. */
     suspend fun openSettings(name: String, app: String?): String
 
-    /** A picture of the screen for the model; null when Android refuses one (a secure window). */
-    suspend fun picture(): PhoneShot?
+    /** A picture of the screen for the model; with Set-of-Mark overlays when [marked]. Null when secure. */
+    suspend fun picture(marked: Boolean = false): PhoneShot?
 
     /** The screen made the turn's before an act: iCode's floating panel out of its way, or waited for while the user looks at it. */
     suspend fun clear()

@@ -6,8 +6,21 @@ package dev.icode.mobile.domain.phone
 /** A rectangle on the screen, in pixels. */
 data class PhoneBounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val empty: Boolean get() = right <= left || bottom <= top
+    val width: Int get() = (right - left).coerceAtLeast(0)
+    val height: Int get() = (bottom - top).coerceAtLeast(0)
+    val area: Long get() = width.toLong() * height.toLong()
     val centerX: Int get() = (left + right) / 2
     val centerY: Int get() = (top + bottom) / 2
+
+    /** The overlap of this rectangle with [other]; [empty] when they do not meet. */
+    fun intersect(other: PhoneBounds): PhoneBounds = PhoneBounds(
+        left = maxOf(left, other.left),
+        top = maxOf(top, other.top),
+        right = minOf(right, other.right),
+        bottom = minOf(bottom, other.bottom),
+    )
+
+    fun contains(x: Int, y: Int): Boolean = !empty && x in left..right && y in top..bottom
 }
 
 /** One view as accessibility reports it: what the screen's text is made from. */
@@ -21,6 +34,8 @@ data class PhoneNode(
     val hint: String? = null,
     /** `com.whatsapp:id/send`: its resource name, a label of last resort. */
     val viewId: String? = null,
+    /** Web/ARIA role metadata from `AccessibilityNodeInfo.extras` (e.g. Chromium `chromeRole`/`roleDescription`). */
+    val roleDescription: String? = null,
     val bounds: PhoneBounds = PhoneBounds(0, 0, 0, 0),
     val clickable: Boolean = false,
     val longClickable: Boolean = false,
@@ -31,6 +46,18 @@ data class PhoneNode(
     val selected: Boolean = false,
     val enabled: Boolean = true,
     val focused: Boolean = false,
+    /** True when `actionList` advertises `ACTION_CLICK` even if `isClickable` is false. */
+    val supportsClick: Boolean = false,
+    /** True when `actionList` advertises `ACTION_SET_TEXT` even if `isEditable` is false. */
+    val supportsSetText: Boolean = false,
+    /** True when `actionList` advertises `ACTION_SET_PROGRESS` (sliders / `<input type="range">`). */
+    val supportsProgress: Boolean = false,
+    /** Normalized slider value `0f..1f` when `rangeInfo` is present. */
+    val progress: Float? = null,
+    /** Non-null when `actionList` advertises `ACTION_COLLAPSE` (`true`) or `ACTION_EXPAND` (`false`). */
+    val expanded: Boolean? = null,
+    /** True for a visible browser/page loading indicator. */
+    val loading: Boolean = false,
     /** A password field: its text is never read out. */
     val password: Boolean = false,
     /** On screen now; one that is not is left out, with what is under it. */
@@ -57,6 +84,7 @@ enum class PhoneAbility(val word: String) {
     Hold("hold"),
     Type("type"),
     Scroll("scroll"),
+    Slide("slide"),
 }
 
 /** An element the model names by its [number], on the screen it was read on. */
@@ -74,6 +102,8 @@ data class PhoneElement(
     val app: String,
     /** Where it is: the window's index on the screen, then each child's index from its root. */
     val path: List<Int>,
+    /** True when the element lives inside a WebView / browser web-document subtree. */
+    val inWeb: Boolean = false,
 )
 
 /** The screen as read once: its number, the app in front, and its elements. */
@@ -88,4 +118,15 @@ data class PhoneScreen(
     val keyboard: Boolean,
     /** Elements past [PhoneReading.MAX_ELEMENTS] not listed. */
     val more: Int = 0,
-)
+    /** True when the foreground screen is a browser or contains a visible web document. */
+    val web: Boolean = false,
+    /** True when a browser/page loading indicator is visible. */
+    val loading: Boolean = false,
+    /** Screen size in pixels when read on a device; 0 when unknown. */
+    val displayWidth: Int = 0,
+    val displayHeight: Int = 0,
+) {
+    /** The smallest listed element whose visible bounds contain ([x], [y]), or null. */
+    fun elementAt(x: Int, y: Int): PhoneElement? =
+        elements.filter { it.bounds.contains(x, y) }.minByOrNull { it.bounds.area }
+}

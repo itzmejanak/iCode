@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
 import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneNode
@@ -14,38 +15,49 @@ import dev.icode.mobile.domain.phone.PhoneWindow
 /**
  * The screen read from the service's windows (docs/voice-and-phone-control.md), and the node each element
  * came from, to act on it. A tree is read with prefetching from Android 13, in fewer round trips to the
- * app; keyboards and overlays are noted, never read.
+ * app; keyboards and accessibility overlays (including iCode's own) are noted, never read.
  */
 internal object PhoneTree {
     /** A screen as read, and its elements' nodes by their paths. */
     class Read(val screen: PhoneScreen, val nodes: Map<List<Int>, AccessibilityNodeInfo>)
 
-    fun read(service: AccessibilityService, id: Int): Read {
+    fun read(service: AccessibilityService, id: Int, ownPackage: String = service.packageName): Read {
         val nodes = HashMap<List<Int>, AccessibilityNodeInfo>()
-        val windows = service.windows.mapIndexed { index, window -> window(index, window, nodes) }
-        val screen = PhoneReading.screen(id, windows)
+        val metrics = service.resources.displayMetrics
+        val display = PhoneBounds(0, 0, metrics.widthPixels, metrics.heightPixels).takeUnless { it.empty }
+        val windows = service.windows.mapIndexed { index, window -> window(index, window, ownPackage, nodes) }
+        val screen = PhoneReading.screen(id, windows, display = display, ownPackage = ownPackage)
         return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap())
     }
 
-    private fun window(index: Int, window: AccessibilityWindowInfo, nodes: MutableMap<List<Int>, AccessibilityNodeInfo>): PhoneWindow {
+    private fun window(
+        index: Int,
+        window: AccessibilityWindowInfo,
+        ownPackage: String,
+        nodes: MutableMap<List<Int>, AccessibilityNodeInfo>,
+    ): PhoneWindow {
         val kind = when (window.type) {
             AccessibilityWindowInfo.TYPE_APPLICATION -> PhoneWindow.Kind.App
             AccessibilityWindowInfo.TYPE_SYSTEM -> PhoneWindow.Kind.System
             AccessibilityWindowInfo.TYPE_INPUT_METHOD -> PhoneWindow.Kind.Keyboard
             else -> PhoneWindow.Kind.Overlay
         }
-        val read = kind == PhoneWindow.Kind.App || kind == PhoneWindow.Kind.System
+        val read = kind == PhoneWindow.Kind.App ||
+            kind == PhoneWindow.Kind.System ||
+            (kind == PhoneWindow.Kind.Overlay && window.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY)
         val root = if (!read) null else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID)
         } else {
             window.root
         }
+        val pkg = root?.packageName?.toString().orEmpty()
+        val parsedRoot = if (pkg == ownPackage) null else root?.let { node(it, listOf(index), 0, nodes) }
         return PhoneWindow(
             kind = kind,
-            app = root?.packageName?.toString().orEmpty(),
+            app = pkg,
             title = window.title?.toString(),
             active = window.isActive,
-            root = root?.let { node(it, listOf(index), 0, nodes) },
+            root = parsedRoot,
         )
     }
 
@@ -55,14 +67,33 @@ internal object PhoneTree {
         val children = if (depth >= PhoneReading.MAX_DEPTH) emptyList() else (0 until info.childCount).mapNotNull { index ->
             info.getChild(index)?.let { node(it, path + index, depth + 1, nodes) }
         }
+        val actions = info.actionList.orEmpty()
+        val actionIds = actions.mapTo(HashSet(actions.size)) { it.id }
+        val range = info.rangeInfo
+        val progress = range?.takeIf { it.max > it.min }?.let { ((it.current - it.min) / (it.max - it.min)).coerceIn(0f, 1f) }
+        val expanded = when {
+            AccessibilityNodeInfo.ACTION_COLLAPSE in actionIds -> true
+            AccessibilityNodeInfo.ACTION_EXPAND in actionIds -> false
+            else -> null
+        }
+        val className = info.className?.toString().orEmpty()
+        val viewId = info.viewIdResourceName
+        val extras = info.extras
+        val roleDescription = extras?.getCharSequence(EXTRA_ROLE_DESCRIPTION)?.toString()?.takeIf { it.isNotBlank() }
+            ?: extras?.getCharSequence(EXTRA_CHROME_ROLE)?.toString()?.takeIf { it.isNotBlank() }
+        val loading = info.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0 && (
+            (className.contains("ProgressBar") && (progress == null || progress < 1f)) ||
+                (viewId?.contains("progress_bar", ignoreCase = true) == true && children.any { it.loading })
+            )
         @Suppress("DEPRECATION") // getChecked() is Android 16's; isChecked() is on every version iCode runs on.
         val checked = info.isChecked
         return PhoneNode(
-            className = info.className?.toString().orEmpty(),
+            className = className,
             text = info.text?.toString(),
             description = info.contentDescription?.toString(),
             hint = info.hintText?.toString(),
-            viewId = info.viewIdResourceName,
+            viewId = viewId,
+            roleDescription = roleDescription,
             bounds = PhoneBounds(bounds.left, bounds.top, bounds.right, bounds.bottom),
             clickable = info.isClickable,
             longClickable = info.isLongClickable,
@@ -73,9 +104,18 @@ internal object PhoneTree {
             selected = info.isSelected,
             enabled = info.isEnabled,
             focused = info.isFocused,
+            supportsClick = AccessibilityNodeInfo.ACTION_CLICK in actionIds,
+            supportsSetText = AccessibilityNodeInfo.ACTION_SET_TEXT in actionIds,
+            supportsProgress = AccessibilityAction.ACTION_SET_PROGRESS.id in actionIds,
+            progress = progress,
+            expanded = expanded,
+            loading = loading,
             password = info.isPassword,
             visible = info.isVisibleToUser,
             children = children,
         )
     }
+
+    private const val EXTRA_ROLE_DESCRIPTION = "AccessibilityNodeInfo.roleDescription"
+    private const val EXTRA_CHROME_ROLE = "AccessibilityNodeInfo.chromeRole"
 }

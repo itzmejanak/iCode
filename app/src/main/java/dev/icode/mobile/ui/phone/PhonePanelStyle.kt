@@ -193,6 +193,17 @@ internal fun visibleFloatingSteps(steps: List<AssistantEntry.Step>, state: Assis
             step.call.id != state.approval?.call?.id
     }
 
+/** Filters floating chat rows in chronological order (oldest first; reversed for bottom-anchored layout). */
+internal fun floatingVisibleEntries(rows: List<AssistantEntry>, state: AssistantState): List<AssistantEntry> =
+    rows.mapNotNull { row ->
+        when (row) {
+            is AssistantEntry.Said, is AssistantEntry.Answer -> row
+            is AssistantEntry.Step -> visibleFloatingSteps(listOf(row), state).singleOrNull()
+            is AssistantEntry.Steps -> visibleFloatingSteps(row.steps, state).takeIf { it.isNotEmpty() }?.let { row.copy(steps = it) }
+            is AssistantEntry.Reasoning, is AssistantEntry.Compacted -> null
+        }
+    }
+
 /** Strips raw accessibility element indices and `phone_` prefixes into natural, readable labels. */
 internal fun humanizePhoneText(raw: String): String {
     var text = raw.trim()

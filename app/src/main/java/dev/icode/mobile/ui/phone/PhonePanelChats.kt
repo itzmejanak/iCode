@@ -12,10 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.Add
@@ -105,23 +106,22 @@ internal fun InlineChatsPicker(
             },
         )
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = maxListHeight)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            if (state.sessions.isEmpty()) {
-                Text(
-                    text = "No chats in $placeLabel yet",
-                    style = floatingText(14f, color = IcodeColors.TextMuted),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 22.dp),
-                )
-            } else {
-                ChatsSectionGroup("TODAY", today, state, actions, onBack)
-                ChatsSectionGroup("EARLIER", earlier, state, actions, onBack)
+        if (state.sessions.isEmpty()) {
+            Text(
+                text = "No chats in $placeLabel yet",
+                style = floatingText(14f, color = IcodeColors.TextMuted),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 22.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = maxListHeight),
+            ) {
+                chatsSectionGroup("TODAY", today, state, actions, onBack)
+                chatsSectionGroup("EARLIER", earlier, state, actions, onBack)
             }
         }
 
@@ -231,15 +231,22 @@ private fun PlaceOptionRow(icon: ImageVector, label: String, selected: Boolean, 
     }
 }
 
-@Composable
-private fun ChatsSectionGroup(label: String, sessions: List<AssistantSession>, state: AssistantState, actions: PanelActions, onBack: () -> Unit) {
+private fun LazyListScope.chatsSectionGroup(
+    label: String,
+    sessions: List<AssistantSession>,
+    state: AssistantState,
+    actions: PanelActions,
+    onBack: () -> Unit,
+) {
     if (sessions.isEmpty()) return
-    Text(
-        text = label,
-        style = floatingText(11.5f, FontWeight.Medium, color = IcodeColors.TextSecondary).copy(letterSpacing = 0.06.em),
-        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp),
-    )
-    sessions.forEach { session ->
+    item(key = "section_$label") {
+        Text(
+            text = label,
+            style = floatingText(11.5f, FontWeight.Medium, color = IcodeColors.TextSecondary).copy(letterSpacing = 0.06.em),
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp),
+        )
+    }
+    items(sessions, key = { it.id }) { session ->
         val working = state.turn?.let { it.workspace == state.workspace && it.session == session.id } == true
         InlineChatRow(session, selected = session.id == state.session, working = working) {
             actions.dispatch(ICodeIntent.OpenAssistantSession(session.id))

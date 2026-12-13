@@ -103,7 +103,9 @@ private fun Panel(view: PanelView, actions: PanelActions) {
     val state = view.snapshot.assistant
     val voice = view.snapshot.voice
     val presence = view.presence
-    val rows = remember(state) { AssistantStepRules.rows(AssistantRules.entries(state)) }
+    val rows = remember(state.messages, state.turn?.live, state.runningHere, state.approval?.call?.id, state.clarification?.call?.id) {
+        AssistantStepRules.rows(AssistantRules.entries(state))
+    }
     var tall by remember { mutableStateOf(false) }
     val hasChat = rows.isNotEmpty() || state.failure != null || state.runningHere
     val lookingWhileWorking = presence.looking && view.overlay.working

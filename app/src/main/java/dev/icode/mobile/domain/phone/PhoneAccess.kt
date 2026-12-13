@@ -52,6 +52,16 @@ object PhoneRefusals {
         }
     }
 
+    /** Same safety boundary enforced for coordinate actions (tapAt, drag, pinch) on [screen]. */
+    fun refusalAt(screen: PhoneScreen?, x: Int, y: Int, own: String): String? {
+        if (screen == null) return null
+        return refusal(screen, screen.elementAt(x, y), own) ?: refusal(screen, null, own)
+    }
+
+    /** Safety boundary for actions targeting the active screen (swipe, typeFocused, editor keys). */
+    fun refusalForScreen(screen: PhoneScreen?, own: String): String? =
+        screen?.let { refusal(it, null, own) }
+
     /**
      * Settings' Accessibility page, or its row: the element itself, or the page's title — a heading that
      * does nothing, among its first lines (the main page's row of that name is one that taps).

@@ -17,10 +17,24 @@ internal object PhoneSummaries {
             "phone_open" -> arguments.optString("link").takeIf { it.isNotBlank() }?.let { "Open $it" }
                 ?: arguments.optString("app").takeIf { it.isNotBlank() }?.let { "Open App info of $it" }
                 ?: "Open Settings › ${arguments.optString("settings")}"
-            "phone_tap" -> (if (arguments.optBoolean("hold")) "Hold " else "Tap ") +
-                (named ?: "the picture at (${arguments.optInt("x")}, ${arguments.optInt("y")})")
-            "phone_type" -> "Type “${arguments.optString("text").take(TEXT)}” into ${named ?: "a field"}" + if (arguments.optBoolean("submit")) " and submit" else ""
+            "phone_tap" -> (
+                when {
+                    arguments.optBoolean("double_tap") -> "Double-tap "
+                    arguments.optBoolean("hold") -> "Hold "
+                    else -> "Tap "
+                }
+                ) + (named ?: "the picture at (${arguments.optInt("x")}, ${arguments.optInt("y")})")
+            "phone_type" -> "Type “${arguments.optString("text").take(TEXT)}” into ${named ?: "the focused field"}" +
+                if (arguments.optBoolean("submit")) " and submit" else ""
             "phone_scroll" -> "Scroll ${named ?: "the screen"} ${arguments.optString("direction")}"
+            "phone_drag" -> if (element != null) {
+                "Set ${named ?: "slider"} to ${arguments.optInt("percent")}%"
+            } else {
+                "Drag (${arguments.optInt("x1")}, ${arguments.optInt("y1")}) to (${arguments.optInt("x2")}, ${arguments.optInt("y2")})"
+            }
+            "phone_pinch" -> (if (arguments.optDouble("scale", 1.0) >= 1.0) "Zoom in" else "Zoom out") +
+                " at (${arguments.optInt("x")}, ${arguments.optInt("y")})"
+            "phone_wait" -> "Wait ${arguments.optInt("seconds", 2)}s"
             "phone_key" -> "Press ${arguments.optString("key")}"
             else -> tool
         }
@@ -35,7 +49,14 @@ internal object PhoneSummaries {
         return when (tool) {
             "phone_open_app" -> null
             "phone_open" -> if (arguments.optString("link").isNotBlank()) LINKS else null to SETTINGS
-            "phone_key" -> if (arguments.optString("key").equals("back", ignoreCase = true)) screen?.app?.let { null to it } else null to SYSTEM_UI
+            "phone_key" -> {
+                val word = arguments.optString("key").trim().replace('_', ' ')
+                if (word.equals("home", true) || word.equals("recents", true) || word.equals("notifications", true) || word.equals("quick settings", true)) {
+                    null to SYSTEM_UI
+                } else {
+                    screen?.app?.takeIf { it.isNotEmpty() }?.let { null to it }
+                }
+            }
             else -> (element?.app ?: screen?.app)?.takeIf { it.isNotEmpty() }?.let { null to it }
         }
     }
