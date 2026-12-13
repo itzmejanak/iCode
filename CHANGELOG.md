@@ -2,12 +2,32 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/itzmejanak/iCode/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/itzmejanak/iCode/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/itzmejanak/iCode/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-13
+
+### Added
+
+- Real-time assistant cursor while operating the phone, with live touch cues and navigation icons inside the floating bubble.
+- Unified Downloads screen with liquid-fill progress cards and live terminal links for runtime, tool, and app update downloads.
+- Richer phone-control interactions for browsers and apps, including double-tap, drag, slider control, pinch zoom, wait, editor/browser keys, and numbered Set-of-Mark screenshots for visual recovery.
+
+### Changed
+
+- Redesigned onboarding, runtime installation, and tool setup screens with environment-aware icon transitions and cleaner step-by-step progress.
+- Upgraded browser and screen reading to preserve webpage text, JS-driven controls, ARIA roles, popups, and clipped nested scrollers, paired with Android 13+ IME typing for Unicode and `contenteditable` fields.
+
+### Fixed
+
+- Floating chat now opens directly at the latest message for long current and previous sessions, eliminating scroll-through jank and overlay crashes, with lazy chat history loading.
+- Fixed crashes during background activity and multi-file Git diff browsing, editor cursor and syntax lifecycle leaks, Markdown image/math edge cases, and floating bubble touch interference on Android 14+.
+- Applied the same sensitive-screen safety refusals to coordinate phone actions as element actions.
 
 ## [0.3.0] - 2026-12-05
 
