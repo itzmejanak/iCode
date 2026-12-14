@@ -158,11 +158,8 @@ internal class RuntimeLayout(context: Context) {
             put("LD_LIBRARY_PATH", nativeLibraryDir.absolutePath)
             put("PROOT_LOADER", prootLoader.absolutePath)
             put("PROOT_TMP_DIR", prootTemp.absolutePath)
-            // Redirects guest queries aimed at 127.0.0.53:53 to iCode's in-app Android
-            // DnsResolver proxy (third_party/patches/proot/0004).
-            if (dnsStubPort > 0) {
-                put("PROOT_DNS_STUB_PORT", dnsStubPort.toString())
-            }
+            // Redirects 127.0.0.53:53 to iCode's Android DNS proxy (proot patch 0004).
+            if (dnsStubPort > 0) put("PROOT_DNS_STUB_PORT", dnsStubPort.toString())
             // PROOT_NO_SECCOMP is deliberately absent. PRoot's seccomp filter
             // lets calls that need no path translation (read, write, poll…)
             // run natively; with it off, every one stopped in PRoot at ~50 µs
