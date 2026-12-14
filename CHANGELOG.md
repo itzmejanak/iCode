@@ -2,13 +2,24 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/itzmejanak/iCode/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/itzmejanak/iCode/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/itzmejanak/iCode/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/itzmejanak/iCode/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [0.5.0] - 2026-12-15
+
+### Changed
+
+- Unified the separate in-app floating pills (tool menu, notifications, and undo/redo) into one compact floating hub with smoother docking, active tool card border indicators, and a direct Trash shortcut, while removing file undo/redo.
+
+### Fixed
+
+- Fixed Linux runtime DNS resolution on networks where `8.8.8.8`/`8.8.4.4` are unreachable (#52): guest DNS now routes through Android's active resolver (supporting Wi-Fi, mobile data, VPNs, Private DNS, and link-local IPv6 routers seamlessly) and automatically migrates existing installs while preserving custom `/etc/resolv.conf` edits.
 
 ## [0.4.0] - 2026-12-13
 
