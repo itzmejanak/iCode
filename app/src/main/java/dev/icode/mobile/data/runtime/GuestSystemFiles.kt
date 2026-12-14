@@ -8,10 +8,14 @@ import java.io.File
  * ([RuntimeLayout.MANAGED]): what Android leaves out, and what a phone's storage needs.
  */
 internal object GuestSystemFiles {
-    /** Each file, by its path from the root filesystem, and what it holds. */
+    /**
+     * Static base-system files, by path from the root filesystem.
+     *
+     * Note: `etc/resolv.conf` is managed dynamically by [GuestResolver] (tracking Android's
+     * active DNS via a local stub proxy with live `LinkProperties` fallback) rather than
+     * hardcoded here.
+     */
     val FILES: Map<String, String> = mapOf(
-        // Android gives the guest no resolver configuration; without it apt cannot resolve names.
-        "etc/resolv.conf" to file("Android gives the runtime no resolver of its own.", "nameserver 8.8.8.8", "nameserver 8.8.4.4"),
         "etc/hosts" to file("Android gives the runtime no hosts file of its own.", "127.0.0.1 localhost", "::1 localhost ip6-localhost ip6-loopback"),
         // dpkg syncs every file it unpacks, and on the phone's flash those syncs dominate an install
         // (measured: git 152 s with them, 84 s without). The package database is rebuildable —

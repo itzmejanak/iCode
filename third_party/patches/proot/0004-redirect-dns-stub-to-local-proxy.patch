@@ -1,0 +1,496 @@
+Redirect the guest DNS stub address (127.0.0.53:53) to iCode's local proxy
+
+Android apps cannot bind privileged port 53, and writing static or raw
+upstream nameservers into `/etc/resolv.conf` fails on networks that block
+public DNS, advertise scoped IPv6 link-local resolvers (`fe80::1%wlan0`),
+enforce Private DNS (DoT/DoH), or switch transports mid-session.
+
+When `PROOT_DNS_STUB_PORT` is present in PRoot's own host environment
+(never inherited by guest processes), redirect outbound `connect`,
+`sendto`, and `sendmsg` calls targeting `127.0.0.53:53` (and dual-stack
+`::ffff:127.0.0.53:53`) to `127.0.0.1:<PROOT_DNS_STUB_PORT>`, using
+scratch stack memory so the tracee's own sockaddr buffers stay untouched.
+On `recvfrom`, `recvmsg`, and `getpeername` exit, rewrite replies coming
+from `127.0.0.1:<PROOT_DNS_STUB_PORT>` back to `127.0.0.53:53` so strict
+stub resolvers (including glibc's `sock_eq` source check) accept them.
+
+All other addresses, ports, and `bind()` calls pass through untouched.
+
+Upstream: termux/proot v5.1.107.92, after 0003. Applied by
+app/src/main/cpp/CMakeLists.txt.
+
+--- a/src/tracee/tracee.h
++++ b/src/tracee/tracee.h
+@@ -160,6 +160,10 @@
+ 	int netlink_ack_fd;
+ 	uint32_t netlink_ack_seq;
+ 
++	/* Caller-supplied namelen for recvfrom/recvmsg so DNS stub source
++	 * restoration never writes past the tracee's sockaddr buffer.  */
++	uint32_t dns_stub_recv_max_namelen;
++
+ 	/* Support for ptrace emulation (tracer side).  */
+ 	struct {
+ 		size_t nb_ptracees;
+--- a/src/syscall/socket.h
++++ b/src/syscall/socket.h
+@@ -29,4 +29,12 @@
+ int translate_socketcall_enter(Tracee *tracee, word_t *sock_addr, int size);
+ int translate_socketcall_exit(Tracee *tracee, word_t sock_addr, word_t size_addr, word_t max_size);
+ 
++int translate_dns_stub_sockaddr_enter(Tracee *tracee, word_t *address, int size);
++int translate_dns_stub_sendmsg_enter(Tracee *tracee, word_t msghdr_addr);
++void note_dns_stub_recvfrom_enter(Tracee *tracee);
++void note_dns_stub_recvmsg_enter(Tracee *tracee);
++void handle_dns_stub_recv_exit(Tracee *tracee, word_t syscall_number);
++void handle_dns_stub_getpeername_exit(Tracee *tracee, word_t sock_addr,
++				      word_t size_addr, word_t max_size);
++
+ #endif /* SOCKET_H */
+--- a/src/syscall/socket.c
++++ b/src/syscall/socket.c
+@@ -21,17 +21,23 @@
+  */
+ 
+ #include <stddef.h>      /* offsetof(3), */
++#include <stdint.h>      /* uint*_t, */
++#include <stdlib.h>      /* getenv(3), strtol(3), */
+ #include <strings.h>     /* bzero(3), */
+ #include <string.h>      /* strncpy(3), strlen(3), */
+ #include <assert.h>      /* assert(3), */
+ #include <errno.h>       /* E*, */
+-#include <sys/socket.h>  /* struct sockaddr_un, AF_UNIX, */
++#include <sys/socket.h>  /* struct sockaddr_un, struct msghdr, AF_*, */
+ #include <sys/un.h>      /* struct sockaddr_un, */
+ #include <sys/param.h>   /* MIN(), MAX(), */
++#include <netinet/in.h>  /* struct sockaddr_in, struct sockaddr_in6, htons, htonl, */
+ 
+ #include "syscall/socket.h"
++#include "syscall/sysnum.h"
+ #include "tracee/tracee.h"
++#include "tracee/abi.h"
+ #include "tracee/mem.h"
++#include "tracee/reg.h"
+ #include "path/binding.h"
+ #include "path/temp.h"
+ #include "path/path.h"
+@@ -214,3 +220,328 @@
+ 
+ 	return 0;
+ }
++
++#define DNS_STUB_TARGET_PORT 53u
++#define DNS_STUB_TARGET_IPV4 0x7F000035u /* 127.0.0.53 */
++#define DNS_STUB_PROXY_IPV4  0x7F000001u /* 127.0.0.1  */
++
++/**
++ * Return the loopback proxy port configured in PRoot's own host environment
++ * (`PROOT_DNS_STUB_PORT`), or 0 when DNS stub redirection is inactive.
++ */
++static uint16_t dns_stub_proxy_port(void)
++{
++	static bool initialized = false;
++	static uint16_t port = 0;
++
++	if (!initialized) {
++		const char *env = getenv("PROOT_DNS_STUB_PORT");
++		if (env != NULL && env[0] != '\0') {
++			char *end = NULL;
++			long parsed = strtol(env, &end, 10);
++			if (end != env && *end == '\0' && parsed > 0 && parsed <= 65535)
++				port = (uint16_t) parsed;
++		}
++		initialized = true;
++	}
++
++	return port;
++}
++
++static bool is_ipv4_mapped_v6(const struct in6_addr *addr,
++			      uint8_t a, uint8_t b, uint8_t c, uint8_t d)
++{
++	static const uint8_t prefix[12] = {
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF
++	};
++	return memcmp(addr->s6_addr, prefix, sizeof(prefix)) == 0
++	    && addr->s6_addr[12] == a
++	    && addr->s6_addr[13] == b
++	    && addr->s6_addr[14] == c
++	    && addr->s6_addr[15] == d;
++}
++
++/**
++ * If the sockaddr at *@address targets 127.0.0.53:53 (or ::ffff:127.0.0.53:53),
++ * write a redirected copy pointing to 127.0.0.1:<proxy_port> into fresh tracee
++ * scratch stack memory, update *@address, and return the rewritten sockaddr
++ * size (> 0).  Returns 0 when untouched, or -errno on error.
++ */
++int translate_dns_stub_sockaddr_enter(Tracee *tracee, word_t *address, int size)
++{
++	uint16_t proxy_port = dns_stub_proxy_port();
++	union {
++		struct sockaddr_in  in;
++		struct sockaddr_in6 in6;
++	} addr;
++	size_t read_size;
++	size_t write_size;
++	word_t scratch;
++	int status;
++
++	if (proxy_port == 0 || *address == 0 || size < (int) sizeof(struct sockaddr_in))
++		return 0;
++
++	read_size = MIN((size_t) size, sizeof(addr));
++	memset(&addr, 0, sizeof(addr));
++	status = read_data(tracee, &addr, *address, read_size);
++	if (status < 0)
++		return 0;
++
++	if (addr.in.sin_family == AF_INET
++	    && size >= (int) sizeof(struct sockaddr_in)
++	    && addr.in.sin_addr.s_addr == htonl(DNS_STUB_TARGET_IPV4)
++	    && addr.in.sin_port == htons(DNS_STUB_TARGET_PORT)) {
++		addr.in.sin_addr.s_addr = htonl(DNS_STUB_PROXY_IPV4);
++		addr.in.sin_port = htons(proxy_port);
++		write_size = sizeof(struct sockaddr_in);
++	}
++	else if (addr.in6.sin6_family == AF_INET6
++		 && size >= (int) sizeof(struct sockaddr_in6)
++		 && is_ipv4_mapped_v6(&addr.in6.sin6_addr, 127, 0, 0, 53)
++		 && addr.in6.sin6_port == htons(DNS_STUB_TARGET_PORT)) {
++		addr.in6.sin6_addr.s6_addr[15] = 1;
++		addr.in6.sin6_port = htons(proxy_port);
++		write_size = sizeof(struct sockaddr_in6);
++	}
++	else {
++		return 0;
++	}
++
++	scratch = alloc_mem(tracee, (ssize_t) write_size);
++	if (scratch == 0)
++		return -EFAULT;
++
++	status = write_data(tracee, scratch, &addr, write_size);
++	if (status < 0)
++		return status;
++
++	*address = scratch;
++	return (int) write_size;
++}
++
++/**
++ * Translate an unconnected sendmsg(2) whose msg_name targets 127.0.0.53:53 by
++ * copying the msghdr into scratch stack memory with the redirected sockaddr.
++ */
++int translate_dns_stub_sendmsg_enter(Tracee *tracee, word_t msghdr_addr)
++{
++	size_t w;
++	size_t msghdr_size;
++	word_t msg_name;
++	uint32_t msg_namelen;
++	int dns_len;
++	uint8_t raw_msg[sizeof(struct msghdr)];
++	word_t scratch;
++	int status;
++
++	if (dns_stub_proxy_port() == 0 || msghdr_addr == 0)
++		return 0;
++
++	w = sizeof_word(tracee);
++	msg_name = peek_word(tracee, msghdr_addr);
++	if (errno != 0 || msg_name == 0) {
++		errno = 0;
++		return 0;
++	}
++	msg_namelen = peek_uint32(tracee, msghdr_addr + w);
++	if (errno != 0 || msg_namelen < sizeof(struct sockaddr_in)) {
++		errno = 0;
++		return 0;
++	}
++
++	dns_len = translate_dns_stub_sockaddr_enter(tracee, &msg_name, (int) msg_namelen);
++	if (dns_len <= 0)
++		return dns_len;
++
++	msghdr_size = (w == 4) ? 28u : sizeof(struct msghdr);
++	status = read_data(tracee, raw_msg, msghdr_addr, msghdr_size);
++	if (status < 0)
++		return status;
++
++	if (w == 4) {
++		uint32_t p32 = (uint32_t) msg_name;
++		uint32_t len32 = (uint32_t) dns_len;
++		memcpy(raw_msg, &p32, sizeof(p32));
++		memcpy(raw_msg + 4, &len32, sizeof(len32));
++	}
++	else {
++		uint64_t p64 = (uint64_t) msg_name;
++		uint32_t len32 = (uint32_t) dns_len;
++		memcpy(raw_msg, &p64, sizeof(p64));
++		memcpy(raw_msg + 8, &len32, sizeof(len32));
++	}
++
++	scratch = alloc_mem(tracee, (ssize_t) msghdr_size);
++	if (scratch == 0)
++		return -EFAULT;
++
++	status = write_data(tracee, scratch, raw_msg, msghdr_size);
++	if (status < 0)
++		return status;
++
++	poke_reg(tracee, SYSARG_2, scratch);
++	return 1;
++}
++
++static void restore_dns_stub_sockaddr_exit(Tracee *tracee, word_t sock_addr, int available_size)
++{
++	uint16_t proxy_port = dns_stub_proxy_port();
++	union {
++		struct sockaddr_in  in;
++		struct sockaddr_in6 in6;
++	} addr;
++	size_t read_size;
++
++	if (proxy_port == 0 || sock_addr == 0 || available_size < (int) sizeof(struct sockaddr_in))
++		return;
++
++	read_size = MIN((size_t) available_size, sizeof(addr));
++	memset(&addr, 0, sizeof(addr));
++	if (read_data(tracee, &addr, sock_addr, read_size) < 0)
++		return;
++
++	if (addr.in.sin_family == AF_INET
++	    && available_size >= (int) sizeof(struct sockaddr_in)
++	    && addr.in.sin_addr.s_addr == htonl(DNS_STUB_PROXY_IPV4)
++	    && addr.in.sin_port == htons(proxy_port)) {
++		addr.in.sin_addr.s_addr = htonl(DNS_STUB_TARGET_IPV4);
++		addr.in.sin_port = htons(DNS_STUB_TARGET_PORT);
++		(void) write_data(tracee, sock_addr, &addr.in, sizeof(struct sockaddr_in));
++	}
++	else if (addr.in6.sin6_family == AF_INET6
++		 && available_size >= (int) sizeof(struct sockaddr_in6)
++		 && is_ipv4_mapped_v6(&addr.in6.sin6_addr, 127, 0, 0, 1)
++		 && addr.in6.sin6_port == htons(proxy_port)) {
++		addr.in6.sin6_addr.s6_addr[15] = 53;
++		addr.in6.sin6_port = htons(DNS_STUB_TARGET_PORT);
++		(void) write_data(tracee, sock_addr, &addr.in6, sizeof(struct sockaddr_in6));
++	}
++}
++
++void note_dns_stub_recvfrom_enter(Tracee *tracee)
++{
++	word_t src_addr;
++	word_t size_ptr;
++	uint32_t in_len;
++
++	tracee->dns_stub_recv_max_namelen = 0;
++	if (dns_stub_proxy_port() == 0)
++		return;
++
++	src_addr = peek_reg(tracee, CURRENT, SYSARG_5);
++	size_ptr = peek_reg(tracee, CURRENT, SYSARG_6);
++	if (src_addr == 0 || size_ptr == 0)
++		return;
++
++	in_len = peek_uint32(tracee, size_ptr);
++	if (errno != 0 || in_len < sizeof(struct sockaddr_in)) {
++		errno = 0;
++		return;
++	}
++
++	tracee->dns_stub_recv_max_namelen = in_len;
++	tracee->sysexit_pending = true;
++	tracee->restart_how = PTRACE_SYSCALL;
++}
++
++void note_dns_stub_recvmsg_enter(Tracee *tracee)
++{
++	word_t msghdr_addr;
++	size_t w;
++	word_t msg_name;
++	uint32_t in_len;
++
++	tracee->dns_stub_recv_max_namelen = 0;
++	if (dns_stub_proxy_port() == 0)
++		return;
++
++	msghdr_addr = peek_reg(tracee, CURRENT, SYSARG_2);
++	if (msghdr_addr == 0)
++		return;
++
++	w = sizeof_word(tracee);
++	msg_name = peek_word(tracee, msghdr_addr);
++	if (errno != 0 || msg_name == 0) {
++		errno = 0;
++		return;
++	}
++	in_len = peek_uint32(tracee, msghdr_addr + w);
++	if (errno != 0 || in_len < sizeof(struct sockaddr_in)) {
++		errno = 0;
++		return;
++	}
++
++	tracee->dns_stub_recv_max_namelen = in_len;
++	tracee->sysexit_pending = true;
++	tracee->restart_how = PTRACE_SYSCALL;
++}
++
++void handle_dns_stub_recv_exit(Tracee *tracee, word_t syscall_number)
++{
++	uint32_t max_len = tracee->dns_stub_recv_max_namelen;
++	ssize_t result;
++
++	tracee->dns_stub_recv_max_namelen = 0;
++	if (max_len == 0 || dns_stub_proxy_port() == 0)
++		return;
++
++	result = (ssize_t) peek_reg(tracee, CURRENT, SYSARG_RESULT);
++	if (result < 0)
++		return;
++
++	if (syscall_number == PR_recvfrom) {
++		word_t src_addr = peek_reg(tracee, ORIGINAL, SYSARG_5);
++		word_t size_ptr = peek_reg(tracee, ORIGINAL, SYSARG_6);
++		uint32_t out_len;
++
++		if (src_addr == 0 || size_ptr == 0)
++			return;
++		out_len = peek_uint32(tracee, size_ptr);
++		if (errno != 0) {
++			errno = 0;
++			return;
++		}
++		restore_dns_stub_sockaddr_exit(tracee, src_addr,
++					       (int) MIN(out_len, max_len));
++	}
++	else if (syscall_number == PR_recvmsg) {
++		word_t msghdr_addr = peek_reg(tracee, ORIGINAL, SYSARG_2);
++		size_t w = sizeof_word(tracee);
++		word_t msg_name;
++		uint32_t out_len;
++
++		if (msghdr_addr == 0)
++			return;
++		msg_name = peek_word(tracee, msghdr_addr);
++		if (errno != 0 || msg_name == 0) {
++			errno = 0;
++			return;
++		}
++		out_len = peek_uint32(tracee, msghdr_addr + w);
++		if (errno != 0) {
++			errno = 0;
++			return;
++		}
++		restore_dns_stub_sockaddr_exit(tracee, msg_name,
++					       (int) MIN(out_len, max_len));
++	}
++}
++
++void handle_dns_stub_getpeername_exit(Tracee *tracee, word_t sock_addr,
++				      word_t size_addr, word_t max_size)
++{
++	uint32_t out_len;
++	uint32_t available;
++
++	if (dns_stub_proxy_port() == 0 || sock_addr == 0 || size_addr == 0)
++		return;
++
++	out_len = peek_uint32(tracee, size_addr);
++	if (errno != 0) {
++		errno = 0;
++		return;
++	}
++	available = (out_len < (uint32_t) max_size) ? out_len : (uint32_t) max_size;
++	restore_dns_stub_sockaddr_exit(tracee, sock_addr, (int) available);
++}
+--- a/src/syscall/enter.c
++++ b/src/syscall/enter.c
+@@ -1975,8 +1975,19 @@
+ 		size    = peek_reg(tracee, CURRENT, SYSARG_3);
+ 
+ 		status = translate_socketcall_enter(tracee, &address, size);
+-		if (status <= 0)
++		if (status < 0)
+ 			break;
++		if (status == 0) {
++			if (syscall_number == PR_connect) {
++				status = translate_dns_stub_sockaddr_enter(tracee, &address, (int) size);
++				if (status > 0) {
++					poke_reg(tracee, SYSARG_2, address);
++					poke_reg(tracee, SYSARG_3, (word_t) status);
++					status = 0;
++				}
++			}
++			break;
++		}
+ 
+ 		poke_reg(tracee, SYSARG_2, address);
+ 		poke_reg(tracee, SYSARG_3, sizeof(struct sockaddr_un));
+@@ -2093,7 +2104,19 @@
+ 			break;
+ 		}
+ 		note_netns_netlink_request(tracee, fd, buf, len);
+-		status = 0;
++		{
++			word_t dest_addr = peek_reg(tracee, CURRENT, SYSARG_5);
++			int dest_len = (int) peek_reg(tracee, CURRENT, SYSARG_6);
++			int dns_len = translate_dns_stub_sockaddr_enter(tracee, &dest_addr, dest_len);
++			if (dns_len > 0) {
++				poke_reg(tracee, SYSARG_5, dest_addr);
++				poke_reg(tracee, SYSARG_6, (word_t) dns_len);
++				status = 0;
++			}
++			else {
++				status = dns_len;
++			}
++		}
+ 		break;
+ 	}
+ 
+@@ -2127,7 +2150,9 @@
+ 		if (   is_netns_netlink_fd(tracee, fd)
+ 		    && msghdr_first_iovec(tracee, msghdr_addr, &base, &len))
+ 			note_netns_netlink_request(tracee, fd, base, len);
+-		status = 0;
++		status = translate_dns_stub_sendmsg_enter(tracee, msghdr_addr);
++		if (status > 0)
++			status = 0;
+ 		break;
+ 	}
+ 
+@@ -2186,6 +2211,7 @@
+ 			break;
+ 		}
+ 		note_netns_netlink_reply(tracee, fd);
++		note_dns_stub_recvfrom_enter(tracee);
+ 		status = 0;
+ 		break;
+ 	}
+@@ -2271,6 +2297,7 @@
+ 			break;
+ 		}
+ 		note_netns_netlink_reply(tracee, fd);
++		note_dns_stub_recvmsg_enter(tracee);
+ 		status = 0;
+ 		break;
+ 	}
+--- a/src/syscall/exit.c
++++ b/src/syscall/exit.c
+@@ -150,6 +150,9 @@
+ 		status = translate_socketcall_exit(tracee, sock_addr, size_addr, max_size);
+ 		if (status < 0)
+ 			break;
++		if (syscall_number == PR_getpeername && status == 0)
++			handle_dns_stub_getpeername_exit(tracee, sock_addr,
++							 size_addr, max_size);
+ 
+ 		/* Don't overwrite the syscall result.  */
+ 		goto end;
+@@ -793,6 +796,7 @@
+ 		/* Turn the kernel's refusal to reconfigure a network
+ 		 * namespace the tracee doesn't really have into an ack.  */
+ 		handle_netlink_reply_exit(tracee, syscall_number);
++		handle_dns_stub_recv_exit(tracee, syscall_number);
+ 		goto end;
+ 
+ 	default:

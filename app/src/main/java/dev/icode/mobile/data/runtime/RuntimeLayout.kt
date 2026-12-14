@@ -99,6 +99,7 @@ internal class RuntimeLayout(context: Context) {
      */
     fun writeOwnFiles() {
         runCatching {
+            GuestResolver.get(appContext).syncResolvConf(rootfs)
             ShellPrompt.write(rootfs)
             ShellIntegration.write(rootfs)
             val readme = appContext.assets.open(README_ASSET).use { it.readBytes() }
@@ -151,11 +152,17 @@ internal class RuntimeLayout(context: Context) {
      */
     fun hostEnvironment(): Map<String, String> {
         prootTemp.mkdirs()
-        return mapOf(
+        val dnsStubPort = GuestResolver.get(appContext).proxyPort()
+        return buildMap {
             // Resolves libtalloc.so and libandroid-shmem.so for PRoot itself.
-            "LD_LIBRARY_PATH" to nativeLibraryDir.absolutePath,
-            "PROOT_LOADER" to prootLoader.absolutePath,
-            "PROOT_TMP_DIR" to prootTemp.absolutePath,
+            put("LD_LIBRARY_PATH", nativeLibraryDir.absolutePath)
+            put("PROOT_LOADER", prootLoader.absolutePath)
+            put("PROOT_TMP_DIR", prootTemp.absolutePath)
+            // Redirects guest queries aimed at 127.0.0.53:53 to iCode's in-app Android
+            // DnsResolver proxy (third_party/patches/proot/0004).
+            if (dnsStubPort > 0) {
+                put("PROOT_DNS_STUB_PORT", dnsStubPort.toString())
+            }
             // PROOT_NO_SECCOMP is deliberately absent. PRoot's seccomp filter
             // lets calls that need no path translation (read, write, poll…)
             // run natively; with it off, every one stopped in PRoot at ~50 µs
@@ -164,8 +171,8 @@ internal class RuntimeLayout(context: Context) {
             // 9") would land in the user's terminal and in captured git
             // output. Below zero PRoot keeps only its errors; how a command
             // ended reaches iCode through its exit status.
-            "PROOT_VERBOSE" to "-1",
-        )
+            put("PROOT_VERBOSE", "-1")
+        }
     }
 
     /** The user's login environment, read once and again when a profile file changes, for every context that reads it. */

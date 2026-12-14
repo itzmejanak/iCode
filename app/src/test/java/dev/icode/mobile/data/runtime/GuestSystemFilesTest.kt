@@ -22,7 +22,7 @@ class GuestSystemFilesTest {
             assertTrue(path, lines.first().startsWith("# ${RuntimeLayout.MANAGED} "))
             assertEquals(path, text, File(rootfs, path).readText())
         }
-        assertEquals(listOf("nameserver 8.8.8.8", "nameserver 8.8.4.4"), File(rootfs, "etc/resolv.conf").readLines().drop(1))
+        assertEquals(listOf("127.0.0.1 localhost", "::1 localhost ip6-localhost ip6-loopback"), File(rootfs, "etc/hosts").readLines().drop(1))
         assertEquals(listOf("[core]", "\tcreateObject = rename"), File(rootfs, "etc/gitconfig").readLines().drop(1))
     }
 

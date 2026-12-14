@@ -89,7 +89,15 @@ Workspaces remain app-private even when shared-storage access is granted. Shared
 
 “One environment” means one guest filesystem and one layered login environment, not that a PTY and a noninteractive process receive identical terminal-control variables.
 
-PRoot itself receives only host plumbing such as `LD_LIBRARY_PATH`, `PROOT_LOADER`, `PROOT_TMP_DIR`, and `PROOT_VERBOSE`. Each guest program starts through `/usr/bin/env -i`, so those host paths do not leak into the guest.
+PRoot itself receives only host plumbing such as `LD_LIBRARY_PATH`, `PROOT_LOADER`, `PROOT_TMP_DIR`, `PROOT_DNS_STUB_PORT`, and `PROOT_VERBOSE`. Each guest program starts through `/usr/bin/env -i`, so those host paths do not leak into the guest.
+
+### Guest DNS resolution
+
+Android provides no `/etc/resolv.conf` to guest Linux binaries, and hardcoding public resolvers fails on networks that block them, enforce Private DNS (DoT/DoH), route split DNS over a VPN, or advertise scoped IPv6 link-local resolvers (such as `fe80::1%wlan0`).
+
+- iCode runs a loopback-only UDP + TCP DNS stub proxy (`GuestDnsProxy`, `127.0.0.1:<port>`) backed by Android's `DnsResolver.rawQuery` (with per-query direct forwarding to `LinkProperties.dnsServers` as a fallback).
+- PRoot patch `0004` reads `PROOT_DNS_STUB_PORT` from PRoot's own host environment and redirects only `127.0.0.53:53` (and `::ffff:127.0.0.53:53`) to `127.0.0.1:<port>`, restoring the source address on replies so glibc and other strict resolvers accept them.
+- `GuestResolver` tracks Android's active network via `ConnectivityManager` and atomically maintains `/etc/resolv.conf` (pointing to `127.0.0.53`, or falling back to sanitized live `LinkProperties.dnsServers` if the proxy cannot bind) only while the file opens with `# Managed by iCode:`. Removing that header lets the user manage `/etc/resolv.conf` manually without interference.
 
 The guest base environment is:
 

@@ -38,8 +38,9 @@ internal class RuntimeCoordinator(
     /** Whether an install, repair or reset is running now. */
     val installing: Boolean get() = installJob?.isActive == true
 
-    /** At iCode's start: its own files in an installed runtime brought to this build ([RuntimeLayout.writeOwnFiles]), then the state. */
+    /** At iCode's start: warm the guest DNS stub proxy, bring iCode's own files in an installed runtime to this build ([RuntimeLayout.writeOwnFiles]), then publish state. */
     fun start() {
+        GuestResolver.get(appContext).ensureStarted()
         if (layout.isInstalled) layout.writeOwnFiles()
         reportState()
     }
