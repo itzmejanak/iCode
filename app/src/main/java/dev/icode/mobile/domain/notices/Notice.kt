@@ -136,11 +136,6 @@ sealed interface NoticeAction {
 
     data class OpenUrl(val url: String, override val label: String = "Open Link") : NoticeAction
 
-    /** Undoes the change said as [change], while it is still what Undo would reverse. */
-    data class Undo(val change: String) : NoticeAction {
-        override val label: String get() = "Undo"
-    }
-
     data class Run(val command: NoticeCommand, override val label: String) : NoticeAction
 }
 

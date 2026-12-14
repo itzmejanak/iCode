@@ -5,7 +5,6 @@ import dev.icode.mobile.domain.files.ConflictAnswer
 import dev.icode.mobile.domain.files.ConflictSide
 import dev.icode.mobile.domain.files.FileConflict
 import dev.icode.mobile.domain.files.FileStep
-import dev.icode.mobile.domain.files.Reversal
 import dev.icode.mobile.domain.files.TrashedItem
 import java.io.File
 import java.io.IOException
@@ -120,20 +119,6 @@ internal class FileBatch(
                     merge(beside, target, How.Move)
                 }
             }
-        }
-    }
-
-    /** [reversals] done in order: an undo, or a redo. */
-    suspend fun reverse(reversals: List<Reversal>) = reversals.forEach { reversal ->
-        steps += when (reversal) {
-            is Reversal.MoveBack -> operator.move(reversal.from, reversal.to, progress)
-            is Reversal.TrashMade ->
-                if (operator.isEmptyFolder(reversal.location)) operator.removeEmpty(reversal.location, progress)
-                else operator.trash(reversal.location, progress)
-            is Reversal.Restore -> operator.restore(
-                operator.trash.item(reversal.id) ?: throw IOException("${File(reversal.to).name} is no longer in Trash"), reversal.to, progress,
-            )
-            is Reversal.MakeFolder -> operator.makeFolder(reversal.location, progress)
         }
     }
 

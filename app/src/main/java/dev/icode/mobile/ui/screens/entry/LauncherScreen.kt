@@ -228,6 +228,6 @@ private fun StatusTool(tool: WorkspaceTool, state: ICodeSnapshot, onClick: () ->
         tint = badge.tint ?: IcodeColors.TextSecondary,
         onClick = onClick,
         badge = badge.count.takeIf { it > 0 },
-        dot = badge.dot,
+        ring = badge.dot,
     )
 }

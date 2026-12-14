@@ -18,7 +18,6 @@ import dev.icode.mobile.domain.AutoSaveMode
 import dev.icode.mobile.domain.EditorFontFamily
 import dev.icode.mobile.domain.EditorKey
 import dev.icode.mobile.domain.EditorSettings
-import dev.icode.mobile.domain.FloatingPill
 import dev.icode.mobile.domain.PillPlace
 import dev.icode.mobile.domain.PillPlaces
 import dev.icode.mobile.domain.SettingLimits
@@ -159,10 +158,10 @@ class AndroidWorkspacePreferencesRepository internal constructor(
         store.edit { it[AppearanceStore.nightTheme] = theme.name }
     }
 
-    override suspend fun setPillPlace(pill: FloatingPill, place: PillPlace?) {
+    override suspend fun setHubPlace(place: PillPlace?) {
         store.edit { prefs ->
-            val places = PillPlaces.decoded(prefs[AppearanceStore.pillPlaces]).let { if (place == null) it - pill else it + (pill to place) }
-            if (places.isEmpty()) prefs.remove(AppearanceStore.pillPlaces) else prefs[AppearanceStore.pillPlaces] = PillPlaces.encoded(places)
+            if (place == null) prefs.remove(AppearanceStore.pillPlaces)
+            else prefs[AppearanceStore.pillPlaces] = PillPlaces.encodeHub(place)
         }
     }
 

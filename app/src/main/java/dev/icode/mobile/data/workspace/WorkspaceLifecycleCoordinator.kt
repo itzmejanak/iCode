@@ -1,6 +1,6 @@
 package dev.icode.mobile.data.workspace
 
-import dev.icode.mobile.data.files.FileHistory
+import dev.icode.mobile.data.files.FileChangeLog
 import dev.icode.mobile.domain.relocated
 import dev.icode.mobile.domain.FileViewer
 import dev.icode.mobile.domain.ICodeEffect
@@ -27,7 +27,7 @@ internal class WorkspaceLifecycleCoordinator(
     private val library: WorkspaceLibraryCoordinator,
     private val session: WorkspaceSessionCoordinator,
     private val usage: WorkspaceUsage,
-    private val history: FileHistory,
+    private val changes: FileChangeLog,
     /** A file opened in the editor, in the open workspace. */
     private val openFile: suspend (location: String, lineNumber: Int?, column: Int?) -> Unit,
     /** A workspace's own settings follow a rename, and go when it is no workspace any more. */
@@ -46,7 +46,7 @@ internal class WorkspaceLifecycleCoordinator(
             source.workspacesRoot.mkdirs()
             if (!target.mkdir()) throw IOException(WorkspaceNameRules.newWorkspaceError(name, ::exists) ?: "The workspace could not be created")
         }.onSuccess {
-            history.record(FileWords.made(name, folder = true).copy(steps = listOf(FileStep.Made(target.path))))
+            changes.record(FileWords.made(name, folder = true), listOf(FileStep.Made(target.path)))
             library.refresh()
             stateHolder.emit(ICodeEffect.WorkspaceItemChanged(intent.requestId, target.path))
         }.onFailure { error -> fail(intent.requestId, stateHolder.failureText("workspace", "Unable to create the workspace", error)) }
@@ -66,7 +66,7 @@ internal class WorkspaceLifecycleCoordinator(
             return fail(requestId, stateHolder.failureText("workspace", "Unable to rename the workspace", error))
         }
         renamed(from, to, reopen)
-        history.record(FileWords.renamed(File(from).name, name).copy(steps = listOf(FileStep.Moved(from, to))))
+        changes.record(FileWords.renamed(File(from).name, name), listOf(FileStep.Moved(from, to)))
         stateHolder.emit(ICodeEffect.WorkspaceItemChanged(requestId, to))
     }
 

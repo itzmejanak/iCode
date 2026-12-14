@@ -3,7 +3,6 @@ package dev.icode.mobile.data.files
 import dev.icode.mobile.data.tasks.TaskRunner
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.data.workspace.WorkspaceUsage
-import dev.icode.mobile.domain.files.FileChange
 import dev.icode.mobile.domain.files.FileStep
 import dev.icode.mobile.domain.files.FileTask
 import dev.icode.mobile.domain.files.FileWords
@@ -26,7 +25,7 @@ internal class FileTasks(
     private val questions: FileQuestions,
     private val usage: WorkspaceUsage,
     private val follower: FileFollower,
-    private val history: FileHistory,
+    private val changes: FileChangeLog,
 ) {
     /**
      * [work] as a [task] over [paths], [counted] first when it copies; what it did, once it ends, to
@@ -64,8 +63,8 @@ internal class FileTasks(
         )
     }
 
-    /** What an operation did, kept to undo as [words] say it. */
-    fun kept(words: FileChange): suspend (List<FileStep>) -> Unit = { steps -> history.record(words.copy(steps = steps)) }
+    /** What an operation did, recorded for Recent, Favorites, scans and Notifications. */
+    fun kept(line: String): suspend (List<FileStep>) -> Unit = { steps -> changes.record(line, steps) }
 
     /**
      * Asked first: Trash's [items] gone for good, without Cancel — stopped midway, it would leave half

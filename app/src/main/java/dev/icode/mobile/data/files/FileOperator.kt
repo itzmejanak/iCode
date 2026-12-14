@@ -84,21 +84,12 @@ internal class FileOperator(
         return FileStep.Made(to)
     }
 
-    /** The empty folder [location] removed: one a merge moved everything out of, or one made and undone. */
+    /** The empty folder [location] removed after a merge moved everything out of it. */
     suspend fun removeEmpty(location: String, progress: TaskRunner.Progress): FileStep.Removed {
         progress.item(File(location).name)
         Files.delete(File(location).toPath())
         locked { follower.removed(location) }
         return FileStep.Removed(location)
-    }
-
-    /** The empty folder [location] made again, with any folder above it that has gone. */
-    suspend fun makeFolder(location: String, progress: TaskRunner.Progress): FileStep.Made {
-        progress.item(File(location).name)
-        val path = File(location).toPath()
-        Files.createDirectories(path.parent)
-        Files.createDirectory(path)
-        return FileStep.Made(location)
     }
 
     /** [location] is a folder holding nothing. */

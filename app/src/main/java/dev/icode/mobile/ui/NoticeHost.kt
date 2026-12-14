@@ -5,11 +5,9 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -20,19 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodePillButton
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.rememberPillsHidden
 import dev.icode.mobile.designsystem.shownFor
+import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.notices.Notice
 import dev.icode.mobile.domain.notices.NoticeAction
-import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.notices.NoticeRules
 import dev.icode.mobile.domain.notices.NoticeTone
 import kotlin.math.PI
@@ -41,9 +32,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /**
- * The bell and the sheet, over every screen (docs/engineering-rules.md): what last rang the bell,
- * whether it is awake — rung, for its time — or at rest, faded until touched (its time up, or its
- * notice opened); it never goes. And the notice in the sheet.
+ * Notice presentation state over every screen (docs/engineering-rules.md): what last rang,
+ * whether it is awake for its tone's duration, and which notice is open in [NoticeSheet].
  */
 @Stable
 internal class NoticeHostState {
@@ -52,16 +42,13 @@ internal class NoticeHostState {
     var awake by mutableStateOf(false)
         private set
 
-    /** One more each time the bell wakes: its time starts again. */
+    /** Increments each time a notice wakes the hub so its duration restarts cleanly. */
     var wakes by mutableIntStateOf(0)
         private set
     var shown: String? by mutableStateOf(null)
         private set
 
-    /**
-     * A notice was told: the bell rings, awake, unless it is kept as done (docs/engineering-rules.md)
-     * or the Notifications page, open ([pageOpen]), already shows it.
-     */
+    /** Rings and wakes unless the notice is silent Done or the Notifications page is already open. */
     fun arrived(notice: Notice, pageOpen: Boolean) {
         if (!NoticeRules.rings(notice, pageOpen)) return
         told = notice
@@ -77,7 +64,7 @@ internal class NoticeHostState {
         awake = false
     }
 
-    /** The notice [id] in its sheet; the bell, having led there, rests. */
+    /** Opens [id] in [NoticeSheet] and rests the wake state. */
     fun open(id: String) {
         rest()
         shown = id
@@ -91,8 +78,7 @@ internal class NoticeHostState {
 internal val LocalNotices = staticCompositionLocalOf<NoticeHostState> { error("NoticeHostState was not provided") }
 
 /**
- * [content] with [state] to open notices in, and the notice [state] shows in its sheet, its actions
- * done by [onAct]. The bell itself, and its time awake, are [NoticeBell]'s.
+ * Provides [state] to [content] and hosts [NoticeSheet] when a notice is opened.
  */
 @Composable
 internal fun NoticeHost(
@@ -108,7 +94,6 @@ internal fun NoticeHost(
         CompositionLocalProvider(LocalNotices provides state) { content() }
         state.shown?.let { id ->
             val notice = notices.firstOrNull { it.id == id }
-            // Read once it is opened; gone (deleted, cleared), its sheet goes with it.
             LaunchedEffect(id, notice == null) { if (notice == null) state.close() else gateway.dispatch(NoticeIntent.Read(id)) }
             notice?.let {
                 IcodeSheetOverlay(onClose = state::close) {
@@ -132,35 +117,39 @@ internal fun NoticeHost(
     }
 }
 
+/** Live notice alert state driven into the unified floating hub. */
+@Immutable
+internal data class NoticeRingState(
+    val unreadCount: Int,
+    val tone: NoticeTone?,
+    val awake: Boolean,
+    val ringDegrees: Float,
+    val toldTitle: String?,
+    val onOpen: () -> Unit,
+)
+
 /**
- * The bell in the floating stack (owner's design, 2026-10-21; since 2026-11-10, a see-through button
- * the user can move, docs/design-and-navigation.md): a notice wakes it and rings it once, in the
- * most serious tone counted — or in the tone that rang it — with the count of what needs the user, as
- * the Explorer's Source Control count is drawn; what is kept as done does not ring it
- * (docs/engineering-rules.md). TalkBack reads what rang it. On its time, the time of the most serious
- * tone counted or of
- * the tone that rang it, it rests, half in its edge and faded, keeping its tone and count, until
- * touched. A notice kept on the page spends its ring and its time where the bell is seen: told under a
- * sheet, it rings once the sheet closes, and its time counts only while the stack is shown
- * ([shownFor]); told with the Notifications page open, it does not ring, the page showing it already
- * ([NoticeRules.rings]). A tap's own confirmation, not kept on the page ([NoticeRules.kept]), rings and spends its time at
- * once, seen or not, as it means nothing later. A tap, while it is awake, opens what rang it; at rest, the one notice that needs the
- * user; otherwise the Notifications page ([onAll]).
+ * Runs the bell's wake duration and swing animation while the hub is visible (`shownFor`),
+ * returning [NoticeRingState] for the unified floating hub.
  */
 @Composable
-internal fun NoticeBell(state: NoticeHostState, notices: List<Notice>, onAll: () -> Unit) {
+internal fun rememberNoticeRing(
+    state: NoticeHostState,
+    notices: List<Notice>,
+    onAll: () -> Unit,
+): NoticeRingState {
     val unread = notices.filter(NoticeRules::counted)
     val told = state.told
     val unreadTone = NoticeRules.bellTone(notices)
     val hidden = rememberPillsHidden()
+
     LaunchedEffect(state.wakes) {
         if (!state.awake) return@LaunchedEffect
         val millis = NoticeRules.bellMillis(NoticeRules.bellTone(notices) ?: state.told?.tone ?: NoticeTone.Info)
-        // A tap's own answer is for its moment: held, it would wake the bell long after the tap.
         if (state.told?.let(NoticeRules::kept) == false) delay(millis) else hidden.shownFor(millis)
         state.rest()
     }
-    // 0 to 1 over one ring; at rest at both ends.
+
     val ring = remember { Animatable(0f) }
     LaunchedEffect(told) {
         if (told == null) return@LaunchedEffect
@@ -169,11 +158,18 @@ internal fun NoticeBell(state: NoticeHostState, notices: List<Notice>, onAll: ()
         ring.animateTo(1f, tween(RING_MILLIS, easing = LinearEasing))
         ring.snapTo(0f)
     }
-    IcodePillButton(
-        "the bell",
-        Icons.Outlined.Notifications,
-        description = listOfNotNull(told?.title, "Notifications, ${unread.size} unread").joinToString(". "),
-        onClick = {
+
+    val p = ring.value
+    val degrees = MAX_SWING_DEGREES * (1f - p) * sin(p * SWINGS * 2 * PI.toFloat())
+    val activeTone = unreadTone ?: told?.tone?.takeIf { state.awake }
+
+    return NoticeRingState(
+        unreadCount = unread.size,
+        tone = activeTone,
+        awake = state.awake,
+        ringDegrees = degrees,
+        toldTitle = told?.title,
+        onOpen = {
             val rang = told?.takeIf { state.awake && NoticeRules.kept(it) && notices.any { kept -> kept.id == it.id } }
             val one = rang ?: unread.singleOrNull()
             if (one != null) {
@@ -183,20 +179,9 @@ internal fun NoticeBell(state: NoticeHostState, notices: List<Notice>, onAll: ()
                 onAll()
             }
         },
-        awake = state.awake,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        tint = (unreadTone ?: told?.tone?.takeIf { state.awake })?.tint ?: IcodeColors.TextSecondary,
-        badge = unread.size.takeIf { it > 0 },
-        // A bell swings from where it hangs: a swing that dies away, three times over.
-        iconModifier = Modifier.graphicsLayer {
-            val p = ring.value
-            rotationZ = MAX_SWING_DEGREES * (1 - p) * sin(p * SWINGS * 2 * PI.toFloat())
-            transformOrigin = TransformOrigin(0.5f, 0f)
-        },
     )
 }
 
-/** One ring of the bell, and how far and how often it swings. */
 private const val RING_MILLIS = 900
 private const val MAX_SWING_DEGREES = 18f
 private const val SWINGS = 3

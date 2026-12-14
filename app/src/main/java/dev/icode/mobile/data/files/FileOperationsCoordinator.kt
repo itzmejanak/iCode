@@ -23,7 +23,6 @@ import dev.icode.mobile.domain.files.paths
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -32,17 +31,17 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * The explorers' operations on their files (docs/workspaces-and-files.md): the clipboard,
- * paste, Move to, Copy to, Duplicate, rename of many, Delete to Trash, Trash's own actions, and undo
- * and redo. Each is checked whole first under the mutation lock — nothing starts that one of its
- * items would refuse ([FileRefusals]) — then runs as a task, off the lock, whose steps are kept to
- * undo as one change however it ends. The question a name already there asks is answered without
- * the lock. And what the explorers keep beside: their settings, Recent and Favorites.
+ * paste, Move to, Copy to, Duplicate, rename of many, Delete to Trash, and Trash's own actions.
+ * Each is checked whole first under the mutation lock — nothing starts that one of its items would
+ * refuse ([FileRefusals]) — then runs as a task, off the lock. The question a name already there
+ * asks is answered without the lock. And what the explorers keep beside: their settings, Recent
+ * and Favorites.
  */
 internal class FileOperationsCoordinator(
     private val stateHolder: ICodeStateHolder,
     private val scope: CoroutineScope,
     private val follower: FileFollower,
-    private val history: FileHistory,
+    private val changes: FileChangeLog,
     private val operator: FileOperator,
     private val questions: FileQuestions,
     private val refusals: FileRefusals,
@@ -53,9 +52,6 @@ internal class FileOperationsCoordinator(
 ) {
     val places = operator.places
     private val trash = operator.trash
-
-    /** An undo or a redo is running: the next waits for it. */
-    private val reversing = AtomicBoolean(false)
 
     /**
      * At start: what has been in Trash 30 days goes, and what was left there without its record; then
@@ -113,8 +109,6 @@ internal class FileOperationsCoordinator(
             is FilesIntent.Restore -> restore(intent.ids.mapNotNull(trash::item))
             is FilesIntent.DeleteForGood -> tasks.deleteForGood(intent.ids.mapNotNull(trash::item))
             FilesIntent.EmptyTrash -> tasks.deleteForGood(trash.list())
-            FilesIntent.Undo -> reverse(undo = true)
-            FilesIntent.Redo -> reverse(undo = false)
             FilesIntent.ReadTrash, is FilesIntent.Answer, is FilesIntent.Insight, is FilesIntent.Shortcut -> Unit
         }
     }
@@ -139,7 +133,8 @@ internal class FileOperationsCoordinator(
             into = refusals.nameOf(into),
             counted = locations.takeIf { !move || crossing },
             keep = { steps ->
-                history.record((if (move) FileWords.moved(names, refusals.nameOf(into)) else FileWords.copied(names, refusals.nameOf(into))).copy(steps = steps))
+                val line = if (move) FileWords.moved(names, refusals.nameOf(into)) else FileWords.copied(names, refusals.nameOf(into))
+                changes.record(line, steps)
                 if (pasted && move && steps.isNotEmpty()) clipboard(null)
             },
         ) { carry(locations, into, move) }
@@ -180,32 +175,6 @@ internal class FileOperationsCoordinator(
         tasks.run(FileTask.Restore, FileWords.subject(names), items.map { it.from }, keep = tasks.kept(FileWords.restored(names))) { restore(items) }
     }
 
-    /** The last change undone, or the last undone done again — once nothing it touches changed since. */
-    private suspend fun reverse(undo: Boolean) {
-        if (reversing.get()) return said("Wait for the ${if (undo) "undo" else "redo"} running to finish")
-        val change = (if (undo) history.nextUndo else history.nextRedo) ?: return
-        val reversals = change.reversals
-        refusals.reversal(change)?.let { return said(it, reversals.firstOrNull()?.paths?.firstOrNull()) }
-        if (!reversing.compareAndSet(false, true)) return said("Wait for the ${if (undo) "undo" else "redo"} running to finish")
-        try {
-            tasks.run(
-                task = if (undo) FileTask.Undo else FileTask.Redo,
-                subject = if (undo) change.said else change.undoneSaid,
-                paths = reversals.flatMap { it.paths },
-                keep = { steps ->
-                    try {
-                        if (undo) history.undone(change, steps) else history.redone(change, steps)
-                    } finally {
-                        reversing.set(false)
-                    }
-                },
-            ) { reverse(reversals) }
-        } catch (failure: Throwable) {
-            reversing.set(false)
-            throw failure
-        }
-    }
-
     private fun clipboard(clipboard: FileClipboard?) = stateHolder.update { it.copy(explorer = it.explorer.copy(clipboard = clipboard)) }
 
     private fun held(location: String) =
@@ -224,7 +193,7 @@ internal class FileOperationsCoordinator(
             git: GitCheckoutOperations,
             usage: WorkspaceUsage,
             follower: FileFollower,
-            history: FileHistory,
+            changes: FileChangeLog,
             shortcuts: FileShortcuts,
         ): FileOperationsCoordinator {
             val places = FilePlaces(layout.workspaces.root, storage)
@@ -234,10 +203,10 @@ internal class FileOperationsCoordinator(
             val operator = FileOperator(stateHolder, places, transfers, trash, follower)
             val questions = FileQuestions(stateHolder)
             val refusals = FileRefusals(places, trash, tasks, usage, follower, layout.workspaces.root)
-            val operations = FileTasks(stateHolder, tasks, operator, questions, usage, follower, history)
-            val archives = FileArchives(stateHolder, places, trash, transfers, refusals, operations, history)
+            val operations = FileTasks(stateHolder, tasks, operator, questions, usage, follower, changes)
+            val archives = FileArchives(stateHolder, places, trash, transfers, refusals, operations, changes)
             val insights = FileInsightsCoordinator(stateHolder, scope, places, follower, StorageScan(places, trash), layout.workspaces)
-            return FileOperationsCoordinator(stateHolder, scope, follower, history, operator, questions, refusals, operations, archives, insights, shortcuts)
+            return FileOperationsCoordinator(stateHolder, scope, follower, changes, operator, questions, refusals, operations, archives, insights, shortcuts)
         }
     }
 }

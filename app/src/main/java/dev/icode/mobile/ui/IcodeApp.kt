@@ -183,7 +183,6 @@ fun IcodeApp(
             terminalWasShown = terminalShown
         }
         val notices = remember { NoticeHostState() }
-        val undo = rememberUndoPill(snapshot.explorer.history.news)
         val dock = rememberToolDock(snapshot, navigation.model.tool)
         val floors = remember { IcodeFloors() }
         ArrivalEffect(arrival, navigation, pastOnboarding = navigation.current !in ONBOARDING_SCREENS, gateway, snapshot, notices, onArrived)
@@ -264,10 +263,8 @@ fun IcodeApp(
                         NoticeHost(notices, snapshot.notices, pageOpen, onAll = toAll, onAct = { act(it, gateway, navigation.actions) }) {
                             NavigationHost(navigation) { route -> ScreenHost(screen = route, actions = navigation.actions) }
                             FileAsks(snapshot.explorer, gateway)
-                            // Over everything but the floating stack, which is hidden while it is open.
-                            UndoSheet(undo, snapshot.explorer.history)
                         }
-                        FloatingControls(floors, visible = !pageOpen, undo, notices, onAll = toAll, dock, navigation)
+                        FloatingControls(floors, visible = navigation.model.inWorkspace && !pageOpen, notices, onAll = toAll, dock, navigation)
                     }
                 }
             }

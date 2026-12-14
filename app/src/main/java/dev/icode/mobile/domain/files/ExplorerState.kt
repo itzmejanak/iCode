@@ -2,13 +2,12 @@ package dev.icode.mobile.domain.files
 
 /**
  * What every explorer shares (docs/workspaces-and-files.md): the one clipboard, the question an
- * operation waits on, what Undo and Redo would do, and what Trash holds.
+ * operation waits on, and what Trash holds.
  */
 data class ExplorerState(
     val clipboard: FileClipboard? = null,
     /** The oldest question waiting; one asked by another operation meanwhile waits behind it. */
     val question: FileConflict? = null,
-    val history: FileHistoryState = FileHistoryState(),
     /** Both places' Trash, newest first; Shared's only with All Files Access. */
     val trash: List<TrashedItem> = emptyList(),
     /** An archive Extract waits on the password of. */

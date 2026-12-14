@@ -34,7 +34,6 @@ class NoticeStoreTest {
             actions = listOf(
                 NoticeAction.Run(NoticeCommand.Pull, "Try Again"), NoticeAction.Show(NoticeTarget.SourceControl),
                 NoticeAction.OpenFile("/w/phone/a.md"), NoticeAction.OpenSession("s1"), NoticeAction.OpenUrl("https://x.dev", "Read"),
-                NoticeAction.Undo("Moved a.md to Trash"),
             ),
             tellAway = true, repeatKey = "pull:/w/phone", id = "n1", at = 1, repeats = 2, away = true, dismissed = true,
         )

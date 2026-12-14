@@ -63,12 +63,18 @@ import kotlinx.coroutines.launch
 @Composable
 fun FilesScreen(actions: NavigationActions, choosing: Boolean = false) {
     val gateway = LocalICodeGateway.current
-    val view = LocalICodeSnapshot.current.explorer.view.takeUnless { choosing }
+    val snapshotView = LocalICodeSnapshot.current.explorer.view.takeUnless { choosing }
+    // Read the synchronous StateFlow value on initial entry so BrowseView(Trash) + navigate()
+    // never renders FolderExplorer on frame 0 (which would dispatch BrowseFiles() and clear Trash).
+    val initialView = remember { gateway.snapshot.value.explorer.view.takeUnless { choosing } }
+    var synced by remember { mutableStateOf(snapshotView == initialView) }
+    if (snapshotView == initialView) synced = true
+    val view = if (synced) snapshotView else initialView
     var pick by remember { mutableStateOf<FolderPick?>(FolderPick.Clone.takeIf { choosing }) }
     var reveal by rememberSaveable { mutableStateOf<String?>(null) }
-    // Opened onto a view — from Manage storage, Settings — its Back is the way out; once in a folder,
-    // a view's Back is to the folder.
-    var openedOnView by rememberSaveable { mutableStateOf(view != null) }
+    // Opened onto a view — from Hub Trash, Manage storage, Settings — its Back is the way out;
+    // once in a folder, a view's Back is to the folder.
+    var openedOnView by rememberSaveable { mutableStateOf(initialView != null) }
     LaunchedEffect(view == null) { if (view == null) openedOnView = false }
     when (view) {
         null -> FolderExplorer(actions, choosing, pick, { pick = it }, reveal, onRevealed = { reveal = null })

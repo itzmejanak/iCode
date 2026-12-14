@@ -60,29 +60,27 @@ Maintainer entry points:
 
 ## Floating controls
 
-### Tool dock
+### Unified floating hub
 
-The floating tool dock appears on a workspace tool's main screen. It is absent outside a workspace and on Notifications. A sheet over a tool's main screen does not change that ownership, while a sheet over an inner page does not expose the dock.
+The unified floating hub appears everywhere while an active workspace is open (`inWorkspace`), and is absent outside a workspace (Onboarding, Home) and on Notifications.
 
-The closed dock is a tools-grid pill. Opening it fans out all six tools. Choosing a tool restores that tool's history and closes the dock. Android Back, an outside tap, the dock button, or six seconds of shown inactivity also closes it. A second tap within Android's double-tap interval switches to the previously used tool.
+Closed at rest, the hub is a slim edge notch that fades softly and keeps nearly the entire canvas clear. When a notice rings or a tool suggestion is active, it wakes into a compact icon tab (with a swinging bell and unread count, or the suggested tone). Dragging directly on the closed notch after touch slop docks the hub onto any screen edge (Start, End, Top, or Bottom), saved as one app-wide appearance preference.
 
-Badges summarize current state, including unsaved editor documents, Source Control changes, terminal problems or running work, and Assistant attention. Suggestions can visually point to a relevant tool, but they are deterministic hints and never switch tools automatically.
+Tapped, the hub opens flush from its docked edge as a compact `212 dp` panel combining:
 
-TalkBack exposes named actions for tool destinations and quick switch. The final focus order, announcements, and gesture behavior need physical-device verification.
+- A **3×2 workspace tool pad** (Editor, Terminal, Assistant, Source Control, Search, Explorer) with active accent state, previous-tool mark, per-tool count badges, green circular working borders (e.g., running terminal commands), and deterministic suggestions (which never auto-switch tools). Tapping the current tool from an inner page returns to that tool's main screen.
+- A **2-button bottom utility dock** for **Notices** (opening the ringing/single unread notice sheet or Notifications) and **Trash** (opening `ExplorerView.Trash` directly over the workspace with live item count).
 
-### Floating pills
-
-Undo, Notifications, and Tools share the floating stack. A user can drag them after touch slop and dock them to the nearest screen edge. Their normalized edge positions are stored as app appearance preferences. Placement avoids overlap and reserves the relevant system-gesture area while the pills are visible.
-
-At rest, a pill sits partly into its edge and fades. Touch wakes it. These are implemented interaction rules, but their final appearance and movement on different phone sizes should not be treated as device-verified.
+Android Back, an outside tap, choosing an action, or six seconds of shown inactivity closes the hub. TalkBack exposes named actions for tool destinations, quick switch, Notifications, Trash, and moving the hub across or along screen edges.
 
 Maintainer entry points:
 
+- `app/src/main/java/dev/icode/mobile/ui/FloatingControls.kt`
 - `app/src/main/java/dev/icode/mobile/ui/dock/ToolDock.kt`
 - `app/src/main/java/dev/icode/mobile/domain/ToolBadges.kt`
 - `app/src/main/java/dev/icode/mobile/domain/ToolSuggestions.kt`
+- `app/src/main/java/dev/icode/mobile/designsystem/IcodeFloatingHub.kt`
 - `app/src/main/java/dev/icode/mobile/designsystem/IcodeFloatingPills.kt`
-- `app/src/main/java/dev/icode/mobile/designsystem/IcodeDockedPill.kt`
 - `app/src/main/java/dev/icode/mobile/domain/FloatingPills.kt`
 
 ## Sheets, overlays, and pill state
@@ -96,13 +94,13 @@ The floating stack follows these rules:
 - Once shown, it stays composed. Opening a sheet no longer disposes the pills.
 - Pills are hidden while any sheet is open and while the Notifications page is visible. Hidden pills have no placement, touch target, semantics, or system-gesture exclusion.
 - Pill-local state survives hiding. This includes an expanded dock, resting state, drag state, and saved edge position.
-- Visible-duration timers pause while pills are hidden and resume with the remaining duration. The dock's six-second close timer, the Undo wake interval, and kept-notice wake or ring delays use this rule.
-- The short touch-to-rest timer intentionally continues while hidden. A pill that opens its own sheet can therefore return in its resting state instead of restarting a full wake interval. Momentary confirmation timing also remains immediate because delaying it until a later context would be misleading.
-- Nested sheets keep pills hidden until the final sheet closes.
+- Visible-duration timers pause while the hub is hidden and resume with the remaining duration. The hub's six-second close timer and kept-notice wake or ring delays use this rule.
+- The short touch-to-rest timer intentionally continues while hidden. Momentary confirmation timing also remains immediate because delaying it until a later context would be misleading.
+- Nested sheets keep the hub hidden until the final sheet closes.
 
 Composition and timer arithmetic have JVM tests. The first rendered sheet frame, animation order, real touch handling, and TalkBack behavior remain **Needs Verification** on a phone.
 
-Undo opens a sheet that explains the most recent explorer change. Looking at the sheet does not alter files; Undo and Redo run only from their actions. Notifications distinguish work that needs attention, completed information retained in history, and momentary confirmations. Needs-attention items ring and count. Completed informational items remain in Notifications without ringing or counting.
+Notifications distinguish work that needs attention, completed information retained in history, and momentary confirmations. Needs-attention items ring and count. Completed informational items remain in Notifications without ringing or counting. Deleted files wait in Trash for 30 days and are reachable directly from the floating hub's Trash button.
 
 Maintainer entry points:
 

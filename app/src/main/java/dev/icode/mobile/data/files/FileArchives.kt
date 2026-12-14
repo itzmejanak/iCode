@@ -42,7 +42,7 @@ internal class FileArchives(
     private val transfers: StorageTransfers,
     private val refusals: FileRefusals,
     private val tasks: FileTasks,
-    private val history: FileHistory,
+    private val changes: FileChangeLog,
 ) {
     /** [locations], of one folder, into one archive there: named as asked, or after the one item or the folder. */
     suspend fun compress(locations: List<String>, format: CompressFormat, name: String?) {
@@ -54,7 +54,7 @@ internal class FileArchives(
         val names = locations.map { File(it).name }
         tasks.run(FileTask.Compress, FileWords.subject(names), locations + folder, keep = { steps ->
             val made = (steps.firstOrNull() as? FileStep.Made)?.location?.let { File(it).name } ?: (archive + format.extension)
-            history.record(FileWords.compressed(names, made).copy(steps = steps))
+            changes.record(FileWords.compressed(names, made), steps)
         }) { compress(this, locations, folder, format, archive) }
     }
 

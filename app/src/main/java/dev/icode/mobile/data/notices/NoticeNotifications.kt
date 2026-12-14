@@ -60,7 +60,7 @@ internal class NoticeNotifications(private val context: Context, private val sha
 
     private fun opens(action: NoticeAction): Boolean = when (action) {
         is NoticeAction.OpenFile, is NoticeAction.OpenSession, is NoticeAction.OpenUrl, is NoticeAction.Show -> true
-        is NoticeAction.Undo, is NoticeAction.Run -> false
+        is NoticeAction.Run -> false
     }
 
     private fun summary(count: Int): Notification =

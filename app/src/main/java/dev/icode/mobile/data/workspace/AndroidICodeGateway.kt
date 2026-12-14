@@ -4,7 +4,7 @@ import android.content.Context
 import com.termux.terminal.TerminalSession
 import dev.icode.mobile.data.assistant.AssistantCoordinator
 import dev.icode.mobile.data.assistant.tools.AssistantToolbox
-import dev.icode.mobile.data.files.FileHistory
+import dev.icode.mobile.data.files.FileChangeLog
 import dev.icode.mobile.data.files.FileOperationsCoordinator
 import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.git.GitAuthCoordinator
@@ -151,9 +151,9 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     )
     /** What may change now, asked the same way by the lifecycle and the Explorer's items. */
     private val usage = WorkspaceUsage(stateHolder, tasks, terminal::runsIn, execution.processes::runsIn, documents::blockingEdits) { session.activeRoot }
-    private val history: FileHistory = FileHistory(stateHolder) { steps -> files.follow(steps) }
+    private val changes: FileChangeLog = FileChangeLog(stateHolder) { steps -> files.follow(steps) }
     private val lifecycle = WorkspaceLifecycleCoordinator(
-        stateHolder, source, library, session, usage, history, documents::open,
+        stateHolder, source, library, session, usage, changes, documents::open,
         moveSettings = { from, to -> settings.moveWorkspace(from, to).also { assistant.workspaceMoved(from, to); execution.processes.workspaceMoved(from, to); runs.workspaceMoved(from, to) } },
         forgetSettings = { location -> settings.forgetWorkspace(location).also { assistant.workspaceForgotten(location); execution.processes.workspaceForgotten(location); runs.workspaceForgotten(location) } },
     )
@@ -164,8 +164,8 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         reindex = { root -> search.workspaceChanged(root) },
     )
     /** The explorers' operations (docs/workspaces-and-files.md): each a task, the question it asks answered off the lock. */
-    private val files: FileOperationsCoordinator = FileOperationsCoordinator.create(appContext, stateHolder, scope, tasks, runtimeLayout, phoneStorage, git, usage, follower, history, library.shortcuts)
-    private val items = WorkspaceItemsCoordinator(stateHolder, source, documents, usage, lifecycle, files.places, runtimeLayout.paths, follower, history) { session.activeRoot }
+    private val files: FileOperationsCoordinator = FileOperationsCoordinator.create(appContext, stateHolder, scope, tasks, runtimeLayout, phoneStorage, git, usage, follower, changes, library.shortcuts)
+    private val items = WorkspaceItemsCoordinator(stateHolder, source, documents, usage, lifecycle, files.places, runtimeLayout.paths, follower, changes) { session.activeRoot }
     /** The Terminal panel's Run tab (docs/runtime-and-terminal.md): Android apps and saved commands, for the tab and the assistant. */
     private val runs = RunCoordinator(stateHolder, scope, runtimeLayout, execution, appContext)
     /** Phone control and voice (docs/voice-and-phone-control.md): the accessibility service, Shizuku, the bubble; the microphone, spoken answers. */

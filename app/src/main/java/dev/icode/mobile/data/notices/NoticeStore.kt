@@ -224,7 +224,6 @@ internal object NoticeJson {
         is NoticeAction.Show -> JSONObject().put(KEY_TYPE, "show").put(KEY_VALUE, action.target.name)
         is NoticeAction.OpenSession -> JSONObject().put(KEY_TYPE, "open-session").put(KEY_VALUE, action.id).put(KEY_LABEL, action.label)
         is NoticeAction.OpenUrl -> JSONObject().put(KEY_TYPE, "open-url").put(KEY_VALUE, action.url).put(KEY_LABEL, action.label)
-        is NoticeAction.Undo -> JSONObject().put(KEY_TYPE, "undo").put(KEY_VALUE, action.change)
         is NoticeAction.Run -> JSONObject().put(KEY_TYPE, "run").put(KEY_VALUE, action.command.name).put(KEY_LABEL, action.label)
     }
 
@@ -237,7 +236,6 @@ internal object NoticeJson {
             "show" -> NoticeTarget.entries.firstOrNull { it.name == value }?.let(NoticeAction::Show)
             "open-session" -> NoticeAction.OpenSession(value, label ?: "Open")
             "open-url" -> NoticeAction.OpenUrl(value, label ?: "Open Link")
-            "undo" -> NoticeAction.Undo(value)
             "run" -> NoticeCommand.entries.firstOrNull { it.name == value }?.let { NoticeAction.Run(it, label ?: "Try Again") }
             else -> null
         }

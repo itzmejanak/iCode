@@ -2,7 +2,6 @@ package dev.icode.mobile.domain.notices
 
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.files.ExplorerState
-import dev.icode.mobile.domain.files.FileHistoryState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,7 +12,7 @@ class NoticeRulesTest {
     private fun notice(at: Long, tone: NoticeTone, read: Boolean = false, keep: NoticeKeep = NoticeKeep.of(tone), repeatKey: String? = null) =
         Notice(tone, NoticeSource.Files, "said at $at", keep = keep, repeatKey = repeatKey, id = "n$at", at = at, read = read)
 
-    private fun snapshot(open: String? = null, undo: String? = null) = ICodeSnapshot(
+    private fun snapshot(open: String? = null) = ICodeSnapshot(
         workspaces = emptyList(),
         files = emptyList(),
         gitChanges = emptyList(),
@@ -24,7 +23,7 @@ class NoticeRulesTest {
         activeWorkspaceLocation = open,
         activeBranch = "",
         runtimeHealthy = true,
-        explorer = ExplorerState(history = FileHistoryState(undo = undo)),
+        explorer = ExplorerState(),
     )
 
     @Test fun `what is kept as done rings nothing, what needs the user rings, and a moment rings without being kept`() {
@@ -94,14 +93,6 @@ class NoticeRulesTest {
         assertEquals(NoticeRules.MAX_NEEDS_YOU, notices.count { it.keep == NoticeKeep.NeedsYou })
         assertEquals(NoticeRules.MAX_DONE, notices.count { it.keep == NoticeKeep.Done })
         assertEquals("n3", notices.last().id)
-    }
-
-    @Test fun `undo is offered while its change is still the one undo reverses`() {
-        val moved = notice(1, NoticeTone.Done).copy(actions = listOf(NoticeAction.Undo("Moved notes.md to Trash")))
-        fun offered(undo: String?) = NoticeRules.available(moved, snapshot(undo = undo))
-        assertEquals(moved.actions, offered("Moved notes.md to Trash"))
-        assertTrue(offered("Renamed a.md to b.md").isEmpty())
-        assertTrue(offered(null).isEmpty())
     }
 
     @Test fun `what acts in a workspace is offered only while it is the open one`() {

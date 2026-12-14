@@ -53,15 +53,13 @@ object NoticeRules {
         .take(MAX_POSTED)
 
     /**
-     * What [notice] offers now, in [snapshot]: Undo while its change is still what Undo would reverse;
-     * what acts in a workspace only while that workspace is the open one, so a pull is never run, nor a
-     * page shown, in another.
+     * What [notice] offers now, in [snapshot]: what acts in a workspace only while that workspace
+     * is the open one, so a pull is never run, nor a page shown, in another.
      */
     fun available(notice: Notice, snapshot: ICodeSnapshot): List<NoticeAction> {
         val here = notice.place?.workspaceLocation.let { it == null || it == snapshot.activeWorkspaceLocation }
         return notice.actions.filter { action ->
             when (action) {
-                is NoticeAction.Undo -> snapshot.explorer.history.undo == action.change
                 is NoticeAction.OpenFile, is NoticeAction.Run -> here
                 is NoticeAction.Show -> here || action.target !in IN_A_WORKSPACE
                 is NoticeAction.OpenSession, is NoticeAction.OpenUrl -> true

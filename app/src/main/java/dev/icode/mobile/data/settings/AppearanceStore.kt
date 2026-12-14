@@ -28,7 +28,7 @@ internal object AppearanceStore {
     private val darkVariant = stringPreferencesKey("appearance_dark_variant")
     private val lightVariant = stringPreferencesKey("appearance_light_variant")
     private val amoledVariant = stringPreferencesKey("appearance_amoled_variant")
-    /** Where the floating pills were moved to ([PillPlaces.encoded]). */
+    /** Where the floating hub was moved to ([PillPlaces.encodeHub]). */
     val pillPlaces = stringPreferencesKey("appearance_pill_places")
 
     /** [theme]'s own variant. */
@@ -47,7 +47,7 @@ internal object AppearanceStore {
         variants = AppTheme.entries.mapNotNull { each -> ThemeVariantRules.kept(prefs[variant(each)])?.let { each to it } }.toMap(),
         followSystem = prefs[followSystem] ?: defaults.followSystem,
         nightTheme = prefs[nightTheme]?.let(::themeNamed)?.takeIf { AppearanceSettings.canBeNight(it) } ?: defaults.nightTheme,
-        pillPlaces = PillPlaces.decoded(prefs[pillPlaces]),
+        hubPlace = PillPlaces.decodeHub(prefs[pillPlaces]),
     )
 
     private fun themeNamed(name: String): AppTheme? = AppTheme.entries.firstOrNull { it.name == name }

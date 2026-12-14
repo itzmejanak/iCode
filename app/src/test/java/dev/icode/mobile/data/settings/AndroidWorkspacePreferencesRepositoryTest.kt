@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.icode.mobile.domain.AppTheme
 import dev.icode.mobile.domain.AutoSaveMode
 import dev.icode.mobile.domain.EditorFontFamily
-import dev.icode.mobile.domain.FloatingPill
 import dev.icode.mobile.domain.IndentType
 import dev.icode.mobile.domain.PillPlace
 import dev.icode.mobile.domain.ScreenEdge
@@ -183,9 +182,8 @@ class AndroidWorkspacePreferencesRepositoryTest {
             val repository = AndroidWorkspacePreferencesRepository(
                 PreferenceDataStoreFactory.create(scope = firstScope, produceFile = { file }),
             )
-            assertEquals(emptyMap<FloatingPill, PillPlace>(), repository.values(null).first().appearance.pillPlaces)
-            repository.setPillPlace(FloatingPill.Dock, PillPlace(ScreenEdge.Start, 0.4f))
-            repository.setPillPlace(FloatingPill.Bell, PillPlace(ScreenEdge.End, 0.9f))
+            assertEquals(null, repository.values(null).first().appearance.hubPlace)
+            repository.setHubPlace(PillPlace(ScreenEdge.Start, 0.4f))
         } finally {
             firstScope.coroutineContext.job.cancelAndJoin()
         }
@@ -194,10 +192,10 @@ class AndroidWorkspacePreferencesRepositoryTest {
             val reopened = AndroidWorkspacePreferencesRepository(
                 PreferenceDataStoreFactory.create(scope = secondScope, produceFile = { file }),
             )
-            val expected = mapOf(FloatingPill.Dock to PillPlace(ScreenEdge.Start, 0.4f), FloatingPill.Bell to PillPlace(ScreenEdge.End, 0.9f))
-            assertEquals(expected, reopened.values("/root/one").first().appearance.pillPlaces)
-            reopened.setPillPlace(FloatingPill.Dock, null)
-            assertEquals(expected - FloatingPill.Dock, reopened.values(null).first().appearance.pillPlaces)
+            val expected = PillPlace(ScreenEdge.Start, 0.4f)
+            assertEquals(expected, reopened.values("/root/one").first().appearance.hubPlace)
+            reopened.setHubPlace(null)
+            assertEquals(null, reopened.values(null).first().appearance.hubPlace)
         } finally {
             secondScope.cancel()
         }

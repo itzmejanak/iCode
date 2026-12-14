@@ -64,7 +64,7 @@ class FileOperationsTest {
     private val app by lazy { folder(workspaces, "app") }
     private val follower by lazy { RecordingFollower(workspaces) }
     private val shortcuts by lazy { FileShortcuts(stateHolder, MemoryWorkspaceStore(), WorkspacePaths(workspaces)) }
-    private val history: FileHistory by lazy { FileHistory(stateHolder) { steps -> files.follow(steps) } }
+    private val changes: FileChangeLog by lazy { FileChangeLog(stateHolder) { steps -> files.follow(steps) } }
     private val files: FileOperationsCoordinator by lazy {
         val storage = PhoneStorage(phone) { true }
         val places = FilePlaces(workspaces, storage)
@@ -74,10 +74,10 @@ class FileOperationsTest {
         val operator = FileOperator(stateHolder, places, transfers, trash, follower)
         val questions = FileQuestions(stateHolder)
         val refusals = FileRefusals(places, trash, tasks, usage, follower, workspaces)
-        val operations = FileTasks(stateHolder, tasks, operator, questions, usage, follower, history)
-        val archives = FileArchives(stateHolder, places, trash, transfers, refusals, operations, history)
+        val operations = FileTasks(stateHolder, tasks, operator, questions, usage, follower, changes)
+        val archives = FileArchives(stateHolder, places, trash, transfers, refusals, operations, changes)
         val insights = FileInsightsCoordinator(stateHolder, scope, places, follower, StorageScan(places, trash), WorkspacePaths(workspaces))
-        FileOperationsCoordinator(stateHolder, scope, follower, history, operator, questions, refusals, operations, archives, insights, shortcuts)
+        FileOperationsCoordinator(stateHolder, scope, follower, changes, operator, questions, refusals, operations, archives, insights, shortcuts)
     }
 
     private object NoGit : GitCheckoutOperations {
@@ -169,10 +169,7 @@ class FileOperationsTest {
         await { stateHolder.current.explorer.clipboard }
     }
 
-    private val undo get() = stateHolder.current.explorer.history.undo
-    private val redo get() = stateHolder.current.explorer.history.redo
-
-    @Test fun `many are copied into a folder, then undone to Trash, then redone`() {
+    @Test fun `many are copied into a folder and copy stays on clipboard`() {
         val a = file(app, "a.txt")
         val src = folder(app, "src").also { file(it, "Main.kt") }
         val into = folder(app, "lib")
@@ -181,22 +178,10 @@ class FileOperationsTest {
         assertEquals("a.txt", File(into, "a.txt").readText())
         assertEquals("Main.kt", File(into, "src/Main.kt").readText())
         assertTrue("a copy stays to paste again", stateHolder.current.explorer.clipboard != null)
-        assertEquals("Copied 2 items to lib", undo)
-
-        perform(FilesIntent.Undo)
-        assertFalse(File(into, "a.txt").exists())
-        assertFalse(File(into, "src").exists())
-        assertEquals(2, stateHolder.current.explorer.trash.size)
-        assertEquals("Copied 2 items to lib", redo)
-        assertEquals("Moved the copies to Trash", stateHolder.current.explorer.history.news!!.line)
-
-        perform(FilesIntent.Redo)
-        assertEquals("Main.kt", File(into, "src/Main.kt").readText())
-        assertTrue(stateHolder.current.explorer.trash.isEmpty())
-        assertEquals("Copied 2 items to lib", undo)
+        assertTrue("Copied 2 items to lib" in kept)
     }
 
-    @Test fun `many are moved in one step, a folder covering what is in it, and back with one undo`() {
+    @Test fun `many are moved in one step, a folder covering what is in it`() {
         val src = folder(app, "src").also { file(it, "Main.kt") }
         val a = file(app, "a.txt")
         val into = folder(app, "lib")
@@ -204,13 +189,8 @@ class FileOperationsTest {
         assertTrue(File(into, "src/Main.kt").isFile)
         assertTrue(File(into, "a.txt").isFile)
         assertFalse(src.exists())
-        assertEquals("Moved 2 items to lib", undo)
+        assertTrue("Moved 2 items to lib" in kept)
         assertTrue(follower.calls.containsAll(listOf("moved src src", "moved a.txt a.txt")))
-
-        perform(FilesIntent.Undo)
-        assertTrue(File(src, "Main.kt").isFile)
-        assertTrue(a.isFile)
-        assertTrue(into.list()!!.isEmpty())
     }
 
     @Test fun `a cut pasted onto phone storage moves across, and leaves the clipboard`() {
@@ -221,10 +201,6 @@ class FileOperationsTest {
         assertEquals("fun main() {}", File(download, "src/Main.kt").readText())
         assertFalse(src.exists())
         assertNull(stateHolder.current.explorer.clipboard)
-
-        perform(FilesIntent.Undo)
-        assertEquals("fun main() {}", File(src, "Main.kt").readText())
-        assertFalse(File(download, "src").exists())
     }
 
     @Test fun `duplicates go beside each item under a free name, and never ask`() {
@@ -234,20 +210,15 @@ class FileOperationsTest {
         perform(FilesIntent.Duplicate(listOf(a.path, src.path)))
         assertTrue(File(app, "a copy 2.txt").isFile)
         assertTrue(File(app, "src copy").isDirectory)
-        assertEquals("Duplicated 2 items", undo)
+        assertTrue("Duplicated 2 items" in kept)
     }
 
-    @Test fun `Replace puts the one there in Trash, and undo brings it back`() {
+    @Test fun `Replace puts the one there in Trash`() {
         val coming = file(folder(app, "new"), "notes.md", "new")
         val there = file(app, "notes.md", "old")
         perform(FilesIntent.Transfer(listOf(coming.path), app.path, move = true), ConflictAnswer.Replace to false)
         assertEquals("new", there.readText())
         assertEquals("notes.md", stateHolder.current.explorer.trash.single().name)
-
-        perform(FilesIntent.Undo)
-        assertEquals("old", there.readText())
-        assertEquals("new", coming.readText())
-        assertTrue(stateHolder.current.explorer.trash.isEmpty())
     }
 
     @Test fun `Keep both takes a free name, Skip leaves it, and the rest answered alike`() {
@@ -268,12 +239,6 @@ class FileOperationsTest {
         assertEquals("new A", File(there, "A.kt").readText())
         assertEquals("new B", File(there, "B.kt").readText())
         assertFalse(coming.exists())
-
-        perform(FilesIntent.Undo)
-        assertEquals("new A", File(coming, "A.kt").readText())
-        assertEquals("new B", File(coming, "B.kt").readText())
-        assertEquals("old A", File(there, "A.kt").readText())
-        assertFalse(File(there, "B.kt").exists())
     }
 
     @Test fun `in Private a merge leaves Git's own folder as it is, and says so`() {
@@ -286,7 +251,7 @@ class FileOperationsTest {
         assertTrue(messages.any { it.startsWith("tool's .git was left where it was") })
     }
 
-    @Test fun `stopped at the question, what it did stays, one change to undo`() {
+    @Test fun `stopped at the question, what it did stays`() {
         val from = folder(app, "from")
         file(from, "a.txt", "new")
         file(from, "b.txt", "new")
@@ -294,9 +259,7 @@ class FileOperationsTest {
         perform(FilesIntent.Transfer(listOf(File(from, "a.txt").path, File(from, "b.txt").path), app.path, move = true), null to false)
         assertEquals("new", File(app, "a.txt").readText())
         assertEquals("old", File(app, "b.txt").readText())
-        assertEquals("Moved 2 items to app", undo)
-        perform(FilesIntent.Undo)
-        assertTrue(File(from, "a.txt").isFile)
+        assertTrue("Moved 2 items to app" in kept)
     }
 
     @Test fun `Delete goes to Trash, and Restore brings it back, its folders made again`() {
@@ -305,7 +268,6 @@ class FileOperationsTest {
         perform(FilesIntent.Trash(listOf(note.path)))
         assertFalse(note.exists())
         val item = stateHolder.current.explorer.trash.single()
-        assertEquals("Moved note.md to Trash", undo)
         assertTrue("kept on the Notifications page too", "Moved note.md to Trash" in kept)
         File(app, "a").deleteRecursively()
         perform(FilesIntent.Restore(listOf(item.id)))
@@ -322,45 +284,31 @@ class FileOperationsTest {
         assertEquals("trashed", File(app, "note copy.md").readText())
     }
 
-    @Test fun `a whole workspace goes to Trash as it is deleted, and back a workspace`() {
+    @Test fun `a whole workspace goes to Trash as it is deleted, and restores back as a workspace`() {
         file(app, "README.md")
         perform(FilesIntent.Trash(listOf(app.path)))
         assertEquals(listOf("leaving app", "removed app"), follower.calls)
-        assertTrue(stateHolder.current.explorer.trash.single().workspace)
-        perform(FilesIntent.Undo)
+        val trashed = stateHolder.current.explorer.trash.single()
+        assertTrue(trashed.workspace)
+        perform(FilesIntent.Restore(listOf(trashed.id)))
         assertTrue(File(app, "README.md").isFile)
     }
 
-    @Test fun `names swapped by one rule rename through a passing name, and swap back with one undo`() {
+    @Test fun `names swapped by one rule rename through a passing name`() {
         val one = file(app, "Photo 1.png", "one")
         val two = file(app, "Photo 2.png", "two")
         perform(FilesIntent.RenameMany(listOf(two.path, one.path), RenameRule.Number("Photo", start = 1)))
         assertEquals("two", one.readText())
         assertEquals("one", two.readText())
         assertEquals(setOf("Photo 1.png", "Photo 2.png"), app.list()!!.toSet())
-        assertEquals("Renamed 2 items", undo)
-        perform(FilesIntent.Undo)
-        assertEquals("one", one.readText())
-        assertEquals("two", two.readText())
-        assertEquals(setOf("Photo 1.png", "Photo 2.png"), app.list()!!.toSet())
+        assertTrue("Renamed 2 items" in kept)
     }
 
-    @Test fun `undo is refused once what it touches changed, and the history stays`() {
-        val a = file(app, "a.txt")
-        val into = folder(app, "lib")
-        perform(FilesIntent.Transfer(listOf(a.path), into.path, move = true))
-        File(into, "a.txt").renameTo(File(into, "b.txt"))
-        perform(FilesIntent.Undo)
-        assertEquals("a.txt was moved or deleted since", messages.last())
-        assertEquals("Moved a.txt to lib", undo)
-        assertTrue(File(into, "b.txt").isFile)
-    }
-
-    @Test fun `Extract here gives the one folder an archive holds, or a folder named after it, and undoes to Trash`() {
+    @Test fun `Extract here gives the one folder an archive holds, or a folder named after it`() {
         val site = folder(app, "site").also { file(it, "index.html") }
         perform(FilesIntent.Compress(listOf(site.path), CompressFormat.Zip))
         assertTrue(File(app, "site.zip").isFile)
-        assertEquals("Compressed site into site.zip", undo)
+        assertTrue("Compressed site into site.zip" in kept)
         site.deleteRecursively()
         perform(FilesIntent.Extract(File(app, "site.zip").path))
         assertEquals("index.html", File(app, "site/index.html").readText())
@@ -368,9 +316,7 @@ class FileOperationsTest {
         perform(FilesIntent.Compress(listOf(File(loose, "a.txt").path, File(loose, "b.txt").path), CompressFormat.TarGz))
         perform(FilesIntent.Extract(File(loose, "loose.tar.gz").path, folder(app, "out").path))
         assertEquals(setOf("a.txt", "b.txt"), File(app, "out/loose").list()!!.toSet())
-        assertEquals("Extracted loose.tar.gz", undo)
-        perform(FilesIntent.Undo)
-        assertFalse(File(app, "out/loose").exists())
+        assertTrue("Extracted loose.tar.gz" in kept)
         assertTrue(File(workspaces.parentFile, "trash/staging").list().orEmpty().isEmpty())
     }
 
@@ -411,7 +357,7 @@ class FileOperationsTest {
         assertEquals("hidden", File(app, "secret/notes.md").readText())
     }
 
-    @Test fun `Recent and Favorites follow a move and its undo, and what is in Trash is kept, not shown`() {
+    @Test fun `Recent and Favorites follow a move, Trash hides them, and Restore brings them back`() {
         val src = folder(app, "src").also { file(it, "Main.kt") }
         val lib = folder(app, "lib")
         runBlocking {
@@ -423,15 +369,12 @@ class FileOperationsTest {
         perform(FilesIntent.Transfer(listOf(src.path), lib.path, move = true))
         assertEquals(listOf(File(lib, "src/Main.kt").path), recent())
         assertEquals(listOf(File(lib, "src").path), favorites())
-        perform(FilesIntent.Undo)
-        assertEquals(listOf(File(src, "Main.kt").path), recent())
-        assertEquals(listOf(src.path), favorites())
-        perform(FilesIntent.Trash(listOf(src.path)))
+        perform(FilesIntent.Trash(listOf(File(lib, "src").path)))
         assertEquals(emptyList<String>(), recent())
         assertEquals(emptyList<String>(), favorites())
-        perform(FilesIntent.Undo)
-        assertEquals(listOf(File(src, "Main.kt").path), recent())
-        assertEquals(listOf(src.path), favorites())
+        perform(FilesIntent.Restore(listOf(stateHolder.current.explorer.trash.single().id)))
+        assertEquals(listOf(File(lib, "src/Main.kt").path), recent())
+        assertEquals(listOf(File(lib, "src").path), favorites())
     }
 
     @Test fun `nothing starts when one item cannot go`() {
@@ -445,6 +388,5 @@ class FileOperationsTest {
         perform(FilesIntent.Trash(listOf(File(app, "gone.txt").path)))
         assertEquals("gone.txt no longer exists", messages.last())
         assertTrue(stateHolder.current.explorer.trash.isEmpty())
-        assertNull(undo)
     }
 }

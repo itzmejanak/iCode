@@ -1,6 +1,6 @@
 package dev.icode.mobile.data.workspace
 
-import dev.icode.mobile.data.files.FileHistory
+import dev.icode.mobile.data.files.FileChangeLog
 import dev.icode.mobile.data.files.FilePlaces
 import dev.icode.mobile.data.runtime.GuestPaths
 import dev.icode.mobile.domain.ICodeEffect
@@ -30,7 +30,7 @@ internal class WorkspaceItemsCoordinator(
     /** Links followed as the runtime follows them. */
     private val paths: GuestPaths,
     private val follower: FileChangeFollower,
-    private val history: FileHistory,
+    private val changes: FileChangeLog,
     private val activeRoot: () -> String?,
 ) {
     /**
@@ -92,16 +92,16 @@ internal class WorkspaceItemsCoordinator(
         runCatching { places.of(intent.location).rename(intent.location, name).path }
             .onSuccess { target ->
                 follower.moved(intent.location, target, reopen = null)
-                history.record(FileWords.renamed(File(intent.location).name, name).copy(steps = listOf(FileStep.Moved(intent.location, target))))
+                changes.record(FileWords.renamed(File(intent.location).name, name), listOf(FileStep.Moved(intent.location, target)))
                 follower.refresh(listOf(intent.location, target))
                 stateHolder.emit(ICodeEffect.WorkspaceItemChanged(intent.requestId, target))
             }
             .onFailure { error -> failed(intent.requestId, FileNotices.notRenamed(File(intent.location).name, placeOf(intent.location)), error) }
     }
 
-    /** What follows a new file or folder: kept to undo, and shown where it was made. */
+    /** What follows a new file or folder: recorded and shown where it was made. */
     private suspend fun made(location: String, name: String, folder: Boolean) {
-        history.record(FileWords.made(name, folder).copy(steps = listOf(FileStep.Made(location))))
+        changes.record(FileWords.made(name, folder), listOf(FileStep.Made(location)))
         follower.created(location)
     }
 

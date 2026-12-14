@@ -103,10 +103,19 @@ object IcodeSizes {
      * padding, the narrowest of which it fits, and touch still finds it a [TouchTarget] wide.
      */
     val CornerAction = 40.dp
-    /** A floating pill's height, and a closed one's square ([IcodeDockedPill]): a touch target, easy to hit. */
+    /** Reference footing for the unified floating hub, and Home status bar action height. */
     val DockedPill = 48.dp
-    /** Each action's width on a floating pill: six fit a phone's row with room to spare (docs/design-and-navigation.md). */
+    /** Each action's width on the Home status bar (`IcodeDockedAction`). */
     val DockedAction = 44.dp
+    /** Unified floating hub geometry: slim resting edge notch, icon wake tab, and compact 3x2 + dock panel. */
+    val HubNotchThickness = 16.dp
+    val HubNotchLength = 56.dp
+    val HubNotchHit = 28.dp
+    val HubWakeWidth = 42.dp
+    val HubWakeHeight = 48.dp
+    val HubPanelWidth = 212.dp
+    val HubTileHeight = 48.dp
+    val HubDockHeight = 44.dp
     /** A tree row's leading slot, its expand arrow or nothing: the rail beneath the row runs down its middle. */
     val Disclosure = 24.dp
     /** How far above the screen's bottom the floating + (56 dp) and the margin around it reach: what sits above it clears it by this. */

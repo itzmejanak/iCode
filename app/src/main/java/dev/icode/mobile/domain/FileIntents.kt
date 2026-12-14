@@ -8,8 +8,8 @@ import dev.icode.mobile.domain.files.ScanScope
 
 /**
  * What the explorers ask of their files (docs/workspaces-and-files.md), each on as many
- * items as are chosen. A change runs as a task, off the mutation lock, and is kept to undo. An
- * answer to the question never waits behind the lock: the operation asking holds what it works on.
+ * items as are chosen. A change runs as a task, off the mutation lock. An answer to the question
+ * never waits behind the lock: the operation asking holds what it works on.
  */
 sealed interface FilesIntent : ICodeIntent {
     /** Held for Paste; nothing moves yet. */
@@ -47,7 +47,7 @@ sealed interface FilesIntent : ICodeIntent {
     /** The archive waiting on its password is not extracted after all. */
     data object DismissPassword : FilesIntent
 
-    /** Delete: to Trash, without asking, since it can be undone. */
+    /** Delete: to Trash, where deleted items remain for 30 days to be restored. */
     data class Trash(val locations: List<String>) : FilesIntent
 
     /** Trash's items back where they were. */
@@ -64,10 +64,6 @@ sealed interface FilesIntent : ICodeIntent {
 
     /** The question [id] answered; a null [answer] stops the operation, which keeps what it did. [forAll] answers the rest alike. */
     data class Answer(val id: Long, val answer: ConflictAnswer?, val forAll: Boolean = false) : FilesIntent
-
-    data object Undo : FilesIntent
-
-    data object Redo : FilesIntent
 
     /** What the explorers learn of their files: each on its own job, never behind the lock. */
     sealed interface Insight : FilesIntent

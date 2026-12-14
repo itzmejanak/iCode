@@ -182,7 +182,7 @@ Maintainer entry points:
 - `app/src/main/java/dev/icode/mobile/ui/FileItemActions.kt`
 - `app/src/test/java/dev/icode/mobile/data/files/FileOperationsTest.kt`
 
-## Trash, undo, and history
+## Trash and file change log
 
 Trash is separate for each place:
 
@@ -193,15 +193,13 @@ A Trash item stores an opaque ID, the moved tree, and a record of its original p
 
 Moving to Trash requires an atomic move on the same volume. If Android reports that the move cannot be atomic, iCode refuses it instead of silently falling back to a riskier copy-and-delete. Whether a particular phone treats Shared and its app-specific `Android/media` directory as the same movable volume remains **Needs Verification**.
 
-Explorer undo and redo keep the latest 50 changes in memory. They record concrete creations, moves, Trash IDs, restores, archive results, and empty-folder removals. Before undoing or redoing, iCode checks that the filesystem still matches the recorded post-operation state. If an outside change intervened, it refuses instead of overwriting that change. A new operation clears redo. Permanent Delete and Empty Trash are not undoable.
-
-Clipboard and explorer undo/redo history do not survive process death. Editor text undo is a separate history.
+Completed file operations propagate their `FileStep` entries to Recent, Favorites, and Manage storage scans and record a silent `Done` entry on Notifications. Explorer file operations do not maintain an in-memory undo/redo stack; deleted files are restored from Trash (reachable from the unified floating hub, Files, and Storage settings). Editor text undo is a separate history.
 
 Maintainer entry points:
 
 - `app/src/main/java/dev/icode/mobile/data/files/FileTrash.kt`
-- `app/src/main/java/dev/icode/mobile/data/files/FileHistory.kt`
-- `app/src/main/java/dev/icode/mobile/domain/files/FileHistory.kt`
+- `app/src/main/java/dev/icode/mobile/data/files/FileChangeLog.kt`
+- `app/src/main/java/dev/icode/mobile/domain/files/FileSteps.kt`
 - `app/src/test/java/dev/icode/mobile/data/files/FileTrashTest.kt`
 - `app/src/test/java/dev/icode/mobile/data/files/FileOperationsTest.kt`
 
@@ -209,7 +207,7 @@ Maintainer entry points:
 
 Archive work runs as a task and stages output on the destination volume before placing the final result. Extraction supports ZIP/JAR/APK, tar, tar with gzip/bzip2/xz, single gzip/bzip2/xz streams, and 7z with password prompts. Compression supports ZIP, 7z, and tar.gz. RAR, zstd, and encrypted ZIP are not supported.
 
-Private extraction may recreate links only when they point inside the extracted tree. Shared extraction skips links and names that collide only by case. 7z does not preserve links. Failed or cancelled staging is removed, and successful results participate in explorer undo. A whole workspace cannot be compressed into a file at Private's top because that level accepts only workspace directories.
+Private extraction may recreate links only when they point inside the extracted tree. Shared extraction skips links and names that collide only by case. 7z does not preserve links. Failed or cancelled staging is removed. A whole workspace cannot be compressed into a file at Private's top because that level accepts only workspace directories.
 
 Properties show the item kind, link target where relevant, runtime path, modified time, executable state for Private regular files, and immediate file size. Folder and selection totals are measured asynchronously without following links. If part of a tree is unreadable, the byte total stays unknown instead of being guessed. Android does not provide a reliable creation time, so iCode does not present one as authoritative.
 

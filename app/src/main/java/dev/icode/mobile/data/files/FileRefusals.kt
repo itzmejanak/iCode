@@ -4,13 +4,10 @@ import dev.icode.mobile.domain.isAtOrUnder
 import dev.icode.mobile.data.tasks.TaskRunner
 import dev.icode.mobile.data.workspace.WorkspaceUsage
 import dev.icode.mobile.domain.WorkspaceNameRules
-import dev.icode.mobile.domain.files.FileChange
 import dev.icode.mobile.domain.files.FileClipboard
 import dev.icode.mobile.domain.files.HeldItem
-import dev.icode.mobile.domain.files.Reversal
 import dev.icode.mobile.domain.files.StoragePlace
 import dev.icode.mobile.domain.files.TrashedItem
-import dev.icode.mobile.domain.files.paths
 import java.io.File
 
 /**
@@ -80,24 +77,6 @@ internal class FileRefusals(
     /** The [names] given in [folder] — at Private's top, workspaces' names. */
     fun workspaceNames(folder: String, names: List<String>): String? =
         if (folder == workspaces.path) names.firstNotNullOfOrNull(WorkspaceNameRules::workspaceNameError) else null
-
-    /** [change] undone, or redone: nothing it touches changed since, is held, or in use. */
-    suspend fun reversal(change: FileChange): String? {
-        val reversals = change.reversals
-        val paths = reversals.flatMap { it.paths }
-        places.accessRefusal(paths)?.let { return it }
-        change.refusal(::fileExists) { trash.item(it) != null }?.let { return it }
-        paths.firstNotNullOfOrNull(tasks::waitReason)?.let { return it }
-        for (reversal in reversals) {
-            val leaving = when (reversal) {
-                is Reversal.MoveBack -> reversal.from
-                is Reversal.TrashMade -> reversal.location
-                is Reversal.Restore, is Reversal.MakeFolder -> continue
-            }
-            moving(leaving)?.let { return it }
-        }
-        return null
-    }
 
     /** Where a change says things went: "Private", "Shared", or the folder's name. */
     fun nameOf(folder: String): String = when (folder) {
