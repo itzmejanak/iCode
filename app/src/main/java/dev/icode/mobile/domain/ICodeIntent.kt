@@ -223,6 +223,8 @@ sealed interface ICodeIntent {
     /** One of the shown place's chats, from its history. */
     data class OpenAssistantSession(val id: String) : AssistantIntent
     data class DeleteAssistantSession(val id: String) : AssistantIntent
+    data class RenameAssistantSession(val id: String, val title: String) : AssistantIntent
+    data class DuplicateAssistantSession(val id: String) : AssistantIntent
     /** One of the shown place's chats, shared as its transcript. */
     data class ExportAssistantSession(val id: String) : AssistantIntent
     /** A new, empty chat; it is kept once something is said in it. */
@@ -256,6 +258,7 @@ sealed interface ICodeIntent {
     data object RetryAssistantMessage : AssistantIntent
     /** The last message, unanswered, taken back out of the chat: its words go back to the composer to edit. */
     data object TakeBackAssistantMessage : AssistantIntent
+    data class DeleteAssistantMessage(val entryKey: String) : AssistantIntent
     /** A provider's settings page opens on [id]; "" for one being added, of [kind] where the sheet of kinds chose one. */
     data class EditAssistantProvider(val id: String, val kind: AssistantProviderKind? = null) : AssistantIntent
     /** Saves a provider ([id] "" adds one); [key] null keeps the saved key; [baseUrl] only where the kind asks; [models] in order. */

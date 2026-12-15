@@ -81,7 +81,7 @@ internal fun AskingCard(state: AssistantState, mcpQuestion: McpQuestion?, action
             pause != null -> PauseActionsContent(pause, actions)
             clarification != null -> {
                 AmberStatusBadge("Waiting for you")
-                ClarificationChoicesBody(clarification, actions, titleSizeSp = 18f)
+                ClarificationChoicesBody(clarification, actions, titleSizeSp = 18f, onBackToChat = actions.open)
             }
             mcpQuestion != null -> {
                 AmberStatusBadge("Needs your OK")

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,10 +21,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -136,10 +140,12 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
                         value = draft,
                         onValueChange = {
                             presence.draft = it
+                            if (it.isEmpty() && presence.attached.isEmpty()) presence.clearEditBanner()
                             if (it.isNotEmpty()) {
                                 presence.addOpen = false
                                 presence.voiceProblemSeenId = voice.heard?.id ?: presence.voiceProblemSeenId
                             }
+                            actions.persistDraft()
                         },
                         modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged {
                             if (it.isFocused) {
@@ -225,6 +231,28 @@ private fun LookingFooter(pillFill: Color, onStop: () -> Unit) {
         ) {
             Text("Stop", style = floatingText(14f, FontWeight.SemiBold, color = IcodeColors.Error))
         }
+    }
+}
+
+/** Compact banner above the composer showing that a held message was loaded for editing. */
+@Composable
+internal fun EditingBanner(label: String, onCancel: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(IcodeColors.Accent.copy(alpha = 0.12f))
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Outlined.Edit, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(15.dp))
+        Text(label, style = floatingText(13f, FontWeight.Medium, color = IcodeColors.Accent), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+            "Cancel",
+            style = floatingText(12.5f, FontWeight.SemiBold, color = IcodeColors.TextSecondary),
+            modifier = Modifier.clip(IcodeShapes.Pill).clickable(role = Role.Button, onClick = onCancel).padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }
 

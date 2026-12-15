@@ -22,15 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,9 +42,11 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpinner
+import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantStepRules
 import dev.icode.mobile.domain.AssistantStepStatus
+import dev.icode.mobile.domain.AssistantToolKind
 
 /** Assistant header row: 24 dp circular iCode mark + "iCode" + optional right-aligned waiting badge. */
 @Composable
@@ -59,11 +58,37 @@ internal fun AssistantHeader(waiting: Boolean) {
     }
 }
 
-/** State 12 & 15: Single human-readable step line with accurate green/accent/muted/error state icons. */
+/** Interactive step line: tap inspects its detail, hold opens file/command step actions. */
 @Composable
-internal fun FloatingStepRow(step: AssistantEntry.Step) {
+internal fun FloatingStepRow(
+    step: AssistantEntry.Step,
+    onTap: (() -> Unit)? = null,
+    onHold: (() -> Unit)? = null,
+) {
     val label = humanizePhoneText(step.call.summary)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val mono = step.call.kind == AssistantToolKind.Command
+    val changes = remember(step) { AssistantStepRules.changes(listOf(step)) }
+    val textColor = when (step.status) {
+        AssistantStepStatus.Failed -> IcodeColors.Error
+        AssistantStepStatus.Running, AssistantStepStatus.Asking -> IcodeColors.TextPrimary
+        AssistantStepStatus.Queued -> IcodeColors.TextMuted
+        AssistantStepStatus.Done -> IcodeColors.TextSecondary
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .floatingRowGesture(
+                enabled = onTap != null || onHold != null,
+                onTap = onTap,
+                onHold = onHold,
+                tapLabel = "Inspect step",
+                holdLabel = "Step options",
+            )
+            .padding(horizontal = 4.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         when (step.status) {
             AssistantStepStatus.Running, AssistantStepStatus.Asking -> Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
                 IcodeSpinner(Modifier.size(12.dp), size = null, color = IcodeColors.Accent, strokeWidth = 2.dp)
@@ -76,18 +101,15 @@ internal fun FloatingStepRow(step: AssistantEntry.Step) {
         }
         Text(
             text = label,
-            style = floatingText(
-                sizeSp = 15f,
-                color = when (step.status) {
-                    AssistantStepStatus.Failed -> IcodeColors.Error
-                    AssistantStepStatus.Running, AssistantStepStatus.Asking -> IcodeColors.TextPrimary
-                    AssistantStepStatus.Queued -> IcodeColors.TextMuted
-                    AssistantStepStatus.Done -> IcodeColors.TextSecondary
-                },
-            ),
+            style = if (mono) IcodeType.MonoSmall.copy(color = textColor) else floatingText(14.5f, color = textColor),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        changes?.let { FloatingLineChanges(it) }
+        if (onTap != null) {
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = IcodeColors.TextMuted, modifier = Modifier.size(15.dp))
+        }
     }
 }
 
@@ -139,51 +161,47 @@ internal fun LookingBanner() {
     }
 }
 
-/** State 14: Compact collapsible pill summarizing completed tool steps cleanly. */
+/**
+ * Interactive pill summarizing a step run: tapping opens the inline rail page (`StepsRun`)
+ * or single-step detail (`StepDetail`); holding opens step options.
+ */
 @Composable
-internal fun CollapsibleStepsPill(steps: List<AssistantEntry.Step>) {
-    var expanded by remember { mutableStateOf(false) }
+internal fun CollapsibleStepsPill(
+    steps: List<AssistantEntry.Step>,
+    onOpenRun: () -> Unit,
+    onHold: () -> Unit,
+) {
     val summary = remember(steps) { humanizeStepsSummary(steps) }
     if (summary.isEmpty()) return
     val status = remember(steps) { AssistantStepRules.status(steps) }
+    val changes = remember(steps) { AssistantStepRules.changes(steps) }
     val failed = status == AssistantStepStatus.Failed
     val running = status == AssistantStepStatus.Running || status == AssistantStepStatus.Asking
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier
-                .height(32.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
-                .clickable(role = Role.Button) { expanded = !expanded }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            when {
-                running -> IcodeSpinner(Modifier.size(12.dp), size = null, color = IcodeColors.Accent, strokeWidth = 2.dp)
-                failed -> Icon(Icons.Outlined.Close, null, tint = IcodeColors.Error, modifier = Modifier.size(14.dp))
-                else -> Icon(Icons.Outlined.Check, null, tint = IcodeColors.Green, modifier = Modifier.size(14.dp))
-            }
-            Text(
-                text = summary,
-                style = floatingText(13f, FontWeight.Medium, color = IcodeColors.TextSecondary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Icon(
-                if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = IcodeColors.TextSecondary,
-                modifier = Modifier.size(14.dp),
-            )
+    Row(
+        modifier = Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
+            .floatingRowGesture(onTap = onOpenRun, onHold = onHold, tapLabel = "Inspect steps", holdLabel = "Step options")
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when {
+            running -> IcodeSpinner(Modifier.size(12.dp), size = null, color = IcodeColors.Accent, strokeWidth = 2.dp)
+            failed -> Icon(Icons.Outlined.Close, null, tint = IcodeColors.Error, modifier = Modifier.size(14.dp))
+            else -> Icon(Icons.Outlined.Check, null, tint = IcodeColors.Green, modifier = Modifier.size(14.dp))
         }
-        if (expanded) {
-            Column(Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                steps.forEach { step -> FloatingStepRow(step) }
-            }
-        }
+        Text(
+            text = summary,
+            style = floatingText(13f, FontWeight.Medium, color = IcodeColors.TextSecondary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        changes?.let { FloatingLineChanges(it) }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(15.dp))
     }
 }
 

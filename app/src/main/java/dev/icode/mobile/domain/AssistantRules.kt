@@ -157,6 +157,26 @@ object AssistantRules {
         }
     }
 
+    /** Title for a duplicated chat, bounded to [TITLE_LENGTH]. */
+    fun duplicateTitle(sourceTitle: String): String {
+        val suffix = " (copy)"
+        val base = sourceTitle.trim().ifEmpty { "New chat" }.removeSuffix(suffix)
+        val maxBase = (TITLE_LENGTH - suffix.length).coerceAtLeast(1)
+        return (if (base.length <= maxBase) base else base.take(maxBase).trimEnd() + "…") + suffix
+    }
+
+    /** Parses a user entry key (`"m3"`) into its index in [AssistantState.messages], or null. */
+    fun messageIndexOf(entryKey: String): Int? =
+        if (entryKey.startsWith("m")) entryKey.drop(1).toIntOrNull()?.takeIf { it >= 0 } else null
+
+    /** Removes the user message at [index] and its turn slice, returning a closed list or null. */
+    fun removeUserTurn(messages: List<AssistantMessage>, index: Int): List<AssistantMessage>? {
+        if (index !in messages.indices || messages[index] !is AssistantMessage.User) return null
+        var end = index + 1
+        while (end < messages.size && messages[end] !is AssistantMessage.User && messages[end] !is AssistantMessage.Compacted) end++
+        return closed(messages.subList(0, index) + messages.subList(end, messages.size))
+    }
+
     /** [effort] when [model] offers it; otherwise the provider's default (null). */
     fun effortFor(effort: AssistantEffort?, model: AssistantModel?): AssistantEffort? =
         effort?.takeIf { model != null && it in model.efforts }

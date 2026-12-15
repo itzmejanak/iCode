@@ -1,41 +1,31 @@
 package dev.icode.mobile.ui.phone
 
-import android.content.pm.PackageManager
 import androidx.compose.runtime.snapshotFlow
-import dev.icode.mobile.data.notify.NotificationLink
-import dev.icode.mobile.data.phone.PhoneCapture
 import dev.icode.mobile.data.phone.PhoneService
+import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.AssistantStepRules
 import dev.icode.mobile.domain.BackgroundPlace
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
-import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.VoiceIntent
-import dev.icode.mobile.domain.notices.PhoneNotices
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
 import dev.icode.mobile.domain.voice.VoiceFrom
-import dev.icode.mobile.ui.screens.tools.AssistantPickers
-import dev.icode.mobile.ui.screens.tools.DraftFile
-import dev.icode.mobile.ui.screens.tools.attachedWith
-import dev.icode.mobile.ui.screens.tools.describe
-import dev.icode.mobile.ui.screens.tools.pictureFile
 import dev.icode.mobile.ui.screens.tools.sendable
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * Controller for the floating assistant panel (15-state Floating Assistant spec):
- * handles voice listening, typing, Talk mode, inline trays/drawers, hands-off phone runs,
- * screen capture, and retry actions.
+ * Controller for the floating assistant panel: handles voice, typing, Talk mode,
+ * typed inline routes/menus, message edit & take-back with attachments, step navigation,
+ * hands-off phone runs, and process-death state persistence.
  */
 internal class PanelControl(
     private val service: PhoneService,
@@ -51,17 +41,17 @@ internal class PanelControl(
     private var turnChat: Pair<String?, String>? = null
     private var talkAfter: Int? = null
 
-    private val pickers = AssistantPickers(
-        photos = { pick(PhonePickActivity.Pick.Photos) },
-        files = { pick(PhonePickActivity.Pick.Files) },
-        camera = { pick(PhonePickActivity.Pick.Camera) }.takeIf { service.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) },
-        screen = ::captureScreen,
-    )
+    private val host = PanelHostBridge(service, gateway, presence, scope, show, ::close, ::open)
+
+    init {
+        host.restoreState()
+    }
 
     val actions = PanelActions(
         dispatch = gateway::dispatch,
         send = ::send,
         retry = ::retry,
+        editMessage = ::editMessage,
         listen = ::listen,
         type = ::type,
         talk = ::talk,
@@ -71,10 +61,14 @@ internal class PanelControl(
         toggleAdd = ::toggleAdd,
         openModel = ::openModel,
         openChats = ::openChats,
-        openInICode = { openIn(BackgroundPlace.Assistant) },
-        providers = { openIn(BackgroundPlace.AssistantProviders) },
-        settings = { openIn(BackgroundPlace.AssistantSettings) },
-        pickers = pickers,
+        openInICode = { host.openIn(BackgroundPlace.Assistant) },
+        openFileInEditor = host::openFileInEditor,
+        openDiffInICode = host::openDiffInICode,
+        openTerminalSession = host::openTerminalSession,
+        providers = { host.openIn(BackgroundPlace.AssistantProviders) },
+        settings = { host.openIn(BackgroundPlace.AssistantSettings) },
+        persistDraft = host::persistState,
+        pickers = host.pickers,
     )
 
     fun began(first: ICodeSnapshot) {
@@ -86,16 +80,15 @@ internal class PanelControl(
         heard(next)
         turns(next.assistant)
         talkOn(next)
+        reconcileRoutes(next.assistant)
     }
 
-    /** Bubble tapped: while speaking, silence it; otherwise open panel (and listen when idle + mic granted). */
     fun tap() {
         if (overlay().look == Look.Speaking) return gateway.dispatch(VoiceIntent.Silence)
         open()
         if (!presence.looking && !overlay().working && now()?.voice?.microphone == true) listen()
     }
 
-    /** Back button: close any open inline sub-view (Chats, Model, Add) first, otherwise close the panel. */
     fun back() {
         if (presence.dismissSubView()) {
             show()
@@ -104,10 +97,10 @@ internal class PanelControl(
         close()
     }
 
-    /** Closes the floating panel and cancels active voice listening. */
     fun close() {
         if (!presence.open) return
         cancelListeningIfActive()
+        host.persistState()
         presence.closed()
         talkAfter = null
         show()
@@ -118,7 +111,6 @@ internal class PanelControl(
         gateway.dispatch(ICodeIntent.StopAssistant)
     }
 
-    /** Retries the last failed turn or resends the last user message (State 8 & State 15). */
     private fun retry() {
         val state = now()?.assistant ?: return
         if (state.running) return
@@ -132,11 +124,32 @@ internal class PanelControl(
         }
     }
 
-    /** The turn is about to act: wait while the user is looking, then clear the panel before the act. */
+    /**
+     * Loads [entry]'s text and re-hydrated attachments into the composer. When [entry] is the last
+     * unanswered message (and idle), takes it back out of the chat AFTER copying any needed files
+     * to cache so sending replaces it cleanly.
+     */
+    private fun editMessage(entry: AssistantEntry.Said) {
+        val state = now()?.assistant ?: return
+        val restored = rehydrateAttachments(service, state.workspace, entry.attachments)
+        val isUnanswered = AssistantRules.unanswered(state) == entry.key
+        presence.draft = entry.text
+        presence.attached = restored
+        presence.editingLabel = if (isUnanswered) "Editing taken-back message" else "Editing message copy"
+        presence.resetToChat()
+        presence.typing = true
+        if (isUnanswered) {
+            gateway.dispatch(ICodeIntent.TakeBackAssistantMessage)
+        }
+        host.persistState()
+        show()
+    }
+
     suspend fun clearScreen() {
         snapshotFlow { presence.looking }.first { !it }
         val shown = presence.open
         if (shown) cancelListeningIfActive()
+        host.persistState()
         presence.cleared()
         show()
         if (shown) delay(GIVE_WAY_MILLIS)
@@ -183,11 +196,7 @@ internal class PanelControl(
         presence.typing = true
         presence.addOpen = false
         val spoken = now()?.voice?.heard?.takeIf { it.from == VoiceFrom.Bubble && !it.final }?.text
-        if (spoken.isNullOrBlank()) {
-            cancelListeningIfActive()
-        } else {
-            gateway.dispatch(VoiceIntent.FinishListening)
-        }
+        if (spoken.isNullOrBlank()) cancelListeningIfActive() else gateway.dispatch(VoiceIntent.FinishListening)
     }
 
     private fun talk() {
@@ -210,9 +219,11 @@ internal class PanelControl(
         gateway.dispatch(ICodeIntent.SendAssistantMessage(text.trim(), files.map { it.location }, aloud = true))
         presence.draft = ""
         presence.attached = emptyList()
+        presence.clearEditBanner()
         presence.typing = false
         presence.addOpen = false
         if (presence.talk) talkAfter = state.ended?.number ?: 0
+        host.persistState()
         show()
     }
 
@@ -224,6 +235,7 @@ internal class PanelControl(
         if (!presence.typing && (next.assistant.turn == null || next.assistant.replying)) return send(said)
         presence.draft = said
         presence.typing = true
+        host.persistState()
     }
 
     private fun turns(assistant: AssistantState) {
@@ -247,45 +259,23 @@ internal class PanelControl(
         }
     }
 
-    private fun pick(pick: PhonePickActivity.Pick) {
-        presence.addOpen = false
-        presence.picking = true
-        show()
-        PhonePickActivity.start(service, pick, ::attach)
-    }
-
-    private fun captureScreen() {
-        presence.addOpen = false
-        presence.picking = true
-        show()
-        scope.launch {
-            delay(GIVE_WAY_MILLIS)
-            val file = PhoneCapture.shot(service)?.let { shot ->
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        val (picture, uri) = pictureFile(service, SCREEN)
-                        picture.writeBytes(shot.jpeg)
-                        describe(service, uri)
-                    }.getOrNull()
-                }
+    private fun reconcileRoutes(assistant: AssistantState) {
+        if (!presence.nav.canPop && presence.renamingSessionId == null) return
+        val rows = AssistantStepRules.rows(AssistantRules.entries(assistant))
+        val entryKeys = rows.mapTo(HashSet()) { it.key }
+        val stepKeys = HashSet<String>()
+        rows.forEach { row ->
+            when (row) {
+                is AssistantEntry.Step -> stepKeys += row.key
+                is AssistantEntry.Steps -> row.steps.forEach { stepKeys += it.key }
+                else -> Unit
             }
-            if (file == null) gateway.dispatch(NoticeIntent.Tell(PhoneNotices.noScreen()))
-            attach(listOfNotNull(file))
         }
-    }
-
-    private fun attach(files: List<DraftFile>) {
-        presence.attached = attachedWith(presence.attached, files, gateway::dispatch)
-        open()
-    }
-
-    private fun openIn(place: BackgroundPlace) {
-        close()
-        service.startActivity(NotificationLink.intent(service, NotificationLink.Work(place)))
+        val sessionIds = assistant.sessions.mapTo(HashSet()) { it.id }
+        presence.reconcile(entryKeys, stepKeys, sessionIds)
     }
 
     private companion object {
         const val GIVE_WAY_MILLIS = 250L
-        const val SCREEN = "screen"
     }
 }

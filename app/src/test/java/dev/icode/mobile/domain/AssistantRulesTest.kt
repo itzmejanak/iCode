@@ -258,4 +258,23 @@ class AssistantRulesTest {
         assertTrue("sk-secret" !in save.toString())
         assertTrue("sk-secret" !in ICodeIntent.ListAssistantModels("", AssistantProviderKind.OpenAI, "", "sk-secret").toString())
     }
+
+    @Test fun `duplicate title appends copy marker cleanly and removeUserTurn removes one user turn slice`() {
+        assertEquals("Fix build (copy)", AssistantRules.duplicateTitle("Fix build"))
+        assertEquals("New chat (copy)", AssistantRules.duplicateTitle("   "))
+        assertEquals(0, AssistantRules.messageIndexOf("m0"))
+        assertEquals(12, AssistantRules.messageIndexOf("m12"))
+        assertNull(AssistantRules.messageIndexOf("m1-a"))
+        assertNull(AssistantRules.messageIndexOf("live-answer"))
+
+        val msgs = listOf(
+            AssistantMessage.User("One"),
+            AssistantMessage.Reply("Ans 1"),
+            AssistantMessage.User("Two"),
+            AssistantMessage.Reply("Ans 2"),
+        )
+        assertEquals(listOf(msgs[2], msgs[3]), AssistantRules.removeUserTurn(msgs, 0))
+        assertEquals(listOf(msgs[0], msgs[1]), AssistantRules.removeUserTurn(msgs, 2))
+        assertNull(AssistantRules.removeUserTurn(msgs, 1))
+    }
 }

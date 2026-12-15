@@ -35,6 +35,12 @@ sealed interface BackgroundPlace {
     /** The assistant's settings: gear action in the floating panel's Chats drawer. */
     data object AssistantSettings : BackgroundPlace
 
+    /** The editor, showing a file opened from the floating panel's step details. */
+    data object Editor : BackgroundPlace
+
+    /** A Git diff opened from the floating panel's step details. */
+    data object DiffView : BackgroundPlace
+
     /** gpg's question: its GnuPG sheet shows over whatever screen is open. */
     data object Gpg : BackgroundPlace
 
@@ -50,6 +56,8 @@ sealed interface BackgroundPlace {
         Processes -> "processes"
         AssistantProviders -> "providers"
         AssistantSettings -> "assistant-settings"
+        Editor -> "editor"
+        DiffView -> "diff"
         Gpg -> "gpg"
     }
 
@@ -69,6 +77,8 @@ sealed interface BackgroundPlace {
             value == "processes" -> Processes
             value == "providers" -> AssistantProviders
             value == "assistant-settings" -> AssistantSettings
+            value == "editor" -> Editor
+            value == "diff" -> DiffView
             value == "gpg" -> Gpg
             else -> null
         }

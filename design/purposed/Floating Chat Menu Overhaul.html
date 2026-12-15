@@ -1,0 +1,2028 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iCode · Floating Chat Menu Overhaul (13-Gap Design Proposal)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f4f3ee;
+    --page-surface: #ffffff;
+    --page-ink: #1b1b19;
+    --page-sub: #64635f;
+    --page-line: rgba(27, 27, 25, 0.10);
+
+    /* Exact IcodePalette.Dark semantic tokens (PhonePanelStyle.kt) */
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --bg-deep: #060807;
+    --surface: #131812;
+    --surface-elevated: rgba(28, 35, 27, 0.96);
+    --surface-elevated-dense: rgba(28, 35, 27, 0.975);
+    --surface-elevated-solid: #1C231B;
+    --surface-track: #232B22;
+    --outline: #2A332A;
+    --text-primary: #E9EFE7;
+    --text-soft: #C9D2C7;
+    --text-secondary: #9AA69A;
+    --text-muted: #5F6C60;
+    --green: #43D9A3;
+    --green-rgb: 67, 217, 163;
+    --blue: #6AA9FF;
+    --blue-rgb: 106, 169, 255;
+    --amber: #FFC24B;
+    --amber-rgb: 255, 194, 75;
+    --error: #FF5449;
+    --error-rgb: 255, 84, 73;
+
+    --tint-subtle: rgba(233, 239, 231, 0.06);
+    --tint-tile: rgba(233, 239, 231, 0.07);
+    --tint-pill: rgba(233, 239, 231, 0.08);
+    --tint-bubble: rgba(233, 239, 231, 0.10);
+    --hairline: rgba(233, 239, 231, 0.08);
+    --border-subtle: rgba(233, 239, 231, 0.12);
+    --border-chip: rgba(233, 239, 231, 0.16);
+    --border-btn: rgba(233, 239, 231, 0.18);
+    --handle: rgba(233, 239, 231, 0.25);
+    --scrim: rgba(6, 8, 7, 0.52);
+    --wallpaper: radial-gradient(120% 70% at 80% 10%, #233024 0%, #10140f 60%);
+  }
+
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --bg-deep: #000000;
+    --surface: #0B0B0B;
+    --surface-elevated: rgba(21, 25, 21, 0.97);
+    --surface-elevated-dense: rgba(21, 25, 21, 0.99);
+    --surface-elevated-solid: #151915;
+    --surface-track: #1E241D;
+    --outline: #343F34;
+    --text-primary: #F2F6F0;
+    --text-soft: #CFD8CC;
+    --text-secondary: #AAB5A8;
+    --text-muted: #7C8B7C;
+    --tint-subtle: rgba(242, 246, 240, 0.06);
+    --tint-tile: rgba(242, 246, 240, 0.075);
+    --tint-pill: rgba(242, 246, 240, 0.085);
+    --tint-bubble: rgba(242, 246, 240, 0.105);
+    --hairline: rgba(242, 246, 240, 0.10);
+    --border-subtle: rgba(242, 246, 240, 0.14);
+    --border-chip: rgba(242, 246, 240, 0.18);
+    --border-btn: rgba(242, 246, 240, 0.20);
+    --handle: rgba(242, 246, 240, 0.26);
+    --wallpaper: radial-gradient(120% 70% at 80% 10%, #161d17 0%, #050705 60%);
+  }
+
+  [data-theme="light"] {
+    --bg: #F5F7F3;
+    --bg-deep: #ECEFE9;
+    --surface: #FFFFFF;
+    --surface-elevated: rgba(245, 247, 243, 0.97);
+    --surface-elevated-dense: rgba(245, 247, 243, 0.99);
+    --surface-elevated-solid: #F5F7F3;
+    --surface-track: #DCE3DA;
+    --outline: #B7C2B6;
+    --text-primary: #172018;
+    --text-soft: #2D3B30;
+    --text-secondary: #425247;
+    --text-muted: #647467;
+    --on-accent: #FFFFFF;
+    --green: #106B4B;
+    --green-rgb: 16, 107, 75;
+    --blue: #235B9B;
+    --blue-rgb: 35, 91, 155;
+    --amber: #8A5B00;
+    --amber-rgb: 138, 91, 0;
+    --error: #B42318;
+    --error-rgb: 180, 35, 24;
+    --tint-subtle: rgba(23, 32, 24, 0.055);
+    --tint-tile: rgba(23, 32, 24, 0.07);
+    --tint-pill: rgba(23, 32, 24, 0.08);
+    --tint-bubble: rgba(23, 32, 24, 0.10);
+    --hairline: rgba(23, 32, 24, 0.10);
+    --border-subtle: rgba(23, 32, 24, 0.14);
+    --border-chip: rgba(23, 32, 24, 0.18);
+    --border-btn: rgba(23, 32, 24, 0.22);
+    --handle: rgba(23, 32, 24, 0.25);
+    --scrim: rgba(23, 32, 24, 0.28);
+    --wallpaper: radial-gradient(120% 70% at 80% 10%, #d4dfd3 0%, #ecefe9 60%);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 28px 28px 80px;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; }
+
+  /* ── Page Header ── */
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 16px; padding-bottom: 18px; margin-bottom: 22px;
+    border-bottom: 1px solid var(--page-line);
+  }
+  .topbar h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 5px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge-pill {
+    font: 600 10.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: 0.06em;
+    padding: 3px 9px; border-radius: 999px;
+    background: rgba(var(--accent-rgb), 0.14); color: var(--accent);
+  }
+  .topbar p { color: var(--page-sub); max-width: 820px; font-size: 13.5px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .pill-group {
+    display: inline-flex; background: rgba(27, 27, 25, 0.07);
+    border-radius: 999px; padding: 3px; gap: 2px;
+  }
+  .pill-btn {
+    border: 0; background: transparent; color: var(--page-sub);
+    font: 500 12.5px system-ui, sans-serif; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  }
+  .pill-btn.active { background: #fff; color: #1b1b19; box-shadow: 0 1px 3px rgba(0,0,0,0.09); }
+  .swatches { display: inline-flex; align-items: center; gap: 7px; }
+  .swatch { width: 20px; height: 20px; border-radius: 10px; border: 2px solid transparent; cursor: pointer; transition: transform 140ms ease; }
+  .swatch.active { border-color: #1b1b19; transform: scale(1.12); }
+
+  /* ── Section titles ── */
+  .section-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin: 34px 0 16px;
+  }
+  .section-head h2 { font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
+  .section-head span { font-size: 12.5px; color: var(--page-sub); }
+
+  /* ── Interactive Sandbox Grid ── */
+  .sandbox-grid {
+    display: grid;
+    grid-template-columns: 392px minmax(320px, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 920px) {
+    .sandbox-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── Phone Frame (exact iCode floating overlay look) ── */
+  .phone-shell {
+    width: 392px; max-width: 100%; height: 790px;
+    border-radius: 42px;
+    padding: 10px;
+    background: #141714;
+    box-shadow: 0 26px 64px rgba(15, 20, 16, 0.24), 0 0 0 1px rgba(0,0,0,0.22);
+    position: relative;
+  }
+  .phone-screen {
+    width: 100%; height: 100%;
+    border-radius: 33px;
+    overflow: hidden;
+    position: relative;
+    background: var(--wallpaper);
+    font-family: "Chakra Petch", system-ui, sans-serif;
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    user-select: none;
+  }
+
+  /* Fake host app behind the floating panel (proves overlay context) */
+  .bg-app {
+    position: absolute; inset: 0; padding: 14px 18px;
+    display: flex; flex-direction: column; gap: 12px;
+    pointer-events: none;
+    opacity: 0.72;
+  }
+  .status-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    font: 600 11.5px "IBM Plex Mono", monospace; color: var(--text-secondary);
+    padding: 0 6px 4px;
+  }
+  .fake-browser-bar {
+    height: 36px; border-radius: 18px; background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.08);
+    display: flex; align-items: center; padding: 0 14px; gap: 8px;
+    font: 500 12px "IBM Plex Mono", monospace; color: var(--text-secondary);
+  }
+  .fake-card {
+    border-radius: 16px; background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.06); padding: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .fake-line { height: 9px; border-radius: 5px; background: rgba(255,255,255,0.08); }
+  .fake-line.short { width: 58%; }
+  .fake-line.med { width: 82%; }
+
+  /* ── Existing iCode Floating Panel Sheet ── */
+  .panel-sheet {
+    position: relative; z-index: 3;
+    width: 100%;
+    max-height: 85%;
+    border-radius: 28px 28px 0 0;
+    background: var(--surface-elevated);
+    border-top: 1px solid var(--hairline);
+    box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.36);
+    padding: 8px 16px 20px;
+    display: flex; flex-direction: column; gap: 13px;
+    backdrop-filter: blur(16px);
+    transition: max-height 220ms cubic-bezier(.2,.8,.2,1);
+  }
+  .panel-sheet.compact-pad { padding-left: 12px; padding-right: 12px; gap: 11px; background: var(--surface-elevated-dense); }
+  .panel-sheet.tall { max-height: 92%; }
+  .panel-sheet.closed-state { display: none; }
+
+  .handle-wrap {
+    width: 100%; padding: 2px 0 4px; display: flex; justify-content: center; cursor: pointer;
+  }
+  .handle-bar { width: 40px; height: 4px; border-radius: 99px; background: var(--handle); }
+
+  /* 3-slot Header */
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    min-height: 40px;
+  }
+  .panel-header .center-title {
+    flex: 1; text-align: center; font: 600 16px/1.2 "Chakra Petch", sans-serif;
+    color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .panel-header .center-sub {
+    display: block; font: 400 11.5px/1.2 system-ui, sans-serif; color: var(--text-secondary); margin-top: 2px;
+  }
+  .ib {
+    width: 40px; height: 40px; border-radius: 20px; border: 0; background: transparent;
+    color: var(--text-soft); display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0; transition: background 120ms ease, transform 100ms ease;
+  }
+  .ib:hover { background: var(--tint-subtle); }
+  .ib:active { transform: scale(0.93); }
+  .ib.sm { width: 34px; height: 34px; border-radius: 17px; }
+  .ib.accent { background: var(--accent); color: var(--on-accent); }
+  .ib.pill-fill { background: var(--tint-pill); }
+  .ib:disabled { opacity: 0.36; cursor: default; }
+
+  .model-pill {
+    height: 36px; border-radius: 18px; border: 0;
+    background: var(--tint-pill); color: var(--text-primary);
+    padding: 0 12px; display: inline-flex; align-items: center; gap: 7px;
+    font: 500 13.5px "Chakra Petch", sans-serif; cursor: pointer; max-width: 210px;
+  }
+  .model-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brand-dot {
+    width: 16px; height: 16px; border-radius: 8px; flex-shrink: 0;
+    background: radial-gradient(circle at 35% 35%, #ff9b6a, var(--accent));
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 700 9px "IBM Plex Mono", monospace; color: var(--on-accent);
+  }
+
+  /* ── Chat Body ── */
+  .chat-scroll {
+    flex: 1; min-height: 120px; max-height: 410px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px;
+    padding-right: 2px;
+  }
+  .chat-scroll::-webkit-scrollbar { width: 3px; }
+  .chat-scroll::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 3px; }
+
+  /* Row Hold Feedback (Gap 13) */
+  .holdable {
+    position: relative;
+    transition: transform 140ms cubic-bezier(.2,.8,.2,1), background-color 140ms ease, box-shadow 140ms ease;
+    cursor: pointer;
+  }
+  .holdable.pressing {
+    transform: scale(0.985);
+    box-shadow: 0 0 0 1.5px rgba(var(--accent-rgb), 0.55);
+  }
+  .hold-progress {
+    position: absolute; left: 10px; right: 10px; bottom: 2px; height: 2px;
+    border-radius: 2px; background: rgba(var(--accent-rgb), 0.20); overflow: hidden;
+    opacity: 0; transition: opacity 90ms ease; pointer-events: none;
+  }
+  .holdable.pressing .hold-progress { opacity: 1; }
+  .hold-progress > i {
+    display: block; height: 100%; width: 0%; background: var(--accent);
+    transition: width 360ms linear;
+  }
+  .holdable.pressing .hold-progress > i { width: 100%; }
+
+  /* User Bubble */
+  .user-row { display: flex; justify-content: flex-end; }
+  .user-bubble {
+    max-width: 84%;
+    border-radius: 18px 18px 4px 18px;
+    background: var(--tint-bubble);
+    padding: 10px 13px;
+    display: flex; flex-direction: column; gap: 7px;
+    font: 400 14.5px/1.45 system-ui, sans-serif; color: var(--text-primary);
+  }
+  .user-bubble.unanswered {
+    border: 1px solid rgba(var(--amber-rgb), 0.34);
+  }
+  .att-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+  .att-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 26px; padding: 0 9px; border-radius: 9px;
+    background: var(--tint-subtle); border: 1px solid var(--border-subtle);
+    font: 500 11.5px "IBM Plex Mono", monospace; color: var(--text-secondary);
+  }
+  .att-chip .x-btn {
+    border: 0; background: transparent; color: var(--text-muted); cursor: pointer;
+    font-size: 13px; line-height: 1; padding: 0 1px;
+  }
+
+  /* Assistant Header & Answer */
+  .asst-head { display: flex; align-items: center; gap: 8px; }
+  .icode-mark {
+    width: 22px; height: 22px; border-radius: 11px;
+    background: var(--accent); color: var(--on-accent);
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 700 11px "IBM Plex Mono", monospace; flex-shrink: 0;
+  }
+  .asst-head .name { font: 600 14px "Chakra Petch", sans-serif; flex: 1; }
+  .amber-badge { display: inline-flex; align-items: center; gap: 6px; font: 500 12px system-ui, sans-serif; color: var(--amber); }
+  .amber-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+
+  .answer-block {
+    border-radius: 14px; padding: 4px 6px; margin: -4px -6px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .answer-text {
+    font: 400 14.5px/1.52 system-ui, sans-serif; color: var(--text-primary);
+  }
+  .answer-text code {
+    font: 500 12.5px "IBM Plex Mono", monospace;
+    background: var(--tint-pill); padding: 1px 5px; border-radius: 5px;
+  }
+  .answer-actions {
+    display: flex; align-items: center; gap: 2px; margin-left: -6px;
+  }
+  .wave-pill {
+    height: 32px; border-radius: 16px; border: 0;
+    background: var(--tint-pill); color: var(--accent);
+    padding: 0 11px; display: inline-flex; align-items: center; gap: 7px;
+    font: 600 12px system-ui, sans-serif; cursor: pointer;
+  }
+  .bars { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
+  .bars i { width: 2.5px; border-radius: 2px; background: var(--accent); animation: wave 0.9s ease-in-out infinite; }
+  .bars i:nth-child(1) { height: 5px; animation-delay: 0s; }
+  .bars i:nth-child(2) { height: 11px; animation-delay: 0.15s; }
+  .bars i:nth-child(3) { height: 7px; animation-delay: 0.3s; }
+  .bars i:nth-child(4) { height: 10px; animation-delay: 0.45s; }
+  @keyframes wave { 0%,100% { transform: scaleY(0.45); } 50% { transform: scaleY(1); } }
+
+  /* Steps Pill & Step Row (Gaps 3 & 4) */
+  .steps-pill {
+    display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
+    height: 34px; border-radius: 17px; padding: 0 12px;
+    background: var(--tint-subtle); border: 1px solid var(--hairline);
+    color: var(--text-secondary); font: 500 12.5px system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .steps-pill .sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .diff-badge { display: inline-flex; gap: 4px; font: 600 11px "IBM Plex Mono", monospace; flex-shrink: 0; }
+  .diff-add { color: var(--green); }
+  .diff-del { color: var(--error); }
+
+  .step-line {
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 10px; border-radius: 12px;
+    background: transparent; border: 1px solid transparent;
+    color: var(--text-secondary); font: 400 13.5px/1.35 system-ui, sans-serif;
+  }
+  .step-line:hover { background: var(--tint-subtle); }
+  .step-line.mono .step-lbl { font: 500 12.5px/1.35 "IBM Plex Mono", monospace; }
+  .step-lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step-icon { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .step-icon.done { color: var(--green); }
+  .step-icon.run { color: var(--accent); }
+  .step-icon.fail { color: var(--error); }
+  .chev { color: var(--text-muted); font-size: 15px; line-height: 1; flex-shrink: 0; }
+
+  /* Vertical Rail (Gap 4) */
+  .rail-list { display: flex; flex-direction: column; }
+  .rail-row {
+    display: flex; align-items: stretch; gap: 10px;
+    min-height: 46px; padding: 0 8px; border-radius: 12px; cursor: pointer;
+  }
+  .rail-row:hover { background: var(--tint-subtle); }
+  .rail-col {
+    width: 18px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0;
+  }
+  .rail-seg { width: 1.5px; flex: 1; background: var(--outline); }
+  .rail-seg.hide { background: transparent; }
+  .rail-content {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 0;
+  }
+  .rail-meta { font: 400 11.5px system-ui, sans-serif; color: var(--text-muted); flex-shrink: 0; }
+
+  /* Step Detail Page (Gap 3) */
+  .detail-scroll {
+    flex: 1; max-height: 420px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .detail-card {
+    border-radius: 14px; background: var(--tint-subtle);
+    border: 1px solid var(--hairline); padding: 11px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .detail-kicker {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font: 600 11px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+  .mini-chip {
+    border: 1px solid var(--border-subtle); background: var(--tint-pill);
+    color: var(--text-soft); border-radius: 99px; padding: 3px 9px;
+    font: 500 11.5px system-ui, sans-serif; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .mini-chip:hover { border-color: var(--accent); color: var(--text-primary); }
+  .code-box {
+    font: 400 12px/1.48 "IBM Plex Mono", monospace; color: var(--text-primary);
+    background: var(--bg-deep); border-radius: 10px; padding: 9px 10px;
+    overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+    border: 1px solid var(--hairline);
+  }
+  .live-term-box {
+    background: var(--bg-deep); border: 1px solid rgba(var(--green-rgb), 0.35);
+    border-radius: 12px; padding: 10px 11px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
+
+  /* ── Inline Action Drawer (Gaps 1, 2, 3, 5, 9) ── */
+  .action-drawer {
+    display: flex; flex-direction: column; gap: 10px;
+    animation: slideUp 160ms cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .identity-head {
+    display: flex; align-items: center; gap: 11px;
+    padding: 10px 12px; border-radius: 16px;
+    background: var(--tint-subtle); border: 1px solid var(--hairline);
+  }
+  .id-icon {
+    width: 36px; height: 36px; border-radius: 12px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 700 14px "IBM Plex Mono", monospace;
+  }
+  .id-icon.user { background: rgba(var(--accent-rgb), 0.16); color: var(--accent); }
+  .id-icon.answer { background: var(--accent); color: var(--on-accent); border-radius: 18px; }
+  .id-icon.file { background: rgba(var(--blue-rgb), 0.16); color: var(--blue); }
+  .id-icon.cmd { background: rgba(var(--green-rgb), 0.15); color: var(--green); }
+  .id-icon.chat { background: var(--tint-bubble); color: var(--text-primary); }
+  .id-meta { flex: 1; min-width: 0; }
+  .id-kind {
+    display: inline-flex; align-items: center; gap: 5px;
+    font: 600 10.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--accent); margin-bottom: 2px;
+  }
+  .id-kind.file { color: var(--blue); }
+  .id-kind.cmd { color: var(--green); }
+  .id-kind.chat { color: var(--text-secondary); }
+  .id-title { font: 600 14px/1.3 system-ui, sans-serif; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .id-sub { font: 400 12px/1.25 system-ui, sans-serif; color: var(--text-secondary); margin-top: 1px; }
+
+  .action-list { display: flex; flex-direction: column; gap: 3px; }
+  .action-row {
+    width: 100%; min-height: 46px; border: 0; background: transparent;
+    border-radius: 13px; padding: 0 12px;
+    display: flex; align-items: center; gap: 12px;
+    color: var(--text-primary); font: 500 14.5px system-ui, sans-serif;
+    cursor: pointer; text-align: left;
+  }
+  .action-row:hover { background: var(--tint-pill); }
+  .action-row .a-ico { width: 20px; color: var(--text-secondary); display: inline-flex; justify-content: center; flex-shrink: 0; }
+  .action-row .a-lbl { flex: 1; }
+  .action-row .a-hint { font: 400 12px system-ui, sans-serif; color: var(--text-muted); }
+  .action-row.danger { color: var(--error); }
+  .action-row.danger .a-ico { color: var(--error); }
+  .action-row.danger:hover { background: rgba(var(--error-rgb), 0.12); }
+
+  /* Inline Delete Confirm */
+  .confirm-box {
+    border-radius: 16px; background: rgba(var(--error-rgb), 0.08);
+    border: 1px solid rgba(var(--error-rgb), 0.25);
+    padding: 13px 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .confirm-box h4 { font: 600 15px "Chakra Petch", sans-serif; color: var(--text-primary); }
+  .confirm-box p { font: 400 13px/1.45 system-ui, sans-serif; color: var(--text-secondary); }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-pill {
+    flex: 1; height: 42px; border-radius: 21px; border: 1px solid var(--border-btn);
+    background: transparent; color: var(--text-primary);
+    font: 600 13.5px system-ui, sans-serif; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-pill.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .btn-pill.danger { background: var(--error); border-color: transparent; color: #fff; }
+  .btn-pill:disabled { opacity: 0.36; cursor: default; }
+
+  /* ── Select Text Inline Page (Gap 10) ── */
+  .select-surface {
+    position: relative;
+    border-radius: 16px; background: var(--tint-subtle);
+    border: 1px solid var(--hairline);
+    padding: 46px 14px 16px;
+    max-height: 310px; overflow-y: auto;
+    font: 400 15px/1.6 system-ui, sans-serif; color: var(--text-primary);
+    user-select: text;
+  }
+  .sel-highlight {
+    background: rgba(var(--accent-rgb), 0.28);
+    border-radius: 3px; padding: 1px 0; position: relative;
+  }
+  .overlay-toolbar {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+    height: 34px; border-radius: 17px;
+    background: var(--surface-elevated-solid);
+    border: 1px solid var(--border-chip);
+    box-shadow: 0 8px 22px rgba(0,0,0,0.34);
+    display: inline-flex; align-items: center; overflow: hidden;
+  }
+  .overlay-toolbar button {
+    height: 100%; border: 0; background: transparent; color: var(--text-primary);
+    font: 500 12.5px system-ui, sans-serif; padding: 0 13px; cursor: pointer;
+  }
+  .overlay-toolbar button:hover { background: var(--tint-pill); }
+  .overlay-toolbar .sep { width: 1px; height: 16px; background: var(--hairline); }
+
+  /* ── Chats View (Gaps 5 & 6) ── */
+  .search-pill {
+    height: 40px; border-radius: 20px;
+    background: var(--tint-subtle); border: 1px solid var(--border-subtle);
+    padding: 0 12px; display: flex; align-items: center; gap: 8px;
+    margin: 0 4px;
+  }
+  .search-pill input {
+    flex: 1; border: 0; outline: 0; background: transparent;
+    color: var(--text-primary); font: 400 14px system-ui, sans-serif;
+  }
+  .search-pill input::placeholder { color: var(--text-muted); }
+  .place-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px;
+  }
+  .place-pill {
+    height: 34px; border-radius: 17px; border: 1px solid var(--border-subtle);
+    background: transparent; color: var(--text-soft);
+    padding: 0 11px; display: inline-flex; align-items: center; gap: 7px;
+    font: 500 13px system-ui, sans-serif; cursor: pointer;
+  }
+  .chat-sec-lbl {
+    font: 600 11px "IBM Plex Mono", monospace; letter-spacing: 0.06em;
+    color: var(--text-secondary); padding: 8px 10px 3px;
+  }
+  .chat-item {
+    min-height: 54px; border-radius: 14px; padding: 8px 6px 8px 12px;
+    display: flex; align-items: center; gap: 8px; cursor: pointer;
+  }
+  .chat-item:hover { background: var(--tint-subtle); }
+  .chat-item.selected { background: var(--tint-pill); }
+  .chat-item .c-body { flex: 1; min-width: 0; }
+  .chat-item .c-title {
+    font: 500 14.5px/1.25 system-ui, sans-serif; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chat-item .c-sub {
+    font: 400 12px/1.25 system-ui, sans-serif; color: var(--text-muted);
+    margin-top: 2px; display: flex; align-items: center; gap: 6px;
+  }
+  .working-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .rename-row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 8px; border-radius: 14px;
+    background: var(--tint-pill); border: 1px solid var(--accent);
+  }
+  .rename-row input {
+    flex: 1; border: 0; outline: 0; background: transparent;
+    color: var(--text-primary); font: 500 14px system-ui, sans-serif; min-width: 0;
+  }
+
+  /* ── Clarification Card (Gap 7) ── */
+  .clarif-card {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 12px; border-radius: 18px;
+    background: var(--tint-subtle); border: 1px solid var(--hairline);
+  }
+  .clarif-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .step-chips { display: flex; gap: 6px; overflow-x: auto; flex: 1; }
+  .q-chip {
+    height: 26px; border-radius: 13px; border: 1px solid var(--border-subtle);
+    background: transparent; color: var(--text-secondary);
+    padding: 0 10px; font: 500 11.5px system-ui, sans-serif; cursor: pointer; white-space: nowrap;
+  }
+  .q-chip.active { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.16); color: var(--accent); }
+  .q-chip.done { color: var(--green); border-color: rgba(var(--green-rgb), 0.36); }
+  .skip-btn {
+    height: 28px; border-radius: 14px; border: 1px solid var(--border-subtle);
+    background: transparent; color: var(--text-secondary);
+    padding: 0 10px; font: 500 12px system-ui, sans-serif; cursor: pointer; flex-shrink: 0;
+  }
+  .skip-btn:hover { color: var(--text-primary); border-color: var(--border-btn); }
+  .q-text { font: 500 15.5px/1.45 system-ui, sans-serif; color: var(--text-primary); }
+  .q-opts { display: flex; flex-wrap: wrap; gap: 7px; }
+  .q-opt {
+    height: 38px; border-radius: 19px; border: 1px solid var(--border-chip);
+    background: var(--tint-subtle); color: var(--text-primary);
+    padding: 0 15px; font: 500 13.5px system-ui, sans-serif; cursor: pointer;
+  }
+  .q-opt.chosen {
+    border-color: var(--accent); background: rgba(var(--accent-rgb), 0.18); color: var(--accent);
+  }
+  .pager-dots { display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .pager-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--outline); transition: all 160ms ease; }
+  .pager-dots i.active { width: 16px; background: var(--accent); }
+
+  /* ── Composer & Edit Banner (Gap 8) ── */
+  .edit-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 11px; border-radius: 13px;
+    background: rgba(var(--accent-rgb), 0.12); border: 1px solid rgba(var(--accent-rgb), 0.28);
+    font: 500 12.5px system-ui, sans-serif; color: var(--accent);
+  }
+  .edit-banner button {
+    border: 0; background: transparent; color: var(--text-secondary);
+    font: 600 12px system-ui, sans-serif; cursor: pointer;
+  }
+  .composer-pill {
+    min-height: 52px; border-radius: 26px;
+    background: var(--tint-pill);
+    padding: 5px 6px 5px 14px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .composer-pill input {
+    flex: 1; border: 0; outline: 0; background: transparent;
+    color: var(--text-primary); font: 400 15px system-ui, sans-serif; min-width: 0;
+  }
+  .composer-pill input::placeholder { color: var(--text-muted); }
+
+  /* Floating bubble when closed */
+  .closed-bubble {
+    position: absolute; right: 16px; bottom: 88px; z-index: 4;
+    width: 56px; height: 56px; border-radius: 28px;
+    background: var(--surface-elevated-solid);
+    border: 1.5px solid var(--accent);
+    box-shadow: 0 10px 26px rgba(0,0,0,0.42);
+    display: none; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .closed-bubble.visible { display: flex; }
+
+  /* Toast pill inside phone */
+  .toast-pill {
+    position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 9;
+    background: var(--surface-elevated-solid); color: var(--text-primary);
+    border: 1px solid var(--border-chip); border-radius: 99px;
+    padding: 7px 14px; font: 500 12.5px system-ui, sans-serif;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.38);
+    opacity: 0; pointer-events: none; transition: opacity 180ms ease;
+    white-space: nowrap;
+  }
+  .toast-pill.show { opacity: 1; }
+
+  /* ── Right Inspector & Controls Panel ── */
+  .inspector-col { display: flex; flex-direction: column; gap: 16px; }
+  .info-card {
+    background: var(--page-surface); border: 1px solid var(--page-line);
+    border-radius: 18px; padding: 18px 20px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+  }
+  .info-card h3 { font-size: 14.5px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .info-card p { font-size: 13px; color: var(--page-sub); line-height: 1.5; }
+  .route-chain {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px;
+    font: 500 12px "IBM Plex Mono", monospace;
+  }
+  .route-node {
+    padding: 4px 10px; border-radius: 8px; background: rgba(27,27,25,0.06); color: #1b1b19;
+  }
+  .route-node.top { background: rgba(var(--accent-rgb), 0.14); color: var(--accent); font-weight: 600; }
+  .quick-triggers { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .trig-btn {
+    border: 1px solid var(--page-line); background: #faf9f6; color: #1b1b19;
+    border-radius: 10px; padding: 7px 11px; font: 500 12.5px system-ui, sans-serif; cursor: pointer;
+    transition: border-color 120ms ease, background 120ms ease;
+  }
+  .trig-btn:hover { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.06); }
+  .trig-btn.active { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); color: var(--accent); }
+
+  .spec-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+  .spec-table th, .spec-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--page-line); vertical-align: top; }
+  .spec-table th { font: 600 11px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: 0.05em; color: var(--page-sub); }
+  .spec-table code { font: 500 11.5px "IBM Plex Mono", monospace; background: rgba(27,27,25,0.06); padding: 1px 5px; border-radius: 4px; }
+
+  /* ── Static Gallery Grid (All 8 States Side-by-Side) ── */
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 22px;
+  }
+  .gallery-card {
+    background: var(--page-surface); border: 1px solid var(--page-line);
+    border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+  }
+  .g-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .g-head h4 { font-size: 14px; font-weight: 700; }
+  .g-tag { font: 600 10.5px "IBM Plex Mono", monospace; color: var(--accent); background: rgba(var(--accent-rgb), 0.12); padding: 2px 7px; border-radius: 99px; }
+  .g-desc { font-size: 12.5px; color: var(--page-sub); line-height: 1.42; }
+  .mini-phone {
+    border-radius: 24px; overflow: hidden;
+    background: var(--wallpaper);
+    padding: 18px 0 0;
+    font-family: "Chakra Petch", system-ui, sans-serif;
+    color: var(--text-primary);
+    border: 1px solid rgba(0,0,0,0.16);
+  }
+  .mini-sheet {
+    border-radius: 24px 24px 0 0;
+    background: var(--surface-elevated);
+    border-top: 1px solid var(--hairline);
+    padding: 8px 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+
+  <!-- ── Top Header & Theme Controls ── -->
+  <div class="topbar">
+    <div>
+      <h1>
+        Floating Chat Menu · 13-Gap Overhaul
+        <span class="badge-pill">Design Proposal · On Existing Floating Panel</span>
+      </h1>
+      <p>
+        Built directly onto iCode's existing 28 dp floating bottom sheet (<code>PhonePanel</code>, <code>PhonePanelStyle</code>, <code>ProvideOverlayTextContextMenu</code>) with zero new floating windows or visual clutter.
+        Try every interaction live below — press &amp; hold rows (400 ms) or right-click to open their distinct role menus.
+      </p>
+    </div>
+    <div class="controls">
+      <div class="pill-group" id="themeGroup">
+        <button class="pill-btn active" data-set-theme="dark">Dark</button>
+        <button class="pill-btn" data-set-theme="amoled">AMOLED</button>
+        <button class="pill-btn" data-set-theme="light">Light</button>
+      </div>
+      <div class="swatches" id="accentGroup" title="Accent color">
+        <button class="swatch active" style="background:#FF6B2C" data-accent="#FF6B2C" data-rgb="255, 107, 44"></button>
+        <button class="swatch" style="background:#43D9A3" data-accent="#43D9A3" data-rgb="67, 217, 163"></button>
+        <button class="swatch" style="background:#6AA9FF" data-accent="#6AA9FF" data-rgb="106, 169, 255"></button>
+        <button class="swatch" style="background:#C084FC" data-accent="#C084FC" data-rgb="192, 132, 252"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Section 1: Live Interactive Prototype ── -->
+  <div class="section-head">
+    <h2>1. Live Interactive Prototype</h2>
+    <span>Press &amp; hold (400 ms) or right-click any message, answer, step, or chat row — tap steps/pills to drill down</span>
+  </div>
+
+  <div class="sandbox-grid">
+    <!-- Phone Mockup -->
+    <div class="phone-shell">
+      <div class="phone-screen" id="phoneScreen">
+        <div class="toast-pill" id="toastPill">Copied</div>
+
+        <!-- Simulated app underneath overlay -->
+        <div class="bg-app">
+          <div class="status-bar"><span>16:12</span><span>5G · 88%</span></div>
+          <div class="fake-browser-bar"><span>github.com/itzmejanak/iCode/issues/52</span></div>
+          <div class="fake-card">
+            <div class="fake-line med"></div>
+            <div class="fake-line"></div>
+            <div class="fake-line short"></div>
+          </div>
+          <div class="fake-card">
+            <div class="fake-line short"></div>
+            <div class="fake-line med"></div>
+          </div>
+        </div>
+
+        <!-- Closed floating bubble -->
+        <button class="closed-bubble" id="closedBubble" title="Reopen floating panel">
+          <span class="icode-mark" style="width:30px;height:30px;border-radius:15px;font-size:13px;">iC</span>
+        </button>
+
+        <!-- Existing iCode Floating Panel Sheet -->
+        <div class="panel-sheet" id="panelSheet">
+          <div class="handle-wrap" id="handleWrap" title="Click to toggle height, double-click to close">
+            <div class="handle-bar"></div>
+          </div>
+          <div id="panelContent" style="display:flex;flex-direction:column;gap:12px;min-height:0;flex:1;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Inspector & Spec Column -->
+    <div class="inspector-col">
+      <div class="info-card">
+        <h3>
+          Live Panel Route Stack &amp; Gesture Monitor
+          <span class="badge-pill" id="gestureBadge">Idle</span>
+        </h3>
+        <p>Every sub-view, action drawer, step detail, and text selector runs on one typed <code>FloatingPanelRoute</code> stack — Back always pops one predictable level, and Close/Process-Death returns cleanly to <code>Chat</code> with draft &amp; attachments preserved.</p>
+        <div class="route-chain" id="routeChain"></div>
+        <div class="quick-triggers" id="quickTriggers">
+          <button class="trig-btn active" data-jump="chat">Chat View</button>
+          <button class="trig-btn" data-jump="userMenu">Hold: User Message</button>
+          <button class="trig-btn" data-jump="answerMenu">Hold: Assistant Reply</button>
+          <button class="trig-btn" data-jump="stepsRun">Tap: Steps Rail (3)</button>
+          <button class="trig-btn" data-jump="stepDetail">Tap: Step Detail</button>
+          <button class="trig-btn" data-jump="fileStepMenu">Hold: File Step</button>
+          <button class="trig-btn" data-jump="selectText">Select Text Page</button>
+          <button class="trig-btn" data-jump="chats">Chats (Search + Menu)</button>
+          <button class="trig-btn" data-jump="clarification">Clarification (Swipe/Skip)</button>
+          <button class="trig-btn" data-jump="simulateClose">Simulate Close / Process Death</button>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <h3>Distinct Long-Press Menu Matrix (Gap 9)</h3>
+        <p>One long press (400 ms, cancelled immediately past 8 dp scroll slop) opens a role-badged inline drawer inside the panel — never a detached Android window.</p>
+        <table class="spec-table">
+          <thead>
+            <tr><th>Row Kind</th><th>Identity Header</th><th>Tap</th><th>Long Press (400 ms)</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>User Message</strong></td>
+              <td>Accent bubble · <code>Your message</code></td>
+              <td>None (preserves scroll)</td>
+              <td><code>Retry*</code> · <code>Edit</code> (text + files + take-back) · <code>Copy</code> · <code>Select text</code> · <code>Delete</code></td>
+            </tr>
+            <tr>
+              <td><strong>Assistant Reply</strong></td>
+              <td>iCode mark · <code>Assistant reply</code></td>
+              <td>Links / code copy</td>
+              <td><code>Copy</code> · <code>Select text</code> · <code>Read aloud / Stop</code> · <code>Try again*</code></td>
+            </tr>
+            <tr>
+              <td><strong>Steps Run Pill</strong></td>
+              <td>Tool status · <code>N steps</code></td>
+              <td>Opens <code>StepsRun</code> vertical rail</td>
+              <td>Single-step file: File menu · Multi-step: Opens <code>StepsRun</code></td>
+            </tr>
+            <tr>
+              <td><strong>File Step</strong></td>
+              <td>Blue file icon · <code>File step</code></td>
+              <td>Opens <code>StepDetail</code> page</td>
+              <td><code>Inspect step</code> · <code>Open in Editor</code> · <code>Show Changes*</code> · <code>Copy path</code></td>
+            </tr>
+            <tr>
+              <td><strong>Command / Phone Step</strong></td>
+              <td>Green terminal · <code>Command step</code></td>
+              <td>Opens <code>StepDetail</code> (live terminal / output)</td>
+              <td><code>Inspect step</code> · <code>Copy command</code> · <code>Copy output*</code></td>
+            </tr>
+            <tr>
+              <td><strong>Chat Row</strong></td>
+              <td>Chat icon · <code>Chat</code> + time</td>
+              <td>Opens chat session</td>
+              <td><code>Rename</code> (inline) · <code>Duplicate</code> · <code>Share</code> · <code>Delete</code> (confirm)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="info-card">
+        <h3>Gesture, State &amp; Backend Contract (Gaps 8, 11, 12, 13)</h3>
+        <table class="spec-table">
+          <tbody>
+            <tr><td><strong>Hold threshold</strong></td><td>System <code>ViewConfiguration.longPressTimeoutMillis</code> (~400 ms); press visual starts after 90 ms grace window so scroll flings never flash.</td></tr>
+            <tr><td><strong>Scroll cancel</strong></td><td>Pointer travel &gt; <code>touchSlop</code> (8 dp) immediately cancels hold; <code>LazyColumn</code> scroll always wins cleanly and release never double-fires tap.</td></tr>
+            <tr><td><strong>Edit take-back</strong></td><td><code>TakeBackAssistantMessage</code> now supports messages <em>with</em> attachments (re-hydrating <code>DraftFile</code>s before popping the unanswered message); shows an inline <code>Editing message</code> banner with Cancel.</td></tr>
+            <tr><td><strong>New intents / store</strong></td><td><code>RenameAssistantSession</code>, <code>DuplicateAssistantSession</code> (deep-copies JSON + <code>.files/</code>), <code>DeleteAssistantMessage</code>, plus wiring <code>DeleteAssistantSession</code> &amp; <code>ExportAssistantSession</code> into floating Chats.</td></tr>
+            <tr><td><strong>Close / Death return</strong></td><td>Closing dismisses ephemeral menus/selectors; persists <code>(workspace, sessionId, draft, attached)</code> so process death returns cleanly to <code>Chat</code> with unsent words &amp; attachments intact — never an orphaned menu.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Section 2: All 8 Core Views At A Glance ── -->
+  <div class="section-head">
+    <h2>2. All Key Overhaul States At A Glance</h2>
+    <span>Exact geometry &amp; tokens matching iCode's existing Dark / AMOLED / Light floating panel</span>
+  </div>
+
+  <div class="gallery-grid" id="staticGallery">
+
+    <!-- Card 1: User Message Menu vs Assistant Reply Menu -->
+    <div class="gallery-card">
+      <div class="g-head"><h4>A. User Message Long-Press Menu</h4><span class="g-tag">Gaps 1, 8, 9</span></div>
+      <div class="g-desc">Distinct accent bubble identity header with word &amp; attachment count. Retry appears only on the last unanswered turn; Delete uses inline confirmation.</div>
+      <div class="mini-phone">
+        <div class="mini-sheet">
+          <div class="handle-wrap"><div class="handle-bar"></div></div>
+          <div class="identity-head">
+            <div class="id-icon user">❝</div>
+            <div class="id-meta">
+              <div class="id-kind">Your message</div>
+              <div class="id-title">Fix the DNS stub timeout on Android 14</div>
+              <div class="id-sub">8 words · 1 attachment · Unanswered</div>
+            </div>
+            <button class="ib sm" tabindex="-1">✕</button>
+          </div>
+          <div class="action-list">
+            <div class="action-row"><span class="a-ico">↻</span><span class="a-lbl">Retry</span><span class="a-hint">Send again</span></div>
+            <div class="action-row"><span class="a-ico">✎</span><span class="a-lbl">Edit</span><span class="a-hint">Take back to field</span></div>
+            <div class="action-row"><span class="a-ico">⧉</span><span class="a-lbl">Copy</span></div>
+            <div class="action-row"><span class="a-ico">⊞</span><span class="a-lbl">Select text</span><span class="chev">›</span></div>
+            <div class="action-row danger"><span class="a-ico">⌫</span><span class="a-lbl">Delete</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 2: Assistant Reply Menu -->
+    <div class="gallery-card">
+      <div class="g-head"><h4>B. Assistant Reply Long-Press Menu</h4><span class="g-tag">Gaps 2, 9, 10</span></div>
+      <div class="g-desc">Available on <em>every</em> answer (not just the last). Brand-mark header clearly distinguishes it from a User Message or Step menu.</div>
+      <div class="mini-phone">
+        <div class="mini-sheet">
+          <div class="handle-wrap"><div class="handle-bar"></div></div>
+          <div class="identity-head">
+            <div class="id-icon answer">iC</div>
+            <div class="id-meta">
+              <div class="id-kind">Assistant reply</div>
+              <div class="id-title">Routed 127.0.0.53:53 through Android DnsResolver…</div>
+              <div class="id-sub">64 words · Earlier reply</div>
+            </div>
+            <button class="ib sm" tabindex="-1">✕</button>
+          </div>
+          <div class="action-list">
+            <div class="action-row"><span class="a-ico">⧉</span><span class="a-lbl">Copy</span><span class="a-hint">Markdown</span></div>
+            <div class="action-row"><span class="a-ico">⊞</span><span class="a-lbl">Select text</span><span class="chev">›</span></div>
+            <div class="action-row"><span class="a-ico">🔊</span><span class="a-lbl">Read aloud</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 3: Select Text Page -->
+    <div class="gallery-card">
+      <div class="g-head"><h4>C. Inline Select Text Page</h4><span class="g-tag">Gap 10</span></div>
+      <div class="g-desc">Reuses <code>ProvideOverlayTextContextMenu</code> + <code>SelectionContainer</code> inside the overlay window so handles and Copy/Select All never trigger <code>ACTION_OUTSIDE</code>.</div>
+      <div class="mini-phone">
+        <div class="mini-sheet">
+          <div class="handle-wrap"><div class="handle-bar"></div></div>
+          <div class="panel-header">
+            <button class="ib sm" tabindex="-1">‹</button>
+            <div class="center-title">Select text<span class="center-sub">Drag to highlight any part</span></div>
+            <span style="width:34px"></span>
+          </div>
+          <div class="select-surface" style="max-height:175px;">
+            <div class="overlay-toolbar">
+              <button tabindex="-1">Copy</button><span class="sep"></span><button tabindex="-1">Select all</button>
+            </div>
+            PRoot patch 0004 intercepts <span class="sel-highlight">127.0.0.53:53 and restores the source address</span> on recvfrom/recvmsg so glibc accepts every reply without timing out.
+          </div>
+          <div class="btn-row">
+            <button class="btn-pill" tabindex="-1">Copy all</button>
+            <button class="btn-pill primary" tabindex="-1">Done</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 4: Steps Run Rail -->
+    <div class="gallery-card">
+      <div class="g-head"><h4>D. Steps Run Vertical Rail</h4><span class="g-tag">Gap 4</span></div>
+      <div class="g-desc">Tapping any multi-step pill opens an unbroken vertical rail. Tap any row to inspect command/output/live terminal; hold a file step for file actions.</div>
+      <div class="mini-phone">
+        <div class="mini-sheet">
+          <div class="handle-wrap"><div class="handle-bar"></div></div>
+          <div class="panel-header">
+            <button class="ib sm" tabindex="-1">‹</button>
+            <div class="center-title">Read 1 file, edited 1, ran 1 command<span class="center-sub">3 steps · Done</span></div>
+            <span style="width:34px"></span>
+          </div>
+          <div class="rail-list">
+            <div class="rail-row">
+              <div class="rail-col"><div class="rail-seg hide"></div><span class="step-icon done">✓</span><div class="rail-seg"></div></div>
+              <div class="rail-content"><span class="step-lbl">Read GuestResolver.kt</span><span class="chev">›</span></div>
+            </div>
+            <div class="rail-row">
+              <div class="rail-col"><div class="rail-seg"></div><span class="step-icon done">✓</span><div class="rail-seg"></div></div>
+              <div class="rail-content"><span class="step-lbl">Edit GuestResolver.kt</span><span class="diff-badge"><span class="diff-add">+41</span><span class="diff-del">−13</span></span><span class="chev">›</span></div>
+            </div>
+            <div class="rail-row">
+              <div class="rail-col"><div class="rail-seg"></div><span class="step-icon run">◎</span><div class="rail-seg hide"></div></div>
+              <div class="rail-content"><span class="step-lbl" style="font-family:'IBM Plex Mono',monospace;font-size:12px;">./gradlew :app:testDebugUnitTest</span><span class="rail-meta">Live</span><span class="chev">›</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 5: Step Detail + Live Terminal / File -->
+    <div class="gallery-card">
+      <div class="g-head"><h4>E. Step Detail &amp; File / Live Terminal</h4><span class="g-tag">Gap 3</span></div>
+      <div class="g-desc">Shows exact command, copyable output, file actions (Open in Editor, Show Changes, Copy path), and live terminal link when running.</div>
+      <div class="mini-phone">
+        <div class="mini-sheet">
+          <div class="handle-wrap"><div class="handle-bar"></div></div>
+          <div class="panel-header">
+            <button class="ib sm" tabindex="-1">‹</button>
+            <div class="center-title">Edit file<span class="center-sub">Done · GuestResolver.kt</span></div>
+            <span style="width:34px"></span>
+          </div>
+          <div class="detail-card">
+            <div class="detail-kicker"><span>File</span><span class="diff-badge"><span class="diff-add">+41</span><span class="diff-del">−13</span></span></div>
+            <div style="font:500 12px 'IBM Plex Mono',monospace;color:var(--text-primary);word-break:break-all;">app/src/main/java/…/GuestResolver.kt</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="mini-chip" tabindex="-1">Open in Editor</button>
+              <button class="mini-chip" tabindex="-1">Show Changes</button>
+              <button class="mini-chip" tabindex="-1">Copy path</button>
+            </div>
+          </div>
+          <div class="detail-card">
+            <div class="detail-kicker"><span>Output</span><button class="mini-chip" tabindex="-1">Copy</button></div>
+            <div class="code-box">Applied 2 edits cleanly (hedged 1.5s fallback).</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 6: Upgraded Inline Chats -->
+    <div class="gallery-card">
+      <div class="g-head"><h4>F. Chats: Search, Relative Time &amp; Inline Rename</h4><span class="g-tag">Gaps 5, 6, 11</span></div>
+      <div class="g-desc">Instant search filter, relative timestamps on every row, inline rename right in the list, and ⋯ / hold menu with Duplicate, Share, and Delete.</div>
+      <div class="mini-phone">
+        <div class="mini-sheet compact-pad">
+          <div class="handle-wrap"><div class="handle-bar"></div></div>
+          <div class="panel-header">
+            <button class="ib sm" tabindex="-1">‹</button>
+            <div class="center-title">Chats</div>
+            <button class="ib sm" tabindex="-1">⚙</button>
+          </div>
+          <div class="search-pill"><span style="color:var(--text-muted)">⌕</span><input value="dns" readonly><span style="color:var(--text-muted);font-size:12px;">✕</span></div>
+          <div class="rename-row">
+            <input value="Guest DNS stub proxy fix" readonly>
+            <button class="mini-chip" style="border-color:var(--accent);color:var(--accent);" tabindex="-1">Save</button>
+            <button class="ib sm" style="width:28px;height:28px;" tabindex="-1">✕</button>
+          </div>
+          <div class="chat-item selected">
+            <div class="c-body">
+              <div class="c-title">Floating hub animation smoothness</div>
+              <div class="c-sub"><span class="working-dot"></span><span style="color:var(--accent)">Working</span> · 2m ago</div>
+            </div>
+            <button class="ib sm" tabindex="-1">⋯</button>
+          </div>
+          <div class="chat-item">
+            <div class="c-body">
+              <div class="c-title">Release 0.5.0 changelog prep</div>
+              <div class="c-sub">Yesterday</div>
+            </div>
+            <button class="ib sm" tabindex="-1">⋯</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 7: Clarification Card -->
+    <div class="gallery-card">
+      <div class="g-head"><h4>G. Swipeable Clarification + Back &amp; Skip</h4><span class="g-tag">Gap 7</span></div>
+      <div class="g-desc">Step chips + swipeable pager + explicit Skip on every question + Back always visible (steps back to chat on Q1, previous question on Q2..N).</div>
+      <div class="mini-phone">
+        <div class="mini-sheet">
+          <div class="handle-wrap"><div class="handle-bar"></div></div>
+          <div class="asst-head"><span class="icode-mark">iC</span><span class="name">iCode</span><span class="amber-badge">Waiting for you</span></div>
+          <div class="clarif-card">
+            <div class="clarif-top">
+              <div class="step-chips">
+                <span class="q-chip active">1 · Scope</span>
+                <span class="q-chip">2 · Fallback</span>
+                <span class="q-chip">3 · Tests</span>
+              </div>
+              <button class="skip-btn" tabindex="-1">Skip</button>
+            </div>
+            <div class="q-text">Which fallback mode should activate if the local proxy cannot bind?</div>
+            <div class="q-opts">
+              <span class="q-opt chosen">Live Android DNS</span>
+              <span class="q-opt">Public DNS</span>
+              <span class="q-opt">Other…</span>
+            </div>
+            <div class="pager-dots"><i class="active"></i><i></i><i></i></div>
+            <div class="btn-row">
+              <button class="btn-pill" tabindex="-1">‹ Back</button>
+              <button class="btn-pill primary" tabindex="-1">Next ›</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 8: Edit Banner + Attachment Restore -->
+    <div class="gallery-card">
+      <div class="g-head"><h4>H. Message Edit + Attachment Restore</h4><span class="g-tag">Gap 8</span></div>
+      <div class="g-desc">Holding Edit on the last unanswered message takes it out of the chat and restores both its text and attachments to the composer with a clear Edit banner.</div>
+      <div class="mini-phone">
+        <div class="mini-sheet">
+          <div class="handle-wrap"><div class="handle-bar"></div></div>
+          <div class="edit-banner">
+            <span>✎ Editing taken-back message</span>
+            <button tabindex="-1">Cancel</button>
+          </div>
+          <div class="att-strip">
+            <span class="att-chip">📄 GuestResolver.kt <button class="x-btn" tabindex="-1">×</button></span>
+            <span class="att-chip">🖼 screenshot.png <button class="x-btn" tabindex="-1">×</button></span>
+          </div>
+          <div class="composer-pill">
+            <input value="Fix the DNS stub timeout on Android 14" readonly>
+            <button class="ib sm accent" tabindex="-1">↑</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(() => {
+  // ── Theme & Accent Switching ──
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.body.setAttribute('data-theme', btn.dataset.setTheme);
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+  document.querySelectorAll('[data-accent]').forEach(sw => {
+    sw.addEventListener('click', () => {
+      document.documentElement.style.setProperty('--accent', sw.dataset.accent);
+      document.documentElement.style.setProperty('--accent-rgb', sw.dataset.rgb);
+      document.querySelectorAll('[data-accent]').forEach(s => s.classList.toggle('active', s === sw));
+    });
+  });
+
+  // ── Prototype Data & Typed PanelRoute Stack (Gap 12) ──
+  const state = {
+    closed: false,
+    tall: false,
+    speakingId: null,
+    draft: '',
+    attached: [],
+    editingBanner: null, // { label, originalMsg, wasTakenBack }
+    showClarif: false,
+    clarifIdx: 0,
+    clarifAnswers: [null, null, null],
+    clarifOther: ['', '', ''],
+    chatsQuery: '',
+    chatsPlace: 'iCode',
+    renamingSessionId: null,
+    renameDraft: '',
+    confirmDeleteSessionId: null,
+    confirmDeleteMsgId: null,
+    routeStack: [{ type: 'chat' }],
+    sessions: [
+      { id: 's1', title: 'Fix guest DNS stub timeout', time: 'Just now', group: 'TODAY', working: false, active: true },
+      { id: 's2', title: 'Floating hub dock polish', time: '24m ago', group: 'TODAY', working: true, active: false },
+      { id: 's3', title: 'Release 0.5.0 changelog', time: 'Yesterday', group: 'EARLIER', working: false, active: false },
+      { id: 's4', title: 'Browser accessibility scroll fix', time: '3d ago', group: 'EARLIER', working: false, active: false },
+    ],
+    messages: [
+      {
+        id: 'u1', kind: 'user',
+        text: 'Why does apt update fail with Could not resolve host on Wi-Fi?',
+        attachments: [{ name: 'dumpsys_dns.txt', kind: 'file' }],
+      },
+      {
+        id: 'steps1', kind: 'steps',
+        summary: 'Read 1 file, edited 1, ran 1 command',
+        status: 'Done',
+        diff: { add: 41, del: 13 },
+        steps: [
+          { id: 'st1', tool: 'Read file', kind: 'file', file: 'app/src/main/java/dev/icode/mobile/data/runtime/GuestResolver.kt', summary: 'Read GuestResolver.kt', status: 'Done', output: '198 lines read · DnsResolver.rawQuery timeout was 5000ms.' },
+          { id: 'st2', tool: 'Edit file', kind: 'file', file: 'app/src/main/java/dev/icode/mobile/data/runtime/GuestResolver.kt', summary: 'Edit GuestResolver.kt', status: 'Done', diff: { add: 41, del: 13 }, hasGitDiff: true, output: 'Added 1.5s hedged direct fallback and raised timeout ceiling to 12s.' },
+          { id: 'st3', tool: 'Run command', kind: 'cmd', command: './gradlew :app:testDebugUnitTest --tests "*GuestDns*"', summary: './gradlew :app:testDebugUnitTest --tests "*GuestDns*"', status: 'Running', live: true, output: '> Task :app:testDebugUnitTest\nGuestResolverConfigTest PASSED\nGuestDnsProxyTest PASSED' },
+        ],
+      },
+      {
+        id: 'a1', kind: 'answer',
+        text: 'Your router advertises <code>fe80::1%wlan0</code> first, which drops <code>TXT</code> queries and stalls Android <code>netd</code> for 5 s. I added a 1.5 s hedged direct fallback and PRoot patch 0004.',
+      },
+      {
+        id: 'u2', kind: 'user', unanswered: true,
+        text: 'Also test IPv4-mapped IPv6 sockets and preserve manual resolv.conf edits',
+        attachments: [{ name: 'resolv_case.png', kind: 'image' }],
+      },
+    ],
+  };
+
+  const clarifQuestions = [
+    { header: 'Scope', text: 'Which fallback should run if the local proxy port fails to bind?', options: ['Live Android DNS', 'Public DNS', 'Other…'] },
+    { header: 'Migration', text: 'Should existing v0.4.0 installs migrate automatically on startup?', options: ['Yes, auto-migrate', 'Only on Repair', 'Other…'] },
+    { header: 'Verify', text: 'Run live tests on your connected Infinix Android 14 phone?', options: ['Full suite', 'Quick check', 'Other…'] },
+  ];
+
+  const panelSheet = document.getElementById('panelSheet');
+  const panelContent = document.getElementById('panelContent');
+  const closedBubble = document.getElementById('closedBubble');
+  const routeChain = document.getElementById('routeChain');
+  const gestureBadge = document.getElementById('gestureBadge');
+  const toastPill = document.getElementById('toastPill');
+  let toastTimer = null;
+
+  function toast(msg) {
+    toastPill.textContent = msg;
+    toastPill.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastPill.classList.remove('show'), 1800);
+  }
+
+  function setGestureStatus(text) {
+    gestureBadge.textContent = text;
+  }
+
+  function topRoute() { return state.routeStack[state.routeStack.length - 1]; }
+  function pushRoute(r) { state.routeStack.push(r); render(); }
+  function popRoute() {
+    if (state.routeStack.length > 1) state.routeStack.pop();
+    else closePanel();
+    render();
+  }
+  function resetToChat() {
+    state.closed = false;
+    state.confirmDeleteMsgId = null;
+    state.confirmDeleteSessionId = null;
+    state.renamingSessionId = null;
+    state.routeStack = [{ type: 'chat' }];
+    render();
+  }
+  function closePanel() {
+    // Gap 12: closing clears ephemeral menus/selectors; preserves draft, attachments & active chat
+    state.closed = true;
+    state.confirmDeleteMsgId = null;
+    state.confirmDeleteSessionId = null;
+    state.renamingSessionId = null;
+    state.routeStack = [{ type: 'chat' }];
+    render();
+  }
+
+  // ── Unified Hold Gesture (Gap 13: 400ms threshold, 8px scroll cancel, 90ms press grace) ──
+  function attachHold(el, { onTap, onHold }) {
+    let timer = null, grace = null, startX = 0, startY = 0, held = false, moved = false;
+    const cancel = (reason) => {
+      clearTimeout(grace); clearTimeout(timer);
+      el.classList.remove('pressing');
+      if (reason) setGestureStatus(reason);
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) return;
+      if (e.target.closest('button, input')) return;
+      held = false; moved = false;
+      startX = e.clientX; startY = e.clientY;
+      setGestureStatus('Pressing…');
+      grace = setTimeout(() => { if (!moved) el.classList.add('pressing'); }, 90);
+      timer = setTimeout(() => {
+        if (!moved) {
+          held = true;
+          el.classList.remove('pressing');
+          setGestureStatus('Hold fired (400 ms)');
+          if (navigator.vibrate) navigator.vibrate(14);
+          onHold && onHold();
+        }
+      }, 400);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!timer) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+        moved = true;
+        cancel('Scroll cancelled (>8 dp)');
+      }
+    });
+    el.addEventListener('pointerup', () => {
+      const wasHeld = held;
+      cancel(wasHeld ? null : 'Idle');
+      if (!wasHeld && !moved && onTap) onTap();
+    });
+    el.addEventListener('pointercancel', () => cancel('Cancelled'));
+    el.addEventListener('contextmenu', (e) => {
+      if (onHold) { e.preventDefault(); cancel('Hold fired (contextmenu)'); onHold(); }
+    });
+  }
+
+  // ── Renderers ──
+  function renderRouteChain() {
+    if (state.closed) {
+      routeChain.innerHTML = `<span class="route-node top">Closed (Draft preserved: ${state.draft ? 'yes' : 'empty'})</span>`;
+      return;
+    }
+    routeChain.innerHTML = state.routeStack.map((r, i) => {
+      const label = r.type === 'chat' ? 'Chat'
+        : r.type === 'chats' ? 'Chats'
+        : r.type === 'stepsRun' ? 'StepsRun'
+        : r.type === 'stepDetail' ? `StepDetail(${r.step.tool})`
+        : r.type === 'rowMenu' ? `RowMenu(${r.kind})`
+        : r.type === 'selectText' ? 'SelectText'
+        : r.type;
+      const top = i === state.routeStack.length - 1 ? ' top' : '';
+      return `${i > 0 ? '<span style="color:#888">→</span>' : ''}<span class="route-node${top}">${label}</span>`;
+    }).join('');
+  }
+
+  function render() {
+    panelSheet.classList.toggle('closed-state', state.closed);
+    closedBubble.classList.toggle('visible', state.closed);
+    panelSheet.classList.toggle('tall', state.tall);
+
+    const r = topRoute();
+    panelSheet.classList.toggle('compact-pad', r.type === 'chats');
+    renderRouteChain();
+    if (state.closed) return;
+
+    panelContent.innerHTML = '';
+    if (r.type === 'chat') renderChatView();
+    else if (r.type === 'chats') renderChatsView();
+    else if (r.type === 'stepsRun') renderStepsRunView(r.entry);
+    else if (r.type === 'stepDetail') renderStepDetailView(r.step);
+    else if (r.type === 'rowMenu') renderRowMenuView(r);
+    else if (r.type === 'selectText') renderSelectTextView(r);
+  }
+
+  function renderChatView() {
+    // 3-slot header
+    const hdr = document.createElement('div');
+    hdr.className = 'panel-header';
+    hdr.innerHTML = `
+      <button class="ib" id="btnOpenChats" title="Chats">☰</button>
+      <button class="model-pill" id="btnModel"><span class="brand-dot">C</span><span>claude-sonnet-4</span><span style="color:var(--text-secondary)">▾</span></button>
+      <button class="ib" id="btnNewChat" title="New chat">✎</button>
+    `;
+    hdr.querySelector('#btnOpenChats').onclick = () => pushRoute({ type: 'chats' });
+    hdr.querySelector('#btnModel').onclick = () => toast('Model picker (existing State 5)');
+    hdr.querySelector('#btnNewChat').onclick = () => toast('Started new chat');
+    panelContent.appendChild(hdr);
+
+    // Chat scroll body
+    const body = document.createElement('div');
+    body.className = 'chat-scroll';
+
+    state.messages.forEach((m, idx) => {
+      if (m.kind === 'user') {
+        const row = document.createElement('div');
+        row.className = 'user-row';
+        const bub = document.createElement('div');
+        bub.className = 'user-bubble holdable' + (m.unanswered ? ' unanswered' : '');
+        const atts = m.attachments?.length
+          ? `<div class="att-strip">${m.attachments.map(a => `<span class="att-chip">${a.kind === 'image' ? '🖼' : '📄'} ${a.name}</span>`).join('')}</div>`
+          : '';
+        bub.innerHTML = `${atts}<div>${m.text}</div><div class="hold-progress"><i></i></div>`;
+        attachHold(bub, {
+          onHold: () => pushRoute({ type: 'rowMenu', kind: 'user', target: m }),
+        });
+        row.appendChild(bub);
+        body.appendChild(row);
+      } else if (m.kind === 'steps') {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+        wrap.innerHTML = `<div class="asst-head"><span class="icode-mark">iC</span><span class="name">iCode</span></div>`;
+        const pill = document.createElement('div');
+        pill.className = 'steps-pill holdable';
+        pill.innerHTML = `
+          <span class="step-icon done">✓</span>
+          <span class="sum">${m.summary} · ${m.steps.length} steps</span>
+          <span class="diff-badge"><span class="diff-add">+${m.diff.add}</span><span class="diff-del">−${m.diff.del}</span></span>
+          <span class="chev">›</span>
+          <div class="hold-progress"><i></i></div>
+        `;
+        attachHold(pill, {
+          onTap: () => pushRoute({ type: 'stepsRun', entry: m }),
+          onHold: () => pushRoute({ type: 'stepsRun', entry: m }),
+        });
+        wrap.appendChild(pill);
+        body.appendChild(wrap);
+      } else if (m.kind === 'answer') {
+        const isLatest = idx === state.messages.map(x => x.kind).lastIndexOf('answer');
+        const speaking = state.speakingId === m.id;
+        const block = document.createElement('div');
+        block.className = 'answer-block holdable';
+        block.innerHTML = `
+          <div class="answer-text">${m.text}</div>
+          ${isLatest || speaking ? `
+            <div class="answer-actions">
+              <button class="ib sm" data-act="copy" title="Copy">⧉</button>
+              ${speaking
+                ? `<button class="wave-pill" data-act="stop"><span class="bars"><i></i><i></i><i></i><i></i></span>Reading aloud</button>`
+                : `<button class="ib sm" data-act="read" title="Read aloud">🔊</button>`
+              }
+              <button class="ib sm" data-act="retry" title="Try again">↻</button>
+            </div>
+          ` : ''}
+          <div class="hold-progress"><i></i></div>
+        `;
+        block.querySelector('[data-act="copy"]')?.addEventListener('click', (e) => { e.stopPropagation(); toast('Answer copied'); });
+        block.querySelector('[data-act="read"]')?.addEventListener('click', (e) => { e.stopPropagation(); state.speakingId = m.id; render(); });
+        block.querySelector('[data-act="stop"]')?.addEventListener('click', (e) => { e.stopPropagation(); state.speakingId = null; render(); });
+        block.querySelector('[data-act="retry"]')?.addEventListener('click', (e) => { e.stopPropagation(); toast('Retrying turn…'); });
+        attachHold(block, {
+          onHold: () => pushRoute({ type: 'rowMenu', kind: 'answer', target: m, isLatest }),
+        });
+        body.appendChild(block);
+      }
+    });
+
+    if (state.showClarif) {
+      body.appendChild(buildClarificationWidget());
+    }
+
+    panelContent.appendChild(body);
+
+    // Edit banner (Gap 8)
+    if (state.editingBanner) {
+      const ban = document.createElement('div');
+      ban.className = 'edit-banner';
+      ban.innerHTML = `<span>✎ ${state.editingBanner.label}</span><button id="cancelEdit">Cancel</button>`;
+      ban.querySelector('#cancelEdit').onclick = () => {
+        if (state.editingBanner.wasTakenBack && state.editingBanner.originalMsg) {
+          state.messages.push(state.editingBanner.originalMsg);
+        }
+        state.editingBanner = null;
+        state.draft = '';
+        state.attached = [];
+        render();
+      };
+      panelContent.appendChild(ban);
+    }
+
+    // Restored attachment chips (Gap 8)
+    if (state.attached.length > 0) {
+      const strip = document.createElement('div');
+      strip.className = 'att-strip';
+      state.attached.forEach((att, i) => {
+        const ch = document.createElement('span');
+        ch.className = 'att-chip';
+        ch.innerHTML = `${att.kind === 'image' ? '🖼' : '📄'} ${att.name} <button class="x-btn">×</button>`;
+        ch.querySelector('.x-btn').onclick = () => { state.attached.splice(i, 1); render(); };
+        strip.appendChild(ch);
+      });
+      panelContent.appendChild(strip);
+    }
+
+    // Composer pill
+    const comp = document.createElement('div');
+    comp.className = 'composer-pill';
+    const hasInput = state.draft.trim().length > 0 || state.attached.length > 0;
+    comp.innerHTML = `
+      ${hasInput ? '' : '<button class="ib sm pill-fill" title="Talk">≋</button>'}
+      <input id="draftInput" placeholder="Ask iCode anything…" value="${state.draft.replace(/"/g, '&quot;')}">
+      <button class="ib sm" title="Speak">🎤</button>
+      <button class="ib sm ${hasInput ? 'accent' : ''}" id="btnSendOrAdd" title="${hasInput ? 'Send' : 'Add'}">${hasInput ? '↑' : '+'}</button>
+    `;
+    const inp = comp.querySelector('#draftInput');
+    inp.addEventListener('input', (e) => {
+      state.draft = e.target.value;
+      const sendBtn = comp.querySelector('#btnSendOrAdd');
+      const ok = state.draft.trim().length > 0 || state.attached.length > 0;
+      sendBtn.textContent = ok ? '↑' : '+';
+      sendBtn.classList.toggle('accent', ok);
+    });
+    comp.querySelector('#btnSendOrAdd').onclick = () => {
+      if (state.draft.trim() || state.attached.length) {
+        state.messages.push({ id: 'u' + Date.now(), kind: 'user', unanswered: true, text: state.draft.trim(), attachments: [...state.attached] });
+        state.draft = '';
+        state.attached = [];
+        state.editingBanner = null;
+        toast('Message sent');
+        render();
+      } else {
+        toast('Add tray (Photos · Files · Camera · Screen)');
+      }
+    };
+    panelContent.appendChild(comp);
+  }
+
+  // ── Clarification Widget (Gap 7: Back on Q1, Skip always, Swipe left/right) ──
+  function buildClarificationWidget() {
+    const q = clarifQuestions[state.clarifIdx];
+    const card = document.createElement('div');
+    card.className = 'clarif-card';
+
+    let dragX = null;
+    card.addEventListener('pointerdown', (e) => { dragX = e.clientX; });
+    card.addEventListener('pointerup', (e) => {
+      if (dragX === null) return;
+      const dx = e.clientX - dragX; dragX = null;
+      if (dx < -40 && state.clarifIdx < clarifQuestions.length - 1) { state.clarifIdx++; render(); }
+      else if (dx > 40 && state.clarifIdx > 0) { state.clarifIdx--; render(); }
+    });
+
+    const isLast = state.clarifIdx === clarifQuestions.length - 1;
+    const chosen = state.clarifAnswers[state.clarifIdx];
+    card.innerHTML = `
+      <div class="asst-head"><span class="icode-mark">iC</span><span class="name">iCode</span><span class="amber-badge">Waiting for you</span></div>
+      <div class="clarif-top">
+        <div class="step-chips">
+          ${clarifQuestions.map((item, i) => `
+            <button class="q-chip ${i === state.clarifIdx ? 'active' : state.clarifAnswers[i] ? 'done' : ''}" data-qi="${i}">
+              ${i + 1} · ${item.header}${state.clarifAnswers[i] ? ' ✓' : ''}
+            </button>
+          `).join('')}
+        </div>
+        <button class="skip-btn" id="btnSkipClarif">Skip</button>
+      </div>
+      <div class="q-text">${q.text}</div>
+      <div class="q-opts">
+        ${q.options.map(opt => `<button class="q-opt ${chosen === opt ? 'chosen' : ''}" data-opt="${opt}">${opt}</button>`).join('')}
+      </div>
+      ${chosen === 'Other…' ? `<div class="search-pill" style="margin:0;"><input id="otherInp" placeholder="Type your answer…" value="${state.clarifOther[state.clarifIdx]}"></div>` : ''}
+      <div class="pager-dots">${clarifQuestions.map((_, i) => `<i class="${i === state.clarifIdx ? 'active' : ''}"></i>`).join('')}</div>
+      <div class="btn-row">
+        <button class="btn-pill" id="btnClarifBack">${state.clarifIdx === 0 ? '‹ Back to chat' : '‹ Back'}</button>
+        <button class="btn-pill primary" id="btnClarifNext" ${!chosen ? 'disabled' : ''}>${isLast ? 'Send answers' : 'Next ›'}</button>
+      </div>
+    `;
+    card.querySelectorAll('[data-qi]').forEach(b => b.onclick = () => { state.clarifIdx = Number(b.dataset.qi); render(); });
+    card.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => {
+      state.clarifAnswers[state.clarifIdx] = b.dataset.opt;
+      if (b.dataset.opt !== 'Other…' && state.clarifIdx < clarifQuestions.length - 1) state.clarifIdx++;
+      render();
+    });
+    card.querySelector('#otherInp')?.addEventListener('input', (e) => { state.clarifOther[state.clarifIdx] = e.target.value; });
+    card.querySelector('#btnSkipClarif').onclick = () => { state.showClarif = false; toast('Clarification skipped (AssistantReply.Skipped)'); render(); };
+    card.querySelector('#btnClarifBack').onclick = () => {
+      if (state.clarifIdx > 0) { state.clarifIdx--; render(); }
+      else { state.showClarif = false; toast('Stepped back to chat'); render(); }
+    };
+    card.querySelector('#btnClarifNext').onclick = () => {
+      if (!isLast) { state.clarifIdx++; render(); }
+      else { state.showClarif = false; toast('Clarification answers sent'); render(); }
+    };
+    return card;
+  }
+
+  // ── Steps Run Rail View (Gap 4) ──
+  function renderStepsRunView(entry) {
+    const hdr = document.createElement('div');
+    hdr.className = 'panel-header';
+    hdr.innerHTML = `
+      <button class="ib sm" id="btnBack">‹</button>
+      <div class="center-title">${entry.summary}<span class="center-sub">${entry.steps.length} steps · ${entry.status}</span></div>
+      <span style="width:34px"></span>
+    `;
+    hdr.querySelector('#btnBack').onclick = popRoute;
+    panelContent.appendChild(hdr);
+
+    const rail = document.createElement('div');
+    rail.className = 'rail-list';
+    entry.steps.forEach((step, idx) => {
+      const row = document.createElement('div');
+      row.className = 'rail-row holdable';
+      const ico = step.status === 'Running' ? '<span class="step-icon run">◎</span>' : '<span class="step-icon done">✓</span>';
+      const diffHtml = step.diff ? `<span class="diff-badge"><span class="diff-add">+${step.diff.add}</span><span class="diff-del">−${step.diff.del}</span></span>` : '';
+      const liveHtml = step.live ? `<span class="rail-meta" style="color:var(--green)">Live</span>` : '';
+      row.innerHTML = `
+        <div class="rail-col">
+          <div class="rail-seg ${idx === 0 ? 'hide' : ''}"></div>
+          ${ico}
+          <div class="rail-seg ${idx === entry.steps.length - 1 ? 'hide' : ''}"></div>
+        </div>
+        <div class="rail-content">
+          <span class="step-lbl" style="${step.kind === 'cmd' ? 'font-family:IBM Plex Mono,monospace;font-size:12px;' : ''}">${step.summary}</span>
+          ${diffHtml}${liveHtml}<span class="chev">›</span>
+        </div>
+        <div class="hold-progress"><i></i></div>
+      `;
+      attachHold(row, {
+        onTap: () => pushRoute({ type: 'stepDetail', step }),
+        onHold: () => pushRoute({ type: 'rowMenu', kind: step.kind === 'file' ? 'fileStep' : 'cmdStep', target: step }),
+      });
+      rail.appendChild(row);
+    });
+    panelContent.appendChild(rail);
+  }
+
+  // ── Step Detail View (Gap 3) ──
+  function renderStepDetailView(step) {
+    const hdr = document.createElement('div');
+    hdr.className = 'panel-header';
+    hdr.innerHTML = `
+      <button class="ib sm" id="btnBack">‹</button>
+      <div class="center-title">${step.tool}<span class="center-sub">${step.status}</span></div>
+      <span style="width:34px"></span>
+    `;
+    hdr.querySelector('#btnBack').onclick = popRoute;
+    panelContent.appendChild(hdr);
+
+    const sc = document.createElement('div');
+    sc.className = 'detail-scroll';
+    if (step.command) {
+      sc.innerHTML += `
+        <div class="detail-card">
+          <div class="detail-kicker"><span>Command</span><button class="mini-chip" data-copy="${step.command.replace(/"/g, '&quot;')}">Copy</button></div>
+          <div class="code-box">${step.command}</div>
+        </div>
+      `;
+    }
+    if (step.file) {
+      sc.innerHTML += `
+        <div class="detail-card">
+          <div class="detail-kicker"><span>File</span>${step.diff ? `<span class="diff-badge"><span class="diff-add">+${step.diff.add}</span><span class="diff-del">−${step.diff.del}</span></span>` : ''}</div>
+          <div style="font:500 12px 'IBM Plex Mono',monospace;color:var(--text-primary);word-break:break-all;">${step.file}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="mini-chip" data-toast="Opening file in iCode Editor…">Open in Editor</button>
+            ${step.hasGitDiff ? `<button class="mini-chip" data-toast="Opening Diff view in iCode…">Show Changes</button>` : ''}
+            <button class="mini-chip" data-copy="${step.file}">Copy path</button>
+          </div>
+        </div>
+      `;
+    }
+    if (step.live) {
+      sc.innerHTML += `
+        <div class="live-term-box">
+          <div class="detail-kicker"><span style="color:var(--green)"><span class="live-dot"></span> Live Terminal</span><button class="mini-chip" data-toast="Opening live terminal tab in iCode…">Open Terminal ↗</button></div>
+          <div class="code-box">${step.output}</div>
+        </div>
+      `;
+    } else if (step.output) {
+      sc.innerHTML += `
+        <div class="detail-card">
+          <div class="detail-kicker"><span>Output</span><button class="mini-chip" data-copy="${step.output.replace(/"/g, '&quot;')}">Copy</button></div>
+          <div class="code-box">${step.output}</div>
+        </div>
+      `;
+    }
+    sc.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => toast('Copied to clipboard'));
+    sc.querySelectorAll('[data-toast]').forEach(b => b.onclick = () => toast(b.dataset.toast));
+    panelContent.appendChild(sc);
+  }
+
+  // ── Distinct Inline Row Action Drawer (Gaps 1, 2, 3, 5, 9) ──
+  function renderRowMenuView(route) {
+    const wrap = document.createElement('div');
+    wrap.className = 'action-drawer';
+
+    if (route.kind === 'user') {
+      const m = route.target;
+      const words = m.text.trim().split(/\s+/).filter(Boolean).length;
+      const sub = `${words} words${m.attachments?.length ? ` · ${m.attachments.length} file${m.attachments.length > 1 ? 's' : ''}` : ''}${m.unanswered ? ' · Unanswered' : ''}`;
+      wrap.innerHTML = `
+        <div class="identity-head">
+          <div class="id-icon user">❝</div>
+          <div class="id-meta"><div class="id-kind">Your message</div><div class="id-title">${m.text}</div><div class="id-sub">${sub}</div></div>
+          <button class="ib sm" id="closeMenu">✕</button>
+        </div>
+      `;
+      if (state.confirmDeleteMsgId === m.id) {
+        wrap.innerHTML += `
+          <div class="confirm-box">
+            <h4>Delete this message?</h4>
+            <p>Removes this message from the chat history. Files already changed by the assistant remain untouched.</p>
+            <div class="btn-row"><button class="btn-pill" id="cancelDel">Cancel</button><button class="btn-pill danger" id="confirmDel">Delete</button></div>
+          </div>
+        `;
+        wrap.querySelector('#cancelDel').onclick = () => { state.confirmDeleteMsgId = null; render(); };
+        wrap.querySelector('#confirmDel').onclick = () => {
+          state.messages = state.messages.filter(x => x.id !== m.id);
+          state.confirmDeleteMsgId = null;
+          toast('Message deleted');
+          popRoute();
+        };
+      } else {
+        const list = document.createElement('div');
+        list.className = 'action-list';
+        const rows = [
+          m.unanswered ? { ico: '↻', lbl: 'Retry', hint: 'Send again', fn: () => { toast('Retrying message…'); popRoute(); } } : null,
+          {
+            ico: '✎', lbl: 'Edit', hint: m.unanswered ? 'Take back to field' : 'Copy to field',
+            fn: () => {
+              state.draft = m.text;
+              state.attached = [...(m.attachments || [])];
+              if (m.unanswered) {
+                state.messages = state.messages.filter(x => x.id !== m.id);
+                state.editingBanner = { label: 'Editing taken-back message', originalMsg: m, wasTakenBack: true };
+              } else {
+                state.editingBanner = { label: 'Editing message copy', originalMsg: m, wasTakenBack: false };
+              }
+              toast(m.unanswered ? 'Taken back with attachments' : 'Loaded into composer');
+              resetToChat();
+            },
+          },
+          { ico: '⧉', lbl: 'Copy', fn: () => { toast('Message copied'); popRoute(); } },
+          { ico: '⊞', lbl: 'Select text', chev: true, fn: () => pushRoute({ type: 'selectText', title: 'Select text', subtitle: 'Your message', text: m.text }) },
+          { ico: '⌫', lbl: 'Delete', danger: true, fn: () => { state.confirmDeleteMsgId = m.id; render(); } },
+        ].filter(Boolean);
+        appendActionRows(list, rows);
+        wrap.appendChild(list);
+      }
+    } else if (route.kind === 'answer') {
+      const m = route.target;
+      const plain = m.text.replace(/<[^>]+>/g, '');
+      const speaking = state.speakingId === m.id;
+      wrap.innerHTML = `
+        <div class="identity-head">
+          <div class="id-icon answer">iC</div>
+          <div class="id-meta"><div class="id-kind">Assistant reply</div><div class="id-title">${plain}</div><div class="id-sub">${plain.split(/\s+/).length} words</div></div>
+          <button class="ib sm" id="closeMenu">✕</button>
+        </div>
+      `;
+      const list = document.createElement('div');
+      list.className = 'action-list';
+      appendActionRows(list, [
+        { ico: '⧉', lbl: 'Copy', hint: 'Markdown', fn: () => { toast('Answer copied'); popRoute(); } },
+        { ico: '⊞', lbl: 'Select text', chev: true, fn: () => pushRoute({ type: 'selectText', title: 'Select text', subtitle: 'Assistant reply', text: plain }) },
+        { ico: speaking ? '■' : '🔊', lbl: speaking ? 'Stop reading' : 'Read aloud', fn: () => { state.speakingId = speaking ? null : m.id; toast(speaking ? 'Stopped reading' : 'Reading aloud…'); popRoute(); } },
+        route.isLatest ? { ico: '↻', lbl: 'Try again', fn: () => { toast('Regenerating answer…'); popRoute(); } } : null,
+      ].filter(Boolean));
+      wrap.appendChild(list);
+    } else if (route.kind === 'fileStep' || route.kind === 'cmdStep') {
+      const s = route.target;
+      const isFile = route.kind === 'fileStep';
+      const fileName = s.file ? s.file.split('/').pop() : s.tool;
+      wrap.innerHTML = `
+        <div class="identity-head">
+          <div class="id-icon ${isFile ? 'file' : 'cmd'}">${isFile ? '📄' : '$_'}</div>
+          <div class="id-meta"><div class="id-kind ${isFile ? 'file' : 'cmd'}">${isFile ? 'File step' : 'Command step'}</div><div class="id-title">${isFile ? fileName : s.summary}</div><div class="id-sub">${s.status}${s.diff ? ` · +${s.diff.add} −${s.diff.del}` : ''}</div></div>
+          <button class="ib sm" id="closeMenu">✕</button>
+        </div>
+      `;
+      const list = document.createElement('div');
+      list.className = 'action-list';
+      appendActionRows(list, [
+        { ico: '◉', lbl: 'Inspect step', chev: true, fn: () => { state.routeStack.pop(); pushRoute({ type: 'stepDetail', step: s }); } },
+        isFile ? { ico: '↗', lbl: 'Open in Editor', fn: () => { toast(`Opening ${fileName} in Editor…`); popRoute(); } } : null,
+        isFile && s.hasGitDiff ? { ico: '±', lbl: 'Show Changes', fn: () => { toast(`Opening Git diff for ${fileName}…`); popRoute(); } } : null,
+        isFile ? { ico: '⧉', lbl: 'Copy path', fn: () => { toast('Runtime path copied'); popRoute(); } } : null,
+        !isFile && s.command ? { ico: '⧉', lbl: 'Copy command', fn: () => { toast('Command copied'); popRoute(); } } : null,
+        !isFile && s.output ? { ico: '⧉', lbl: 'Copy output', fn: () => { toast('Output copied'); popRoute(); } } : null,
+      ].filter(Boolean));
+      wrap.appendChild(list);
+    } else if (route.kind === 'chat') {
+      const s = route.target;
+      wrap.innerHTML = `
+        <div class="identity-head">
+          <div class="id-icon chat">💬</div>
+          <div class="id-meta"><div class="id-kind chat">Chat</div><div class="id-title">${s.title}</div><div class="id-sub">${s.working ? 'Working now' : s.time} · ${state.chatsPlace}</div></div>
+          <button class="ib sm" id="closeMenu">✕</button>
+        </div>
+      `;
+      if (state.confirmDeleteSessionId === s.id) {
+        wrap.innerHTML += `
+          <div class="confirm-box">
+            <h4>Delete this chat?</h4>
+            <p>“${s.title}” is deleted from this phone. Every change the assistant made stays in your files.</p>
+            <div class="btn-row"><button class="btn-pill" id="cancelDel">Cancel</button><button class="btn-pill danger" id="confirmDel">Delete</button></div>
+          </div>
+        `;
+        wrap.querySelector('#cancelDel').onclick = () => { state.confirmDeleteSessionId = null; render(); };
+        wrap.querySelector('#confirmDel').onclick = () => {
+          state.sessions = state.sessions.filter(x => x.id !== s.id);
+          state.confirmDeleteSessionId = null;
+          toast('Chat deleted');
+          popRoute();
+        };
+      } else {
+        const list = document.createElement('div');
+        list.className = 'action-list';
+        appendActionRows(list, [
+          { ico: '✎', lbl: 'Rename', hint: 'Inline', fn: () => { state.renamingSessionId = s.id; state.renameDraft = s.title; popRoute(); } },
+          { ico: '❐', lbl: 'Duplicate', fn: () => {
+            state.sessions.unshift({ id: 's' + Date.now(), title: `${s.title} (copy)`, time: 'Just now', group: 'TODAY', working: false, active: false });
+            toast('Chat duplicated'); popRoute();
+          }},
+          { ico: '⤴', lbl: 'Share transcript', hint: s.working ? 'Busy' : 'Export / Copy', disabled: s.working, fn: () => { toast('Transcript copied / shared'); popRoute(); } },
+          { ico: '⌫', lbl: 'Delete', danger: true, disabled: s.working, hint: s.working ? 'Stop turn first' : '', fn: () => { state.confirmDeleteSessionId = s.id; render(); } },
+        ]);
+        wrap.appendChild(list);
+      }
+    }
+
+    wrap.querySelector('#closeMenu').onclick = () => {
+      state.confirmDeleteMsgId = null;
+      state.confirmDeleteSessionId = null;
+      popRoute();
+    };
+    panelContent.appendChild(wrap);
+  }
+
+  function appendActionRows(container, rows) {
+    rows.forEach(r => {
+      const btn = document.createElement('button');
+      btn.className = 'action-row' + (r.danger ? ' danger' : '');
+      if (r.disabled) btn.style.opacity = '0.38';
+      btn.innerHTML = `<span class="a-ico">${r.ico}</span><span class="a-lbl">${r.lbl}</span>${r.hint ? `<span class="a-hint">${r.hint}</span>` : ''}${r.chev ? '<span class="chev">›</span>' : ''}`;
+      btn.onclick = () => { if (!r.disabled) r.fn(); };
+      container.appendChild(btn);
+    });
+  }
+
+  // ── Inline Select Text View (Gap 10) ──
+  function renderSelectTextView(r) {
+    const hdr = document.createElement('div');
+    hdr.className = 'panel-header';
+    hdr.innerHTML = `
+      <button class="ib sm" id="btnBack">‹</button>
+      <div class="center-title">${r.title}<span class="center-sub">${r.subtitle} · Drag to highlight</span></div>
+      <span style="width:34px"></span>
+    `;
+    hdr.querySelector('#btnBack').onclick = popRoute;
+    panelContent.appendChild(hdr);
+
+    const box = document.createElement('div');
+    box.className = 'select-surface';
+    const words = r.text.split(' ');
+    const mid = Math.min(words.length, 8);
+    const highlighted = `${words.slice(0, 2).join(' ')} <span class="sel-highlight">${words.slice(2, mid).join(' ')}</span> ${words.slice(mid).join(' ')}`;
+    box.innerHTML = `
+      <div class="overlay-toolbar">
+        <button id="tbCopy">Copy</button><span class="sep"></span><button id="tbAll">Select all</button>
+      </div>
+      <div>${highlighted}</div>
+    `;
+    box.querySelector('#tbCopy').onclick = () => toast('Selection copied');
+    box.querySelector('#tbAll').onclick = () => toast('All text selected');
+    panelContent.appendChild(box);
+
+    const foot = document.createElement('div');
+    foot.className = 'btn-row';
+    foot.innerHTML = `<button class="btn-pill" id="btnCopyAll">Copy all</button><button class="btn-pill primary" id="btnDoneSel">Done</button>`;
+    foot.querySelector('#btnCopyAll').onclick = () => toast('Full text copied');
+    foot.querySelector('#btnDoneSel').onclick = popRoute;
+    panelContent.appendChild(foot);
+  }
+
+  // ── Upgraded Inline Chats View (Gaps 5 & 6) ──
+  function renderChatsView() {
+    const hdr = document.createElement('div');
+    hdr.className = 'panel-header';
+    hdr.innerHTML = `
+      <button class="ib sm" id="btnBack">‹</button>
+      <div class="center-title">Chats</div>
+      <button class="ib sm" id="btnSettings" title="Assistant settings">⚙</button>
+    `;
+    hdr.querySelector('#btnBack').onclick = popRoute;
+    hdr.querySelector('#btnSettings').onclick = () => toast('Opening Assistant Settings…');
+    panelContent.appendChild(hdr);
+
+    // Workspace/Home place row
+    const place = document.createElement('div');
+    place.className = 'place-row';
+    place.innerHTML = `
+      <button class="place-pill" id="btnPlace">📁 ${state.chatsPlace} ▾</button>
+      <span style="font:400 12px system-ui;color:var(--text-muted);padding-right:6px;">${state.sessions.length} chats</span>
+    `;
+    place.querySelector('#btnPlace').onclick = () => {
+      state.chatsPlace = state.chatsPlace === 'iCode' ? 'Home (~)' : 'iCode';
+      render();
+    };
+    panelContent.appendChild(place);
+
+    // Search input (Gap 6)
+    const search = document.createElement('div');
+    search.className = 'search-pill';
+    search.innerHTML = `
+      <span style="color:var(--text-muted)">⌕</span>
+      <input id="chatSearchInp" placeholder="Search chats…" value="${state.chatsQuery.replace(/"/g, '&quot;')}">
+      ${state.chatsQuery ? '<button class="ib sm" id="clearSearch" style="width:26px;height:26px;">✕</button>' : ''}
+    `;
+    const sinp = search.querySelector('#chatSearchInp');
+    sinp.addEventListener('input', (e) => {
+      state.chatsQuery = e.target.value;
+      render();
+      const el = document.getElementById('chatSearchInp');
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    });
+    search.querySelector('#clearSearch')?.addEventListener('click', () => { state.chatsQuery = ''; render(); });
+    panelContent.appendChild(search);
+
+    // Filtered list
+    const q = state.chatsQuery.trim().toLowerCase();
+    const shown = state.sessions.filter(s => !q || s.title.toLowerCase().includes(q));
+    const listWrap = document.createElement('div');
+    listWrap.className = 'chat-scroll';
+    listWrap.style.maxHeight = '310px';
+
+    if (shown.length === 0) {
+      listWrap.innerHTML = `<div style="text-align:center;padding:24px 12px;color:var(--text-muted);font:400 13.5px system-ui;">No chats match “${state.chatsQuery}”</div>`;
+    } else {
+      ['TODAY', 'EARLIER'].forEach(group => {
+        const items = shown.filter(s => s.group === group);
+        if (!items.length) return;
+        const lbl = document.createElement('div');
+        lbl.className = 'chat-sec-lbl';
+        lbl.textContent = group;
+        listWrap.appendChild(lbl);
+
+        items.forEach(s => {
+          if (state.renamingSessionId === s.id) {
+            const rr = document.createElement('div');
+            rr.className = 'rename-row';
+            rr.innerHTML = `
+              <input id="renameInp" value="${state.renameDraft.replace(/"/g, '&quot;')}">
+              <button class="mini-chip" id="saveRename" style="border-color:var(--accent);color:var(--accent);">Save</button>
+              <button class="ib sm" id="cancelRename" style="width:28px;height:28px;">✕</button>
+            `;
+            const rinp = rr.querySelector('#renameInp');
+            rinp.oninput = (e) => { state.renameDraft = e.target.value; };
+            const commit = () => {
+              const clean = state.renameDraft.trim();
+              if (clean) { s.title = clean; toast('Chat renamed'); }
+              state.renamingSessionId = null;
+              render();
+            };
+            rinp.onkeydown = (e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { state.renamingSessionId = null; render(); } };
+            rr.querySelector('#saveRename').onclick = commit;
+            rr.querySelector('#cancelRename').onclick = () => { state.renamingSessionId = null; render(); };
+            listWrap.appendChild(rr);
+            setTimeout(() => rinp.focus(), 20);
+          } else {
+            const row = document.createElement('div');
+            row.className = 'chat-item holdable' + (s.active ? ' selected' : '');
+            row.innerHTML = `
+              <div class="c-body">
+                <div class="c-title">${s.title}</div>
+                <div class="c-sub">${s.working ? '<span class="working-dot"></span><span style="color:var(--accent)">Working</span> · ' : ''}${s.time}</div>
+              </div>
+              <button class="ib sm" data-more title="Chat options">⋯</button>
+              <div class="hold-progress"><i></i></div>
+            `;
+            row.querySelector('[data-more]').onclick = (e) => {
+              e.stopPropagation();
+              pushRoute({ type: 'rowMenu', kind: 'chat', target: s });
+            };
+            attachHold(row, {
+              onTap: () => {
+                state.sessions.forEach(x => x.active = x.id === s.id);
+                toast(`Opened “${s.title}”`);
+                popRoute();
+              },
+              onHold: () => pushRoute({ type: 'rowMenu', kind: 'chat', target: s }),
+            });
+            listWrap.appendChild(row);
+          }
+        });
+      });
+    }
+    panelContent.appendChild(listWrap);
+
+    // Pinned "+ New chat" pill (matches existing PhonePanelChats.kt)
+    const newBtn = document.createElement('button');
+    newBtn.className = 'btn-pill';
+    newBtn.style.cssText = 'flex:none;height:46px;border:0;background:var(--tint-bubble);';
+    newBtn.textContent = '+ New chat';
+    newBtn.onclick = () => { toast('New chat started'); resetToChat(); };
+    panelContent.appendChild(newBtn);
+  }
+
+  // ── Quick Trigger Buttons & Handle ──
+  document.getElementById('handleWrap').addEventListener('click', () => { state.tall = !state.tall; render(); });
+  document.getElementById('handleWrap').addEventListener('dblclick', closePanel);
+  closedBubble.addEventListener('click', () => { state.closed = false; render(); });
+
+  document.querySelectorAll('[data-jump]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-jump]').forEach(b => b.classList.toggle('active', b === btn));
+      const j = btn.dataset.jump;
+      state.closed = false;
+      state.showClarif = false;
+      if (j === 'chat') { resetToChat(); }
+      else if (j === 'userMenu') {
+        const u = state.messages.find(m => m.kind === 'user' && m.unanswered) || state.messages.find(m => m.kind === 'user');
+        state.routeStack = [{ type: 'chat' }, { type: 'rowMenu', kind: 'user', target: u }];
+        render();
+      } else if (j === 'answerMenu') {
+        const a = state.messages.find(m => m.kind === 'answer');
+        state.routeStack = [{ type: 'chat' }, { type: 'rowMenu', kind: 'answer', target: a, isLatest: true }];
+        render();
+      } else if (j === 'stepsRun') {
+        const st = state.messages.find(m => m.kind === 'steps');
+        state.routeStack = [{ type: 'chat' }, { type: 'stepsRun', entry: st }];
+        render();
+      } else if (j === 'stepDetail') {
+        const st = state.messages.find(m => m.kind === 'steps');
+        state.routeStack = [{ type: 'chat' }, { type: 'stepsRun', entry: st }, { type: 'stepDetail', step: st.steps[2] }];
+        render();
+      } else if (j === 'fileStepMenu') {
+        const st = state.messages.find(m => m.kind === 'steps');
+        state.routeStack = [{ type: 'chat' }, { type: 'stepsRun', entry: st }, { type: 'rowMenu', kind: 'fileStep', target: st.steps[1] }];
+        render();
+      } else if (j === 'selectText') {
+        const a = state.messages.find(m => m.kind === 'answer');
+        state.routeStack = [{ type: 'chat' }, { type: 'selectText', title: 'Select text', subtitle: 'Assistant reply', text: a.text.replace(/<[^>]+>/g, '') }];
+        render();
+      } else if (j === 'chats') {
+        state.routeStack = [{ type: 'chat' }, { type: 'chats' }];
+        render();
+      } else if (j === 'clarification') {
+        state.showClarif = true; state.clarifIdx = 0;
+        state.routeStack = [{ type: 'chat' }];
+        render();
+      } else if (j === 'simulateClose') {
+        if (!state.draft) state.draft = 'Draft preserved across panel close / process death';
+        closePanel();
+        toast('Panel closed — tap bubble to see deterministic return to Chat');
+      }
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

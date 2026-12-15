@@ -8,11 +8,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +28,8 @@ import dev.icode.mobile.designsystem.IcodeChoiceRow
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeListRow
+import dev.icode.mobile.designsystem.IcodeMenuAction
+import dev.icode.mobile.designsystem.IcodeOverflowMenu
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextField
@@ -57,6 +60,8 @@ import dev.icode.mobile.ui.LocalICodeGateway
 internal fun AssistantChatsSheet(state: AssistantState, modifier: Modifier, onClose: () -> Unit, shares: Boolean = true) {
     val gateway = LocalICodeGateway.current
     var query by rememberSaveable { mutableStateOf("") }
+    var renaming by remember { mutableStateOf<AssistantSession?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<AssistantSession?>(null) }
     val shown = state.sessions.filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
     IcodeBottomSheet(
@@ -88,28 +93,31 @@ internal fun AssistantChatsSheet(state: AssistantState, modifier: Modifier, onCl
                     onClose()
                 },
                 trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (shares) {
-                            IconButton(onClick = { gateway.dispatch(ICodeIntent.ExportAssistantSession(session.id)) }, enabled = !working) {
-                                Icon(
-                                    Icons.Outlined.Share,
-                                    contentDescription = "Share ${session.title}",
-                                    tint = if (working) IcodeColors.TextMuted else IcodeColors.TextSecondary,
-                                    modifier = Modifier.size(IcodeSizes.IconMd),
-                                )
-                            }
-                        }
-                        IconButton(onClick = { deleting = session }, enabled = !working) {
-                            Icon(
-                                Icons.Outlined.DeleteOutline,
-                                contentDescription = "Delete ${session.title}",
-                                tint = if (working) IcodeColors.TextMuted else IcodeColors.TextSecondary,
-                                modifier = Modifier.size(IcodeSizes.IconMd),
-                            )
-                        }
-                    }
+                    IcodeOverflowMenu(
+                        contentDescription = "Options for ${session.title}",
+                        actions = listOfNotNull(
+                            IcodeMenuAction("Rename", Icons.Outlined.Edit, { renaming = session; renameDraft = session.title }),
+                            IcodeMenuAction("Duplicate", Icons.Outlined.FileCopy, { gateway.dispatch(ICodeIntent.DuplicateAssistantSession(session.id)); onClose() }),
+                            IcodeMenuAction("Share", Icons.Outlined.Share, { gateway.dispatch(ICodeIntent.ExportAssistantSession(session.id)) }, enabled = !working).takeIf { shares },
+                            IcodeMenuAction("Delete", Icons.Outlined.DeleteOutline, { deleting = session }, enabled = !working, destructive = true, beginsGroup = true),
+                        ),
+                    )
                 },
             )
+        }
+    }
+    renaming?.let { session ->
+        IcodeConfirmSheet(
+            title = "Rename chat",
+            confirmLabel = "Save",
+            confirmEnabled = renameDraft.isNotBlank(),
+            onConfirm = {
+                gateway.dispatch(ICodeIntent.RenameAssistantSession(session.id, renameDraft.trim()))
+                renaming = null
+            },
+            onDismiss = { renaming = null },
+        ) {
+            IcodeTextField(renameDraft, { renameDraft = it }, Modifier.fillMaxWidth(), placeholder = "Chat name")
         }
     }
     deleting?.let { session ->

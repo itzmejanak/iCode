@@ -29,6 +29,7 @@ import dev.icode.mobile.data.settings.AndroidWorkspacePreferencesRepository
 import dev.icode.mobile.data.workspace.ICodeProcess
 import dev.icode.mobile.designsystem.IcodeTheme
 import dev.icode.mobile.designsystem.PaletteKind
+import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
@@ -38,7 +39,9 @@ import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.SharedFiles
 import dev.icode.mobile.ui.appearancePalette
+import dev.icode.mobile.ui.copyText
 import dev.icode.mobile.ui.systemDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -125,6 +128,16 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
                 preferences = prefs
                 control.update(next)
                 show()
+            }
+        }
+        // Handle ShareChat from the floating Chats drawer while iCode itself is in the background.
+        scope.launch {
+            gateway.effects.collect { effect ->
+                if (effect is ICodeEffect.ShareChat && !onScreen) {
+                    control.close()
+                    val shared = runCatching { SharedFiles.shareText(service, effect.title, effect.text) }.isSuccess
+                    if (!shared) copyText(service, effect.title, effect.text, "Transcript copied", gateway::dispatch)
+                }
             }
         }
         // The Done note shows for a moment, then the bubble alone again.

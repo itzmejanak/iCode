@@ -57,15 +57,37 @@ internal class AssistantChats(
     }
 
     /**
-     * Takes back [session]'s last message, unanswered and without files, for the user to edit, as the
-     * chat is kept: a chat left empty goes, as an empty one is never kept. Null when there is none.
+     * Takes back [session]'s last message when unanswered (including ones with attachments — the
+     * caller re-hydrates files before taking back), removing an emptied chat. Null when none.
      */
     fun takeBack(workspace: String?, session: String): AssistantMessage.User? = synchronized(lock) {
-        val last = of(workspace, session).messages.lastOrNull() as? AssistantMessage.User
-        if (last == null || last.attachments.isNotEmpty()) return@synchronized null
+        val last = of(workspace, session).messages.lastOrNull() as? AssistantMessage.User ?: return@synchronized null
         withdraw(workspace, session)
         if (of(workspace, session).messages.isEmpty()) delete(workspace, session) else change(workspace, session) { it }
         last
+    }
+
+    /** Removes the user message (and its turn slice) keyed by [entryKey], deleting the chat if emptied. */
+    fun deleteMessage(workspace: String?, session: String, entryKey: String): Boolean = synchronized(lock) {
+        val index = AssistantRules.messageIndexOf(entryKey) ?: return@synchronized false
+        val chat = of(workspace, session)
+        val remaining = AssistantRules.removeUserTurn(chat.messages, index) ?: return@synchronized false
+        if (remaining.isEmpty()) {
+            delete(workspace, session)
+        } else {
+            loaded[Key(workspace, session)] = chat.copy(messages = remaining, contextTokens = null)
+            runCatching { store.save(workspace, session, loaded[Key(workspace, session)]!!, clock()) }.onFailure { warn("save", it) }
+        }
+        true
+    }
+
+    fun rename(workspace: String?, session: String, title: String): AssistantSession? = synchronized(lock) {
+        runCatching { store.rename(workspace, session, title) }.onFailure { warn("rename", it) }.getOrNull()
+    }
+
+    fun duplicate(workspace: String?, sourceSession: String): AssistantSession? = synchronized(lock) {
+        val copyId = newSession()
+        runCatching { store.duplicate(workspace, sourceSession, copyId, clock()) }.onFailure { warn("duplicate", it) }.getOrNull()
     }
 
     /** One call's result: with the others of its reply, which are right after it. */

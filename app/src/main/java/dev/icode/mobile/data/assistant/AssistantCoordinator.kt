@@ -102,6 +102,8 @@ internal class AssistantCoordinator(
             }
             is ICodeIntent.OpenAssistantSession -> if (page.current.opened) page.display(page.current.workspace, intent.id)
             is ICodeIntent.DeleteAssistantSession -> delete(intent.id)
+            is ICodeIntent.RenameAssistantSession -> rename(intent.id, intent.title)
+            is ICodeIntent.DuplicateAssistantSession -> duplicate(intent.id)
             is ICodeIntent.ExportAssistantSession -> export(intent.id)
             ICodeIntent.NewAssistantChat -> page.display(here(), null)
             is ICodeIntent.SendAssistantMessage -> send(intent.text, intent.attachments, intent.aloud)
@@ -113,6 +115,7 @@ internal class AssistantCoordinator(
             ICodeIntent.OpenAssistantTerminal -> openTerminal()
             ICodeIntent.RetryAssistantMessage -> retry()
             ICodeIntent.TakeBackAssistantMessage -> takeBack()
+            is ICodeIntent.DeleteAssistantMessage -> deleteMessage(intent.entryKey)
             is ICodeIntent.ChooseAssistantModel -> settings.choose(AssistantChoice(intent.provider, intent.model))
             is ICodeIntent.ChooseAssistantEffort -> settings.remember { providers.chooseEffort(intent.effort) }
             is ICodeIntent.ChooseAssistantMode -> settings.remember { providers.chooseMode(intent.mode) }
@@ -225,6 +228,25 @@ internal class AssistantCoordinator(
         chats.delete(workspace, session)
         scope.launch { forget(workspace, session) }
         if (page.current.session == session) page.display(workspace, null) else page.listed(workspace)
+    }
+
+    private fun rename(session: String, title: String) {
+        if (page.current.opened && chats.rename(page.current.workspace, session, title) != null) page.listed(page.current.workspace)
+    }
+
+    private fun duplicate(session: String) {
+        if (!page.current.opened) return
+        val workspace = page.current.workspace
+        chats.duplicate(workspace, session)?.let { page.display(workspace, it.id) }
+    }
+
+    private fun deleteMessage(entryKey: String) {
+        val session = page.current.session?.takeIf { page.current.opened && turns.running == null } ?: return
+        val workspace = page.current.workspace
+        if (!chats.deleteMessage(workspace, session, entryKey)) return
+        page.state { it.copy(failure = null) }
+        if (chats.of(workspace, session).messages.isEmpty()) page.display(workspace, null) else page.refresh(workspace, session)
+        page.listed(workspace)
     }
 
     /** One chat, shared as its transcript: the user's words, the answers, the steps and their output. */

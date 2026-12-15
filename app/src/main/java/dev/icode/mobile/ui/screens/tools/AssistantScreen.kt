@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeMenuAction
 import dev.icode.mobile.designsystem.IcodeOverflowMenu
@@ -40,6 +41,7 @@ import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.phone.rehydrateAttachments
 
 /**
  * What is drawn over the chat: its history, the model picker, what to attach, the processes it
@@ -56,6 +58,7 @@ internal enum class AssistantSheet { Chats, Models, Attach, Processes, Entry, Ac
  */
 @Composable
 fun AssistantScreen(actions: NavigationActions) {
+    val context = LocalContext.current
     val gateway = LocalICodeGateway.current
     val snapshot = LocalICodeSnapshot.current
     val state = snapshot.assistant
@@ -179,9 +182,10 @@ fun AssistantScreen(actions: NavigationActions) {
                     }
                     AssistantSheet.Actions -> entry?.let {
                         AssistantActionsSheet(it, modifier, close, onDiff) { said ->
+                            val restored = rehydrateAttachments(context, state.workspace, said.attachments)
                             draft = said.text
-                            // The last message, whose turn failed: taken back, so what is sent replaces it.
-                            if (AssistantRules.unanswered(state) == said.key && said.attachments.isEmpty()) {
+                            attached = restored
+                            if (AssistantRules.unanswered(state) == said.key) {
                                 gateway.dispatch(ICodeIntent.TakeBackAssistantMessage)
                             }
                         }

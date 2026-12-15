@@ -108,7 +108,7 @@ class BackgroundWorkRulesTest {
         listOf(
             BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools,
             BackgroundPlace.Downloads, BackgroundPlace.Assistant, BackgroundPlace.Processes, BackgroundPlace.AssistantProviders,
-            BackgroundPlace.AssistantSettings, BackgroundPlace.Gpg,
+            BackgroundPlace.AssistantSettings, BackgroundPlace.Gpg, BackgroundPlace.Editor, BackgroundPlace.DiffView,
         ).forEach {
             assertEquals(it, BackgroundPlace.decode(it.encoded()))
         }

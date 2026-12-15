@@ -1,5 +1,7 @@
 package dev.icode.mobile.ui.phone
 
+import dev.icode.mobile.domain.phone.FloatingPanelRoute
+import dev.icode.mobile.domain.phone.PanelMenuTarget
 import dev.icode.mobile.domain.phone.PhoneFinish
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** State transitions of the 15-state floating assistant lifecycle. */
+/** State transitions of the floating assistant lifecycle and inline route stack. */
 class PhonePresenceTest {
     @Test fun `opening and dismissing sub-views follows stack order before closing panel`() {
         val presence = PhonePresence()
@@ -23,17 +25,41 @@ class PhonePresenceTest {
         assertFalse(presence.typing)
 
         presence.openModel()
-        assertTrue(presence.modelOpen)
+        assertEquals(FloatingPanelRoute.Model, presence.route)
         assertFalse(presence.addOpen)
 
         presence.openChats()
-        assertTrue(presence.chatsOpen)
-        assertFalse(presence.modelOpen)
+        assertEquals(FloatingPanelRoute.Chats, presence.route)
 
+        presence.openMenu(PanelMenuTarget.ChatSession("s1"))
+        presence.confirmDeleteKey = "chat:s1"
+        // Back unwinds confirm → row menu → Chats → Chat before closing panel.
         assertTrue(presence.dismissSubView())
-        assertFalse(presence.chatsOpen)
+        assertNull(presence.confirmDeleteKey)
+        assertTrue(presence.route is FloatingPanelRoute.RowMenu)
+        assertTrue(presence.dismissSubView())
+        assertEquals(FloatingPanelRoute.Chats, presence.route)
+        assertTrue(presence.dismissSubView())
+        assertEquals(FloatingPanelRoute.Chat, presence.route)
         assertFalse(presence.dismissSubView())
         assertTrue(presence.open)
+    }
+
+    @Test fun `closing panel resets ephemeral routes and search while preserving draft and tall state`() {
+        val presence = PhonePresence()
+        presence.opened()
+        presence.draft = "Keep this"
+        presence.tall = true
+        presence.openChats()
+        presence.chatsQuery = "filter"
+        presence.startInlineRename("s1", "Old")
+
+        presence.closed()
+        assertEquals(FloatingPanelRoute.Chat, presence.route)
+        assertEquals("", presence.chatsQuery)
+        assertNull(presence.renamingSessionId)
+        assertEquals("Keep this", presence.draft)
+        assertTrue(presence.tall)
     }
 
     @Test fun `hands-off run transitions through working, asking, looking in, and app done pill`() {

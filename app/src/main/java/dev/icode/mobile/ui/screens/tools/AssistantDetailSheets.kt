@@ -7,11 +7,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.Text
@@ -26,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import dev.icode.mobile.designsystem.IcodeActionSheet
 import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeMenuAction
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
@@ -94,21 +94,23 @@ internal fun AssistantActionsSheet(
     }
 }
 
-/** A message's sheet, which it heads: Copy, Edit, Retry when its turn failed, and Select text, its one page. */
+/** A message's sheet: Copy, Edit, Retry when unanswered, Select text, and Delete. */
 @Composable
 private fun MessageSheet(entry: AssistantEntry.Said, modifier: Modifier, onClose: () -> Unit, onEdit: (AssistantEntry.Said) -> Unit) {
     val context = LocalContext.current
     val gateway = LocalICodeGateway.current
-    val failed = AssistantRules.unanswered(LocalICodeSnapshot.current.assistant) == entry.key
+    val state = LocalICodeSnapshot.current.assistant
+    val failed = AssistantRules.unanswered(state) == entry.key
     val pages = rememberSheetPages<MessagePage>(entry.key)
     when (pages.current) {
         null -> IcodeActionSheet(
-            title = entry.text,
+            title = entry.text.ifBlank { "Attachment only" },
             actions = listOfNotNull(
                 IcodeMenuAction("Retry", Icons.Outlined.Refresh, { gateway.dispatch(ICodeIntent.RetryAssistantMessage) }).takeIf { failed },
                 IcodeMenuAction("Edit", Icons.Outlined.Edit, { onEdit(entry) }),
-                IcodeMenuAction("Copy", Icons.Outlined.ContentCopy, { copyText(context, "Message", entry.text, "Message copied", gateway::dispatch) }),
-                IcodeMenuAction("Select text", Icons.Outlined.SelectAll, { pages.open(MessagePage.SelectText) }, opensPage = true),
+                IcodeMenuAction("Copy", Icons.Outlined.ContentCopy, { copyText(context, "Message", entry.text, "Message copied", gateway::dispatch) }).takeIf { entry.text.isNotBlank() },
+                IcodeMenuAction("Select text", Icons.Outlined.SelectAll, { pages.open(MessagePage.SelectText) }, opensPage = true).takeIf { entry.text.isNotBlank() },
+                IcodeMenuAction("Delete", Icons.Outlined.DeleteOutline, { pages.open(MessagePage.Delete) }, enabled = !state.running, destructive = true, beginsGroup = true, opensPage = true),
             ),
             onClose = onClose,
             modifier = modifier,
@@ -116,24 +118,24 @@ private fun MessageSheet(entry: AssistantEntry.Said, modifier: Modifier, onClose
             leading = { SheetIcon(Icons.Outlined.ChatBubbleOutline, IcodeColors.Accent) },
         )
         MessagePage.SelectText -> AssistantTextSheet("Select text", null, entry.text, modifier, onClose, pages.back)
+        MessagePage.Delete -> IcodeConfirmSheet(
+            "Delete this message?",
+            if (failed) "Removes this unanswered message from the chat." else "Removes this message and its turn from this chat.",
+            "Delete",
+            { gateway.dispatch(ICodeIntent.DeleteAssistantMessage(entry.key)); onClose() },
+            { pages.back?.invoke() ?: onClose() },
+        )
     }
 }
 
-private enum class MessagePage { SelectText }
+private enum class MessagePage { SelectText, Delete }
 
 /** A step's file's sheet, titled with its name and the step: what [fileActions] offers. */
 @Composable
 private fun StepFileSheet(step: AssistantEntry.Step, modifier: Modifier, onClose: () -> Unit, onDiff: (GitChange) -> Unit) {
     val file = fileActions(step, onDiff) ?: return
     val name = step.call.file.orEmpty().substringAfterLast('/')
-    IcodeActionSheet(
-        title = name,
-        actions = file.all,
-        onClose = onClose,
-        modifier = modifier,
-        detail = step.call.summary,
-        leading = { SheetIcon(name, folder = false, step.call.file) },
-    )
+    IcodeActionSheet(name, file.all, onClose, modifier, detail = step.call.summary) { SheetIcon(name, folder = false, step.call.file) }
 }
 
 /**

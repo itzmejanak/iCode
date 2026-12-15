@@ -101,7 +101,7 @@ private fun SaidRow(entry: AssistantEntry.Said, onHold: () -> Unit) {
         IcodeCard(
             Modifier.fillMaxWidth(SAID_WIDTH),
             elevated = true,
-            onLongClick = onHold.takeIf { written },
+            onLongClick = onHold,
             onLongClickLabel = "Options for this message",
             tab = if (written && files.isNotEmpty()) ({ SaidFiles(files) }) else null,
         ) {

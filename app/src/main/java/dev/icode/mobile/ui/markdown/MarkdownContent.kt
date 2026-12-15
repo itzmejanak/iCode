@@ -111,7 +111,7 @@ fun MarkdownPreview(text: String, place: MarkdownPlace?, fontSizeSp: Int, modifi
  * is new each time ([MarkdownStream]); once whole it is read once, and kept for when it is scrolled back to.
  */
 @Composable
-fun MarkdownAnswer(text: String, streaming: Boolean, place: MarkdownPlace?, modifier: Modifier = Modifier) {
+fun MarkdownAnswer(text: String, streaming: Boolean, place: MarkdownPlace?, modifier: Modifier = Modifier, selectable: Boolean = true) {
     val document = if (streaming) streamedAnswer(text) else remember(text) { wholeAnswer(text) }
     val type = markdownType(IcodeType.Body.scaledBy(LocalCodeTextScale.current))
     val requesters = remember { mutableMapOf<Int, BringIntoViewRequester>() }
@@ -119,12 +119,13 @@ fun MarkdownAnswer(text: String, streaming: Boolean, place: MarkdownPlace?, modi
     val context = rememberContext(place, remoteImages = false) { index -> scope.launch { requesters[index]?.bringIntoView() } }
     SideEffect { context.document = document }
     fun Modifier.revealable(index: Int) = bringIntoViewRequester(requesters.getOrPut(index) { BringIntoViewRequester() })
-    SelectionContainer(modifier) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(type.gap)) {
+    val body: @Composable (Modifier) -> Unit = { target ->
+        Column(target.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(type.gap)) {
             document.blocks.forEachIndexed { index, block -> MarkdownBlockView(block, context, type, Modifier.revealable(index)) }
             if (document.footnotes.isNotEmpty()) MarkdownFootnotes(document.footnotes, context, type, Modifier.revealable(document.blocks.size))
         }
     }
+    if (selectable) SelectionContainer(modifier) { body(Modifier) } else body(modifier)
 }
 
 @Composable

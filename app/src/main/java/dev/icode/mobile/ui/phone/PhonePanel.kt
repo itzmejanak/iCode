@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,11 +46,14 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.domain.AiIconResolver
+import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantStepRules
+import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.AiIcon
@@ -66,6 +68,7 @@ internal class PanelActions(
     val dispatch: (ICodeIntent) -> Unit,
     val send: (String) -> Unit,
     val retry: () -> Unit,
+    val editMessage: (AssistantEntry.Said) -> Unit,
     val listen: () -> Unit,
     val type: () -> Unit,
     val talk: () -> Unit,
@@ -76,18 +79,16 @@ internal class PanelActions(
     val openModel: () -> Unit,
     val openChats: () -> Unit,
     val openInICode: () -> Unit,
+    val openFileInEditor: (String) -> Unit,
+    val openDiffInICode: (GitChange) -> Unit,
+    val openTerminalSession: (String) -> Unit,
     val providers: () -> Unit,
     val settings: () -> Unit,
+    val persistDraft: () -> Unit,
     val pickers: AssistantPickers,
 )
 
-/**
- * Root composable for the floating panel's overlay window:
- * - Open: full-width bottom sheet (States 2–9, 12, 14–15), including inline Add/Model/Chats views
- * - Asking: compact bottom approval/question card (State 11)
- * - Done: compact centered Done pill (State 13)
- * - Working: handled beside the bubble (State 10)
- */
+/** Root composable for the floating panel's overlay window. */
 @Composable
 internal fun PhonePanelWindow(view: PanelView, actions: PanelActions) {
     when (view.surface) {
@@ -106,32 +107,32 @@ private fun Panel(view: PanelView, actions: PanelActions) {
     val rows = remember(state.messages, state.turn?.live, state.runningHere, state.approval?.call?.id, state.clarification?.call?.id) {
         AssistantStepRules.rows(AssistantRules.entries(state))
     }
-    var tall by remember { mutableStateOf(false) }
+    val route = presence.route
+    val inSubRoute = route != FloatingPanelRoute.Chat
     val hasChat = rows.isNotEmpty() || state.failure != null || state.runningHere
     val lookingWhileWorking = presence.looking && view.overlay.working
-    val inPicker = presence.modelOpen || presence.chatsOpen
-    val expandable = hasChat || (presence.chatsOpen && state.sessions.isNotEmpty())
-    val maxChatHeight = (LocalConfiguration.current.screenHeightDp * if (tall) TALL else SHORT).dp
-    val showSuggestions = !hasChat && !inPicker && !presence.addOpen &&
+    val expandable = hasChat || inSubRoute
+    val maxChatHeight = (LocalConfiguration.current.screenHeightDp * if (presence.tall) TALL else SHORT).dp
+    val showSuggestions = !hasChat && !inSubRoute && !presence.addOpen &&
         !presence.typing && presence.draft.isEmpty() && presence.attached.isEmpty()
 
     val sheetAlpha = when {
-        inPicker || lookingWhileWorking || state.failure != null -> PhonePanelTokens.PANEL_DENSE_ALPHA
+        inSubRoute || lookingWhileWorking || state.failure != null -> PhonePanelTokens.PANEL_DENSE_ALPHA
         hasChat || presence.addOpen -> PhonePanelTokens.PANEL_CONTENT_ALPHA
         else -> PhonePanelTokens.PANEL_ALPHA
     }
-    val horizontalPad = if (inPicker) 12.dp else 16.dp
-    val verticalGap = when {
-        inPicker -> 12.dp
-        hasChat -> 16.dp
-        else -> 14.dp
-    }
+    val horizontalPad = if (inSubRoute) 12.dp else 16.dp
+    val verticalGap = if (inSubRoute) 12.dp else if (hasChat) 14.dp else 14.dp
     val freshVoiceProblem = voice.heard
         ?.takeIf { it.from == VoiceFrom.Bubble && it.id > presence.voiceProblemSeenId }
         ?.problem
         ?.takeUnless { presence.typing || it.equals("Nothing was heard", ignoreCase = true) }
     val attachmentProblem = remember(presence.attached, state.settings.model) {
         AssistantRules.attachmentProblem(presence.attached.map { it.kind }, state.settings.model)
+    }
+    val setTall = { value: Boolean ->
+        presence.tall = value
+        actions.persistDraft()
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -146,51 +147,62 @@ private fun Panel(view: PanelView, actions: PanelActions) {
                 .padding(start = horizontalPad, end = horizontalPad, top = 8.dp, bottom = if (presence.typing) 14.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(verticalGap),
         ) {
-            Handle(expandable, onToggle = { tall = !tall }, onUp = { if (expandable) tall = true }, onDown = { if (expandable && tall) tall = false else actions.close() })
+            Handle(
+                expandable = expandable,
+                onToggle = { setTall(!presence.tall) },
+                onUp = { if (expandable) setTall(true) },
+                onDown = { if (expandable && presence.tall) setTall(false) else actions.close() },
+            )
 
-            when {
-                presence.modelOpen -> InlineModelPicker(state, actions) { presence.modelOpen = false }
-                presence.chatsOpen -> InlineChatsPicker(
-                    state = state,
-                    activeWorkspaceLocation = view.snapshot.activeWorkspaceLocation,
-                    actions = actions,
-                    maxListHeight = maxChatHeight,
-                    modifier = Modifier.weight(1f, fill = false),
-                    onBack = { presence.chatsOpen = false },
-                )
-                else -> {
-                    Header(state, canNewChat = (state.session != null || hasChat) && !view.overlay.working, actions.openChats, actions.openModel) {
-                        presence.addOpen = false
-                        actions.dispatch(ICodeIntent.NewAssistantChat)
+            if (inSubRoute) {
+                InlineSubRouteContent(route, view, rows, maxChatHeight, actions, Modifier.weight(1f, fill = false))
+            } else {
+                Header(state, canNewChat = (state.session != null || hasChat) && !view.overlay.working, actions.openChats, actions.openModel) {
+                    presence.addOpen = false
+                    actions.dispatch(ICodeIntent.NewAssistantChat)
+                }
+
+                if (hasChat) {
+                    FloatingChatBody(
+                        state = state,
+                        voice = voice,
+                        mcpQuestion = view.snapshot.mcp.question,
+                        rows = rows,
+                        lookingWhileWorking = lookingWhileWorking,
+                        presence = presence,
+                        actions = actions,
+                        modifier = Modifier.weight(1f, fill = false).heightIn(max = maxChatHeight),
+                    )
+                }
+
+                presence.editingLabel?.let { label ->
+                    EditingBanner(label) {
+                        presence.clearEditBanner()
+                        presence.draft = ""
+                        presence.attached = emptyList()
+                        actions.persistDraft()
                     }
+                }
 
-                    if (hasChat) {
-                        FloatingChatBody(
-                            state,
-                            voice,
-                            view.snapshot.mcp.question,
-                            rows,
-                            lookingWhileWorking,
-                            actions,
-                            Modifier.weight(1f, fill = false).heightIn(max = maxChatHeight),
-                        )
-                    }
-
-                    if (presence.attached.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
-                            presence.attached.forEach { file -> AttachedFile(file) { presence.attached -= file } }
+                if (presence.attached.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
+                        presence.attached.forEach { file ->
+                            AttachedFile(file) {
+                                presence.attached -= file
+                                actions.persistDraft()
+                            }
                         }
                     }
-
-                    val inlineHint = attachmentProblem ?: freshVoiceProblem
-                    if (inlineHint != null && !lookingWhileWorking) {
-                        Text(inlineHint, style = floatingText(13f, color = IcodeColors.Amber), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-                    }
-
-                    PhonePanelInput(view, actions)
-
-                    if (presence.addOpen) InlineAddTray(state, actions) { presence.addOpen = false }
                 }
+
+                val inlineHint = attachmentProblem ?: freshVoiceProblem
+                if (inlineHint != null && !lookingWhileWorking) {
+                    Text(inlineHint, style = floatingText(13f, color = IcodeColors.Amber), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+                }
+
+                PhonePanelInput(view, actions)
+
+                if (presence.addOpen) InlineAddTray(state, actions) { presence.addOpen = false }
             }
         }
     }
@@ -219,7 +231,6 @@ private fun Handle(expandable: Boolean, onToggle: () -> Unit, onUp: () -> Unit, 
     }
 }
 
-/** Clean 3-slot header: Chats (left), Model pill with brand icon (center), New chat (right). */
 @Composable
 private fun Header(state: AssistantState, canNewChat: Boolean, onChats: () -> Unit, onModels: () -> Unit, onNewChat: () -> Unit) {
     val modelName = state.settings.model?.id ?: "Choose model"
@@ -246,7 +257,6 @@ private fun Header(state: AssistantState, canNewChat: Boolean, onChats: () -> Un
     }
 }
 
-/** State 2: Floating suggestion chips above the panel on a fresh chat. */
 @Composable
 private fun Suggestions(state: AssistantState, actions: PanelActions) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
