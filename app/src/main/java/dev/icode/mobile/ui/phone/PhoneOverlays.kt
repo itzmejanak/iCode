@@ -34,6 +34,7 @@ import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.WorkspacePreferences
+import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
@@ -169,7 +170,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     }
 
     override suspend fun hideForCapture() = withContext(Dispatchers.Main) {
-        cursor.hideForCapture()
+        cursor.setCaptureHidden(true)
         glow.capture(hidden = true)
         listOf(bubbleWindow, panelWindow).forEach { it.visibility = View.INVISIBLE }
         delay(FRAME_MILLIS)
@@ -178,15 +179,17 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     override suspend fun showAfterCapture() = withContext(Dispatchers.Main) {
         glow.capture(hidden = false)
         listOf(bubbleWindow, panelWindow).forEach { it.visibility = View.VISIBLE }
-        cursor.showAfterCapture()
+        cursor.setCaptureHidden(false)
     }
 
-    override suspend fun <T> withTouchPassthrough(block: suspend () -> T): T {
-        if (!bubbleOut) return block()
-        withContext(Dispatchers.Main) {
+    override suspend fun <T> withTouchPassthrough(hit: PhoneBounds?, block: suspend () -> T): T {
+        val needsPassthrough = withContext(Dispatchers.Main.immediate) {
+            if (!bubbleOut || !place.intersectsBubble(hit)) return@withContext false
             place.setTouchPassthrough(true)
             delay(TOUCH_FRAME_MILLIS)
+            true
         }
+        if (!needsPassthrough) return block()
         return try {
             block()
         } finally {
@@ -280,8 +283,8 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     }
 
     private companion object {
-        const val FRAME_MILLIS = 50L
-        const val TOUCH_FRAME_MILLIS = 18L
+        const val FRAME_MILLIS = 24L
+        const val TOUCH_FRAME_MILLIS = 16L
         const val NOTE_MILLIS = 5_000L
         const val PLACE_PREFERENCES = "phone_bubble"
     }

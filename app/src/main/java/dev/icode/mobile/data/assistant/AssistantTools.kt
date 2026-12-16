@@ -12,8 +12,8 @@ import dev.icode.mobile.domain.McpRules
  * among them (docs/assistant-and-mcp.md) — then its MCP servers'.
  */
 internal interface AssistantTools {
-    /** The tools a chat in [place] is offered on [step] in [mode], and what their servers tell the model. */
-    suspend fun of(place: AssistantWorkspace, chat: String, step: AssistantStep, mode: AssistantMode): Offered
+    /** The tools a chat in [place] is offered on [step] in [mode], and what their servers/phone tell the model. */
+    suspend fun of(place: AssistantWorkspace, chat: String, step: AssistantStep, mode: AssistantMode, aloud: Boolean = false): Offered
 
     /** The turn that asked ended: a server's question still waiting goes, and its servers idle from now. */
     fun done()
@@ -27,11 +27,16 @@ internal interface AssistantTools {
             mode == AssistantMode.Code || mode == AssistantMode.Orchestrator || tool.kind == AssistantToolKind.Read
 
         /** [own], iCode's tools, first; then [mcp]'s servers', in what room is left ([McpRules.MAX_TOOLS]). */
-        fun of(own: (AssistantWorkspace, String, AssistantStep) -> List<AssistantTool>, mcp: McpServers?): AssistantTools = object : AssistantTools {
-            override suspend fun of(place: AssistantWorkspace, chat: String, step: AssistantStep, mode: AssistantMode): Offered {
+        fun of(
+            own: (AssistantWorkspace, String, AssistantStep) -> List<AssistantTool>,
+            mcp: McpServers?,
+            phoneSnapshot: suspend () -> String = { "" },
+        ): AssistantTools = object : AssistantTools {
+            override suspend fun of(place: AssistantWorkspace, chat: String, step: AssistantStep, mode: AssistantMode, aloud: Boolean): Offered {
                 val mine = (own(place, chat, step) + mcp?.let { mcpServerTools(place.place, it) }.orEmpty()).filter { offers(mode, it) }
                 val theirs = mcp?.offer(place.place, step, mine.map { it.name }.toSet(), McpRules.MAX_TOOLS - mine.size) { offers(mode, it) }
-                return Offered(mine + theirs?.tools.orEmpty(), theirs?.instructions.orEmpty())
+                val liveScreen = if (aloud && mine.any { it.name.startsWith("phone_") }) phoneSnapshot() else ""
+                return Offered(mine + theirs?.tools.orEmpty(), theirs?.instructions.orEmpty() + liveScreen)
             }
 
             override fun done() {

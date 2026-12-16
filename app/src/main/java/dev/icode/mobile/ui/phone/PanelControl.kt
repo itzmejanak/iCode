@@ -148,6 +148,7 @@ internal class PanelControl(
     suspend fun clearScreen() {
         snapshotFlow { presence.looking }.first { !it }
         val shown = presence.open
+        if (!shown && presence.handsOff) return
         if (shown) cancelListeningIfActive()
         host.persistState()
         presence.cleared()

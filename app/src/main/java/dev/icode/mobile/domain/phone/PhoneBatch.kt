@@ -1,0 +1,41 @@
+package dev.icode.mobile.domain.phone
+
+/**
+ * Pure domain models for adaptive local phone execution batches (docs/voice-and-phone-control.md):
+ * allows filling multiple visible fields or running short predictable sequences locally while
+ * returning exact per-step traces and aborting immediately on unexpected UI/dialog changes.
+ */
+data class PhoneFieldEntry(
+    val element: Int,
+    val text: String,
+    val replace: Boolean = true,
+)
+
+/** One step inside an adaptive guarded micro-sequence (`phone_actions`). */
+sealed interface PhoneStep {
+    data class Tap(val element: Int, val hold: Boolean = false, val doubleTap: Boolean = false) : PhoneStep
+    data class Type(val element: Int, val text: String, val replace: Boolean = true, val submit: Boolean = false) : PhoneStep
+    data class Scroll(val direction: PhoneDirection, val element: Int? = null) : PhoneStep
+    data class Key(val key: PhoneKey) : PhoneStep
+    data class Wait(val seconds: Int) : PhoneStep
+}
+
+/** Structured outcome of a local `phone_fill` or `phone_actions` run. */
+data class PhoneBatchReport(
+    val completed: Int,
+    val total: Int,
+    val steps: List<String>,
+    val stoppedReason: String? = null,
+) {
+    val aborted: Boolean get() = stoppedReason != null
+
+    /** Concise human/model-readable execution trace returned above the settled live screen. */
+    fun format(): String = buildString {
+        append("Completed $completed/$total steps")
+        if (stoppedReason != null) append(" (stopped early: $stoppedReason)")
+        if (steps.isNotEmpty()) {
+            append(':')
+            steps.forEach { append('\n').append("- ").append(it) }
+        }
+    }
+}

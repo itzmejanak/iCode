@@ -26,6 +26,14 @@ internal object PhoneSummaries {
                 ) + (named ?: "the picture at (${arguments.optInt("x")}, ${arguments.optInt("y")})")
             "phone_type" -> "Type “${arguments.optString("text").take(TEXT)}” into ${named ?: "the focused field"}" +
                 if (arguments.optBoolean("submit")) " and submit" else ""
+            "phone_fill" -> {
+                val n = arguments.optJSONArray("fields")?.length() ?: 0
+                "Fill $n ${if (n == 1) "field" else "fields"}" + if (arguments.has("tap_after")) " and submit" else ""
+            }
+            "phone_actions" -> {
+                val n = arguments.optJSONArray("steps")?.length() ?: 0
+                "Run $n phone ${if (n == 1) "action" else "actions"}"
+            }
             "phone_scroll" -> "Scroll ${named ?: "the screen"} ${arguments.optString("direction")}"
             "phone_drag" -> if (element != null) {
                 "Set ${named ?: "slider"} to ${arguments.optInt("percent")}%"

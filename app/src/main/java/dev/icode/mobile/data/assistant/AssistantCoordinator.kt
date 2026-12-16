@@ -59,13 +59,14 @@ internal class AssistantCoordinator(
     private val forget: suspend (workspace: String?, chat: String) -> Unit = { _, _ -> },
     /** A chat's own terminal tab, opened if it has none ([AssistantToolbox.openTab]); throws with why it cannot be. */
     private val openTab: suspend (workspace: String?, chat: String) -> String = { _, _ -> error("No terminal") },
+    private val phoneSnapshot: suspend () -> String = { "" },
 ) {
     private val page = AssistantPage(stateHolder, scope, chats)
     private val settings = AssistantProviders(stateHolder, scope, engine, providers, page)
     private val commitMessages = AssistantCommitMessages(scope, engine, providers, settings::settings, page, git)
     private val questions = AssistantQuestions(page)
     private val turns = AssistantTurns(
-        page, scope, engine, providers, settings::settings, chats, AssistantTools.of(tools, mcp), describe, paths,
+        page, scope, engine, providers, settings::settings, chats, AssistantTools.of(tools, mcp, phoneSnapshot), describe, paths,
         attachments { location -> stateHolder.current.openDocuments.firstOrNull { it.location == location }?.text },
         storageAccess,
         questions,
@@ -291,8 +292,7 @@ internal class AssistantCoordinator(
             git = { workspace, arguments -> git.run(workspace, arguments) },
             storageAccess = Environment::isExternalStorageManager,
             mcp = McpServers.create(context, icode, scope, toolbox.execution, toolbox.runtimeInstalled, activeRoot),
-            forget = toolbox::forget,
-            openTab = toolbox::openTab,
+            forget = toolbox::forget, openTab = toolbox::openTab, phoneSnapshot = toolbox::initialPhoneContext,
         )
     }
 }

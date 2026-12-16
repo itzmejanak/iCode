@@ -66,8 +66,8 @@ internal object KoogTurn {
             // Taken whether or not it is sent, so a later step never sends an older one.
             val screen = picture()?.takeIf { place != PicturePlace.None }?.let(::screenPart)
             llm.writeSession {
-                // Only the latest screen is ever in the prompt; the user's own photos stay.
-                if (screen != null) rewritePrompt { prompt -> prompt.withMessages { messages -> messages.map(::withoutScreens) } }
+                // Only the latest screen picture stays; older phone screen dumps beyond the latest 2 compact.
+                rewritePrompt { p -> p.withMessages { m -> KoogHistory.compactScreens(if (screen != null) m.map(::withoutScreens) else m) } }
                 val results = received.toolResults.map { it.toMessagePart() }
                 appendPrompt {
                     user {

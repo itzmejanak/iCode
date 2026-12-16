@@ -2,49 +2,74 @@ package dev.icode.mobile.data.phone
 
 import android.os.SystemClock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Adaptive screen settling for [AndroidPhoneControl] (docs/voice-and-phone-control.md):
- * native UI acts settle quickly once window events go quiet; browser clicks and URL opens allow
- * a slightly longer start window so async page loads don't return the stale pre-click page, while
- * remaining strictly bounded.
+ * Reactive, profile-driven screen settling for [AndroidPhoneControl] (docs/voice-and-phone-control.md).
+ * Wakes directly from [PhoneService.eventTicks] instead of polling on a fixed timer, accounts for
+ * events fired before gesture lift (`ACTION_DOWN`) so browser `onclick` DOM flushes aren't cut short,
+ * and remains strictly bounded.
  */
 internal object PhoneSettler {
-    suspend fun settle(since: Long, webNavigation: Boolean = false) {
+    enum class Profile(val startWindowMillis: Long, val quietMillis: Long, val capMillis: Long) {
+        /** Direct verified edits (ACTION_SET_TEXT), toggles, or standalone quiet reads. */
+        Quick(startWindowMillis = 120L, quietMillis = 90L, capMillis = 700L),
+
+        /** Standard native taps, scrolls, drags, and editor keys. */
+        Action(startWindowMillis = 320L, quietMillis = 160L, capMillis = 1_600L),
+
+        /** Web taps/submits (Blink AXTree batch flush ~200-250 ms), links, and app/Settings launches. */
+        Navigation(startWindowMillis = 550L, quietMillis = 280L, capMillis = 2_600L),
+    }
+
+    suspend fun settle(since: Long, profile: Profile = Profile.Action): Long {
         val start = SystemClock.uptimeMillis()
-        val startWindow = if (webNavigation) WEB_START_MILLIS else START_MILLIS
-        val cap = if (webNavigation) WEB_CAP_MILLIS else CAP_MILLIS
         while (true) {
-            val service = PhoneService.current.value ?: return
+            val service = PhoneService.current.value ?: return SystemClock.uptimeMillis()
             val now = SystemClock.uptimeMillis()
-            val changed = service.lastEvent > since
-            val quiet = now - service.lastEvent
+            val last = service.lastEvent
+            val changed = last > since
+            val elapsed = now - start
+            // When settling after an action (since > 0), never count silence before the action finished
+            // (e.g. an ACTION_DOWN focus event) toward the post-action quiet window.
+            val quietAnchor = if (since > 0L) maxOf(last, start) else last
+            val quiet = now - quietAnchor
             when {
-                now - start >= cap -> return
-                !changed && now - start >= startWindow -> return
-                changed && quiet >= QUIET_MILLIS -> return
+                elapsed >= profile.capMillis -> return now
+                !changed && elapsed >= profile.startWindowMillis -> return now
+                changed && quiet >= profile.quietMillis -> return now
             }
-            delay(STEP_MILLIS)
+            val remainingCap = (profile.capMillis - elapsed).coerceAtLeast(1L)
+            val waitMillis = if (!changed) {
+                minOf(profile.startWindowMillis - elapsed, remainingCap)
+            } else {
+                minOf(profile.quietMillis - quiet, remainingCap)
+            }.coerceAtLeast(1L)
+            // Wake immediately if another accessibility event arrives, otherwise return cleanly at deadline.
+            withTimeoutOrNull(waitMillis) {
+                service.eventTicks.first { it > last }
+            }
         }
     }
 
-    /** Waits for a loading browser screen to finish up to [LOAD_CAP_MILLIS], polling boundedly. */
+    /** Waits for a loading browser screen to finish up to [LOAD_CAP_MILLIS], boundedly. */
     suspend fun waitWhileLoading(readScreen: suspend () -> PhoneTree.Read): PhoneTree.Read {
         val start = SystemClock.uptimeMillis()
         var current = readScreen()
         while (current.screen.loading && SystemClock.uptimeMillis() - start < LOAD_CAP_MILLIS) {
-            delay(LOAD_POLL_MILLIS)
+            val service = PhoneService.current.value
+            val seen = service?.lastEvent ?: 0L
+            if (service != null) {
+                withTimeoutOrNull(LOAD_POLL_MILLIS) { service.eventTicks.first { it > seen } }
+            } else {
+                delay(LOAD_POLL_MILLIS)
+            }
             current = readScreen()
         }
         return current
     }
 
-    const val START_MILLIS = 500L
-    const val WEB_START_MILLIS = 1_100L
-    const val QUIET_MILLIS = 300L
-    const val STEP_MILLIS = 50L
-    const val CAP_MILLIS = 3_000L
-    const val WEB_CAP_MILLIS = 4_000L
-    const val LOAD_POLL_MILLIS = 350L
+    const val LOAD_POLL_MILLIS = 220L
     const val LOAD_CAP_MILLIS = 3_500L
 }

@@ -13,6 +13,7 @@ import dev.icode.mobile.domain.AssistantElsewhere
 import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.phone.PhoneAct
+import dev.icode.mobile.domain.phone.PhoneDiff
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhoneFinish
@@ -33,22 +34,32 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
     fun all(): List<AssistantTool> = listOf(
         Read("phone_screen", "Reads the phone's screen now: its app, loading state, and each visible element numbered. Numbers are good for this screen only.", picture = false),
         Read("phone_look", "Reads the screen with a Set-of-Mark picture (numbered boxes matching element numbers) for icons, custom JS controls, canvas, maps, or layout.", picture = true),
-        Act("phone_open_app", "Opens an app by its name, straight from its launch intent — faster than the launcher's pages.", listOf(text("name", "The app's name, as the launcher shows it"))) { a -> phone.openApp(a.text("name")) },
+        Act("phone_open_app", "Opens an app by its name, straight from its launch intent — faster than the launcher's pages.", listOf(text("name", "The app's name, as the launcher shows it"), PhoneBatchTools.finishParam)) { a -> phone.openApp(a.text("name")) },
         Act(
             "phone_open",
             "Opens a link (web, tel:, sms:, mailto:, geo:, market:) in the app that opens it, or a Settings page by its name (Wi-Fi, Bluetooth, Display, Sound, Battery, Apps, Storage, Location, Notifications…), or an app's App info page.",
-            listOf(text("link", "A link to open", required = false), text("settings", "A Settings page's name", required = false), text("app", "With settings: the app whose App info page opens", required = false)),
+            listOf(text("link", "A link to open", required = false), text("settings", "A Settings page's name", required = false), text("app", "With settings: the app whose App info page opens", required = false), PhoneBatchTools.finishParam),
         ) { a -> a.textOrNull("link")?.let { phone.openLink(it) } ?: phone.openSettings(a.textOrNull("settings") ?: "App info", a.textOrNull("app")) },
         Act(
             "phone_tap",
             "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap. Or tap a point (x, y) of the last picture.",
-            listOf(int("element", "The element's number", required = false), int("x", "A point of the picture", required = false), int("y", "A point of the picture", required = false), flag("hold", "A long press"), flag("double_tap", "A double tap")),
+            listOf(int("element", "The element's number", required = false), int("x", "A point of the picture", required = false), int("y", "A point of the picture", required = false), flag("hold", "A long press"), flag("double_tap", "A double tap"), PhoneBatchTools.finishParam),
         ) { a -> tap(a) },
         Act(
             "phone_type",
             "Types text into a field or terminal by its number, into a point (x, y) of the last picture, or into whichever input is already focused; submit presses the keyboard's action or Enter.",
-            listOf(text("text", "The text"), int("element", "The field's number (omit for focused field)", required = false), int("x", "Optional picture x to tap before typing", required = false), int("y", "Optional picture y to tap before typing", required = false), flag("replace", "Replace existing text (default true)"), flag("submit", "Then press the keyboard's action or Enter")),
+            listOf(text("text", "The text"), int("element", "The field's number (omit for focused field)", required = false), int("x", "Optional picture x to tap before typing", required = false), int("y", "Optional picture y to tap before typing", required = false), flag("replace", "Replace existing text (default true)"), flag("submit", "Then press the keyboard's action or Enter"), PhoneBatchTools.finishParam),
         ) { a -> type(a) },
+        Act(
+            "phone_fill",
+            "Fills multiple visible form fields in one fast local pass (optional tap_after on a checkbox or Submit button), aborting immediately on any unexpected dialog or refusal, then returns the settled screen.",
+            PhoneBatchTools.fillParams,
+        ) { a -> PhoneBatchTools.runFill(phone, a) },
+        Act(
+            "phone_actions",
+            "Runs a short ordered sequence of predictable steps (tap, type, scroll, key, wait) locally with automatic surprise guards: aborts immediately and returns the live screen if an unexpected dialog, modal, error, or window switch appears.",
+            PhoneBatchTools.actionsParams,
+        ) { a -> PhoneBatchTools.runActions(phone, a) },
         Act(
             "phone_scroll",
             "Scrolls an element (a webpage, list, or inner scrollable container) by its number, or the screen itself without one: up, down, left or right.",
@@ -70,7 +81,7 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         Act(
             "phone_key",
             "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).",
-            listOf(text("key", "Key name")),
+            listOf(text("key", "Key name"), PhoneBatchTools.finishParam),
         ) { a -> phone.key(key(a.text("key"))) },
         Wait(),
         HandOver(),
@@ -121,20 +132,18 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
             phone.clear()
             val before = phone.latest
             val done = act(arguments)
+            PhoneBatchTools.applyFinish(phone, arguments)
             val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
             if (!last) return@guarded done
-            val after = phone.screen()
-            val unchanged = before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !PhoneWeb.changed(before, after)
+            val after = phone.screen(settle = false)
+            val diff = PhoneDiff.summarize(before, after)
+            val unchanged = before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed
             val opaquePopup = PhoneWeb.expandedWithoutPopup(before, after)
-            val autoLook = step.seesPictures && (
-                after.elements.isEmpty() ||
-                    unchanged ||
-                    opaquePopup ||
-                    (after.web && name == "phone_open" && arguments.has("link"))
-                )
+            val autoLook = step.seesPictures && (after.elements.isEmpty() || unchanged || opaquePopup || (after.web && name == "phone_open" && arguments.has("link")))
             val notice = when {
-                unchanged -> "\n(Note: the screen did not visibly change after that action — check the picture, scroll, or try another target.)"
+                unchanged -> "\n(Note: the screen did not visibly change after that action — inspect the picture, verify the target isn't covered/disabled, scroll, or tap by picture x, y.)"
                 opaquePopup -> "\n(Note: a dropdown expanded without exposing options in the tree — check the attached picture and tap the desired option by x, y.)"
+                diff.line.isNotEmpty() -> "\n${diff.line}"
                 else -> ""
             }
             "$done$notice\n\n${formatScreen(after, picture = autoLook)}"
@@ -274,8 +283,8 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
 
     companion object {
         /** The tools that act: the last of them in a reply reads the screen after it. */
-        val ACTS = setOf("phone_open_app", "phone_open", "phone_tap", "phone_type", "phone_scroll", "phone_drag", "phone_pinch", "phone_key")
-        private val CHANGE_EXPECTING = setOf("phone_tap", "phone_scroll", "phone_drag", "phone_pinch", "phone_type", "phone_key")
+        val ACTS = setOf("phone_open_app", "phone_open", "phone_tap", "phone_type", "phone_fill", "phone_actions", "phone_scroll", "phone_drag", "phone_pinch", "phone_key")
+        private val CHANGE_EXPECTING = setOf("phone_tap", "phone_scroll", "phone_drag", "phone_pinch", "phone_type", "phone_fill", "phone_actions", "phone_key")
         private const val SUMMARY = 60
         private const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"
 

@@ -178,7 +178,7 @@ internal class AssistantTurns(
             }
             val history = AssistantRules.forModel(chats.of(workspace, session).messages.dropLast(1))
             step.seesPictures = setup.model.images
-            val offer = tools.of(setup.place, session, step, setup.settings.mode)
+            val offer = tools.of(setup.place, session, step, setup.settings.mode, aloud = aloud)
             val offered = offer.tools
             val request = AssistantTurnRequest(
                 connection = setup.connection,

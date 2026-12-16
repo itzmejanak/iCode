@@ -177,10 +177,11 @@ class PhoneBrowserDeviceTest {
             screen = control.screen()
             assertTrue("Slider range event did not fire", screen.elements.any { it.label.contains("last-event: range:") })
 
-            // 10. Scroll the WebView down -> verify canvas & inner-scroll appear and overflow children are clipped!
-            val webPage = screen.elements.first { it.role == "web page" }
-            control.act(webPage.number, PhoneAct.Scroll(PhoneDirection.Down))
-            screen = control.screen()
+            // 10. Scroll the WebView down if scrollable (when IME shrunk viewport), then verify canvas & clipped inner-scroll!
+            screen.elements.firstOrNull { it.role == "web page" }?.let { webPage ->
+                control.act(webPage.number, PhoneAct.Scroll(PhoneDirection.Down))
+                screen = control.screen()
+            }
             Log.i(TAG, "AFTER SCROLL DOWN:\n${PhoneReading.text(screen)}")
             assertTrue("Canvas element should appear after scrolling down", screen.elements.any { it.label == "canvas btn" })
             assertTrue("Inner scroll line 1 should be visible", screen.elements.any { it.label == "Inner Scroll Line 1" })

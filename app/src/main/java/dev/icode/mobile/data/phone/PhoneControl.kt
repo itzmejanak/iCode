@@ -1,11 +1,14 @@
 package dev.icode.mobile.data.phone
 
 import dev.icode.mobile.domain.phone.PhoneAct
+import dev.icode.mobile.domain.phone.PhoneBatchReport
 import dev.icode.mobile.domain.phone.PhoneDirection
+import dev.icode.mobile.domain.phone.PhoneFieldEntry
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneShot
+import dev.icode.mobile.domain.phone.PhoneStep
 
 /**
  * The phone as the assistant's tools reach it (docs/voice-and-phone-control.md): read, act, go somewhere,
@@ -26,7 +29,18 @@ internal interface PhoneControl {
     fun appNamed(name: String): Pair<String, String>?
 
     /** The screen once it has settled; its element numbers are good until the next read. */
-    suspend fun screen(): PhoneScreen
+    suspend fun screen(settle: Boolean = true): PhoneScreen
+
+    /** Fast, zero-settle snapshot of the foreground app beneath iCode (null if off or iCode itself). */
+    suspend fun peekScreen(): PhoneScreen? = null
+
+    /** Fills multiple visible fields locally with safety & surprise guards, then settles once. */
+    suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int? = null): PhoneBatchReport =
+        throw UnsupportedOperationException("Batch fill not implemented")
+
+    /** Executes an adaptive guarded micro-sequence locally, aborting immediately on unexpected UI. */
+    suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport =
+        throw UnsupportedOperationException("Batch steps not implemented")
 
     /** Element [number] of the latest screen read, acted on; then the screen settles. What happened, in words. */
     suspend fun act(number: Int, act: PhoneAct): String

@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
+import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneSwipes
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,7 @@ import kotlinx.coroutines.withContext
  */
 internal class PhoneGestures(private val shizuku: ShizukuShell) {
     suspend fun tap(service: PhoneService, x: Int, y: Int, hold: Boolean = false, doubleTap: Boolean = false): Boolean =
-        passthrough(service) {
+        passthrough(service, PhoneBounds(x - 1, y - 1, x + 1, y + 1)) {
             when {
                 doubleTap -> {
                     val secondTap = GestureDescription.Builder()
@@ -51,7 +52,7 @@ internal class PhoneGestures(private val shizuku: ShizukuShell) {
         y2: Int,
         durationMillis: Long = SWIPE_MILLIS,
         holdStartMillis: Long = 0L,
-    ): Boolean = passthrough(service) {
+    ): Boolean = passthrough(service, PhoneBounds(minOf(x1, x2) - 1, minOf(y1, y2) - 1, maxOf(x1, x2) + 1, maxOf(y1, y2) + 1)) {
         val safeDuration = durationMillis.coerceIn(MIN_DRAG_MILLIS, MAX_DRAG_MILLIS)
         val safeHold = holdStartMillis.coerceIn(0L, MAX_HOLD_START_MILLIS)
         val gesture = if (safeHold > 0L) {
@@ -75,7 +76,7 @@ internal class PhoneGestures(private val shizuku: ShizukuShell) {
         }
     }
 
-    suspend fun pinch(service: PhoneService, x: Int, y: Int, scale: Float): Boolean = passthrough(service) {
+    suspend fun pinch(service: PhoneService, x: Int, y: Int, scale: Float): Boolean = passthrough(service, null) {
         val metrics = service.resources.displayMetrics
         val (first, second) = PhoneSwipes.pinch(x, y, scale, metrics.widthPixels, metrics.heightPixels)
         val gesture = GestureDescription.Builder()
@@ -85,9 +86,9 @@ internal class PhoneGestures(private val shizuku: ShizukuShell) {
         dispatch(service, gesture)
     }
 
-    private suspend fun passthrough(service: PhoneService, block: suspend () -> Boolean): Boolean {
+    private suspend fun passthrough(service: PhoneService, hit: PhoneBounds?, block: suspend () -> Boolean): Boolean {
         val host = service.overlays
-        return if (host != null) host.withTouchPassthrough(block) else block()
+        return if (host != null) host.withTouchPassthrough(hit, block) else block()
     }
 
     private fun pointStroke(x: Int, y: Int, startMillis: Long, durationMillis: Long): GestureDescription.StrokeDescription {

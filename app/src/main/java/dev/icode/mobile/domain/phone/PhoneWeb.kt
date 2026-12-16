@@ -68,7 +68,10 @@ object PhoneWeb {
             append('\n')
             append(el.role).append(':').append(el.label).append(':')
             if (el.terminalOutput.isNotEmpty()) append(el.terminalOutput.takeLast(400)).append(':')
-            append(el.states.joinToString(",")).append(':')
+            // Ignore transient focus-ring movement on non-editable controls (e.g. tapping a dead button)
+            // so no-op detection does not produce false positives when only button focus changed.
+            val sigStates = if (el.role == "field" || el.role == "terminal") el.states else el.states.filterNot { it == "focused" }
+            append(sigStates.joinToString(",")).append(':')
             append(el.bounds.left).append(',').append(el.bounds.top).append(',').append(el.bounds.right).append(',').append(el.bounds.bottom)
         }
     }

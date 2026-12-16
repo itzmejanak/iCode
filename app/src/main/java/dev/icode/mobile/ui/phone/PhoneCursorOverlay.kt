@@ -14,13 +14,11 @@ import dev.icode.mobile.domain.phone.PhoneCue
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhonePoint
-import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /**
@@ -85,35 +83,36 @@ internal class PhoneCursorOverlay(
         detachWindow()
     }
 
+    /** Starts the smooth Bezier glide non-blockingly so real-time visuals never stall action execution. */
     override suspend fun approach(target: PhonePoint, bounds: PhoneBounds?) = withContext(Dispatchers.Main.immediate) {
         if (glow == PhoneOverlay.Glow.Off || !windows.usable) return@withContext
         clearActiveKey()
         if (!ensureAttached()) return@withContext
-        suspendCancellableCoroutine<Unit> { waiting ->
-            waiting.invokeOnCancellation { view.cancelApproach() }
-            view.approach(target, bounds) {
-                if (waiting.isActive) waiting.resume(Unit)
-            }
-        }
+        view.approach(target, bounds) {}
     }
 
     override fun cue(cue: PhoneCue) {
         scope.launch(Dispatchers.Main.immediate) { applyCue(cue) }
     }
 
-    override suspend fun hideForCapture() = withContext(Dispatchers.Main.immediate) {
-        captureHides++
-        if (captureHides == 1 && attached) {
-            view.visibility = View.INVISIBLE
-            delay(CAPTURE_FRAME_MILLIS)
+    /** Toggles cursor capture-hiding on the Main thread without adding a separate frame sleep. */
+    fun setCaptureHidden(hidden: Boolean) {
+        if (hidden) {
+            captureHides++
+            if (captureHides == 1 && attached) view.visibility = View.INVISIBLE
+        } else {
+            captureHides = (captureHides - 1).coerceAtLeast(0)
+            if (captureHides == 0 && attached) view.visibility = View.VISIBLE
         }
     }
 
+    override suspend fun hideForCapture() = withContext(Dispatchers.Main.immediate) {
+        setCaptureHidden(true)
+        if (captureHides == 1 && attached) delay(CAPTURE_FRAME_MILLIS)
+    }
+
     override suspend fun showAfterCapture() = withContext(Dispatchers.Main.immediate) {
-        captureHides = (captureHides - 1).coerceAtLeast(0)
-        if (captureHides == 0 && attached) {
-            view.visibility = View.VISIBLE
-        }
+        setCaptureHidden(false)
     }
 
     private fun applyCue(cue: PhoneCue) {
@@ -175,7 +174,7 @@ internal class PhoneCursorOverlay(
     }
 
     private companion object {
-        const val CAPTURE_FRAME_MILLIS = 36L
+        const val CAPTURE_FRAME_MILLIS = 16L
         const val KEY_ICON_MILLIS = 900L
     }
 }

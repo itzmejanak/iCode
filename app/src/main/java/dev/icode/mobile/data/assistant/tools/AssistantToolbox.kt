@@ -14,6 +14,7 @@ import dev.icode.mobile.data.search.WorkspaceSearchEngine
 import dev.icode.mobile.data.voice.speech.SpeechProviders
 import dev.icode.mobile.data.voice.speech.speechProviderTools
 import dev.icode.mobile.data.workspace.WorkspaceFileSource
+import dev.icode.mobile.domain.phone.PhoneReading
 import java.io.File
 
 /** Every tool the assistant has, made for the workspace and the chat a turn works in. */
@@ -50,9 +51,16 @@ internal class AssistantToolbox(
 
     private fun chatOf(location: String?, chat: String) = AssistantShell.chatOf(AssistantWorkspace(location?.let(::File), execution.layout.paths), chat)
 
+    /** Fast live foreground screen snapshot attached to Turn 1 of floating phone prompts (zero-turn cold start). */
+    suspend fun initialPhoneContext(): String {
+        if (!phone.on) return ""
+        val screen = phone.peekScreen() ?: return ""
+        return "\n\n## Current phone screen (live snapshot — element numbers are active now)\n${PhoneReading.text(screen)}"
+    }
+
     /**
      * The tools of a chat in [workspace], on [step]: the phone's while phone control is on; the Run
-     * tab's for a workspace only, none for a chat in no workspace (docs/design-and-navigation.md).
+     * and language-server tools for a workspace only, none for a chat in no workspace (docs/design-and-navigation.md).
      */
     fun forWorkspace(workspace: AssistantWorkspace, chat: String, step: AssistantStep): List<AssistantTool> {
         val writer = WorkspaceWriter(workspace, source, unsavedEdits, changed)
@@ -73,12 +81,16 @@ internal class AssistantToolbox(
             SendProcessInputTool(processes, execution.layout.paths),
             StopProcessTool(processes, execution.layout.paths),
         ) + (if (phone.on) PhoneTools(phone, step).all() else emptyList())
-        val run = if (workspace.workspace == null) emptyList() else listOf(
-            RunAndroidAppTool(workspace, runs),
-            ListRunCommandsTool(workspace, runs),
-            SaveRunCommandTool(workspace, runs),
-            DeleteRunCommandTool(workspace, runs),
-        )
-        return files + run + speechProviderTools(speech) + languageServiceTools(languages, workspace) + AskUserTool(step)
+        val workspaceOnly = if (workspace.workspace == null) {
+            emptyList()
+        } else {
+            listOf(
+                RunAndroidAppTool(workspace, runs),
+                ListRunCommandsTool(workspace, runs),
+                SaveRunCommandTool(workspace, runs),
+                DeleteRunCommandTool(workspace, runs),
+            ) + languageServiceTools(languages, workspace)
+        }
+        return files + workspaceOnly + speechProviderTools(speech) + AskUserTool(step)
     }
 }

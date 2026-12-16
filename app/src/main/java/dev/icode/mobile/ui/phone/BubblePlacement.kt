@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import dev.icode.mobile.designsystem.IcodeResting
 import dev.icode.mobile.designsystem.IcodeSizes
+import dev.icode.mobile.domain.phone.PhoneBounds
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -94,17 +95,10 @@ internal class BubblePlacement(
         params.flags = if (surface == PanelSurface.Open || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
         val atTop = surface == PanelSurface.Done || (surface == PanelSurface.Asking && askingAtTop)
         panelParams.gravity = (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
-        panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) {
-            WindowManager.LayoutParams.MATCH_PARENT
-        } else {
-            WindowManager.LayoutParams.WRAP_CONTENT
-        }
+        panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
         panelParams.height = WindowManager.LayoutParams.WRAP_CONTENT
-        panelParams.fitInsetsTypes = if (surface == PanelSurface.Done) {
-            WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
-        } else {
-            WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
-        }
+        panelParams.fitInsetsTypes = if (surface == PanelSurface.Done) WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
+        else WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
         panelParams.flags = PANEL_FLAGS or when (surface) {
             PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
             PanelSurface.Asking -> 0
@@ -113,6 +107,15 @@ internal class BubblePlacement(
         }
         update(view, params)
         update(panel, panelParams)
+    }
+
+    /** True when [hit] is unknown or overlaps the bubble window's live screen frame (padded for touch slop). */
+    fun intersectsBubble(hit: PhoneBounds?): Boolean {
+        if (hit == null || hit.empty || !view.isAttachedToWindow) return true
+        val loc = IntArray(2).also(view::getLocationOnScreen)
+        val (w, h) = measured()
+        val pad = (24f * density).roundToInt()
+        return !PhoneBounds(loc[0] - pad, loc[1] - pad, loc[0] + w + pad, loc[1] + h + pad).intersect(hit).empty
     }
 
     /** Temporarily lets injected gestures pass straight through the floating bubble window. */

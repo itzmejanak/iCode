@@ -1,5 +1,7 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.phone.PhoneWeb
+
 /**
  * How much the assistant does without asking (docs/assistant-and-mcp.md). The chat's
  * workspace is the boundary in every mode but [FullAccess], as Codex's presets draw it.
@@ -132,6 +134,27 @@ object AssistantPermissions {
      */
     fun appRoot(packageName: String): String = "app:$packageName"
 
+    /** Wildcard root granting non-refused phone app actions for a chat (`PhoneRefusals` always still apply). */
+    const val PHONE_ROOT = "app:*"
+
+    /**
+     * True when [place] is already permitted by [openedRoots] in this chat:
+     * - exact match (`place.root in openedRoots`), OR
+     * - wildcard chat-level phone grant (`PHONE_ROOT`), OR
+     * - navigation keys (`com.android.systemui`) once the user already allowed any phone app in this chat, OR
+     * - opening web links (`app:links`) once the user already allowed any browser app in this chat.
+     */
+    fun placeAllowed(openedRoots: Set<String>, place: AssistantElsewhere): Boolean {
+        if (place.root in openedRoots) return true
+        if (place.kind != AssistantElsewhere.Kind.App) return false
+        if (PHONE_ROOT in openedRoots) return true
+        if (place.root == appRoot(SYSTEM_UI) && openedRoots.any { it.startsWith(APP_PREFIX) }) return true
+        if (place.root == appRoot(LINKS) && openedRoots.any { it.startsWith(APP_PREFIX) && PhoneWeb.isBrowserPackage(it.removePrefix(APP_PREFIX)) }) {
+            return true
+        }
+        return false
+    }
+
     /** What "Allow in *server*" opens for an MCP server (docs/assistant-and-mcp.md): never a runtime path either. */
     fun serverRoot(id: String): String = "mcp:$id"
 
@@ -143,4 +166,7 @@ object AssistantPermissions {
 
     /** The folder every workspace is in, in the runtime ([WorkspaceRuntimePath.ROOT]). */
     private val WORKSPACES = WorkspaceRuntimePath.ROOT.trim('/')
+    private const val APP_PREFIX = "app:"
+    private const val SYSTEM_UI = "com.android.systemui"
+    private const val LINKS = "links"
 }

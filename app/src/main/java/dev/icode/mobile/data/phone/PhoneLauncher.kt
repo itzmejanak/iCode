@@ -4,37 +4,67 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhonePlaces
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Straight there, by intent (docs/voice-and-phone-control.md): an app by its name, a link, a Settings
- * page. iCode may start them from the background while its accessibility service is bound — one of
- * Android's own exemptions for background activity starts.
+ * page. Caches launcher queries with bounded TTL and miss-triggered refresh so repeated opens and
+ * gate checks avoid scanning PackageManager on every action.
  */
 internal class PhoneLauncher(private val context: Context) {
-    /** The apps the launcher lists, by their names. */
-    fun apps(): List<PhonePlaces.App> {
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val manager = context.packageManager
-        return manager.queryIntentActivities(launcher, 0).map { info ->
-            PhonePlaces.App(info.loadLabel(manager).toString(), info.activityInfo.packageName, info.activityInfo.name)
+    private val cacheLock = Any()
+    @Volatile private var cachedApps: List<PhonePlaces.App>? = null
+    @Volatile private var cachedAtMillis: Long = 0L
+    private val labels = ConcurrentHashMap<String, String>()
+
+    /** The apps the launcher lists, by their names; cached briefly with miss-triggered refresh. */
+    fun apps(forceRefresh: Boolean = false): List<PhonePlaces.App> {
+        val now = SystemClock.uptimeMillis()
+        if (!forceRefresh) {
+            val current = cachedApps
+            if (current != null && now - cachedAtMillis < CACHE_TTL_MILLIS) return current
+        }
+        return synchronized(cacheLock) {
+            val refreshedNow = SystemClock.uptimeMillis()
+            val current = cachedApps
+            if (!forceRefresh && current != null && refreshedNow - cachedAtMillis < CACHE_TTL_MILLIS) {
+                return@synchronized current
+            }
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val manager = context.packageManager
+            manager.queryIntentActivities(launcher, 0).map { info ->
+                val label = info.loadLabel(manager).toString()
+                val pkg = info.activityInfo.packageName
+                labels[pkg] = label
+                PhonePlaces.App(label, pkg, info.activityInfo.name)
+            }.also { list ->
+                cachedApps = list
+                cachedAtMillis = SystemClock.uptimeMillis()
+            }
         }
     }
 
     /** [packageName]'s name as the user sees it; the package itself when it has none. */
-    fun label(packageName: String): String = runCatching {
+    fun label(packageName: String): String = labels[packageName] ?: runCatching {
         context.packageManager.run { getApplicationLabel(getApplicationInfo(packageName, 0)).toString() }
-    }.getOrDefault(packageName)
+    }.getOrDefault(packageName).also { labels[packageName] = it }
 
-    fun openApp(name: String): String = when (val found = PhonePlaces.app(name, apps())) {
-        is PhonePlaces.Found.One -> {
-            val app = found.value
-            start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.packageName, app.activity))
-            "Opened ${app.label}"
+    fun openApp(name: String): String {
+        val found = PhonePlaces.app(name, apps()).let { first ->
+            if (first is PhonePlaces.Found.None) PhonePlaces.app(name, apps(forceRefresh = true)) else first
         }
-        is PhonePlaces.Found.Several -> throw PhoneException("Several apps match “$name”: ${found.names.joinToString()}. Name one.")
-        PhonePlaces.Found.None -> throw PhoneException("No app called “$name” is installed")
+        return when (found) {
+            is PhonePlaces.Found.One -> {
+                val app = found.value
+                start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.packageName, app.activity))
+                "Opened ${app.label}"
+            }
+            is PhonePlaces.Found.Several -> throw PhoneException("Several apps match “$name”: ${found.names.joinToString()}. Name one.")
+            PhonePlaces.Found.None -> throw PhoneException("No app called “$name” is installed")
+        }
     }
 
     fun openLink(link: String): String {
@@ -45,7 +75,10 @@ internal class PhoneLauncher(private val context: Context) {
 
     fun openSettings(name: String, app: String?): String {
         if (app != null) {
-            val target = (PhonePlaces.app(app, apps()) as? PhonePlaces.Found.One)?.value
+            val found = PhonePlaces.app(app, apps()).let { first ->
+                if (first is PhonePlaces.Found.None) PhonePlaces.app(app, apps(forceRefresh = true)) else first
+            }
+            val target = (found as? PhonePlaces.Found.One)?.value
                 ?: throw PhoneException("No single app called “$app” is installed")
             start(Intent(PhonePlaces.APP_INFO, Uri.fromParts("package", target.packageName, null)))
             return "Opened App info of ${target.label}"
@@ -64,5 +97,9 @@ internal class PhoneLauncher(private val context: Context) {
         } catch (refused: SecurityException) {
             throw PhoneException("Android refused to open that")
         }
+    }
+
+    private companion object {
+        const val CACHE_TTL_MILLIS = 30_000L
     }
 }

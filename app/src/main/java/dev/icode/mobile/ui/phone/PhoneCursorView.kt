@@ -92,8 +92,19 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
     }
 
     fun tap(at: PhonePoint, bounds: PhoneBounds?, holdMillis: Long) {
+        val clamped = clampToScreen(at)
+        val activeMove = move
+        if (activeMove != null && !activeMove.linear && hypot((activeMove.endX - clamped.x).toDouble(), (activeMove.endY - clamped.y).toDouble()) < 6.0) {
+            onArrived = { applyTapEffect(clamped, bounds, holdMillis) }
+            ensureLoop()
+            return
+        }
+        placeAt(clamped)
+        applyTapEffect(clamped, bounds, holdMillis)
+    }
+
+    private fun applyTapEffect(clamped: PhonePoint, bounds: PhoneBounds?, holdMillis: Long) {
         val now = SystemClock.uptimeMillis()
-        val clamped = placeAt(at)
         if (bounds != null && !bounds.empty) {
             painter.showBounds(bounds, isType = false, startMs = now, durationMs = if (holdMillis > 0L) holdMillis + 180L else TAP_BOUNDS_MS)
         }
@@ -111,16 +122,11 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
     fun swipe(from: PhonePoint, to: PhonePoint, durationMillis: Long) {
         painter.cancelHold()
         val now = SystemClock.uptimeMillis()
-        val start = placeAt(from)
-        val end = clampToScreen(to)
+        val start = placeAt(from); val end = clampToScreen(to)
         pressScale = SWIPE_SCALE
         painter.addRipple(start.x, start.y, now, SWIPE_START_RIPPLE_MS)
         if (!ValueAnimator.areAnimatorsEnabled() || durationMillis <= 0L) {
-            curX = end.x
-            curY = end.y
-            pressScale = 1f
-            invalidate()
-            return
+            curX = end.x; curY = end.y; pressScale = 1f; invalidate(); return
         }
         move = CursorMotion.trajectory(start, end, density, durationOverrideMillis = durationMillis, linear = true)
         moveStartMs = now
@@ -128,9 +134,20 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
     }
 
     fun type(bounds: PhoneBounds) {
+        val center = clampToScreen(PhonePoint(bounds.centerX.toFloat(), bounds.centerY.toFloat()))
+        val activeMove = move
+        if (activeMove != null && !activeMove.linear && hypot((activeMove.endX - center.x).toDouble(), (activeMove.endY - center.y).toDouble()) < 6.0) {
+            onArrived = { applyTypeEffect(center, bounds) }
+            ensureLoop()
+            return
+        }
+        placeAt(center)
+        applyTypeEffect(center, bounds)
+    }
+
+    private fun applyTypeEffect(center: PhonePoint, bounds: PhoneBounds) {
         painter.cancelHold()
         val now = SystemClock.uptimeMillis()
-        val center = placeAt(PhonePoint(bounds.centerX.toFloat(), bounds.centerY.toFloat()))
         pressScale = TAP_SCALE
         painter.addRipple(center.x, center.y, now, TYPE_RIPPLE_MS)
         painter.showBounds(bounds, isType = true, startMs = now, durationMs = TYPE_BOUNDS_MS)
@@ -214,9 +231,7 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
     private fun placeAt(point: PhonePoint): PhonePoint {
         onFadedOut = null
         val clamped = clampToScreen(point)
-        curX = clamped.x
-        curY = clamped.y
-        positioned = true
+        curX = clamped.x; curY = clamped.y; positioned = true
         targetAlpha = if (dimmed) DIM_ALPHA else ACTIVE_ALPHA
         return clamped
     }

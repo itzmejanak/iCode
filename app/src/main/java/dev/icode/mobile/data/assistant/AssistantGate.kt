@@ -38,7 +38,7 @@ internal class AssistantGate(
         val outside = place.outside(tool.reach(arguments)).filterNot { path -> opened.any { AssistantPermissions.within(path, it) } }
         val actor = tool as? AssistantPlaceActor
         val actsIn = actor?.place(arguments)
-        val elsewhere = actsIn?.takeIf { it.root !in opened }
+        val elsewhere = actsIn?.takeIf { !AssistantPermissions.placeAllowed(opened, it) }
         // A place answers for its calls: asked about until opened, then they run.
         val kind = when {
             actor == null -> tool.kind

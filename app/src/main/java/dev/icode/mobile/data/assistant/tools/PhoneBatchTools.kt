@@ -1,0 +1,145 @@
+package dev.icode.mobile.data.assistant.tools
+
+import dev.icode.mobile.data.assistant.AssistantParameter
+import dev.icode.mobile.data.assistant.AssistantParameterType
+import dev.icode.mobile.data.assistant.AssistantToolException
+import dev.icode.mobile.data.phone.PhoneControl
+import dev.icode.mobile.domain.phone.PhoneDirection
+import dev.icode.mobile.domain.phone.PhoneFieldEntry
+import dev.icode.mobile.domain.phone.PhoneFinish
+import dev.icode.mobile.domain.phone.PhoneKey
+import dev.icode.mobile.domain.phone.PhoneStep
+import org.json.JSONObject
+
+/**
+ * Schemas and argument parsers for adaptive local phone batches (`phone_fill`, `phone_actions`)
+ * and optional inline `finish` handling on phone action tools (docs/voice-and-phone-control.md).
+ */
+internal object PhoneBatchTools {
+    val finishParam = AssistantParameter(
+        name = "finish",
+        description = "Optional: \"app\" or \"answer\" when this final action completes the user's request (avoids an extra phone_done turn)",
+        type = AssistantParameterType.Choice(listOf("app", "answer")),
+        required = false,
+    )
+
+    val fillParams: List<AssistantParameter> = listOf(
+        AssistantParameter(
+            name = "fields",
+            description = "Visible fields to fill in order (at most 12)",
+            type = AssistantParameterType.Items(
+                AssistantParameterType.Fields(
+                    listOf(
+                        AssistantParameter("element", "Field element number", AssistantParameterType.Integer, required = true),
+                        AssistantParameter("text", "Text to type", AssistantParameterType.Text, required = true),
+                        AssistantParameter("replace", "Replace existing text (default true)", AssistantParameterType.Boolean, required = false),
+                    ),
+                ),
+            ),
+            required = true,
+        ),
+        AssistantParameter("tap_after", "Optional element number to tap after all fields succeed (e.g. checkbox or Submit)", AssistantParameterType.Integer, required = false),
+        finishParam,
+    )
+
+    val actionsParams: List<AssistantParameter> = listOf(
+        AssistantParameter(
+            name = "steps",
+            description = "Short ordered sequence of predictable steps (at most 8). Automatically aborts and returns the live screen if any modal, dialog, error, or unexpected screen change appears.",
+            type = AssistantParameterType.Items(
+                AssistantParameterType.Fields(
+                    listOf(
+                        AssistantParameter("act", "Step kind: tap, type, scroll, key, or wait", AssistantParameterType.Choice(listOf("tap", "type", "scroll", "key", "wait")), required = true),
+                        AssistantParameter("element", "Target element number (for tap, type, or container scroll)", AssistantParameterType.Integer, required = false),
+                        AssistantParameter("text", "Text to type (for act=type)", AssistantParameterType.Text, required = false),
+                        AssistantParameter("replace", "Replace existing text (default true)", AssistantParameterType.Boolean, required = false),
+                        AssistantParameter("submit", "Press keyboard action / Enter after typing", AssistantParameterType.Boolean, required = false),
+                        AssistantParameter("hold", "Long-press (for act=tap)", AssistantParameterType.Boolean, required = false),
+                        AssistantParameter("double_tap", "Double-tap (for act=tap)", AssistantParameterType.Boolean, required = false),
+                        AssistantParameter("direction", "up, down, left, or right (for act=scroll)", AssistantParameterType.Text, required = false),
+                        AssistantParameter("key", "Key name (for act=key)", AssistantParameterType.Text, required = false),
+                        AssistantParameter("seconds", "Seconds to wait 1..5 (for act=wait)", AssistantParameterType.Integer, required = false),
+                    ),
+                ),
+            ),
+            required = true,
+        ),
+        finishParam,
+    )
+
+    suspend fun runFill(phone: PhoneControl, arguments: JSONObject): String {
+        val raw = arguments.optJSONArray("fields")
+            ?: throw AssistantToolException("Give a \"fields\" array of {element, text} objects")
+        if (raw.length() == 0) throw AssistantToolException("Give at least one field in \"fields\"")
+        val entries = (0 until raw.length()).map { i ->
+            val obj = raw.optJSONObject(i) ?: throw AssistantToolException("fields[$i] must be an object")
+            val el = obj.optInt("element", -1).takeIf { it > 0 }
+                ?: throw AssistantToolException("fields[$i].element must be a positive element number")
+            if (!obj.has("text") || obj.isNull("text")) throw AssistantToolException("fields[$i] is missing \"text\"")
+            val replace = !obj.has("replace") || obj.optBoolean("replace", true)
+            PhoneFieldEntry(el, obj.optString("text"), replace)
+        }
+        val tapAfter = if (arguments.has("tap_after") && !arguments.isNull("tap_after")) {
+            arguments.optInt("tap_after", -1).takeIf { it > 0 }
+                ?: throw AssistantToolException("tap_after must be a positive element number")
+        } else {
+            null
+        }
+        return phone.fill(entries, tapAfter).format()
+    }
+
+    suspend fun runActions(phone: PhoneControl, arguments: JSONObject): String {
+        val raw = arguments.optJSONArray("steps")
+            ?: throw AssistantToolException("Give a \"steps\" array of step objects")
+        if (raw.length() == 0) throw AssistantToolException("Give at least one step in \"steps\"")
+        val steps = (0 until raw.length()).map { i -> parseStep(i, raw.optJSONObject(i) ?: throw AssistantToolException("steps[$i] must be an object")) }
+        return phone.runSteps(steps).format()
+    }
+
+    /** Applies optional inline `finish: "app" | "answer"` when present and valid. */
+    fun applyFinish(phone: PhoneControl, arguments: JSONObject) {
+        val word = arguments.optString("finish").trim()
+        if (word.isEmpty()) return
+        val what = PhoneFinish.entries.firstOrNull { it.name.equals(word, ignoreCase = true) }
+            ?: throw AssistantToolException("finish is app or answer")
+        phone.finish(what)
+    }
+
+    private fun parseStep(index: Int, obj: JSONObject): PhoneStep {
+        val act = obj.optString("act").trim().lowercase()
+        return when (act) {
+            "tap" -> PhoneStep.Tap(
+                element = positiveInt(obj, "element", "steps[$index]"),
+                hold = obj.optBoolean("hold", false),
+                doubleTap = obj.optBoolean("double_tap", false),
+            )
+            "type" -> {
+                if (!obj.has("text") || obj.isNull("text")) throw AssistantToolException("steps[$index] (type) is missing \"text\"")
+                PhoneStep.Type(
+                    element = positiveInt(obj, "element", "steps[$index]"),
+                    text = obj.optString("text"),
+                    replace = !obj.has("replace") || obj.optBoolean("replace", true),
+                    submit = obj.optBoolean("submit", false),
+                )
+            }
+            "scroll" -> {
+                val word = obj.optString("direction").trim()
+                val dir = PhoneDirection.entries.firstOrNull { it.name.equals(word, ignoreCase = true) }
+                    ?: throw AssistantToolException("steps[$index] direction must be up, down, left, or right")
+                val el = if (obj.has("element") && !obj.isNull("element")) positiveInt(obj, "element", "steps[$index]") else null
+                PhoneStep.Scroll(dir, el)
+            }
+            "key" -> {
+                val word = obj.optString("key").trim().replace('_', ' ')
+                val k = PhoneKey.entries.firstOrNull { it.word.equals(word, ignoreCase = true) }
+                    ?: throw AssistantToolException("steps[$index] unknown key \"$word\"")
+                PhoneStep.Key(k)
+            }
+            "wait" -> PhoneStep.Wait(obj.optInt("seconds", 1).coerceIn(1, 5))
+            else -> throw AssistantToolException("steps[$index].act must be tap, type, scroll, key, or wait")
+        }
+    }
+
+    private fun positiveInt(obj: JSONObject, name: String, prefix: String): Int =
+        obj.optInt(name, -1).takeIf { it > 0 } ?: throw AssistantToolException("$prefix.$name must be a positive element number")
+}

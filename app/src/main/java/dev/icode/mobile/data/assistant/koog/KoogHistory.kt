@@ -18,6 +18,7 @@ import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.phone.PhonePromptCompactor
 import java.io.File
 import org.json.JSONObject
 
@@ -33,7 +34,7 @@ internal object KoogHistory {
      */
     fun prompt(instructions: String, messages: List<AssistantMessage>, params: LLMParams, model: LLModel): Prompt = prompt(PROMPT_ID, params) {
         system(instructions)
-        messages.forEach { message ->
+        PhonePromptCompactor.compactHistory(messages).forEach { message ->
             when (message) {
                 is AssistantMessage.User -> user(listOf(MessagePart.Text(AssistantInstructions.message(message))) + message.attachments.mapNotNull { attachment(it, model) })
                 is AssistantMessage.Reply -> if (message.text.isNotBlank() || message.calls.isNotEmpty()) {
@@ -157,6 +158,41 @@ internal object KoogHistory {
      * OpenRouter and OpenAI-compatible servers, `refusal` for Anthropic, `SAFETY` and its kin for Gemini.
      */
     fun filtered(reply: Message.Assistant): Boolean = reply.finishReason?.lowercase() in FILTER_REASONS
+
+    /** Compacts older phone screen text dumps in an active Koog turn prompt, keeping the newest [keepRecent] full. */
+    fun compactScreens(messages: List<Message>, keepRecent: Int = PhonePromptCompactor.DEFAULT_KEEP_RECENT): List<Message> {
+        val positions = ArrayList<Pair<Int, Int>>()
+        messages.forEachIndexed { mi, msg ->
+            if (msg is Message.User) {
+                msg.parts.forEachIndexed { pi, part ->
+                    if (part is MessagePart.Tool.Result && part.tool.startsWith("phone_") && PhonePromptCompactor.containsScreen(part.output)) {
+                        positions += mi to pi
+                    }
+                }
+            }
+        }
+        val toCompact = positions.size - keepRecent.coerceAtLeast(0)
+        if (toCompact <= 0) return messages
+        val targets = positions.take(toCompact).toHashSet()
+        return messages.mapIndexed { mi, msg ->
+            if (msg !is Message.User) return@mapIndexed msg
+            var changed = false
+            val parts = msg.parts.mapIndexed { pi, part ->
+                if ((mi to pi) in targets && part is MessagePart.Tool.Result) {
+                    val shorter = PhonePromptCompactor.compactOutput(part.output)
+                    if (shorter != part.output) {
+                        changed = true
+                        part.copy(parts = listOf(MessagePart.Text(shorter)))
+                    } else {
+                        part
+                    }
+                } else {
+                    part
+                }
+            }
+            if (changed) msg.copy(parts = parts) else msg
+        }
+    }
 
     private const val PROMPT_ID = "icode-assistant"
     private const val THINK_OPEN = "<think>"

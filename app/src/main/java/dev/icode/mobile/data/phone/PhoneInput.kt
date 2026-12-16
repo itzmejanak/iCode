@@ -38,26 +38,39 @@ internal class PhoneInput(
             return finishType(service, node, act.submit, pkg)
         }
         val before = currentText(node)
-        ensureFocused(service, node, x, y, inWeb, pkg)
         val expected = if (act.replace) act.text else before + act.text
+        val supportsSetText = node.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
 
+        // Fast, keyboard-free path: verified ACTION_SET_TEXT handles native EditTexts AND standard HTML
+        // <input>/<textarea> in ~10–30 ms without popping the soft keyboard or browser autofill strips.
+        // Rich editors / contenteditable / multi-line inputs fall through cleanly to IME / Shizuku.
         var typed = false
-        if (inWeb && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            typed = commitViaIme(service, node, act.text, act.replace, before, pkg)
-        }
-        if (!typed) {
+        if (supportsSetText && '\n' !in expected) {
             typed = setTextVerified(node, expected, password = node.isPassword)
         }
-        if (!typed && !inWeb && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            typed = commitViaIme(service, node, act.text, act.replace, before, pkg)
-        }
-        if (!typed && PhoneImeBridge.isAsciiLines(act.text)) {
-            typed = typeViaShizuku(service, node, x, y, act.text, act.replace)
-        }
-        if (!typed && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            typed = pasteViaClipboardLegacy(service, node, act.text, act.replace, before)
+        if (!typed) {
+            ensureFocused(service, node, x, y, inWeb, pkg)
+            if (inWeb && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                typed = commitViaIme(service, node, act.text, act.replace, before, pkg)
+            }
+            if (!typed) {
+                typed = setTextVerified(node, expected, password = node.isPassword)
+            }
+            if (!typed && !inWeb && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                typed = commitViaIme(service, node, act.text, act.replace, before, pkg)
+            }
+            if (!typed && PhoneImeBridge.isAsciiLines(act.text)) {
+                typed = typeViaShizuku(service, node, x, y, act.text, act.replace)
+            }
+            if (!typed && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                typed = pasteViaClipboardLegacy(service, node, act.text, act.replace, before)
+            }
         }
         if (!typed) throw PhoneException("This field refused the text")
+        if (act.submit && !node.isFocused && !node.performAction(AccessibilityAction.ACTION_IME_ENTER.id)) {
+            ensureFocused(service, node, x, y, inWeb, pkg)
+            return finishType(service, node, submit = true, expectedPackage = pkg)
+        }
         return finishType(service, node, act.submit, pkg)
     }
 
@@ -78,12 +91,16 @@ internal class PhoneInput(
                 return finishType(service, focused, submit, pkg)
             }
             val before = currentText(focused)
+            val expected = if (replace) text else before + text
+            val supportsSetText = focused.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
             var typed = false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (supportsSetText && '\n' !in expected) {
+                typed = setTextVerified(focused, expected, password = focused.isPassword)
+            }
+            if (!typed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 typed = commitViaIme(service, focused, text, replace, before, pkg)
             }
             if (!typed) {
-                val expected = if (replace) text else before + text
                 typed = setTextVerified(focused, expected, password = focused.isPassword)
             }
             if (!typed && PhoneImeBridge.isAsciiLines(text)) {
@@ -144,13 +161,18 @@ internal class PhoneInput(
         }
     }
 
-    private fun setTextVerified(node: AccessibilityNodeInfo, expected: String, password: Boolean): Boolean {
+    private suspend fun setTextVerified(node: AccessibilityNodeInfo, expected: String, password: Boolean): Boolean {
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, expected) }
         if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
         if (password || expected.isEmpty()) return true
-        node.refresh()
-        val after = currentText(node)
-        return after == expected || after.contains(expected)
+        // Chromium commits ACTION_SET_TEXT asynchronously on the renderer thread (~5-30 ms).
+        for (attempt in 0..2) {
+            if (attempt > 0) delay(SET_TEXT_VERIFY_MILLIS)
+            if (!node.refresh()) continue
+            val after = currentText(node)
+            if (after == expected || after.trim() == expected.trim()) return true
+        }
+        return false
     }
 
     private suspend fun commitViaIme(
@@ -257,8 +279,9 @@ internal class PhoneInput(
     }
 
     private companion object {
-        const val FOCUS_GAP_MILLIS = 120L
-        const val KEY_GAP_MILLIS = 40L
-        const val SUBMIT_GAP_MILLIS = 100L
+        const val FOCUS_GAP_MILLIS = 100L
+        const val KEY_GAP_MILLIS = 35L
+        const val SUBMIT_GAP_MILLIS = 80L
+        const val SET_TEXT_VERIFY_MILLIS = 25L
     }
 }

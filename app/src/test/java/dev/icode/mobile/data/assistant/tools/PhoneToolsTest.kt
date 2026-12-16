@@ -41,7 +41,7 @@ class PhoneToolsTest {
         override var latest: PhoneScreen? = null
         override fun label(packageName: String) = mapOf("com.whatsapp" to "WhatsApp", "com.android.settings" to "Settings", "com.android.chrome" to "Chrome")[packageName] ?: packageName
         override fun appNamed(name: String) = if (name.equals("whatsapp", true)) "WhatsApp" to "com.whatsapp" else null
-        override suspend fun screen(): PhoneScreen {
+        override suspend fun screen(settle: Boolean): PhoneScreen {
             reads++
             return screenNow.copy(id = reads).also { latest = it }
         }

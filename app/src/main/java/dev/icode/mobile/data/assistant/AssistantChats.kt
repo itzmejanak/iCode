@@ -7,30 +7,39 @@ import dev.icode.mobile.domain.AssistantResult
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSession
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /**
- * The chats as last seen in this process: each read from [store] the first time,
- * saved after every change, so a killed process loses at most the reply in flight. "Allow All in
- * This Chat" lives here too, and lasts as long as the chat does in this process.
+ * The chats as last seen in this process: each read from [store] the first time. High-frequency
+ * mid-turn updates (replies and tool results) coalesce asynchronously onto a serialized background
+ * writer so flash fsync never stalls agent execution, while turn close and structural mutations
+ * flush synchronously to guarantee durability and ordering.
  */
 internal class AssistantChats(
     private val store: AssistantChatStore,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private data class Key(val workspace: String?, val session: String)
+    private data class PendingWrite(val chat: AssistantChat, val updatedAt: Long)
 
     private val lock = Any()
+    private val ioLock = Any()
     private val loaded = object : LinkedHashMap<Key, AssistantChat>(MAX_LOADED + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, AssistantChat>): Boolean = size > MAX_LOADED
     }
+    private val pending = LinkedHashMap<Key, PendingWrite>()
+    private var flushScheduled = false
+
     /** What each chat's answers allowed beyond the setting (docs/assistant-and-mcp.md): until iCode closes. */
     private class Answers(var inWorkspace: Boolean = false, val roots: MutableSet<String> = linkedSetOf())
 
     private val answers = mutableMapOf<Key, Answers>()
 
-    /** [workspace]'s chats, newest first; none when they cannot be read. */
-    fun sessions(workspace: String?): List<AssistantSession> =
-        runCatching { store.sessions(workspace) }.onFailure { warn("list", it) }.getOrDefault(emptyList())
+    /** [workspace]'s chats, newest first; flushes pending writes for [workspace] so listings stay current. */
+    fun sessions(workspace: String?): List<AssistantSession> {
+        flushPending(workspace)
+        return runCatching { store.sessions(workspace) }.onFailure { warn("list", it) }.getOrDefault(emptyList())
+    }
 
     /** An ID for a new chat: it is saved, and listed, with its first message. */
     fun newSession(): String = UUID.randomUUID().toString()
@@ -39,16 +48,13 @@ internal class AssistantChats(
         synchronized(lock) { loaded.getOrPut(Key(workspace, session)) { store.load(workspace, session) } }
 
     fun append(workspace: String?, session: String, message: AssistantMessage) =
-        change(workspace, session) { it.copy(messages = it.messages + message) }
+        change(workspace, session, sync = message is AssistantMessage.User) { it.copy(messages = it.messages + message) }
 
     /** Keeps an image's or a PDF's bytes in [session]'s folder; returns where. */
     fun keep(workspace: String?, session: String, bytes: ByteArray, extension: String): String =
         store.keep(workspace, session, bytes, extension)
 
-    /**
-     * Takes back [session]'s last message when nothing answered it — a turn that failed before any
-     * reply — to send again; null when there is none.
-     */
+    /** Takes back [session]'s last message when nothing answered it; null when none. */
     fun withdraw(workspace: String?, session: String): AssistantMessage.User? = synchronized(lock) {
         val chat = of(workspace, session)
         val last = chat.messages.lastOrNull() as? AssistantMessage.User ?: return@synchronized null
@@ -56,42 +62,60 @@ internal class AssistantChats(
         last
     }
 
-    /**
-     * Takes back [session]'s last message when unanswered (including ones with attachments — the
-     * caller re-hydrates files before taking back), removing an emptied chat. Null when none.
-     */
-    fun takeBack(workspace: String?, session: String): AssistantMessage.User? = synchronized(lock) {
-        val last = of(workspace, session).messages.lastOrNull() as? AssistantMessage.User ?: return@synchronized null
-        withdraw(workspace, session)
-        if (of(workspace, session).messages.isEmpty()) delete(workspace, session) else change(workspace, session) { it }
-        last
+    /** Takes back [session]'s last message when unanswered, removing an emptied chat. Null when none. */
+    fun takeBack(workspace: String?, session: String): AssistantMessage.User? {
+        val last = synchronized(lock) {
+            val chat = of(workspace, session)
+            val msg = chat.messages.lastOrNull() as? AssistantMessage.User ?: return null
+            val remaining = chat.messages.dropLast(1)
+            loaded[Key(workspace, session)] = chat.copy(messages = remaining)
+            msg to remaining.isEmpty()
+        }
+        if (last.second) {
+            delete(workspace, session)
+        } else {
+            change(workspace, session, sync = true) { it }
+        }
+        return last.first
     }
 
     /** Removes the user message (and its turn slice) keyed by [entryKey], deleting the chat if emptied. */
-    fun deleteMessage(workspace: String?, session: String, entryKey: String): Boolean = synchronized(lock) {
-        val index = AssistantRules.messageIndexOf(entryKey) ?: return@synchronized false
-        val chat = of(workspace, session)
-        val remaining = AssistantRules.removeUserTurn(chat.messages, index) ?: return@synchronized false
-        if (remaining.isEmpty()) {
+    fun deleteMessage(workspace: String?, session: String, entryKey: String): Boolean {
+        val outcome = synchronized(lock) {
+            val index = AssistantRules.messageIndexOf(entryKey) ?: return false
+            val chat = of(workspace, session)
+            val remaining = AssistantRules.removeUserTurn(chat.messages, index) ?: return false
+            if (remaining.isEmpty()) {
+                null
+            } else {
+                chat.copy(messages = remaining, contextTokens = null).also { loaded[Key(workspace, session)] = it }
+            }
+        }
+        if (outcome == null) {
             delete(workspace, session)
         } else {
-            loaded[Key(workspace, session)] = chat.copy(messages = remaining, contextTokens = null)
-            runCatching { store.save(workspace, session, loaded[Key(workspace, session)]!!, clock()) }.onFailure { warn("save", it) }
+            saveSync(Key(workspace, session), outcome, clock())
         }
-        true
+        return true
     }
 
-    fun rename(workspace: String?, session: String, title: String): AssistantSession? = synchronized(lock) {
-        runCatching { store.rename(workspace, session, title) }.onFailure { warn("rename", it) }.getOrNull()
+    fun rename(workspace: String?, session: String, title: String): AssistantSession? {
+        flushPending(workspace)
+        return synchronized(ioLock) {
+            runCatching { store.rename(workspace, session, title) }.onFailure { warn("rename", it) }.getOrNull()
+        }
     }
 
-    fun duplicate(workspace: String?, sourceSession: String): AssistantSession? = synchronized(lock) {
+    fun duplicate(workspace: String?, sourceSession: String): AssistantSession? {
+        flushPending(workspace)
         val copyId = newSession()
-        runCatching { store.duplicate(workspace, sourceSession, copyId, clock()) }.onFailure { warn("duplicate", it) }.getOrNull()
+        return synchronized(ioLock) {
+            runCatching { store.duplicate(workspace, sourceSession, copyId, clock()) }.onFailure { warn("duplicate", it) }.getOrNull()
+        }
     }
 
-    /** One call's result: with the others of its reply, which are right after it. */
-    fun answer(workspace: String?, session: String, result: AssistantResult) = change(workspace, session) { chat ->
+    /** One call's result: with the others of its reply, coalesced asynchronously to disk. */
+    fun answer(workspace: String?, session: String, result: AssistantResult) = change(workspace, session, sync = false) { chat ->
         val last = chat.messages.lastOrNull()
         chat.copy(
             messages = if (last is AssistantMessage.Results) {
@@ -107,11 +131,8 @@ internal class AssistantChats(
         synchronized(lock) { loaded[Key(workspace, session)] = of(workspace, session).copy(contextTokens = tokens) }
     }
 
-    /**
-     * [summary] marks where the model's view of the chat starts again: after what it covers
-     * — before a message still waiting for its answer, which is not part of it — with the meter reset.
-     */
-    fun compacted(workspace: String?, session: String, summary: String) = change(workspace, session) { chat ->
+    /** [summary] marks where the model's view of the chat starts again, with the meter reset. */
+    fun compacted(workspace: String?, session: String, summary: String) = change(workspace, session, sync = true) { chat ->
         val marker = AssistantMessage.Compacted(summary)
         val waiting = chat.messages.lastOrNull() as? AssistantMessage.User
         AssistantChat(
@@ -120,16 +141,20 @@ internal class AssistantChats(
         )
     }
 
-    /** Every call answered — what a turn leaves, however it ended. */
+    /** Every call answered — what a turn leaves, flushed synchronously to disk. */
     fun close(workspace: String?, session: String) =
-        change(workspace, session) { it.copy(messages = AssistantRules.closed(it.messages)) }
+        change(workspace, session, sync = true) { it.copy(messages = AssistantRules.closed(it.messages)) }
 
     fun delete(workspace: String?, session: String) {
+        val key = Key(workspace, session)
         synchronized(lock) {
-            loaded -= Key(workspace, session)
-            answers -= Key(workspace, session)
+            loaded -= key
+            pending -= key
+            answers -= key
         }
-        runCatching { store.delete(workspace, session) }.onFailure { warn("delete", it) }
+        synchronized(ioLock) {
+            runCatching { store.delete(workspace, session) }.onFailure { warn("delete", it) }
+        }
     }
 
     /** The chat answered "Allow in" its workspace: it runs as Auto in workspace ([AssistantPermissions.effective]). */
@@ -153,29 +178,84 @@ internal class AssistantChats(
 
     /** The workspace was renamed or moved: its chats follow it. */
     fun moved(from: String, to: String) {
+        flushPending(from)
         synchronized(lock) {
             loaded.keys.filter { it.workspace == from }.forEach { key -> loaded.remove(key)?.let { loaded[key.copy(workspace = to)] = it } }
             answers.keys.filter { it.workspace == from }.forEach { key -> answers.remove(key)?.let { answers[key.copy(workspace = to)] = it } }
         }
-        runCatching { store.move(from, to) }.onFailure { warn("move", it) }
+        synchronized(ioLock) { runCatching { store.move(from, to) }.onFailure { warn("move", it) } }
     }
 
     /** The workspace was deleted: its chats go with it. */
     fun forgotten(workspace: String) {
         synchronized(lock) {
             loaded.keys.removeAll { it.workspace == workspace }
+            pending.keys.removeAll { it.workspace == workspace }
             answers.keys.removeAll { it.workspace == workspace }
         }
-        runCatching { store.forget(workspace) }.onFailure { warn("delete", it) }
+        synchronized(ioLock) { runCatching { store.forget(workspace) }.onFailure { warn("delete", it) } }
     }
 
-    /**
-     * Saved under the lock, so two changes never reach the file in the other order; a chat with
-     * nothing in it is never saved, so it is never listed.
-     */
-    private fun change(workspace: String?, session: String, edit: (AssistantChat) -> AssistantChat) = synchronized(lock) {
-        val chat = edit(of(workspace, session)).also { loaded[Key(workspace, session)] = it }
-        if (chat.messages.isNotEmpty()) runCatching { store.save(workspace, session, chat, clock()) }.onFailure { warn("save", it) }
+    private fun change(workspace: String?, session: String, sync: Boolean, edit: (AssistantChat) -> AssistantChat) {
+        val key = Key(workspace, session)
+        val snapshot: PendingWrite? = synchronized(lock) {
+            val chat = edit(of(workspace, session)).also { loaded[key] = it }
+            if (chat.messages.isEmpty()) {
+                pending -= key
+                null
+            } else {
+                val write = PendingWrite(chat, clock())
+                if (sync) {
+                    pending -= key
+                    write
+                } else {
+                    pending[key] = write
+                    scheduleFlushLocked()
+                    null
+                }
+            }
+        }
+        if (snapshot != null) saveSync(key, snapshot.chat, snapshot.updatedAt)
+    }
+
+    private fun saveSync(key: Key, chat: AssistantChat, updatedAt: Long) = synchronized(ioLock) {
+        runCatching { store.save(key.workspace, key.session, chat, updatedAt) }.onFailure { warn("save", it) }
+    }
+
+    private fun scheduleFlushLocked() {
+        if (flushScheduled) return
+        flushScheduled = true
+        writer.execute(::drainAsync)
+    }
+
+    private fun drainAsync() {
+        while (true) {
+            val next = synchronized(lock) {
+                val iter = pending.entries.iterator()
+                if (!iter.hasNext()) {
+                    flushScheduled = false
+                    return
+                }
+                val entry = iter.next()
+                iter.remove()
+                entry.key to entry.value
+            }
+            saveSync(next.first, next.second.chat, next.second.updatedAt)
+        }
+    }
+
+    private fun flushPending(workspace: String?) {
+        val batch = synchronized(lock) {
+            val items = pending.entries.filter { it.key.workspace == workspace }.map { it.key to it.value }
+            items.forEach { pending -= it.first }
+            items
+        }
+        if (batch.isEmpty()) return
+        synchronized(ioLock) {
+            batch.forEach { (key, write) ->
+                runCatching { store.save(key.workspace, key.session, write.chat, write.updatedAt) }.onFailure { warn("save", it) }
+            }
+        }
     }
 
     /** Its type only: a chat's content never reaches the log. */
@@ -184,5 +264,8 @@ internal class AssistantChats(
     private companion object {
         const val TAG = "AssistantChats"
         const val MAX_LOADED = 16
+        val writer = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "icode-chat-io").apply { isDaemon = true }
+        }
     }
 }

@@ -30,6 +30,16 @@ class PhoneService : AccessibilityService() {
     internal var lastWindowChange: Long = 0L
         private set
 
+    /** Last non-iCode package reported by a window-state change, used to filter status-bar ticks. */
+    @Volatile
+    internal var foregroundPackage: String = ""
+        private set
+
+    private val eventClock = MutableStateFlow(0L)
+
+    /** Monotonic uptime tick emitted on every meaningful foreground accessibility event. */
+    internal val eventTicks: StateFlow<Long> get() = eventClock
+
     /** The glow and the bubble, while the service runs ([overlayFactory]'s). */
     internal var overlays: PhoneOverlayHost? = null
         private set
@@ -38,6 +48,7 @@ class PhoneService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         lastEvent = now
         lastWindowChange = now
+        eventClock.value = now
         // Enable AccessibilityService.InputMethod on Android 13+ (API 33+) for Unicode/IME typing
         // into web inputs and contenteditable fields without Shizuku or clipboard mutation.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -55,14 +66,26 @@ class PhoneService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val pkg = event?.packageName?.toString().orEmpty()
         // iCode's own windows — the bubble, the glow — never count as the screen changing.
-        if (event?.packageName?.toString() == packageName) return
-        val now = SystemClock.uptimeMillis()
-        lastEvent = now
+        if (pkg == packageName) return
         val type = event?.eventType ?: 0
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+        val isWindowEvent = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        // Ignore background status-bar ticks (clock, live network K/S meter, battery) while another app is active.
+        if (pkg == SYSTEM_UI && !isWindowEvent && foregroundPackage.isNotEmpty() && foregroundPackage != SYSTEM_UI &&
+            type != AccessibilityEvent.TYPE_VIEW_CLICKED && type != AccessibilityEvent.TYPE_VIEW_SCROLLED
+        ) {
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg.isNotEmpty()) {
+            foregroundPackage = pkg
+        }
+        lastEvent = now
+        if (isWindowEvent) {
             lastWindowChange = now
         }
+        eventClock.value = now
     }
 
     override fun onInterrupt() = Unit
@@ -84,6 +107,7 @@ class PhoneService : AccessibilityService() {
     }
 
     companion object {
+        private const val SYSTEM_UI = "com.android.systemui"
         private val connected = MutableStateFlow<PhoneService?>(null)
 
         /** What draws the overlays: the UI's, registered by the app at its start; data never imports screens. */
@@ -111,8 +135,9 @@ interface PhoneOverlayHost {
     /**
      * Temporarily makes touchable iCode overlays pass touches straight through to the app underneath
      * while an injected gesture or touch executes, then restores them unconditionally.
+     * When [hit] is non-null and clear of iCode's bubble, overlays skip WindowManager relayouts.
      */
-    suspend fun <T> withTouchPassthrough(block: suspend () -> T): T = block()
+    suspend fun <T> withTouchPassthrough(hit: PhoneBounds? = null, block: suspend () -> T): T = block()
 
     /**
      * The turn is about to act on the phone: the floating panel gives way to it — or, opened by the user

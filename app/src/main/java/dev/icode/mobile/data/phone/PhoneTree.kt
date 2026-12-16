@@ -29,6 +29,7 @@ internal object PhoneTree {
         val parsedWindowIds = HashSet<Int>()
         val windows = ArrayList<PhoneWindow>(sorted.size + 1)
         sorted.forEach { win ->
+            if (isPassiveSystemChrome(win, metrics.widthPixels, metrics.heightPixels, metrics.density)) return@forEach
             val index = windows.size
             val parsed = window(index, win, ownPackage, nodes)
             if (parsed.root != null) parsedWindowIds += win.id
@@ -142,6 +143,33 @@ internal object PhoneTree {
         )
     }
 
+    /**
+     * Skips passive, unfocused system-chrome bars (collapsed StatusBar, NavigationBar, and OEM
+     * side-edge strips) before issuing Binder IPC for their root trees. Active/focused system UI
+     * (Notification Shade, Quick Settings, Recents, Volume Panel, system dialogs) is always read.
+     */
+    private fun isPassiveSystemChrome(
+        window: AccessibilityWindowInfo,
+        displayWidth: Int,
+        displayHeight: Int,
+        density: Float,
+    ): Boolean {
+        if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM) return false
+        if (window.isActive || window.isFocused) return false
+        if (displayWidth <= 0 || displayHeight <= 0) return false
+        val rect = Rect().also(window::getBoundsInScreen)
+        if (rect.isEmpty) return true
+        val d = density.coerceAtLeast(1f)
+        val isStatusBar = rect.top <= 2 && rect.height() <= (STATUS_BAR_MAX_DP * d)
+        val isNavBar = rect.bottom >= displayHeight - 2 && rect.height() <= (NAV_BAR_MAX_DP * d)
+        val isEdgeStrip = rect.width() <= (EDGE_STRIP_MAX_DP * d) &&
+            (rect.left <= 2 || rect.right >= displayWidth - 2)
+        return isStatusBar || isNavBar || isEdgeStrip
+    }
+
+    private const val STATUS_BAR_MAX_DP = 56f
+    private const val NAV_BAR_MAX_DP = 64f
+    private const val EDGE_STRIP_MAX_DP = 24f
     private const val EXTRA_ROLE_DESCRIPTION = "AccessibilityNodeInfo.roleDescription"
     private const val EXTRA_CHROME_ROLE = "AccessibilityNodeInfo.chromeRole"
 }
