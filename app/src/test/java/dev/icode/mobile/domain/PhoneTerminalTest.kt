@@ -94,4 +94,58 @@ class PhoneTerminalTest {
         assertFalse(PhoneTerminal.looksLikeSecretPrompt("~ $ echo hello\nhello\n~ $"))
         assertEquals(listOf("cd /tmp", "ls -la"), PhoneTerminal.splitLines("cd /tmp\r\nls -la"))
     }
+
+    @Test fun `TUI terminal screen without shell prompt is detected and preserves multi-line output`() {
+        val opencodeOutput = buildString {
+            repeat(6) { appendLine() }
+            appendLine("opencode")
+            appendLine("""Ask anything... "Fix a TODO in the codebase"""")
+            appendLine("Build · Big Pickle OpenCode")
+            appendLine("~   shift+tab agents  ctrl+p commands")
+            repeat(12) { appendLine("installing step $it: downloading artifact $it from registry...") }
+        }
+        val root = PhoneNode(
+            className = "android.widget.FrameLayout",
+            bounds = PhoneBounds(0, 0, 1080, 2436),
+            children = listOf(
+                PhoneNode(className = "android.widget.TextView", text = "Terminal", bounds = PhoneBounds(156, 165, 319, 220)),
+                PhoneNode(
+                    className = "android.view.View",
+                    description = opencodeOutput,
+                    bounds = PhoneBounds(36, 399, 1044, 2292),
+                    focusable = true,
+                    focused = true,
+                    longClickable = true,
+                ),
+            ),
+        )
+        val screen = PhoneReading.screen(
+            id = 1,
+            windows = listOf(PhoneWindow(PhoneWindow.Kind.App, "dev.icode.mobile.debug", "iCode", active = true, root = root)),
+        )
+        val terminal = screen.elements.firstOrNull { it.terminal }
+        assertTrue("Expected terminal element to be detected via Terminal header cue", terminal != null)
+        assertFalse(screen.hasOpaqueTerminal)
+        assertTrue(terminal!!.terminalOutput.contains("Build · Big Pickle OpenCode"))
+        assertTrue(terminal.terminalOutput.contains("installing step 11"))
+        val rendered = PhoneReading.text(screen)
+        assertTrue("Expected indented multi-line terminal block:\n$rendered", rendered.contains("  | opencode"))
+        assertTrue(rendered.contains("  | installing step 11: downloading artifact 11 from registry..."))
+    }
+
+    @Test fun `canvas terminal with empty accessibility text is flagged as opaque`() {
+        val emptyTerminal = PhoneNode(
+            className = "com.termux.view.TerminalView",
+            description = "",
+            bounds = canvasBounds,
+            focusable = true,
+            focused = true,
+        )
+        val screen = PhoneReading.screen(
+            id = 1,
+            windows = listOf(PhoneWindow(PhoneWindow.Kind.App, "com.sonelli.juicessh", "JuiceSSH", active = true, root = emptyTerminal)),
+        )
+        assertTrue(screen.hasTerminal)
+        assertTrue(screen.hasOpaqueTerminal)
+    }
 }

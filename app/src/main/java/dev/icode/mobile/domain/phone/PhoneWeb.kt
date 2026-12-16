@@ -67,6 +67,7 @@ object PhoneWeb {
         screen.elements.forEach { el ->
             append('\n')
             append(el.role).append(':').append(el.label).append(':')
+            if (el.terminalOutput.isNotEmpty()) append(el.terminalOutput.takeLast(400)).append(':')
             append(el.states.joinToString(",")).append(':')
             append(el.bounds.left).append(',').append(el.bounds.top).append(',').append(el.bounds.right).append(',').append(el.bounds.bottom)
         }
@@ -75,4 +76,16 @@ object PhoneWeb {
     /** True when [after] visibly differs from [before]. */
     fun changed(before: PhoneScreen?, after: PhoneScreen): Boolean =
         before == null || fingerprint(before) != fingerprint(after)
+
+    /**
+     * True when a control transitioned to `"expanded"` after an action without exposing popup options
+     * in the accessibility tree, signaling that visual capture should be attached automatically.
+     */
+    fun expandedWithoutPopup(before: PhoneScreen?, after: PhoneScreen): Boolean {
+        if (before == null) return false
+        val beforeExpanded = before.elements.count { "expanded" in it.states }
+        val afterExpanded = after.elements.count { "expanded" in it.states }
+        if (afterExpanded <= beforeExpanded) return false
+        return after.elements.size <= before.elements.size + 1
+    }
 }

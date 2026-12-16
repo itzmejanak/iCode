@@ -221,7 +221,7 @@ internal class AndroidPhoneControl(
 
     override suspend fun openSettings(name: String, app: String?): String = opened(webNavigation = false) { launcher.openSettings(name, app) }
 
-    override suspend fun picture(marked: Boolean): PhoneShot? = stage.forCapture {
+    override suspend fun picture(marked: Boolean, highDetail: Boolean): PhoneShot? = stage.forCapture {
         val service = service()
         val screen = lastRead?.screen
         val annotate = if (marked && screen != null) { bitmap: android.graphics.Bitmap, scale: Float ->
@@ -229,7 +229,7 @@ internal class AndroidPhoneControl(
         } else {
             null
         }
-        PhoneCapture.shot(service, annotate) ?: shizuku.screenshot()?.let { raw ->
+        PhoneCapture.shot(service, annotate, highDetail = highDetail) ?: shizuku.screenshot()?.let { raw ->
             if (marked && screen != null) PhoneMarks.annotateShot(raw, screen) else raw
         }
     }

@@ -124,13 +124,19 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
             val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
             if (!last) return@guarded done
             val after = phone.screen()
-            val unchanged = before != null && name in CHANGE_EXPECTING && !PhoneWeb.changed(before, after)
+            val unchanged = before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !PhoneWeb.changed(before, after)
+            val opaquePopup = PhoneWeb.expandedWithoutPopup(before, after)
             val autoLook = step.seesPictures && (
                 after.elements.isEmpty() ||
                     unchanged ||
+                    opaquePopup ||
                     (after.web && name == "phone_open" && arguments.has("link"))
                 )
-            val notice = if (unchanged) "\n(Note: the screen did not visibly change after that action — check the picture, scroll, or try another target.)" else ""
+            val notice = when {
+                unchanged -> "\n(Note: the screen did not visibly change after that action — check the picture, scroll, or try another target.)"
+                opaquePopup -> "\n(Note: a dropdown expanded without exposing options in the tree — check the attached picture and tap the desired option by x, y.)"
+                else -> ""
+            }
             "$done$notice\n\n${formatScreen(after, picture = autoLook)}"
         }
     }
@@ -170,21 +176,28 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
 
     private suspend fun formatScreen(screen: PhoneScreen, picture: Boolean): String {
         val text = PhoneReading.text(screen)
-        if (!picture && screen.elements.isNotEmpty()) {
+        val opaqueTerminal = screen.hasOpaqueTerminal
+        val needsPicture = picture || screen.elements.isEmpty() || opaqueTerminal
+        if (!needsPicture) {
             lastShot = null
             return text
         }
         if (!step.seesPictures) {
             lastShot = null
-            return if (picture) "$text\n\n(This model does not see pictures: the text is all there is.)" else text
+            return when {
+                opaqueTerminal -> "$text\n\n(Terminal output is drawn on a canvas with no accessibility text, and this model cannot see pictures.)"
+                picture -> "$text\n\n(This model does not see pictures: the text is all there is.)"
+                else -> text
+            }
         }
-        val shot = phone.picture(marked = screen.elements.isNotEmpty()) ?: run {
+        val shot = phone.picture(marked = screen.elements.isNotEmpty(), highDetail = screen.hasTerminal || opaqueTerminal) ?: run {
             lastShot = null
             return "$text\n\n(Android gave no picture: the window is secure.)"
         }
         step.leave(AssistantPicture(shot.jpeg))
         lastShot = shot
-        return "$text\n\nA picture of the screen, ${shot.width}×${shot.height} (numbered boxes match the elements above), goes with this result: tap by element number or picture x, y."
+        val terminalHint = if (opaqueTerminal) " Terminal output is drawn on a canvas without accessibility text: read it directly from the picture." else ""
+        return "$text\n\nA picture of the screen, ${shot.width}×${shot.height} (numbered boxes match the elements above), goes with this result: tap by element number or picture x, y.$terminalHint"
     }
 
     private suspend fun tap(arguments: JSONObject): String {

@@ -67,8 +67,8 @@ internal interface PhoneControl {
     /** A Settings page by its name; [app]'s own App info page when it is named. */
     suspend fun openSettings(name: String, app: String?): String
 
-    /** A picture of the screen for the model; with Set-of-Mark overlays when [marked]. Null when secure. */
-    suspend fun picture(marked: Boolean = false): PhoneShot?
+    /** A picture of the screen for the model; with Set-of-Mark overlays when [marked], higher clarity when [highDetail]. Null when secure. */
+    suspend fun picture(marked: Boolean = false, highDetail: Boolean = false): PhoneShot?
 
     /** The screen made the turn's before an act: iCode's floating panel out of its way, or waited for while the user looks at it. */
     suspend fun clear()

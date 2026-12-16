@@ -35,6 +35,7 @@ class PhoneToolsTest {
         var reads = 0
         var finished: PhoneFinish? = null
         var markedPictureRequested = false
+        var highDetailPictureRequested = false
         var screenNow = PhoneScreen(1, "com.whatsapp", "WhatsApp", listOf(element(1, "Alex"), element(2, "Send")), keyboard = false)
         override var on = true
         override var latest: PhoneScreen? = null
@@ -69,8 +70,9 @@ class PhoneToolsTest {
         override suspend fun openApp(name: String) = "Opened $name".also { done += it }
         override suspend fun openLink(link: String) = "Opened $link".also { done += it }
         override suspend fun openSettings(name: String, app: String?) = "Opened $name".also { done += it }
-        override suspend fun picture(marked: Boolean): PhoneShot {
+        override suspend fun picture(marked: Boolean, highDetail: Boolean): PhoneShot {
             markedPictureRequested = marked
+            highDetailPictureRequested = highDetail
             return PhoneShot(byteArrayOf(7), 540, 1280, 0.5f)
         }
         override suspend fun clear() {
@@ -227,5 +229,45 @@ class PhoneToolsTest {
         assertTrue(result.contains("screen did not visibly change"))
         assertTrue(step.take() != null)
         assertTrue(phone.markedPictureRequested)
+    }
+
+    @Test fun `opaque canvas terminal auto-attaches high-detail picture or reports honestly when text-only`() = runBlocking {
+        val opaqueTerminal = PhoneElement(
+            number = 1,
+            role = "terminal",
+            label = "",
+            states = listOf("focused"),
+            abilities = setOf(PhoneAbility.Type),
+            bounds = PhoneBounds(0, 100, 1080, 1800),
+            app = "com.sonelli.juicessh",
+            path = listOf(0, 0),
+            terminal = true,
+            terminalOutput = "",
+        )
+        phone.screenNow = PhoneScreen(1, "com.sonelli.juicessh", "JuiceSSH", listOf(opaqueTerminal), keyboard = false)
+
+        step.seesPictures = false
+        val textOnly = tool("phone_screen").run(JSONObject())
+        assertTrue(textOnly.contains("canvas with no accessibility text"))
+        assertNull(step.take())
+
+        step.seesPictures = true
+        val withVision = tool("phone_screen").run(JSONObject())
+        assertTrue(withVision.contains("read it directly from the picture"))
+        assertTrue(phone.highDetailPictureRequested)
+        assertTrue(step.take() != null)
+    }
+
+    @Test fun `dropdown expanding without popup options triggers automatic visual capture`() = runBlocking {
+        step.seesPictures = true
+        val collapsed = PhoneElement(1, "dropdown", "Area", listOf("collapsed"), setOf(PhoneAbility.Tap), PhoneBounds(40, 800, 900, 900), "com.android.chrome", listOf(0, 0), inWeb = true)
+        phone.screenNow = PhoneScreen(1, "com.android.chrome", "Chrome", listOf(collapsed), keyboard = false, web = true)
+        tool("phone_screen").run(JSONObject())
+
+        // Simulate tapping the dropdown so it flips to expanded without adding any popup options to the tree.
+        phone.screenNow = phone.screenNow.copy(elements = listOf(collapsed.copy(states = listOf("expanded"))))
+        val result = tool("phone_tap").run(args("element" to 1))
+        assertTrue("Expected opaque popup hint, got: $result", result.contains("dropdown expanded without exposing options"))
+        assertTrue(step.take() != null)
     }
 }

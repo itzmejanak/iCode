@@ -148,6 +148,7 @@ private fun TerminalPane(
         AndroidView(
             factory = { viewContext ->
                 TerminalView(viewContext, null).also { created ->
+                    installTerminalAccessibility(created)
                     created.setTerminalViewClient(callbacks)
                     created.isFocusable = true
                     created.isFocusableInTouchMode = true

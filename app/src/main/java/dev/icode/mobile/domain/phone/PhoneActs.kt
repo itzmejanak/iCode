@@ -47,12 +47,14 @@ class PhoneShot(val jpeg: ByteArray, val width: Int, val height: Int, /** Pictur
 
     companion object {
         const val MAX_SIDE = 1280
+        const val MAX_SIDE_DETAIL = 1600
 
         /** JPEG quality: text on the screen stays readable to the model at a fifth of PNG's size. */
         const val QUALITY = 75
+        const val QUALITY_DETAIL = 85
 
-        /** The scale that brings a screen of [width] × [height] within [MAX_SIDE]; never above 1. */
-        fun scaleFor(width: Int, height: Int): Float = minOf(1f, MAX_SIDE.toFloat() / maxOf(width, height, 1))
+        /** The scale that brings a screen of [width] × [height] within [maxSide]; never above 1. */
+        fun scaleFor(width: Int, height: Int, maxSide: Int = MAX_SIDE): Float = minOf(1f, maxSide.toFloat() / maxOf(width, height, 1))
     }
 }
 

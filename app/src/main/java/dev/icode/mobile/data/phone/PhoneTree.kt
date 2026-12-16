@@ -25,7 +25,32 @@ internal object PhoneTree {
         val nodes = HashMap<List<Int>, AccessibilityNodeInfo>()
         val metrics = service.resources.displayMetrics
         val display = PhoneBounds(0, 0, metrics.widthPixels, metrics.heightPixels).takeUnless { it.empty }
-        val windows = service.windows.mapIndexed { index, window -> window(index, window, ownPackage, nodes) }
+        val sorted = service.windows.sortedByDescending { it.layer }
+        val parsedWindowIds = HashSet<Int>()
+        val windows = ArrayList<PhoneWindow>(sorted.size + 1)
+        sorted.forEach { win ->
+            val index = windows.size
+            val parsed = window(index, win, ownPackage, nodes)
+            if (parsed.root != null) parsedWindowIds += win.id
+            windows += parsed
+        }
+        // Fallback for transient popups/dialogs (ListPopupWindow, AlertDialog, pickers) whose active
+        // window is reachable via rootInActiveWindow even if service.windows returned null root or lagged.
+        service.rootInActiveWindow?.let { activeRoot ->
+            val activePkg = activeRoot.packageName?.toString().orEmpty()
+            val activeWinId = activeRoot.windowId
+            if (activePkg.isNotEmpty() && activePkg != ownPackage && activeWinId !in parsedWindowIds) {
+                val index = windows.size
+                val parsedRoot = node(activeRoot, listOf(index), 0, nodes)
+                windows += PhoneWindow(
+                    kind = PhoneWindow.Kind.App,
+                    app = activePkg,
+                    title = activeRoot.window?.title?.toString(),
+                    active = true,
+                    root = parsedRoot,
+                )
+            }
+        }
         val screen = PhoneReading.screen(id, windows, display = display, ownPackage = ownPackage)
         return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap())
     }
@@ -46,7 +71,7 @@ internal object PhoneTree {
             kind == PhoneWindow.Kind.System ||
             (kind == PhoneWindow.Kind.Overlay && window.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY)
         val root = if (!read) null else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID)
+            window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID) ?: window.root
         } else {
             window.root
         }
@@ -56,7 +81,7 @@ internal object PhoneTree {
             kind = kind,
             app = pkg,
             title = window.title?.toString(),
-            active = window.isActive,
+            active = window.isActive || window.isFocused,
             root = parsedRoot,
         )
     }

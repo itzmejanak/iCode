@@ -107,6 +107,8 @@ data class PhoneElement(
     val inWeb: Boolean = false,
     /** True when the element is a custom canvas terminal-emulator view (Termux, MT Manager, etc.). */
     val terminal: Boolean = false,
+    /** Multi-line terminal viewport tail when exposed by accessibility; empty for opaque canvases. */
+    val terminalOutput: String = "",
 )
 
 /** The screen as read once: its number, the app in front, and its elements. */
@@ -129,6 +131,12 @@ data class PhoneScreen(
     val displayWidth: Int = 0,
     val displayHeight: Int = 0,
 ) {
+    /** True when any visible element on screen is a terminal emulator view. */
+    val hasTerminal: Boolean get() = elements.any { it.terminal }
+
+    /** True when a terminal canvas is on screen but exposed zero readable text to accessibility. */
+    val hasOpaqueTerminal: Boolean get() = elements.any { it.terminal && it.terminalOutput.isBlank() }
+
     /** The smallest listed element whose visible bounds contain ([x], [y]), or null. */
     fun elementAt(x: Int, y: Int): PhoneElement? =
         elements.filter { it.bounds.contains(x, y) }.minByOrNull { it.bounds.area }

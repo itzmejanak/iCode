@@ -177,6 +177,51 @@ class PhoneReadingTest {
         assertFalse(PhoneWeb.changed(screen, screen.copy(id = 12)))
     }
 
+    @Test fun `zero-height web portal roots like GitHub Primer expose visible popup menu items`() {
+        val menuItem1 = node("android.view.MenuItem", clickable = true, bounds = PhoneBounds(70, 1150, 962, 1244), children = listOf(
+            node("android.widget.TextView", "Setup / runtime install", bounds = PhoneBounds(164, 1168, 939, 1226)),
+        )) { copy(viewId = "_r_83_") }
+        val menuItem2 = node("android.view.MenuItem", clickable = true, bounds = PhoneBounds(70, 1620, 962, 1714), children = listOf(
+            node("android.widget.TextView", "AI assistant", bounds = PhoneBounds(164, 1637, 939, 1696)),
+        )) { copy(viewId = "_r_88_") }
+        // Exact GitHub bug_report.yml structure: zero-height portal root (and even visible=false) wrapping visible popup menu.
+        val portalRoot = node("android.view.View", bounds = PhoneBounds(0, 276, 1056, 276), children = listOf(
+            node("android.view.View", bounds = PhoneBounds(46, 1127, 986, 1925), children = listOf(menuItem1, menuItem2)),
+        )) { copy(viewId = "__primerPortalRoot__", visible = false) }
+        val webView = node("android.webkit.WebView", bounds = PhoneBounds(0, 276, 1080, 2436), children = listOf(portalRoot)) { copy(scrollable = true) }
+
+        val screen = PhoneReading.screen(
+            id = 20,
+            windows = listOf(app(webView, "New Issue", "com.android.chrome")),
+            display = PhoneBounds(0, 0, 1080, 2436),
+        )
+        val labels = screen.elements.map { it.label }
+        assertTrue("Expected Setup / runtime install in $labels", "Setup / runtime install" in labels)
+        assertTrue("Expected AI assistant in $labels", "AI assistant" in labels)
+        val aiItem = screen.elements.first { it.label == "AI assistant" }
+        assertEquals("menu item", aiItem.role)
+        assertTrue(PhoneAbility.Tap in aiItem.abilities)
+    }
+
+    @Test fun `active popup window is read before huge background page and preserves original window index in path`() {
+        val hugePage = node("android.widget.FrameLayout", bounds = PhoneBounds(0, 0, 1080, 2436), children =
+            List(PhoneReading.MAX_ELEMENTS + 10) { i -> node("android.widget.TextView", "Background $i", bounds = PhoneBounds(0, 100, 500, 140)) },
+        )
+        val popupDialog = node("android.widget.ListView", bounds = PhoneBounds(80, 600, 1000, 1400), children = listOf(
+            node("android.widget.CheckedTextView", "Option Beta", clickable = true, bounds = PhoneBounds(100, 700, 980, 820)) { copy(checkable = true) },
+        ))
+        val windows = listOf(
+            PhoneWindow(PhoneWindow.Kind.App, "com.android.chrome", "Chrome", active = false, root = hugePage),
+            PhoneWindow(PhoneWindow.Kind.App, "com.android.chrome", "Choose option", active = true, root = popupDialog),
+        )
+
+        val screen = PhoneReading.screen(id = 21, windows = windows, display = PhoneBounds(0, 0, 1080, 2436))
+        val optionBeta = screen.elements.firstOrNull { it.label == "Option Beta" }
+        assertTrue("Active popup option must not be truncated behind background page", optionBeta != null)
+        // Must keep window index 1 (original position in windows list) so PhoneTree.nodes lookup resolves it!
+        assertEquals(1, optionBeta!!.path.first())
+    }
+
     private fun node(
         className: String = "android.view.View",
         text: String? = null,

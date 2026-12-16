@@ -20,11 +20,32 @@ object PhoneTerminal {
     )
 
     const val MAX_TERMINAL_TAIL = 280
+    const val MAX_TERMINAL_OUTPUT = 1_600
+    const val MAX_TERMINAL_LINES = 32
     private const val MIN_WIDTH_PX = 200
     private const val MIN_HEIGHT_PX = 100
+    private const val CUE_MAX_DEPTH = 14
+
+    /** Raw transcript exposed by a terminal node in either `contentDescription` or `text`. */
+    fun rawText(node: PhoneNode): String? =
+        node.description?.takeIf { it.isNotBlank() } ?: node.text?.takeIf { it.isNotBlank() }
+
+    /**
+     * True when the window title or a visible header/tab label names a terminal surface, allowing
+     * detection of custom canvas terminals running full-screen TUIs or long commands with no `$` prompt.
+     */
+    fun windowHasTerminalCue(root: PhoneNode, windowTitle: String?): Boolean {
+        if (windowTitle?.contains("terminal", ignoreCase = true) == true) return true
+        return containsTerminalHeader(root, 0)
+    }
 
     /** True when [node] represents a custom canvas terminal-emulator view rather than an EditText. */
-    fun isTerminalNode(node: PhoneNode, app: String, windowTitle: String? = null): Boolean {
+    fun isTerminalNode(
+        node: PhoneNode,
+        app: String,
+        windowTitle: String? = null,
+        screenHasTerminalCue: Boolean = false,
+    ): Boolean {
         if (!node.enabled || !node.visible) return false
         if (node.editable || node.supportsSetText) return false
         val cls = node.className
@@ -48,7 +69,8 @@ object PhoneTerminal {
         if (app.lowercase() in TERMINAL_PACKAGES) return true
         val titleMentionsTerminal = windowTitle?.contains("terminal", ignoreCase = true) == true
         if (titleMentionsTerminal && cls.endsWith(".View")) return true
-        return cls.endsWith(".View") && hasPromptTail(node.description)
+        if (screenHasTerminalCue && cls.endsWith(".View") && !node.clickable && !node.supportsClick) return true
+        return cls.endsWith(".View") && hasPromptTail(rawText(node))
     }
 
     /** True when the last non-blank line of [raw] ends like an interactive shell prompt (`$`, `#`, `%`, `❯`, `➜`, `>`). */
@@ -79,6 +101,56 @@ object PhoneTerminal {
             .trim()
         if (cleaned.length <= maxChars) return cleaned
         return "…" + cleaned.takeLast((maxChars - 1).coerceAtLeast(1)).trimStart()
+    }
+
+    /**
+     * Preserves line breaks for the most recent visible terminal lines (up to [maxLines] and [maxChars])
+     * so full-screen TUIs, installers, and build logs stay readable in `phone_screen`.
+     */
+    fun viewportTranscript(
+        raw: String?,
+        maxChars: Int = MAX_TERMINAL_OUTPUT,
+        maxLines: Int = MAX_TERMINAL_LINES,
+    ): String {
+        if (raw.isNullOrBlank()) return ""
+        val nonBlank = raw.replace("\r\n", "\n").replace('\r', '\n')
+            .lineSequence()
+            .map(String::trimEnd)
+            .filter { it.isNotBlank() }
+            .toList()
+        if (nonBlank.isEmpty()) return ""
+        val kept = ArrayDeque<String>()
+        var chars = 0
+        var truncated = false
+        for (index in nonBlank.indices.reversed()) {
+            if (kept.size >= maxLines) {
+                truncated = true
+                break
+            }
+            val line = nonBlank[index]
+            val added = line.length + if (kept.isEmpty()) 0 else 1
+            if (chars + added > maxChars) {
+                if (kept.isEmpty()) kept.addFirst("…" + line.takeLast((maxChars - 1).coerceAtLeast(1)))
+                truncated = true
+                break
+            }
+            kept.addFirst(line)
+            chars += added
+        }
+        val body = kept.joinToString("\n")
+        return if (truncated && !body.startsWith("…")) "…\n$body" else body
+    }
+
+    private fun containsTerminalHeader(node: PhoneNode, depth: Int): Boolean {
+        if (depth > CUE_MAX_DEPTH || !node.visible) return false
+        val name = node.className.substringAfterLast('.')
+        if (!node.editable && (name.contains("TextView") || name == "Text")) {
+            val txt = node.text?.trim().orEmpty()
+            if (txt.equals("Terminal", ignoreCase = true) || txt.equals("Terminal Simulator", ignoreCase = true)) {
+                return true
+            }
+        }
+        return node.children.any { containsTerminalHeader(it, depth + 1) }
     }
 
     /** Normalizes `\r\n` / `\r` to `\n` and splits into lines for line-by-line input delivery. */

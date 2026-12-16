@@ -161,15 +161,25 @@ internal class PhoneInput(
         before: String,
         expectedPackage: String?,
     ): Boolean {
-        val connection = PhoneImeBridge.waitForConnection(service, expectedPackage) ?: return false
+        val initial = PhoneImeBridge.waitForConnection(service, expectedPackage) ?: return false
         if (replace) {
             selectAll(service, node, expectedPackage)
             delay(KEY_GAP_MILLIS)
-            PhoneImeBridge.sendKey(connection, KeyEvent.KEYCODE_DEL)
-            if (before.isNotEmpty()) connection.deleteSurroundingText(before.length + 16, before.length + 16)
+            val active = PhoneImeBridge.activeConnection(service, expectedPackage) ?: initial
+            PhoneImeBridge.sendKey(active, KeyEvent.KEYCODE_DEL)
+            if (before.isNotEmpty()) active.deleteSurroundingText(before.length + 16, before.length + 16)
             delay(KEY_GAP_MILLIS)
         }
-        PhoneImeBridge.commitLines(connection, text)
+        val target = PhoneImeBridge.activeConnection(service, expectedPackage) ?: initial
+        PhoneImeBridge.commitLines(target, text)
+        if (node != null && !node.isPassword && text.isNotEmpty()) {
+            delay(KEY_GAP_MILLIS)
+            if (node.refresh()) {
+                val after = currentText(node)
+                val probe = text.lineSequence().lastOrNull { it.isNotBlank() }?.take(16).orEmpty()
+                if (after == before && probe.isNotEmpty() && !after.contains(probe)) return false
+            }
+        }
         return true
     }
 

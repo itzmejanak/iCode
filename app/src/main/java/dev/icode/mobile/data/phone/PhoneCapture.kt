@@ -22,7 +22,11 @@ import kotlinx.coroutines.withContext
 internal object PhoneCapture {
     @Volatile private var last = 0L
 
-    suspend fun shot(service: PhoneService, annotate: ((Bitmap, Float) -> Unit)? = null): PhoneShot? {
+    suspend fun shot(
+        service: PhoneService,
+        annotate: ((Bitmap, Float) -> Unit)? = null,
+        highDetail: Boolean = false,
+    ): PhoneShot? {
         val wait = INTERVAL_MILLIS - (SystemClock.uptimeMillis() - last)
         if (wait > 0) delay(wait)
         service.overlays?.hideForCapture()
@@ -40,7 +44,7 @@ internal object PhoneCapture {
                 result.hardwareBuffer.close()
             } ?: return null
             return try {
-                shrink(full, annotate)
+                shrink(full, annotate, highDetail)
             } finally {
                 full.recycle()
             }
@@ -50,8 +54,10 @@ internal object PhoneCapture {
     }
 
     /** [full] at the model's size, optionally drawn with [annotate] in memory, as JPEG. */
-    fun shrink(full: Bitmap, annotate: ((Bitmap, Float) -> Unit)? = null): PhoneShot {
-        val scale = PhoneShot.scaleFor(full.width, full.height)
+    fun shrink(full: Bitmap, annotate: ((Bitmap, Float) -> Unit)? = null, highDetail: Boolean = false): PhoneShot {
+        val maxSide = if (highDetail) PhoneShot.MAX_SIDE_DETAIL else PhoneShot.MAX_SIDE
+        val quality = if (highDetail) PhoneShot.QUALITY_DETAIL else PhoneShot.QUALITY
+        val scale = PhoneShot.scaleFor(full.width, full.height, maxSide)
         val small = if (scale < 1f) {
             Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true)
         } else if (annotate != null && !full.isMutable) {
@@ -62,7 +68,7 @@ internal object PhoneCapture {
         return try {
             annotate?.invoke(small, scale)
             val jpeg = ByteArrayOutputStream().use { out ->
-                small.compress(Bitmap.CompressFormat.JPEG, PhoneShot.QUALITY, out)
+                small.compress(Bitmap.CompressFormat.JPEG, quality, out)
                 out.toByteArray()
             }
             PhoneShot(jpeg, small.width, small.height, scale)
