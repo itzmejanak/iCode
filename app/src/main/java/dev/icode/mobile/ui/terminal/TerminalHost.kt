@@ -62,7 +62,7 @@ fun TerminalHost(
 ) {
     val source = LocalTerminalSessions.current
     val observe = remember(source, sessionId) { { changed: () -> Unit -> source.observe(sessionId, changed) } }
-    TerminalPane(source.session(sessionId), settings, fontScale, keys, onScale, onUrl, onEndedEnter, modifier, observe = observe, onFocus = onFocus)
+    TerminalPane(source.session(sessionId), settings, fontScale, keys, onScale, onUrl, onEndedEnter, modifier, source = source, observe = observe, onFocus = onFocus)
 }
 
 /**
@@ -113,11 +113,13 @@ private fun TerminalPane(
     onUrl: (String) -> Unit,
     onEndedEnter: () -> Unit,
     modifier: Modifier,
+    source: TerminalSessionSource = TerminalSessionSource.None,
     observe: ((changed: () -> Unit) -> AutoCloseable)? = null,
     onEmulator: (TerminalView) -> Unit = {},
     onFocus: (Boolean) -> Unit = {},
 ) {
     val focusChanged by rememberUpdatedState(onFocus)
+    val currentSource by rememberUpdatedState(source)
     val palette = LocalIcodePalette.current
     val context = LocalContext.current
     val textSizePx = with(LocalDensity.current) { (settings.fontSizeSp * fontScale).sp.roundToPx() }
@@ -147,18 +149,25 @@ private fun TerminalPane(
     Box(modifier) {
         AndroidView(
             factory = { viewContext ->
-                TerminalView(viewContext, null).also { created ->
-                    installTerminalAccessibility(created)
+                TerminalInputHost(viewContext).also { host ->
+                    val created = host.terminal
+                    val pasteFromSystem = { created.currentSession?.let { currentSource.pasteClipboard(it) { created.followOutput() } } == true }
+                    installTerminalAccessibility(created, hostView = host, onPaste = pasteFromSystem.takeIf { observe != null })
+                    if (observe != null) {
+                        host.installPasteReceiver { clip ->
+                            created.currentSession?.let { currentSource.pasteClip(it, clip) { created.followOutput() } } == true
+                        }
+                    }
                     created.setTerminalViewClient(callbacks)
-                    created.isFocusable = true
-                    created.isFocusableInTouchMode = true
                     // A gesture on the terminal is the terminal's: a sheet it stands in neither
                     // scrolls nor moves under it (docs/assistant-and-mcp.md).
                     created.setOnTouchListener { touched, event ->
                         if (event.actionMasked == MotionEvent.ACTION_DOWN) touched.parent?.requestDisallowInterceptTouchEvent(true)
                         false
                     }
-                    created.setOnFocusChangeListener { _, focused -> focusChanged(focused) }
+                    val notifyFocus = View.OnFocusChangeListener { _, _ -> focusChanged(host.hasFocus()) }
+                    host.onFocusChangeListener = notifyFocus
+                    created.onFocusChangeListener = notifyFocus
                     // The view has no scroll callback, but every scroll redraws
                     // it. The listener belongs to the window, so it is removed
                     // when the view leaves it.
@@ -181,11 +190,16 @@ private fun TerminalPane(
                     // menu; iCode's own menu answers, and the platform's stays empty.
                     created.setOnCreateContextMenuListener { _, _, _ -> more = TerminalMore.Actions }
                     callbacks.view = created
+                    callbacks.focusTarget = host
                     keys.view = created
+                    keys.onPaste = if (observe != null) { target ->
+                        target.currentSession?.let { active -> currentSource.pasteClipboard(active) { target.followOutput() } } == true
+                    } else null
                     view = created
                 }
             },
-            update = { target ->
+            update = { host ->
+                val target = host.terminal
                 // The renderer must exist before a session is attached: size first.
                 if (look.textSizePx != textSizePx) {
                     target.setTextSize(textSizePx)
@@ -205,10 +219,17 @@ private fun TerminalPane(
                     target.invalidate()
                 }
             },
-            onRelease = { released ->
+            onRelease = { host ->
+                val released = host.terminal
                 TerminalScroll.leave(released)
-                if (callbacks.view === released) callbacks.view = null
-                if (keys.view === released) keys.view = null
+                if (callbacks.view === released) {
+                    callbacks.view = null
+                    callbacks.focusTarget = null
+                }
+                if (keys.view === released) {
+                    keys.view = null
+                    keys.onPaste = null
+                }
             },
             modifier = Modifier.fillMaxSize().padding(horizontal = IcodeSpacing.Space3),
         )

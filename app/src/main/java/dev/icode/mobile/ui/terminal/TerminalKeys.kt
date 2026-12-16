@@ -27,6 +27,7 @@ class TerminalKeys {
         private set
 
     internal var view: TerminalView? = null
+    internal var onPaste: ((TerminalView) -> Boolean)? = null
 
     fun press(key: TerminalExtraKey) {
         when (key) {
@@ -42,11 +43,12 @@ class TerminalKeys {
     }
 
     /**
-     * The clipboard's text at the cursor, as Termux's own Paste puts it: newlines as Enter, and
-     * bracketed when the program asked for it — bash then holds a pasted command for Enter.
+     * Pastes text, images, or files from Android's clipboard into the terminal (#57):
+     * newlines as Enter, bracketed when the program asked for it, and images/files staged to guest paths.
      */
     fun paste() {
         val target = view ?: return
+        if (onPaste?.invoke(target) == true) return
         val text = target.context.getSystemService(ClipboardManager::class.java)?.primaryClip
             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(target.context)
         if (text.isNullOrEmpty()) return

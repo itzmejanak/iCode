@@ -1,9 +1,11 @@
 package dev.icode.mobile.ui
 
+import android.content.ClipData
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.termux.terminal.TerminalSession
+import dev.icode.mobile.data.runtime.TerminalClipboard
 import dev.icode.mobile.data.runtime.terminalReplay
 import dev.icode.mobile.data.workspace.AndroidICodeGateway
 import dev.icode.mobile.data.workspace.ICodeProcess
@@ -20,6 +22,10 @@ internal class AndroidICodeViewModel(private val context: Context) : ViewModel()
         override fun observe(id: String, onScreenChanged: () -> Unit): AutoCloseable =
             gateway.observeTerminal(id, onScreenChanged)
         override fun replay(printed: String, settings: TerminalSettings): TerminalSession = terminalReplay(context, printed, settings)
+        override fun pasteClipboard(session: TerminalSession, onPasted: () -> Unit): Boolean =
+            TerminalClipboard.pasteFromClipboard(context, session, onPasted)
+        override fun pasteClip(session: TerminalSession, clip: ClipData, onPasted: () -> Unit): Boolean =
+            TerminalClipboard.pasteClip(context, clip, session, onPasted)
     }
 
     override fun onCleared() {

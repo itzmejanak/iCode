@@ -3,6 +3,7 @@ package dev.icode.mobile.ui.terminal
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
@@ -19,6 +20,8 @@ import com.termux.view.TerminalViewClient
  */
 internal class TerminalViewCallbacks(private val keys: TerminalKeys) : TerminalViewClient {
     var view: TerminalView? = null
+    /** Focus/IME target (the [TerminalInputHost] wrapping [view] when present). */
+    var focusTarget: View? = null
     var onScale: (Float) -> Unit = {}
     var onUrl: (String) -> Unit = {}
 
@@ -46,7 +49,7 @@ internal class TerminalViewCallbacks(private val keys: TerminalKeys) : TerminalV
     }
 
     override fun onSingleTapUp(e: MotionEvent) {
-        val target = view?.takeIf { typing } ?: return
+        val target = (focusTarget ?: view)?.takeIf { typing } ?: return
         target.requestFocus()
         target.context.getSystemService(InputMethodManager::class.java)?.showSoftInput(target, 0)
     }

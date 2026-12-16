@@ -1,5 +1,6 @@
 package dev.icode.mobile.ui.terminal
 
+import android.content.ClipData
 import com.termux.terminal.TerminalSession
 import dev.icode.mobile.domain.TerminalSettings
 
@@ -19,6 +20,12 @@ interface TerminalSessionSource {
 
     /** What a command printed, as a session that runs nothing (docs/assistant-and-mcp.md); null without a terminal. */
     fun replay(printed: String, settings: TerminalSettings): TerminalSession?
+
+    /** Pastes text, images, or files from Android's clipboard into [session] (#57). */
+    fun pasteClipboard(session: TerminalSession, onPasted: () -> Unit = {}): Boolean = false
+
+    /** Pastes rich content [clip] (from keyboard `commitContent` or drag-and-drop) into [session] (#57). */
+    fun pasteClip(session: TerminalSession, clip: ClipData, onPasted: () -> Unit = {}): Boolean = false
 
     companion object {
         /** No sessions: what a composition without a runtime behind it has. */

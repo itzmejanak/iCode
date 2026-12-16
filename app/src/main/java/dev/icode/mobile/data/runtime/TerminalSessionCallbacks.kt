@@ -41,11 +41,9 @@ internal class TerminalSessionCallbacks(
         clipboard?.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
     }
 
-    /** Goes through the emulator, so a program that asked for bracketed paste gets it. */
+    /** Goes through the emulator, staging clipboard images/files into guest `/tmp/icode-paste/` (#57). */
     override fun onPasteTextFromClipboard(session: TerminalSession?) {
-        val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.coerceToText(context)?.toString()
-        if (!text.isNullOrEmpty()) session?.emulator?.paste(text)
+        TerminalClipboard.pasteFromClipboard(context, session)
     }
 
     /** A program asks for the user — Claude Code does, set to `terminal_bell`, when it finishes or waits. */
