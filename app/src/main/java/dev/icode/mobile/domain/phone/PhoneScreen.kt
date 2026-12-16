@@ -45,6 +45,7 @@ data class PhoneNode(
     val checked: Boolean = false,
     val selected: Boolean = false,
     val enabled: Boolean = true,
+    val focusable: Boolean = false,
     val focused: Boolean = false,
     /** True when `actionList` advertises `ACTION_CLICK` even if `isClickable` is false. */
     val supportsClick: Boolean = false,
@@ -104,6 +105,8 @@ data class PhoneElement(
     val path: List<Int>,
     /** True when the element lives inside a WebView / browser web-document subtree. */
     val inWeb: Boolean = false,
+    /** True when the element is a custom canvas terminal-emulator view (Termux, MT Manager, etc.). */
+    val terminal: Boolean = false,
 )
 
 /** The screen as read once: its number, the app in front, and its elements. */

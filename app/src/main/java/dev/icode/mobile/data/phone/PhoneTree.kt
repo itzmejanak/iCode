@@ -103,6 +103,7 @@ internal object PhoneTree {
             checked = checked,
             selected = info.isSelected,
             enabled = info.isEnabled,
+            focusable = info.isFocusable,
             focused = info.isFocused,
             supportsClick = AccessibilityNodeInfo.ACTION_CLICK in actionIds,
             supportsSetText = AccessibilityNodeInfo.ACTION_SET_TEXT in actionIds,

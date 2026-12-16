@@ -40,7 +40,7 @@ object PhoneReading {
                 (front == null || window.app == front.app)
             if (window.kind == PhoneWindow.Kind.App || window.kind == PhoneWindow.Kind.System || readableOverlay) {
                 window.root?.let { root ->
-                    val flags = Flags()
+                    val flags = Flags(windowTitle = window.title)
                     read(root, window.app, listOf(index), 0, display, inWeb = false, flags, elements)
                     if (flags.web) hasWeb = true
                     if (flags.loading) loading = true
@@ -82,7 +82,7 @@ object PhoneReading {
         if (element.abilities.isNotEmpty()) append(" · " + PhoneAbility.entries.filter { it in element.abilities }.joinToString("/") { it.word })
     }
 
-    private class Flags(var web: Boolean = false, var loading: Boolean = false)
+    private class Flags(val windowTitle: String? = null, var web: Boolean = false, var loading: Boolean = false)
 
     private fun read(
         node: PhoneNode,
@@ -102,33 +102,34 @@ object PhoneReading {
         if (webRoot) flags.web = true
         if (node.loading) flags.loading = true
 
-        val abilities = abilities(node)
+        val terminal = !nodeInWeb && PhoneTerminal.isTerminalNode(node, app, flags.windowTitle)
+        val abilities = abilities(node, terminal)
         val editable = isEditable(node)
-        val isLeafInteractive = editable || PhoneAbility.Tap in abilities || PhoneAbility.Slide in abilities
+        val isLeafInteractive = editable || terminal || PhoneAbility.Tap in abilities || PhoneAbility.Slide in abilities
         val nextClip = if (node.scrollable || webRoot) visibleBounds else clip
 
         if (isLeafInteractive) {
-            val words = (listOfNotNull(own(node)) + if (editable) emptyList() else said(node.children, depth + 1, nextClip)).distinct()
-            into += element(node, words, abilities, app, path, visibleBounds, nodeInWeb)
+            val words = (listOfNotNull(own(node)) + if (editable || terminal) emptyList() else said(node.children, depth + 1, nextClip)).distinct()
+            into += element(node, words, abilities, app, path, visibleBounds, nodeInWeb, terminal)
             node.children.forEachIndexed { i, child -> readActionable(child, app, path + i, depth + 1, nextClip, nodeInWeb, flags, into) }
             return
         }
         if (abilities.isNotEmpty()) {
             // Scroll-only or hold-only container (WebView, RecyclerView, browser toolbar): keep container
             // itself but recurse with read() so webpage prose and JS-only controls are never dropped.
-            into += element(node, listOfNotNull(own(node)), abilities, app, path, visibleBounds, nodeInWeb)
+            into += element(node, listOfNotNull(own(node)), abilities, app, path, visibleBounds, nodeInWeb, terminal = false)
             node.children.forEachIndexed { i, child -> read(child, app, path + i, depth + 1, nextClip, nodeInWeb, flags, into) }
             return
         }
         val label = own(node)
         if (label != null) {
-            into += element(node, listOf(label), abilities, app, path, visibleBounds, nodeInWeb)
+            into += element(node, listOf(label), abilities, app, path, visibleBounds, nodeInWeb, terminal = false)
             node.children.forEachIndexed { i, child -> read(child, app, path + i, depth + 1, nextClip, nodeInWeb, flags, into) }
             return
         }
         val fallback = webFallbackLabel(node, nodeInWeb, visibleBounds)
         if (fallback != null) {
-            into += element(node, listOfNotNull(fallback.takeIf { it.isNotEmpty() }), abilities, app, path, visibleBounds, nodeInWeb)
+            into += element(node, listOfNotNull(fallback.takeIf { it.isNotEmpty() }), abilities, app, path, visibleBounds, nodeInWeb, terminal = false)
             node.children.forEachIndexed { i, child -> readActionable(child, app, path + i, depth + 1, nextClip, nodeInWeb, flags, into) }
             return
         }
@@ -151,7 +152,9 @@ object PhoneReading {
         if (visibleBounds.empty) return
         if (node.className.contains("WebView")) flags.web = true
         if (node.loading) flags.loading = true
-        if (abilities(node).isNotEmpty() || isEditable(node)) return read(node, app, path, depth, clip, inWeb, flags, into)
+        if (abilities(node).isNotEmpty() || isEditable(node) || (!inWeb && PhoneTerminal.isTerminalNode(node, app, flags.windowTitle))) {
+            return read(node, app, path, depth, clip, inWeb, flags, into)
+        }
         node.children.forEachIndexed { i, child -> readActionable(child, app, path + i, depth + 1, clip, inWeb, flags, into) }
     }
 
@@ -172,16 +175,22 @@ object PhoneReading {
         path: List<Int>,
         bounds: PhoneBounds,
         inWeb: Boolean,
+        terminal: Boolean,
     ): PhoneElement {
         val editable = isEditable(node)
-        val raw = when {
-            editable -> listOfNotNull(clean(node.description) ?: clean(node.hint) ?: idName(node.viewId)).joinToString()
-            words.isNotEmpty() -> words.joinToString(" · ")
-            abilities.isNotEmpty() -> idName(node.viewId).orEmpty()
-            else -> ""
+        val label = if (terminal) {
+            PhoneTerminal.tailPreview(node.description).ifEmpty { idName(node.viewId).orEmpty() }
+        } else {
+            val raw = when {
+                editable -> listOfNotNull(clean(node.description) ?: clean(node.hint) ?: idName(node.viewId)).joinToString()
+                words.isNotEmpty() -> words.joinToString(" · ")
+                abilities.isNotEmpty() -> idName(node.viewId).orEmpty()
+                else -> ""
+            }
+            val limit = if (inWeb && abilities.isEmpty() && !editable) MAX_WEB_TEXT else MAX_LABEL
+            shortened(raw, limit)
         }
-        val limit = if (inWeb && abilities.isEmpty() && !editable) MAX_WEB_TEXT else MAX_LABEL
-        return PhoneElement(0, role(node), shortened(raw, limit), states(node), abilities, bounds, app, path, inWeb)
+        return PhoneElement(0, if (terminal) "terminal" else role(node), label, states(node), abilities, bounds, app, path, inWeb, terminal)
     }
 
     /** Keeps unlabelled icon wrappers (`svg-icon`) and `<canvas>` nodes discoverable inside a webpage. */
@@ -201,12 +210,12 @@ object PhoneReading {
 
     private fun isEditable(node: PhoneNode): Boolean = node.editable || node.supportsSetText
 
-    private fun abilities(node: PhoneNode): Set<PhoneAbility> {
+    private fun abilities(node: PhoneNode, terminal: Boolean = false): Set<PhoneAbility> {
         if (!node.enabled) return emptySet()
         return buildSet {
             if (node.clickable || node.checkable || node.supportsClick) add(PhoneAbility.Tap)
             if (node.longClickable) add(PhoneAbility.Hold)
-            if (isEditable(node)) add(PhoneAbility.Type)
+            if (isEditable(node) || terminal) add(PhoneAbility.Type)
             if (node.scrollable) add(PhoneAbility.Scroll)
             if (node.supportsProgress) add(PhoneAbility.Slide)
         }

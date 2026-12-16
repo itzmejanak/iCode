@@ -2,6 +2,7 @@ package dev.icode.mobile.data.phone
 
 import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneDirection
@@ -84,7 +85,10 @@ internal class AndroidPhoneControl(
             }
             is PhoneAct.Type -> {
                 stage.beforeType(live, act.submit)
-                SystemClock.uptimeMillis() to input.typeIntoNode(service, node, live.centerX, live.centerY, act, inWeb = webContext)
+                SystemClock.uptimeMillis() to input.typeIntoNode(
+                    service, node, live.centerX, live.centerY, act,
+                    inWeb = webContext, isTerminal = element.terminal, targetPackage = element.app,
+                )
             }
             is PhoneAct.Scroll -> {
                 stage.beforeScroll(live, act.direction)
@@ -117,10 +121,27 @@ internal class AndroidPhoneControl(
 
     override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean): String {
         val service = service()
-        PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
+        val read = lastRead
+        PhoneRefusals.refusalForScreen(read?.screen, own)?.let { throw PhoneException(it) }
         val started = SystemClock.uptimeMillis()
-        val done = input.typeFocused(service, text, replace, submit)
-        PhoneSettler.settle(started, webNavigation = submit && lastRead?.screen?.web == true)
+        // If no focusable view currently owns input focus, fall back to a visible terminal on screen.
+        val terminalElement = if (read != null && service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) == null) {
+            read.screen.elements.firstOrNull { it.terminal }
+        } else {
+            null
+        }
+        val terminalNode = if (read != null && terminalElement != null) read.nodes[terminalElement.path]?.takeIf { it.refresh() } else null
+        val done = if (read != null && terminalElement != null && terminalNode != null) {
+            val live = nodeActions.liveBounds(terminalNode, terminalElement.bounds, read.screen)
+            input.typeIntoNode(
+                service, terminalNode, live.centerX, live.centerY,
+                PhoneAct.Type(text, replace = replace, submit = submit),
+                inWeb = false, isTerminal = true, targetPackage = terminalElement.app,
+            )
+        } else {
+            input.typeFocused(service, text, replace, submit, targetPackage = read?.screen?.app)
+        }
+        PhoneSettler.settle(started, webNavigation = submit && read?.screen?.web == true)
         return done
     }
 
@@ -188,7 +209,7 @@ internal class AndroidPhoneControl(
             return "Pressed ${key.word}"
         }
         PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
-        val done = input.pressKey(service, key)
+        val done = input.pressKey(service, key, expectedPackage = lastRead?.screen?.app)
         val nav = lastRead?.screen?.web == true && (key == PhoneKey.Enter || key == PhoneKey.Refresh)
         PhoneSettler.settle(started, webNavigation = nav)
         return done

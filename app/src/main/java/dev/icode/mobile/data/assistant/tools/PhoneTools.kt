@@ -46,7 +46,7 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         ) { a -> tap(a) },
         Act(
             "phone_type",
-            "Types text into a field by its number, into a point (x, y) of the last picture, or into whichever input is already focused; submit presses the keyboard's action or Enter.",
+            "Types text into a field or terminal by its number, into a point (x, y) of the last picture, or into whichever input is already focused; submit presses the keyboard's action or Enter.",
             listOf(text("text", "The text"), int("element", "The field's number (omit for focused field)", required = false), int("x", "Optional picture x to tap before typing", required = false), int("y", "Optional picture y to tap before typing", required = false), flag("replace", "Replace existing text (default true)"), flag("submit", "Then press the keyboard's action or Enter")),
         ) { a -> type(a) },
         Act(

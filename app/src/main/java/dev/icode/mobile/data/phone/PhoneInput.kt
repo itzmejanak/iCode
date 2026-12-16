@@ -2,28 +2,21 @@ package dev.icode.mobile.data.phone
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
-import android.view.inputmethod.EditorInfo
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhoneKey
-import dev.icode.mobile.domain.phone.PhoneSwipes
 import kotlinx.coroutines.delay
 
 /**
- * Reliable text input and keyboard-key delivery across native fields and web inputs/contenteditable
- * editors (docs/voice-and-phone-control.md):
- * 1. Focuses the target node before typing when needed.
- * 2. Prefers verified `ACTION_SET_TEXT` on native inputs, and Android 13+ (API 33+)
- *    `AccessibilityService.InputMethod` (`AccessibilityInputConnection.commitText`) for Unicode,
- *    multiline, `contenteditable`, and JS-framework inputs without Shizuku or clipboard side effects.
- * 3. Falls back cleanly to Shizuku clear-then-type (ASCII) or API 30-32 paste when needed.
+ * Reliable text input and keyboard-key delivery across native fields, web inputs/contenteditable
+ * editors, and custom canvas terminal emulators (Termux, MT Manager, JuiceSSH, ConnectBot).
  */
 internal class PhoneInput(
     private val gestures: PhoneGestures,
@@ -36,97 +29,112 @@ internal class PhoneInput(
         y: Int,
         act: PhoneAct.Type,
         inWeb: Boolean,
+        isTerminal: Boolean = false,
+        targetPackage: String? = null,
     ): String {
+        val pkg = targetPackage?.takeIf { it.isNotBlank() } ?: node.packageName?.toString()
+        if (isTerminal || PhoneImeBridge.looksLikeTerminalNode(node, pkg)) {
+            PhoneImeBridge.typeIntoTerminal(service, gestures, shizuku, node, x, y, act.text, pkg)
+            return finishType(service, node, act.submit, pkg)
+        }
         val before = currentText(node)
-        ensureFocused(service, node, x, y, inWeb)
+        ensureFocused(service, node, x, y, inWeb, pkg)
         val expected = if (act.replace) act.text else before + act.text
 
         var typed = false
-        // On web inputs (contenteditable, React/Vue controlled fields), real IME commitText fires
-        // DOM beforeinput/input events reliably; try ACTION_SET_TEXT first on native inputs or API < 33.
         if (inWeb && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            typed = commitViaIme(service, node, act.text, act.replace, before)
+            typed = commitViaIme(service, node, act.text, act.replace, before, pkg)
         }
         if (!typed) {
             typed = setTextVerified(node, expected, password = node.isPassword)
         }
         if (!typed && !inWeb && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            typed = commitViaIme(service, node, act.text, act.replace, before)
+            typed = commitViaIme(service, node, act.text, act.replace, before, pkg)
         }
-        if (!typed && act.text.all { it.code in PRINTABLE }) {
+        if (!typed && PhoneImeBridge.isAsciiLines(act.text)) {
             typed = typeViaShizuku(service, node, x, y, act.text, act.replace)
         }
         if (!typed && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             typed = pasteViaClipboardLegacy(service, node, act.text, act.replace, before)
         }
         if (!typed) throw PhoneException("This field refused the text")
-        return finishType(service, node, act.submit)
+        return finishType(service, node, act.submit, pkg)
     }
 
-    /** Types into whichever input currently holds focus (works for unsemantic/canvas web editors). */
-    suspend fun typeFocused(service: PhoneService, text: String, replace: Boolean, submit: Boolean): String {
+    /** Types into whichever input or terminal currently holds focus. */
+    suspend fun typeFocused(
+        service: PhoneService,
+        text: String,
+        replace: Boolean,
+        submit: Boolean,
+        targetPackage: String? = null,
+    ): String {
         val focused = service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (focused != null) {
-            val rect = android.graphics.Rect().also(focused::getBoundsInScreen)
+            val rect = Rect().also(focused::getBoundsInScreen)
+            val pkg = targetPackage?.takeIf { it.isNotBlank() } ?: focused.packageName?.toString()
+            if (PhoneImeBridge.looksLikeTerminalNode(focused, pkg)) {
+                PhoneImeBridge.typeIntoTerminal(service, gestures, shizuku, focused, rect.centerX(), rect.centerY(), text, pkg)
+                return finishType(service, focused, submit, pkg)
+            }
             val before = currentText(focused)
             var typed = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                typed = commitViaIme(service, focused, text, replace, before)
+                typed = commitViaIme(service, focused, text, replace, before, pkg)
             }
             if (!typed) {
                 val expected = if (replace) text else before + text
                 typed = setTextVerified(focused, expected, password = focused.isPassword)
             }
-            if (!typed && text.all { it.code in PRINTABLE }) {
+            if (!typed && PhoneImeBridge.isAsciiLines(text)) {
                 typed = typeViaShizuku(service, focused, rect.centerX(), rect.centerY(), text, replace)
             }
             if (!typed && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 typed = pasteViaClipboardLegacy(service, focused, text, replace, before)
             }
             if (!typed) throw PhoneException("The focused field refused the text")
-            return finishType(service, focused, submit)
+            return finishType(service, focused, submit, pkg)
         }
         var typed = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            typed = commitViaIme(service, node = null, text = text, replace = replace, before = "")
+            typed = commitViaIme(service, node = null, text = text, replace = replace, before = "", expectedPackage = targetPackage)
         }
-        if (!typed && text.all { it.code in PRINTABLE }) {
+        if (!typed && PhoneImeBridge.isAsciiLines(text)) {
             if (replace) clearViaShizuku()
-            typed = shizuku.input("text ${PhoneSwipes.inputText(text)}")
+            typed = PhoneImeBridge.sendLinesViaShizuku(shizuku, text)
         }
         if (!typed) throw PhoneException("No focused field accepted the text: tap the input first")
-        return finishType(service, node = null, submit = submit)
+        return finishType(service, node = null, submit = submit, expectedPackage = targetPackage)
     }
 
-    /** Sends an editor or browser keyboard key (Enter, Tab, Escape, Backspace, shortcuts, arrows). */
-    suspend fun pressKey(service: PhoneService, key: PhoneKey): String {
+    /** Sends an editor, browser, or terminal keyboard key (Enter, Tab, Escape, Backspace, shortcuts, arrows). */
+    suspend fun pressKey(service: PhoneService, key: PhoneKey, expectedPackage: String? = null): String {
         val focused = service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val pkg = expectedPackage?.takeIf { it.isNotBlank() } ?: focused?.packageName?.toString()
         val ok = when (key) {
-            PhoneKey.Enter -> submitFocused(service, focused)
-            PhoneKey.SelectAll -> selectAll(service, focused)
+            PhoneKey.Enter -> submitFocused(service, focused, pkg)
+            PhoneKey.SelectAll -> selectAll(service, focused, pkg)
             PhoneKey.Copy -> focused?.performAction(AccessibilityNodeInfo.ACTION_COPY) == true ||
-                sendImeChord(service, KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON) ||
+                PhoneImeBridge.sendKey(service, KeyEvent.KEYCODE_C, pkg, KeyEvent.META_CTRL_ON) ||
                 shizuku.input("keycombination KEYCODE_CTRL_LEFT KEYCODE_C")
             PhoneKey.Paste -> focused?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true ||
-                sendImeChord(service, KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON) ||
+                PhoneImeBridge.sendKey(service, KeyEvent.KEYCODE_V, pkg, KeyEvent.META_CTRL_ON) ||
                 shizuku.input("keycombination KEYCODE_CTRL_LEFT KEYCODE_V")
-            PhoneKey.Refresh -> sendImeChord(service, KeyEvent.KEYCODE_R, KeyEvent.META_CTRL_ON) ||
+            PhoneKey.Refresh -> PhoneImeBridge.sendKey(service, KeyEvent.KEYCODE_R, pkg, KeyEvent.META_CTRL_ON) ||
                 shizuku.input("keycombination KEYCODE_CTRL_LEFT KEYCODE_R")
-            PhoneKey.AddressBar -> sendImeChord(service, KeyEvent.KEYCODE_L, KeyEvent.META_CTRL_ON) ||
+            PhoneKey.AddressBar -> PhoneImeBridge.sendKey(service, KeyEvent.KEYCODE_L, pkg, KeyEvent.META_CTRL_ON) ||
                 shizuku.input("keycombination KEYCODE_CTRL_LEFT KEYCODE_L")
             else -> {
                 val code = keyCode(key)
-                sendImeKey(service, code) || shizuku.input("keyevent $code")
+                PhoneImeBridge.sendKey(service, code, pkg) || shizuku.input("keyevent $code")
             }
         }
-        if (!ok) {
-            throw PhoneException("Could not press ${key.word} without an active input field or Shizuku")
-        }
+        if (!ok) throw PhoneException("Could not press ${key.word} without an active input field or Shizuku")
         return "Pressed ${key.word}"
     }
 
-    private suspend fun ensureFocused(service: PhoneService, node: AccessibilityNodeInfo, x: Int, y: Int, inWeb: Boolean) {
-        if (node.isFocused) return
+    private suspend fun ensureFocused(service: PhoneService, node: AccessibilityNodeInfo, x: Int, y: Int, inWeb: Boolean, pkg: String?) {
+        if (node.isFocused && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || PhoneImeBridge.activeConnection(service, pkg) != null)) return
         val focused = (!inWeb && node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) ||
             (!inWeb && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) ||
             (x > 0 || y > 0) && gestures.tap(service, x, y)
@@ -142,7 +150,6 @@ internal class PhoneInput(
         if (password || expected.isEmpty()) return true
         node.refresh()
         val after = currentText(node)
-        // Treat as accepted when node exposes updated text (or hides value internally like some web fields).
         return after == expected || after.contains(expected)
     }
 
@@ -152,40 +159,31 @@ internal class PhoneInput(
         text: String,
         replace: Boolean,
         before: String,
+        expectedPackage: String?,
     ): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-        val connection = service.inputMethod?.currentInputConnection ?: return false
+        val connection = PhoneImeBridge.waitForConnection(service, expectedPackage) ?: return false
         if (replace) {
-            selectAll(service, node)
+            selectAll(service, node, expectedPackage)
             delay(KEY_GAP_MILLIS)
-            connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-            connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+            PhoneImeBridge.sendKey(connection, KeyEvent.KEYCODE_DEL)
             if (before.isNotEmpty()) connection.deleteSurroundingText(before.length + 16, before.length + 16)
             delay(KEY_GAP_MILLIS)
         }
-        connection.commitText(text, 1, null)
+        PhoneImeBridge.commitLines(connection, text)
         return true
     }
 
-    private suspend fun typeViaShizuku(
-        service: PhoneService,
-        node: AccessibilityNodeInfo,
-        x: Int,
-        y: Int,
-        text: String,
-        replace: Boolean,
-    ): Boolean {
+    private suspend fun typeViaShizuku(service: PhoneService, node: AccessibilityNodeInfo, x: Int, y: Int, text: String, replace: Boolean): Boolean {
         if (!node.isFocused && (x > 0 || y > 0)) {
             gestures.tap(service, x, y)
             delay(FOCUS_GAP_MILLIS)
         }
         if (replace) clearViaShizuku(node)
-        return shizuku.input("text ${PhoneSwipes.inputText(text)}")
+        return PhoneImeBridge.sendLinesViaShizuku(shizuku, text)
     }
 
     private suspend fun clearViaShizuku(node: AccessibilityNodeInfo? = null) {
-        val selected = node?.let { selectNodeText(it) } == true ||
-            shizuku.input("keycombination KEYCODE_CTRL_LEFT KEYCODE_A")
+        val selected = node?.let { selectNodeText(it) } == true || shizuku.input("keycombination KEYCODE_CTRL_LEFT KEYCODE_A")
         if (selected) {
             delay(KEY_GAP_MILLIS)
             shizuku.input("keyevent ${KeyEvent.KEYCODE_DEL}")
@@ -193,13 +191,7 @@ internal class PhoneInput(
         }
     }
 
-    private fun pasteViaClipboardLegacy(
-        service: PhoneService,
-        node: AccessibilityNodeInfo,
-        text: String,
-        replace: Boolean,
-        before: String,
-    ): Boolean {
+    private fun pasteViaClipboardLegacy(service: PhoneService, node: AccessibilityNodeInfo, text: String, replace: Boolean, before: String): Boolean {
         val manager = service.getSystemService(ClipboardManager::class.java) ?: return false
         if (replace && before.isNotEmpty()) selectNodeText(node)
         return runCatching {
@@ -208,34 +200,25 @@ internal class PhoneInput(
         }.getOrDefault(false)
     }
 
-    private suspend fun finishType(service: PhoneService, node: AccessibilityNodeInfo?, submit: Boolean): String {
+    private suspend fun finishType(service: PhoneService, node: AccessibilityNodeInfo?, submit: Boolean, expectedPackage: String?): String {
         if (!submit) return "Typed"
         delay(SUBMIT_GAP_MILLIS)
-        return if (submitFocused(service, node)) {
+        return if (submitFocused(service, node, expectedPackage)) {
             "Typed and submitted"
         } else {
             "Typed; the keyboard has no action to submit with: tap the button that sends"
         }
     }
 
-    private suspend fun submitFocused(service: PhoneService, node: AccessibilityNodeInfo?): Boolean {
+    private suspend fun submitFocused(service: PhoneService, node: AccessibilityNodeInfo?, expectedPackage: String?): Boolean {
         if (node?.performAction(AccessibilityAction.ACTION_IME_ENTER.id) == true) return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            service.inputMethod?.currentInputConnection?.let { conn ->
-                val action = service.inputMethod?.currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0
-                if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-                    conn.performEditorAction(action)
-                    return true
-                }
-                if (sendImeKey(service, KeyEvent.KEYCODE_ENTER)) return true
-            }
-        }
+        if (PhoneImeBridge.submit(service, expectedPackage)) return true
         return shizuku.input("keyevent ${KeyEvent.KEYCODE_ENTER}")
     }
 
-    private suspend fun selectAll(service: PhoneService, node: AccessibilityNodeInfo?): Boolean =
+    private suspend fun selectAll(service: PhoneService, node: AccessibilityNodeInfo?, expectedPackage: String?): Boolean =
         (node != null && selectNodeText(node)) ||
-            sendImeChord(service, KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON) ||
+            PhoneImeBridge.sendKey(service, KeyEvent.KEYCODE_A, expectedPackage, KeyEvent.META_CTRL_ON) ||
             shizuku.input("keycombination KEYCODE_CTRL_LEFT KEYCODE_A")
 
     private fun selectNodeText(node: AccessibilityNodeInfo): Boolean {
@@ -246,24 +229,6 @@ internal class PhoneInput(
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length)
         }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
-    }
-
-    private fun sendImeKey(service: PhoneService, keyCode: Int): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-        val conn = service.inputMethod?.currentInputConnection ?: return false
-        val now = SystemClock.uptimeMillis()
-        conn.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
-        conn.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
-        return true
-    }
-
-    private fun sendImeChord(service: PhoneService, keyCode: Int, meta: Int): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-        val conn = service.inputMethod?.currentInputConnection ?: return false
-        val now = SystemClock.uptimeMillis()
-        conn.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
-        conn.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
-        return true
     }
 
     private fun currentText(node: AccessibilityNodeInfo): String =
@@ -282,7 +247,6 @@ internal class PhoneInput(
     }
 
     private companion object {
-        val PRINTABLE = 0x20..0x7e
         const val FOCUS_GAP_MILLIS = 120L
         const val KEY_GAP_MILLIS = 40L
         const val SUBMIT_GAP_MILLIS = 100L
