@@ -55,9 +55,11 @@ class PhoneRulesTest {
         },
     )
 
-    @Test fun `iCode itself, permission dialogs, the installer and Settings' Accessibility are the user's alone`() {
+    @Test fun `iCode approval prompts, permission dialogs, the installer and Settings' Accessibility are the user's alone while normal iCode UI is operable`() {
         val own = "dev.icode.mobile"
-        assertTrue(PhoneRefusals.refusal(screen(own, "iCode", "Allow"), null, own)!!.contains("iCode itself"))
+        assertNull(PhoneRefusals.refusal(screen(own, "iCode", "Explorer", "Terminal", "Settings"), null, own))
+        assertTrue(PhoneRefusals.refusal(screen(own, "iCode", "Deny", "Allow"), null, own)!!.contains("approval"))
+        assertTrue(PhoneRefusals.refusal(screen(own, "iCode", "Allow"), screen(own, "iCode", "Allow").elements[0], own)!!.contains("approval"))
         assertTrue(PhoneRefusals.refusal(screen("com.google.android.permissioncontroller", null, "Allow"), null, own)!!.contains("permission dialog"))
         assertTrue(PhoneRefusals.refusal(screen("com.android.packageinstaller", null, "Install"), null, own)!!.contains("Installing"))
         val settings = screen("com.android.settings", "Settings", "Network & internet", "Accessibility", "Display")
@@ -66,12 +68,13 @@ class PhoneRulesTest {
         val inside = screen("com.android.settings", "Settings", "Navigate up", "Accessibility", "iCode assistant", headings = setOf("Accessibility"))
         assertTrue(PhoneRefusals.refusal(inside, inside.elements[2], own)!!.contains("Accessibility settings"))
         assertNull(PhoneRefusals.refusal(screen("com.whatsapp", "WhatsApp", "Send"), null, own))
-        // Coordinate actions enforce the same refusals on permission dialogs, iCode itself, and Accessibility settings.
+        // Coordinate actions enforce the same refusals on permission dialogs, iCode approval prompts, and Accessibility settings.
         val perm = screen("com.google.android.permissioncontroller", null, "Allow")
         assertTrue(PhoneRefusals.refusalAt(perm, 0, 0, own)!!.contains("permission dialog"))
         assertTrue(PhoneRefusals.refusalAt(settings, 0, 0, own) == null)
         assertTrue(PhoneRefusals.refusalAt(inside, 0, 0, own)!!.contains("Accessibility settings"))
-        assertTrue(PhoneRefusals.refusalForScreen(screen(own, "iCode", "Allow"), own)!!.contains("iCode itself"))
+        assertTrue(PhoneRefusals.refusalForScreen(screen(own, "iCode", "Deny", "Allow Once"), own)!!.contains("approval"))
+        assertNull(PhoneRefusals.refusalForScreen(screen(own, "iCode", "Explorer", "main.kt"), own))
     }
 
     @Test fun `a swipe that scrolls down moves the finger up, across the middle, and typed text is quoted for the shell`() {

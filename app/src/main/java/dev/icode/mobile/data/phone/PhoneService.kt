@@ -2,16 +2,26 @@ package dev.icode.mobile.data.phone
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.accessibilityservice.InputMethod
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.EditorInfo
+import androidx.annotation.RequiresApi
 import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneCue
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhonePoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * iCode's accessibility service (docs/voice-and-phone-control.md): what reads and operates the screen for
@@ -30,10 +40,39 @@ class PhoneService : AccessibilityService() {
     internal var lastWindowChange: Long = 0L
         private set
 
-    /** Last non-iCode package reported by a window-state change, used to filter status-bar ticks. */
+    /** Last non-overlay package reported by a window-state change, used to filter status-bar ticks. */
     @Volatile
     internal var foregroundPackage: String = ""
         private set
+
+    /** Cached window IDs of TYPE_ACCESSIBILITY_OVERLAY windows (iCode bubble/panel/glow/cursor). */
+    @Volatile
+    private var overlayWindowIds: Set<Int> = emptySet()
+
+    /** Monotonic session counter incremented on every AccessibilityService.InputMethod.onStartInput (#58). */
+    @Volatile
+    internal var imeSessionId: Long = 0L
+        private set
+
+    /** True between onStartInput and onFinishInput on the active AccessibilityService.InputMethod (#58). */
+    @Volatile
+    internal var imeActive: Boolean = false
+        private set
+
+    /** Uptime of the most recent onStartInput so rapid focus bounces settle before committing text (#58). */
+    @Volatile
+    internal var imeLastStartUptime: Long = 0L
+        private set
+
+    /** EditorInfo.inputType of the active AccessibilityService.InputMethod session (#58). */
+    @Volatile
+    internal var imeInputType: Int = InputType.TYPE_NULL
+        private set
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var turnSuppressingKeyboard = false
+    private var actionKeyboardSuppressors = 0
+    private var appliedKeyboardHidden = false
 
     private val eventClock = MutableStateFlow(0L)
 
@@ -44,13 +83,77 @@ class PhoneService : AccessibilityService() {
     internal var overlays: PhoneOverlayHost? = null
         private set
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
+        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+            super.onStartInput(attribute, restarting)
+            imeSessionId += 1L
+            imeActive = true
+            imeLastStartUptime = SystemClock.uptimeMillis()
+            imeInputType = attribute.inputType
+        }
+
+        override fun onFinishInput() {
+            imeActive = false
+            imeInputType = InputType.TYPE_NULL
+            super.onFinishInput()
+        }
+    }
+
+    /** Suppresses or restores the system soft keyboard for the duration of a hands-off phone turn (#60). */
+    internal fun setTurnKeyboardSuppressed(suppressed: Boolean) {
+        runOnMain {
+            if (turnSuppressingKeyboard == suppressed) return@runOnMain
+            turnSuppressingKeyboard = suppressed
+            syncKeyboardShowMode()
+        }
+    }
+
+    /** Suppresses the system soft keyboard while [block] focuses or types, restoring unconditionally (#60). */
+    internal suspend fun <T> withKeyboardSuppressed(block: suspend () -> T): T {
+        withContext(Dispatchers.Main.immediate) {
+            actionKeyboardSuppressors += 1
+            syncKeyboardShowMode()
+        }
+        return try {
+            block()
+        } finally {
+            withContext(Dispatchers.Main + NonCancellable) {
+                actionKeyboardSuppressors = (actionKeyboardSuppressors - 1).coerceAtLeast(0)
+                syncKeyboardShowMode()
+            }
+        }
+    }
+
+    private fun syncKeyboardShowMode() {
+        val shouldHide = turnSuppressingKeyboard || actionKeyboardSuppressors > 0
+        runCatching {
+            val controller = softKeyboardController
+            if (shouldHide) {
+                if (controller.showMode != SHOW_MODE_HIDDEN) {
+                    if (controller.setShowMode(SHOW_MODE_HIDDEN)) appliedKeyboardHidden = true
+                } else {
+                    appliedKeyboardHidden = true
+                }
+            } else if (appliedKeyboardHidden) {
+                appliedKeyboardHidden = false
+                if (controller.showMode == SHOW_MODE_HIDDEN) {
+                    controller.setShowMode(SHOW_MODE_AUTO)
+                }
+            }
+        }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
+
     override fun onServiceConnected() {
         val now = SystemClock.uptimeMillis()
         lastEvent = now
         lastWindowChange = now
         eventClock.value = now
-        // Enable AccessibilityService.InputMethod on Android 13+ (API 33+) for Unicode/IME typing
-        // into web inputs and contenteditable fields without Shizuku or clipboard mutation.
+        // Fallback for dynamic config reload if xml-v33 flagInputMethodEditor is absent.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             serviceInfo?.let { info ->
                 if (info.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR == 0) {
@@ -67,10 +170,17 @@ class PhoneService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString().orEmpty()
-        // iCode's own windows — the bubble, the glow — never count as the screen changing.
-        if (pkg == packageName) return
         val type = event?.eventType ?: 0
         val isWindowEvent = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        if (isWindowEvent) {
+            overlayWindowIds = runCatching {
+                windows.filter { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.mapTo(HashSet()) { it.id }
+            }.getOrDefault(overlayWindowIds)
+        }
+        // Ignore iCode's floating accessibility overlays (bubble/panel/glow/cursor), while keeping
+        // iCode's own foreground activity windows reactive (#59).
+        val winId = event?.windowId ?: -1
+        if (pkg == packageName && (winId == -1 || winId in overlayWindowIds)) return
         // Ignore background status-bar ticks (clock, live network K/S meter, battery) while another app is active.
         if (pkg == SYSTEM_UI && !isWindowEvent && foregroundPackage.isNotEmpty() && foregroundPackage != SYSTEM_UI &&
             type != AccessibilityEvent.TYPE_VIEW_CLICKED && type != AccessibilityEvent.TYPE_VIEW_SCROLLED
@@ -101,6 +211,11 @@ class PhoneService : AccessibilityService() {
     }
 
     private fun gone() {
+        turnSuppressingKeyboard = false
+        actionKeyboardSuppressors = 0
+        runOnMain { syncKeyboardShowMode() }
+        imeActive = false
+        imeInputType = InputType.TYPE_NULL
         overlays?.detach()
         overlays = null
         connected.compareAndSet(this, null)

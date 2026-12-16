@@ -39,11 +39,16 @@ object PhoneRefusals {
     private const val SETTINGS = "com.android.settings"
     private const val ACCESSIBILITY = "accessibility"
 
+    private val OWN_APPROVAL_LABELS = setOf("allow", "allow once", "deny")
+    private const val ALLOW_IN_PREFIX = "allow in "
+    private const val NEEDS_OK = "needs your ok"
+
     /** Why acting on [element] of [screen] is refused; null when it is not. [own] is iCode's package. */
     fun refusal(screen: PhoneScreen, element: PhoneElement?, own: String): String? {
         val app = element?.app ?: screen.app
         return when {
-            app == own -> "That is iCode itself: what it asks is the user's to answer."
+            app == own && inOwnApproval(screen, element) ->
+                "That is iCode's approval prompt: what it asks is the user's alone to answer."
             app in PERMISSIONS -> "That is Android's permission dialog: only the user answers it. Hand it over with phone_hand_over."
             app in INSTALLERS -> "Installing and removing apps is the user's to do. Hand it over with phone_hand_over."
             app == SETTINGS && inAccessibility(screen, element) ->
@@ -61,6 +66,23 @@ object PhoneRefusals {
     /** Safety boundary for actions targeting the active screen (swipe, typeFocused, editor keys). */
     fun refusalForScreen(screen: PhoneScreen?, own: String): String? =
         screen?.let { refusal(it, null, own) }
+
+    /**
+     * iCode's own approval or hand-over prompt: targeting an Allow/Deny button, or acting on an iCode
+     * screen currently displaying an approval/hand-over card. Normal workspace, terminal, editor, and
+     * settings UI inside iCode are allowed (#59).
+     */
+    private fun inOwnApproval(screen: PhoneScreen, element: PhoneElement?): Boolean {
+        val label = element?.label?.trim()?.lowercase()
+        if (label != null && (label in OWN_APPROVAL_LABELS || label.startsWith(ALLOW_IN_PREFIX))) return true
+        val labels = screen.elements.mapTo(HashSet(screen.elements.size)) { it.label.trim().lowercase() }
+        if (NEEDS_OK in labels) return true
+        val hasDeny = "deny" in labels
+        val hasAllow = "allow" in labels || "allow once" in labels || labels.any { it.startsWith(ALLOW_IN_PREFIX) }
+        if (hasDeny && hasAllow) return true
+        val hasStop = "stop" in labels
+        return hasStop && (("your turn" in labels && "done" in labels) || ("keep going?" in labels && "continue" in labels))
+    }
 
     /**
      * Settings' Accessibility page, or its row: the element itself, or the page's title — a heading that

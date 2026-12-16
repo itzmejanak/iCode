@@ -75,6 +75,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     private var overTarget by mutableStateOf(false)
     private var bubbleOut = false
     private var targetOut = false
+    private var lastHandsOffActing = false
 
     private val control = PanelControl(service, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, show = ::show)
     private val owner = OverlayOwner(onBack = control::back)
@@ -159,6 +160,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     }
 
     private fun putAway() {
+        if (lastHandsOffActing) { lastHandsOffActing = false; service.setTurnKeyboardSuppressed(false) }
         scope.cancel()
         cursor.hide()
         glow.hide()
@@ -223,6 +225,8 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         val now = snapshot ?: return
         val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, onScreen, presence.looking, now.mcp.question)
         overlay = next
+        val handsOffActing = now.assistant.turn?.onPhone == true && !next.asking && !presence.open && !presence.looking
+        if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; service.setTurnKeyboardSuppressed(handsOffActing) }
         val palette = appearancePalette(preferences.appearance.takeIf { preferences.loaded }, service.systemDark)
         val cursorBorder = (if (palette.kind == PaletteKind.Light) palette.surface else palette.textPrimary).toArgb()
         val cursorShadow = (if (palette.kind == PaletteKind.Light) palette.textPrimary else palette.background).toArgb()

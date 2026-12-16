@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 internal class AndroidPhoneControl(
     private val launcher: PhoneLauncher,
     private val shizuku: ShizukuShell,
-    /** iCode's own package: its windows are never acted on. */
+    /** iCode's own package: its overlays and approval prompts are guarded while normal UI is operable (#59). */
     private val own: String,
     private val stage: PhoneActionStage = PhoneActionStage(),
 ) : PhoneControl {
@@ -74,7 +74,7 @@ internal class AndroidPhoneControl(
     override suspend fun peekScreen(): PhoneScreen? = lock.withLock {
         val svc = PhoneService.current.value ?: return@withLock null
         val read = runCatching { withContext(Dispatchers.Default) { PhoneTree.read(svc, ++reads, own) } }.getOrNull() ?: return@withLock null
-        if (read.screen.app.isEmpty() || read.screen.app == own || read.screen.elements.isEmpty()) return@withLock null
+        if (read.screen.app.isEmpty() || read.screen.elements.isEmpty()) return@withLock null
         lastRead = read
         read.screen
     }
@@ -84,14 +84,16 @@ internal class AndroidPhoneControl(
 
     override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport {
         val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
-        val (report, settledAt) = batch.fillFields(service(), read, fields, tapAfter)
+        val svc = service()
+        val (report, settledAt) = svc.withKeyboardSuppressed { batch.fillFields(svc, read, fields, tapAfter) }
         lastSettledAt = settledAt
         return report
     }
 
     override suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport {
         val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
-        val (report, settledAt) = batch.runSequence(service(), read, steps, onGlobalKey = ::key)
+        val svc = service()
+        val (report, settledAt) = svc.withKeyboardSuppressed { batch.runSequence(svc, read, steps, onGlobalKey = ::key) }
         lastSettledAt = settledAt
         return report
     }
@@ -116,12 +118,13 @@ internal class AndroidPhoneControl(
                 )
                 SystemClock.uptimeMillis() to nodeActions.tap(service, node, live, act, inWeb = element.inWeb, refused = REFUSED)
             }
-            is PhoneAct.Type -> {
+            is PhoneAct.Type -> return service.withKeyboardSuppressed {
                 stage.beforeType(live, act.submit)
-                SystemClock.uptimeMillis() to input.typeIntoNode(
-                    service, node, live.centerX, live.centerY, act,
-                    inWeb = webContext, isTerminal = element.terminal, targetPackage = element.app,
-                )
+                val began = SystemClock.uptimeMillis()
+                val res = input.typeIntoNode(service, node, live.centerX, live.centerY, act, inWeb = webContext, isTerminal = element.terminal, targetPackage = element.app)
+                val profile = if (!act.submit) PhoneSettler.Profile.Quick else if (webContext) PhoneSettler.Profile.Navigation else PhoneSettler.Profile.Action
+                lastSettledAt = PhoneSettler.settle(began, profile = profile)
+                res
             }
             is PhoneAct.Scroll -> {
                 stage.beforeScroll(live, act.direction)
@@ -159,7 +162,7 @@ internal class AndroidPhoneControl(
         }
     }
 
-    override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean): String {
+    override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean): String = service().withKeyboardSuppressed {
         val service = service()
         val read = lastRead
         PhoneRefusals.refusalForScreen(read?.screen, own)?.let { throw PhoneException(it) }
@@ -167,9 +170,7 @@ internal class AndroidPhoneControl(
         // If no focusable view currently owns input focus, fall back to a visible terminal on screen.
         val terminalElement = if (read != null && service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) == null) {
             read.screen.elements.firstOrNull { it.terminal }
-        } else {
-            null
-        }
+        } else null
         val terminalNode = if (read != null && terminalElement != null) read.nodes[terminalElement.path]?.takeIf { it.refresh() } else null
         val done = if (read != null && terminalElement != null && terminalNode != null) {
             val live = nodeActions.liveBounds(terminalNode, terminalElement.bounds, read.screen)
@@ -189,7 +190,7 @@ internal class AndroidPhoneControl(
                 else -> PhoneSettler.Profile.Action
             },
         )
-        return done
+        done
     }
 
     override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String {

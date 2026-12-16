@@ -27,12 +27,19 @@ internal object PhoneTree {
         val display = PhoneBounds(0, 0, metrics.widthPixels, metrics.heightPixels).takeUnless { it.empty }
         val sorted = service.windows.sortedByDescending { it.layer }
         val parsedWindowIds = HashSet<Int>()
+        val skippedOverlayIds = HashSet<Int>()
         val windows = ArrayList<PhoneWindow>(sorted.size + 1)
         sorted.forEach { win ->
             if (isPassiveSystemChrome(win, metrics.widthPixels, metrics.heightPixels, metrics.density)) return@forEach
             val index = windows.size
             val parsed = window(index, win, ownPackage, nodes)
-            if (parsed.root != null) parsedWindowIds += win.id
+            if (parsed.root != null) {
+                parsedWindowIds += win.id
+            } else if (win.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
+                (parsed.kind == PhoneWindow.Kind.Overlay && parsed.app == ownPackage)
+            ) {
+                skippedOverlayIds += win.id
+            }
             windows += parsed
         }
         // Fallback for transient popups/dialogs (ListPopupWindow, AlertDialog, pickers) whose active
@@ -40,7 +47,9 @@ internal object PhoneTree {
         service.rootInActiveWindow?.let { activeRoot ->
             val activePkg = activeRoot.packageName?.toString().orEmpty()
             val activeWinId = activeRoot.windowId
-            if (activePkg.isNotEmpty() && activePkg != ownPackage && activeWinId !in parsedWindowIds) {
+            val activeType = activeRoot.window?.type
+            val isOwnOverlay = activeType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY || activeWinId in skippedOverlayIds
+            if (activePkg.isNotEmpty() && !isOwnOverlay && activeWinId !in parsedWindowIds) {
                 val index = windows.size
                 val parsedRoot = node(activeRoot, listOf(index), 0, nodes)
                 windows += PhoneWindow(
@@ -77,7 +86,8 @@ internal object PhoneTree {
             window.root
         }
         val pkg = root?.packageName?.toString().orEmpty()
-        val parsedRoot = if (pkg == ownPackage) null else root?.let { node(it, listOf(index), 0, nodes) }
+        // Exclude iCode's own overlays (bubble/panel/glow/cursor) while keeping iCode's app windows readable (#59).
+        val parsedRoot = if (kind == PhoneWindow.Kind.Overlay && pkg == ownPackage) null else root?.let { node(it, listOf(index), 0, nodes) }
         return PhoneWindow(
             kind = kind,
             app = pkg,

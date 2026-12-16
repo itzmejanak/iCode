@@ -4,6 +4,7 @@ import android.accessibilityservice.InputMethod.AccessibilityInputConnection
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
+import android.text.InputType
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -15,57 +16,126 @@ import dev.icode.mobile.domain.phone.PhoneNode
 import dev.icode.mobile.domain.phone.PhoneSwipes
 import dev.icode.mobile.domain.phone.PhoneTerminal
 import dev.icode.mobile.domain.phone.ShizukuState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
- * Validated Android 13+ (API 33+) `AccessibilityService.InputMethod` bridge and verified
- * terminal-emulator text delivery. Rejects stale connections still bound to iCode's own floating
- * panel or another app so input calls never succeed vacuously against the wrong window.
+ * Main-thread-safe Android 13+ (API 33+) `AccessibilityService.InputMethod` bridge and verified
+ * terminal-emulator text delivery (#58). Validates target package, rejects dummy `TYPE_NULL`
+ * window sessions for normal fields, lets rapid `onStartInput` bounces settle, and keeps all
+ * `AccessibilityInputConnection` operations ordered on the service main thread.
  */
 internal object PhoneImeBridge {
-    /** Returns the active connection only when input has started for [expectedPackage] (never iCode itself). */
-    fun activeConnection(service: PhoneService, expectedPackage: String?): AccessibilityInputConnection? {
+    /** Main-thread validated lookup of the active `AccessibilityInputConnection`. */
+    suspend fun readActiveConnection(
+        service: PhoneService,
+        expectedPackage: String?,
+        allowNullInputType: Boolean = false,
+    ): AccessibilityInputConnection? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return withContext(Dispatchers.Main.immediate) {
+            activeConnectionOnMain(service, expectedPackage, allowNullInputType)
+        }
+    }
+
+    private fun activeConnectionOnMain(
+        service: PhoneService,
+        expectedPackage: String?,
+        allowNullInputType: Boolean,
+    ): AccessibilityInputConnection? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
         val im = service.inputMethod ?: return null
         if (!im.currentInputStarted) return null
         val info = im.currentInputEditorInfo ?: return null
+        if (!allowNullInputType && info.inputType == InputType.TYPE_NULL) return null
         val editorPkg = info.packageName.orEmpty()
-        if (editorPkg == service.packageName) return null
+        // Reject stale connections bound to iCode's floating panel unless targeting iCode's own app (#59).
+        if (editorPkg == service.packageName && expectedPackage != service.packageName) return null
         if (!expectedPackage.isNullOrBlank() && editorPkg.isNotEmpty() && editorPkg != expectedPackage) return null
         return im.currentInputConnection
     }
 
-    /** Polls briefly for Android's async `startInput` after a focus change or panel dismiss. */
+    /** Polls for Android's async `startInput` and waits briefly past rapid focus-transition bounces (#58). */
     suspend fun waitForConnection(
         service: PhoneService,
         expectedPackage: String?,
         timeoutMillis: Long = WAIT_MILLIS,
+        allowNullInputType: Boolean = false,
     ): AccessibilityInputConnection? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
         val deadline = SystemClock.uptimeMillis() + timeoutMillis
         while (true) {
-            activeConnection(service, expectedPackage)?.let { return it }
+            val conn = readActiveConnection(service, expectedPackage, allowNullInputType)
+            if (conn != null) {
+                val sinceStart = SystemClock.uptimeMillis() - service.imeLastStartUptime
+                if (service.imeLastStartUptime > 0L && sinceStart in 0 until SETTLE_START_MILLIS) {
+                    delay(SETTLE_START_MILLIS - sinceStart)
+                    val settled = readActiveConnection(service, expectedPackage, allowNullInputType)
+                    if (settled != null) return settled
+                } else {
+                    return conn
+                }
+            }
             if (SystemClock.uptimeMillis() >= deadline) return null
             delay(POLL_MILLIS)
         }
     }
 
-    /** Commits [text] line-by-line, turning embedded newlines into real Enter key events. */
-    suspend fun commitLines(connection: AccessibilityInputConnection, text: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val lines = PhoneTerminal.splitLines(text)
-        lines.forEachIndexed { index, line ->
-            if (line.isNotEmpty()) connection.commitText(line, 1, null)
-            if (index < lines.lastIndex) {
-                delay(LINE_GAP_MILLIS)
-                sendKey(connection, KeyEvent.KEYCODE_ENTER)
-                delay(LINE_GAP_MILLIS)
-            }
+    /** Clears existing text on the InputConnection channel (strictly ordered before `commitText`, #58). */
+    suspend fun clearViaInputConnection(
+        service: PhoneService,
+        expectedPackage: String?,
+        alreadySelected: Boolean,
+        surroundingHint: Int,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return withContext(Dispatchers.Main.immediate) {
+            val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType = false) ?: return@withContext false
+            if (!alreadySelected) conn.performContextMenuAction(android.R.id.selectAll)
+            conn.commitText("", 1, null)
+            if (surroundingHint > 0) conn.deleteSurroundingText(surroundingHint + 32, surroundingHint + 32)
+            true
         }
     }
 
+    /** Commits [text] line-by-line on the service main thread, turning embedded newlines into Enter keys. */
+    suspend fun commitLines(
+        service: PhoneService,
+        expectedPackage: String?,
+        text: String,
+        allowNullInputType: Boolean = false,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val lines = PhoneTerminal.splitLines(text)
+        for ((index, line) in lines.withIndex()) {
+            val ok = withContext(Dispatchers.Main.immediate) {
+                val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
+                if (line.isNotEmpty()) conn.commitText(line, 1, null)
+                true
+            }
+            if (!ok) return false
+            if (index < lines.lastIndex) {
+                delay(LINE_GAP_MILLIS)
+                val enterOk = withContext(Dispatchers.Main.immediate) {
+                    val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
+                    sendKeyOnMain(conn, KeyEvent.KEYCODE_ENTER)
+                    true
+                }
+                if (!enterOk) return false
+                delay(LINE_GAP_MILLIS)
+            }
+        }
+        return true
+    }
+
     /** Translates printable ASCII + newlines into virtual-keyboard `KeyEvent`s for key-only views. */
-    fun sendKeyChars(connection: AccessibilityInputConnection, text: String): Boolean {
+    suspend fun sendKeyChars(
+        service: PhoneService,
+        expectedPackage: String?,
+        text: String,
+        allowNullInputType: Boolean = true,
+    ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || text.isEmpty()) return false
         val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
         if (!normalized.all { it == '\n' || it.code in PRINTABLE }) return false
@@ -73,31 +143,44 @@ internal object PhoneImeBridge {
             KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(normalized.toCharArray())
         }.getOrNull() ?: return false
         if (events.isEmpty()) return false
-        events.forEach { connection.sendKeyEvent(it) }
-        return true
+        return withContext(Dispatchers.Main.immediate) {
+            val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
+            events.forEach { conn.sendKeyEvent(it) }
+            true
+        }
     }
 
     /** Submits via editor action (when advertised) or Enter key event on a validated connection. */
-    fun submit(service: PhoneService, expectedPackage: String?): Boolean {
+    suspend fun submit(service: PhoneService, expectedPackage: String?, allowNullInputType: Boolean = true): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-        val conn = activeConnection(service, expectedPackage) ?: return false
-        val action = service.inputMethod?.currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0
-        if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-            conn.performEditorAction(action)
-            return true
+        return withContext(Dispatchers.Main.immediate) {
+            val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
+            val action = service.inputMethod?.currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0
+            if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                conn.performEditorAction(action)
+            } else {
+                sendKeyOnMain(conn, KeyEvent.KEYCODE_ENTER)
+            }
+            true
         }
-        sendKey(conn, KeyEvent.KEYCODE_ENTER)
-        return true
     }
 
-    fun sendKey(service: PhoneService, keyCode: Int, expectedPackage: String? = null, meta: Int = 0): Boolean {
+    suspend fun sendKey(
+        service: PhoneService,
+        keyCode: Int,
+        expectedPackage: String? = null,
+        meta: Int = 0,
+        allowNullInputType: Boolean = true,
+    ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-        val conn = activeConnection(service, expectedPackage) ?: return false
-        sendKey(conn, keyCode, meta)
-        return true
+        return withContext(Dispatchers.Main.immediate) {
+            val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
+            sendKeyOnMain(conn, keyCode, meta)
+            true
+        }
     }
 
-    fun sendKey(connection: AccessibilityInputConnection, keyCode: Int, meta: Int = 0) {
+    private fun sendKeyOnMain(connection: AccessibilityInputConnection, keyCode: Int, meta: Int = 0) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val now = SystemClock.uptimeMillis()
         connection.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
@@ -119,10 +202,10 @@ internal object PhoneImeBridge {
         text: String,
         pkg: String?,
     ) {
-        var conn = waitForConnection(service, pkg, timeoutMillis = INITIAL_IME_WAIT_MILLIS)
+        var conn = waitForConnection(service, pkg, timeoutMillis = INITIAL_IME_WAIT_MILLIS, allowNullInputType = true)
         if ((conn == null || node?.isFocused != true) && (x > 0 || y > 0)) {
             gestures.tap(service, x, y)
-            conn = waitForConnection(service, pkg, timeoutMillis = TAP_IME_WAIT_MILLIS)
+            conn = waitForConnection(service, pkg, timeoutMillis = TAP_IME_WAIT_MILLIS, allowNullInputType = true)
             node?.refresh()
         }
         val beforeDesc = node?.contentDescription?.toString()
@@ -130,9 +213,10 @@ internal object PhoneImeBridge {
 
         var delivered = false
         if (conn != null) {
-            commitLines(conn, text)
-            delivered = !verifiable || waitForDescChange(node, beforeDesc)
-            if (!delivered && isAsciiLines(text) && sendKeyChars(conn, text)) {
+            if (commitLines(service, pkg, text, allowNullInputType = true)) {
+                delivered = !verifiable || waitForDescChange(node, beforeDesc)
+            }
+            if (!delivered && isAsciiLines(text) && sendKeyChars(service, pkg, text, allowNullInputType = true)) {
                 delivered = waitForDescChange(node, beforeDesc)
             }
         }
@@ -199,12 +283,13 @@ internal object PhoneImeBridge {
     }
 
     private val PRINTABLE = 0x20..0x7e
-    private const val POLL_MILLIS = 40L
-    private const val WAIT_MILLIS = 240L
+    private const val POLL_MILLIS = 35L
+    private const val WAIT_MILLIS = 320L
+    private const val SETTLE_START_MILLIS = 45L
     private const val LINE_GAP_MILLIS = 30L
     private const val FOCUS_GAP_MILLIS = 120L
     private const val INITIAL_IME_WAIT_MILLIS = 200L
     private const val TAP_IME_WAIT_MILLIS = 650L
-    private const val VERIFY_DESC_MILLIS = 200L
+    private const val VERIFY_DESC_MILLIS = 300L
     private const val VERIFY_POLL_MILLIS = 40L
 }
