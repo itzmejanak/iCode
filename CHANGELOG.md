@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/itzmejanak/iCode/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/itzmejanak/iCode/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/itzmejanak/iCode/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/itzmejanak/iCode/compare/v0.3.0...v0.4.0
@@ -11,6 +12,24 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-12-16
+
+### Added
+
+- Faster, adaptive phone execution with multi-field form filling (`phone_fill`), surprise-guarded action sequences (`phone_actions`) that stop immediately on unexpected modals or dialogs, precision and multi-step scrolling (`small`/`medium`/`large` reach and repeat count), directional element swipes, and inline turn completion.
+- Zero-turn floating start that attaches the live underlying screen on the first turn, paired with compact per-action screen deltas (`Delta: ...`) and sliding-window prompt compaction to cut stale screen tokens in long sessions.
+
+### Changed
+
+- Upgraded the phone-control engine for faster, cleaner operation: filtered background status-bar noise, reactive profile-driven settling without double-waits, keyboard-free verified typing before IME fallback, non-blocking cursor motion, hit-tested bubble touch passthrough, cached app lookups, coalesced background chat persistence, and capability-aware tools and prompts for text-only vs. vision models.
+- Reduced redundant mid-task approval prompts by letting an approved browser cover web links and any approved app cover Android navigation keys, while keeping per-app boundaries and sensitive-screen safety refusals intact.
+
+### Fixed
+
+- Fixed reading live output from canvas terminal emulators (including iCode's built-in terminal, Termux, and opaque third-party terminals with automatic high-detail visual fallback) (#55).
+- Fixed web portal dropdowns, active popup windows, and dialog layering in browsers and native apps, with automatic visual capture when an expanded dropdown hides its options (#56).
+- Fixed false no-op reports caused by status-bar tickers, button focus rings, or slow OEM wheel/spring animations by adding a bounded late-animation re-check.
 
 ## [0.6.0] - 2026-12-16
 
