@@ -15,6 +15,7 @@ import dev.icode.mobile.domain.phone.PhonePlaces
 import dev.icode.mobile.domain.phone.PhonePoint
 import dev.icode.mobile.domain.phone.PhoneRefusals
 import dev.icode.mobile.domain.phone.PhoneScreen
+import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
 import dev.icode.mobile.domain.phone.PhoneStep
 import dev.icode.mobile.domain.phone.PhoneSwipes
@@ -78,6 +79,9 @@ internal class AndroidPhoneControl(
         read.screen
     }
 
+    override suspend fun recheckScreen(): PhoneScreen { PhoneSettler.waitForLateAnimation(service()); return screen(settle = false) }
+    override suspend fun waitFor(seconds: Int): String { service(); val c = seconds.coerceIn(1, MAX_WAIT_SECONDS); delay(c * 1_000L); return "Waited ${c}s" }
+
     override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport {
         val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
         val (report, settledAt) = batch.fillFields(service(), read, fields, tapAfter)
@@ -121,7 +125,7 @@ internal class AndroidPhoneControl(
             }
             is PhoneAct.Scroll -> {
                 stage.beforeScroll(live, act.direction)
-                SystemClock.uptimeMillis() to nodeActions.scroll(service, node, live, act.direction)
+                SystemClock.uptimeMillis() to nodeActions.scroll(service, node, live, act.direction, act.distance, act.count)
             }
             is PhoneAct.Progress -> {
                 val (tx, ty) = PhoneSwipes.sliderPoint(live, act.fraction)
@@ -188,26 +192,26 @@ internal class AndroidPhoneControl(
         return done
     }
 
-    override suspend fun swipe(direction: PhoneDirection): String {
+    override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String {
         val service = service()
         PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
-        val metrics = service.resources.displayMetrics
-        val (x1, y1, x2, y2) = PhoneSwipes.across(metrics.widthPixels, metrics.heightPixels, direction)
-        stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), PhoneGestures.SWIPE_MILLIS)
+        val m = service.resources.displayMetrics
+        val (x1, y1, x2, y2) = PhoneSwipes.across(m.widthPixels, m.heightPixels, direction, distance)
+        val dur = PhoneSwipes.scrollDurationMillis(distance)
+        stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), dur)
         val started = SystemClock.uptimeMillis()
-        if (!gestures.drag(service, x1, y1, x2, y2, PhoneGestures.SWIPE_MILLIS)) throw PhoneException(REFUSED)
+        var done = 0
+        for (i in 0 until count.coerceIn(1, 5)) {
+            if (i > 0) delay(90L)
+            if (!gestures.drag(service, x1, y1, x2, y2, dur)) break
+            done++
+        }
+        if (done == 0) throw PhoneException(REFUSED)
         lastSettledAt = PhoneSettler.settle(started, profile = PhoneSettler.Profile.Action)
-        return "Scrolled the screen ${direction.name.lowercase()}"
+        return "Scrolled the screen ${direction.name.lowercase()}" + (if (distance != PhoneScrollDistance.Medium) " (${distance.word})" else "") + (if (done > 1) " ×$done" else "")
     }
 
-    override suspend fun drag(
-        x1: Int,
-        y1: Int,
-        x2: Int,
-        y2: Int,
-        durationMillis: Long,
-        holdStartMillis: Long,
-    ): String {
+    override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long): String {
         val service = service()
         PhoneRefusals.refusalAt(lastRead?.screen, x1, y1, own)?.let { throw PhoneException(it) }
         PhoneRefusals.refusalAt(lastRead?.screen, x2, y2, own)?.let { throw PhoneException(it) }
@@ -225,13 +229,6 @@ internal class AndroidPhoneControl(
         if (!gestures.pinch(service, x, y, scale)) throw PhoneException(REFUSED)
         lastSettledAt = PhoneSettler.settle(started, profile = PhoneSettler.Profile.Action)
         return if (scale >= 1f) "Zoomed in at ($x, $y)" else "Zoomed out at ($x, $y)"
-    }
-
-    override suspend fun waitFor(seconds: Int): String {
-        service()
-        val clamped = seconds.coerceIn(1, MAX_WAIT_SECONDS)
-        delay(clamped * 1_000L)
-        return "Waited ${clamped}s"
     }
 
     override suspend fun key(key: PhoneKey): String {

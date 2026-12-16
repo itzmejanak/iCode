@@ -188,20 +188,21 @@ internal class PhoneActionBatch(
                         "[${step.element}] ${el.label.ifEmpty { el.role }}: $done"
                     }
                     is PhoneStep.Scroll -> {
-                        lastStarted = SystemClock.uptimeMillis()
-                        finalProfile = PhoneSettler.Profile.Action
+                        lastStarted = SystemClock.uptimeMillis(); finalProfile = PhoneSettler.Profile.Action
                         if (step.element != null) {
                             val el = read.screen.elements.first { it.number == step.element }
-                            val node = read.nodes[el.path]?.takeIf { it.refresh() }
-                                ?: throw PhoneException("element [${step.element}] disappeared")
+                            val node = read.nodes[el.path]?.takeIf { it.refresh() } ?: throw PhoneException("element [${step.element}] disappeared")
                             val live = nodeActions.liveBounds(node, el.bounds, read.screen)
                             stage.beforeScroll(live, step.direction)
-                            nodeActions.scroll(service, node, live, step.direction)
+                            nodeActions.scroll(service, node, live, step.direction, step.distance, step.count)
                         } else {
                             val m = service.resources.displayMetrics
-                            val (x1, y1, x2, y2) = PhoneSwipes.across(m.widthPixels, m.heightPixels, step.direction)
-                            if (!gestures.drag(service, x1, y1, x2, y2, PhoneGestures.SWIPE_MILLIS)) throw PhoneException(REFUSED)
-                            "Scrolled ${step.direction.name.lowercase()}"
+                            val (x1, y1, x2, y2) = PhoneSwipes.across(m.widthPixels, m.heightPixels, step.direction, step.distance)
+                            val dur = PhoneSwipes.scrollDurationMillis(step.distance)
+                            var done = 0
+                            for (i in 0 until step.count.coerceIn(1, 5)) { if (i > 0) delay(90L); if (!gestures.drag(service, x1, y1, x2, y2, dur)) break; done++ }
+                            if (done == 0) throw PhoneException(REFUSED)
+                            "Scrolled ${step.direction.name.lowercase()}" + if (done > 1) " ×$done" else ""
                         }
                     }
                     is PhoneStep.Key -> {

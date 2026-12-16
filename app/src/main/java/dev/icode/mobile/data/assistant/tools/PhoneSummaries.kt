@@ -34,8 +34,14 @@ internal object PhoneSummaries {
                 val n = arguments.optJSONArray("steps")?.length() ?: 0
                 "Run $n phone ${if (n == 1) "action" else "actions"}"
             }
-            "phone_scroll" -> "Scroll ${named ?: "the screen"} ${arguments.optString("direction")}"
-            "phone_drag" -> if (element != null) {
+            "phone_scroll" -> {
+                val dist = arguments.optString("distance").trim().takeIf { it.isNotEmpty() && !it.equals("medium", true) }?.let { " ($it)" }.orEmpty()
+                val cnt = arguments.optInt("count", 1).coerceIn(1, 5).let { if (it > 1) " ×$it" else "" }
+                "Scroll ${named ?: "the screen"} ${arguments.optString("direction")}$dist$cnt"
+            }
+            "phone_drag" -> if (element != null && arguments.optString("direction").isNotBlank()) {
+                "Swipe ${named ?: "element"} ${arguments.optString("direction")}"
+            } else if (element != null) {
                 "Set ${named ?: "slider"} to ${arguments.optInt("percent")}%"
             } else {
                 "Drag (${arguments.optInt("x1")}, ${arguments.optInt("y1")}) to (${arguments.optInt("x2")}, ${arguments.optInt("y2")})"

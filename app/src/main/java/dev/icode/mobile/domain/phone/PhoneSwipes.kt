@@ -9,11 +9,21 @@ object PhoneSwipes {
      * A swipe across the middle of a [width] × [height] screen that scrolls its content [direction]:
      * to see what is further down, the finger moves up, as a person's does.
      */
-    fun across(width: Int, height: Int, direction: PhoneDirection): Stroke {
+    fun across(
+        width: Int,
+        height: Int,
+        direction: PhoneDirection,
+        distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
+    ): Stroke {
         val x = width / 2
         val y = height / 2
-        val dy = (height * REACH).toInt()
-        val dx = (width * REACH).toInt()
+        val reach = when (distance) {
+            PhoneScrollDistance.Small -> SMALL_REACH
+            PhoneScrollDistance.Medium -> REACH
+            PhoneScrollDistance.Large -> LARGE_REACH
+        }
+        val dy = (height * reach).toInt()
+        val dx = (width * reach).toInt()
         return when (direction) {
             PhoneDirection.Down -> Stroke(x, y + dy, x, y - dy)
             PhoneDirection.Up -> Stroke(x, y - dy, x, y + dy)
@@ -23,20 +33,38 @@ object PhoneSwipes {
     }
 
     /**
-     * A swipe strictly inside [bounds] (for scrolling a WebView or nested scrollable container
-     * when `ACTION_SCROLL_*` fails), keeping clear of the container's edges.
+     * A swipe strictly inside [bounds] (for scrolling a WebView, wheel picker, or nested container),
+     * keeping clear of the container's edges. [PhoneScrollDistance.Small] uses a controlled short
+     * reach so wheel pickers advance 1–2 ticks instead of flinging past the target.
      */
-    fun inside(bounds: PhoneBounds, direction: PhoneDirection): Stroke {
+    fun inside(
+        bounds: PhoneBounds,
+        direction: PhoneDirection,
+        distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
+    ): Stroke {
         val cx = bounds.centerX
         val cy = bounds.centerY
-        val dy = (bounds.height * CONTAINER_REACH).toInt().coerceAtLeast(MIN_STROKE_PX.coerceAtMost(bounds.height / 2))
-        val dx = (bounds.width * CONTAINER_REACH).toInt().coerceAtLeast(MIN_STROKE_PX.coerceAtMost(bounds.width / 2))
+        val reach = when (distance) {
+            PhoneScrollDistance.Small -> SMALL_CONTAINER_REACH
+            PhoneScrollDistance.Medium -> CONTAINER_REACH
+            PhoneScrollDistance.Large -> LARGE_CONTAINER_REACH
+        }
+        val minPx = if (distance == PhoneScrollDistance.Small) MIN_SMALL_STROKE_PX else MIN_STROKE_PX
+        val dy = (bounds.height * reach).toInt().coerceAtLeast(minPx.coerceAtMost(bounds.height / 2))
+        val dx = (bounds.width * reach).toInt().coerceAtLeast(minPx.coerceAtMost(bounds.width / 2))
         return when (direction) {
             PhoneDirection.Down -> Stroke(cx, (cy + dy).coerceAtMost(bounds.bottom - 1), cx, (cy - dy).coerceAtLeast(bounds.top + 1))
             PhoneDirection.Up -> Stroke(cx, (cy - dy).coerceAtLeast(bounds.top + 1), cx, (cy + dy).coerceAtMost(bounds.bottom - 1))
             PhoneDirection.Right -> Stroke((cx + dx).coerceAtMost(bounds.right - 1), cy, (cx - dx).coerceAtLeast(bounds.left + 1), cy)
             PhoneDirection.Left -> Stroke((cx - dx).coerceAtLeast(bounds.left + 1), cy, (cx + dx).coerceAtMost(bounds.right - 1), cy)
         }
+    }
+
+    /** Gesture duration matched to [distance]: slow drag (minimal fling) for [Small], brisk flick for [Large]. */
+    fun scrollDurationMillis(distance: PhoneScrollDistance): Long = when (distance) {
+        PhoneScrollDistance.Small -> 380L
+        PhoneScrollDistance.Medium -> 300L
+        PhoneScrollDistance.Large -> 160L
     }
 
     /** Two simultaneous finger strokes centered on ([x], [y]): `scale > 1f` zooms in, `scale < 1f` zooms out. */
@@ -69,8 +97,13 @@ object PhoneSwipes {
     fun inputText(text: String): String = "'" + text.replace(" ", "%s").replace("'", "'\\''") + "'"
 
     /** How far a swipe reaches each way from the middle: three fifths of the screen in all, about a page. */
+    private const val SMALL_REACH = 0.14f
     private const val REACH = 0.3f
+    private const val LARGE_REACH = 0.42f
+    private const val SMALL_CONTAINER_REACH = 0.15f
     private const val CONTAINER_REACH = 0.32f
+    private const val LARGE_CONTAINER_REACH = 0.45f
     private const val PINCH_SPAN = 0.35f
+    private const val MIN_SMALL_STROKE_PX = 24
     private const val MIN_STROKE_PX = 40
 }

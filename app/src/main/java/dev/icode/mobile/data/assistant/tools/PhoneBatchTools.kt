@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneFieldEntry
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
+import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneStep
 import org.json.JSONObject
 
@@ -22,6 +23,35 @@ internal object PhoneBatchTools {
         type = AssistantParameterType.Choice(listOf("app", "answer")),
         required = false,
     )
+
+    val scrollParams: List<AssistantParameter> = listOf(
+        AssistantParameter("direction", "up, down, left or right", AssistantParameterType.Text, required = true),
+        AssistantParameter("element", "Element number to scroll/swipe (list, webpage, wheel picker, carousel; omit for screen)", AssistantParameterType.Integer, required = false),
+        AssistantParameter("distance", "small (fine 1-2 tick picker nudge), medium (default), or large (fast jump)", AssistantParameterType.Choice(listOf("small", "medium", "large")), required = false),
+        AssistantParameter("count", "Repeat 1..5 times locally in one call (default 1)", AssistantParameterType.Integer, required = false),
+        finishParam,
+    )
+
+    fun dragParams(includeVision: Boolean): List<AssistantParameter> = buildList {
+        add(AssistantParameter("element", "Element number: with percent (0..100) for sliders, or direction for wheels/carousels", AssistantParameterType.Integer, required = false))
+        add(AssistantParameter("percent", "Slider target 0..100 (with element)", AssistantParameterType.Integer, required = false))
+        add(AssistantParameter("direction", "up, down, left or right (with element, for wheels/carousels)", AssistantParameterType.Text, required = false))
+        add(AssistantParameter("distance", "small, medium (default), or large (with element + direction)", AssistantParameterType.Choice(listOf("small", "medium", "large")), required = false))
+        if (includeVision) {
+            add(AssistantParameter("x1", "Start x in picture pixels", AssistantParameterType.Integer, required = false))
+            add(AssistantParameter("y1", "Start y in picture pixels", AssistantParameterType.Integer, required = false))
+            add(AssistantParameter("x2", "End x in picture pixels", AssistantParameterType.Integer, required = false))
+            add(AssistantParameter("y2", "End y in picture pixels", AssistantParameterType.Integer, required = false))
+            add(AssistantParameter("duration_ms", "Drag duration in ms (default 350)", AssistantParameterType.Integer, required = false))
+            add(AssistantParameter("hold_start", "Long-press at start before dragging", AssistantParameterType.Boolean, required = false))
+        }
+    }
+
+    fun unchangedHint(seesPictures: Boolean): String = if (seesPictures) {
+        "\n(Note: the screen did not visibly change after that action — inspect the picture, verify the target isn't covered/disabled, try phone_scroll with element if it is a wheel/picker, or tap by picture x, y.)"
+    } else {
+        "\n(Note: the screen did not visibly change after that action — if the target is a scroll wheel/picker, use phone_scroll with element and distance=\"small\"; otherwise verify it isn't disabled, scroll to reveal it, or try another control.)"
+    }
 
     val fillParams: List<AssistantParameter> = listOf(
         AssistantParameter(
@@ -57,6 +87,8 @@ internal object PhoneBatchTools {
                         AssistantParameter("hold", "Long-press (for act=tap)", AssistantParameterType.Boolean, required = false),
                         AssistantParameter("double_tap", "Double-tap (for act=tap)", AssistantParameterType.Boolean, required = false),
                         AssistantParameter("direction", "up, down, left, or right (for act=scroll)", AssistantParameterType.Text, required = false),
+                        AssistantParameter("distance", "small (fine picker nudge), medium (default), or large (fast jump)", AssistantParameterType.Choice(listOf("small", "medium", "large")), required = false),
+                        AssistantParameter("count", "Repeat scroll 1..5 times (default 1)", AssistantParameterType.Integer, required = false),
                         AssistantParameter("key", "Key name (for act=key)", AssistantParameterType.Text, required = false),
                         AssistantParameter("seconds", "Seconds to wait 1..5 (for act=wait)", AssistantParameterType.Integer, required = false),
                     ),
@@ -105,6 +137,17 @@ internal object PhoneBatchTools {
         phone.finish(what)
     }
 
+    /** Parses optional `distance` (`small`/`medium`/`large`, default `Medium`). */
+    fun parseDistance(arguments: JSONObject): PhoneScrollDistance {
+        val word = arguments.optString("distance").trim()
+        if (word.isEmpty()) return PhoneScrollDistance.Medium
+        return PhoneScrollDistance.entries.firstOrNull { it.word.equals(word, ignoreCase = true) }
+            ?: throw AssistantToolException("distance must be small, medium, or large")
+    }
+
+    /** Parses optional `count` (`1..5`, default `1`). */
+    fun parseCount(arguments: JSONObject): Int = arguments.optInt("count", 1).coerceIn(1, 5)
+
     private fun parseStep(index: Int, obj: JSONObject): PhoneStep {
         val act = obj.optString("act").trim().lowercase()
         return when (act) {
@@ -127,7 +170,7 @@ internal object PhoneBatchTools {
                 val dir = PhoneDirection.entries.firstOrNull { it.name.equals(word, ignoreCase = true) }
                     ?: throw AssistantToolException("steps[$index] direction must be up, down, left, or right")
                 val el = if (obj.has("element") && !obj.isNull("element")) positiveInt(obj, "element", "steps[$index]") else null
-                PhoneStep.Scroll(dir, el)
+                PhoneStep.Scroll(dir, el, parseDistance(obj), parseCount(obj))
             }
             "key" -> {
                 val word = obj.optString("key").trim().replace('_', ' ')

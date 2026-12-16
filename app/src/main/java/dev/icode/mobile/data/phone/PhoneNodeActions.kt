@@ -9,6 +9,7 @@ import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhoneScreen
+import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneSwipes
 import kotlinx.coroutines.delay
 
@@ -63,7 +64,10 @@ internal class PhoneNodeActions(private val gestures: PhoneGestures) {
         node: AccessibilityNodeInfo,
         bounds: PhoneBounds,
         direction: PhoneDirection,
+        distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
+        count: Int = 1,
     ): String {
+        val reps = count.coerceIn(1, MAX_SCROLL_COUNT)
         val exact = when (direction) {
             PhoneDirection.Up -> AccessibilityAction.ACTION_SCROLL_UP
             PhoneDirection.Down -> AccessibilityAction.ACTION_SCROLL_DOWN
@@ -75,14 +79,42 @@ internal class PhoneNodeActions(private val gestures: PhoneGestures) {
         } else {
             AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         }
-        val moved = (node.actionList.any { it.id == exact.id } && node.performAction(exact.id)) ||
-            node.performAction(along)
-        if (moved) return "Scrolled ${direction.name.lowercase()}"
-        if (!bounds.empty && bounds.width >= MIN_SWIPE_BOX && bounds.height >= MIN_SWIPE_BOX) {
-            val (x1, y1, x2, y2) = PhoneSwipes.inside(bounds, direction)
-            if (gestures.drag(service, x1, y1, x2, y2, PhoneGestures.SWIPE_MILLIS)) {
-                return "Scrolled ${direction.name.lowercase()} (by touch)"
+        val useSemanticFirst = distance == PhoneScrollDistance.Medium && reps == 1
+        if (useSemanticFirst) {
+            val moved = (node.actionList.any { it.id == exact.id } && node.performAction(exact.id)) ||
+                node.performAction(along)
+            if (moved) return "Scrolled ${direction.name.lowercase()}"
+        }
+        val canTouchSwipe = !bounds.empty && bounds.width >= MIN_SWIPE_BOX && bounds.height >= MIN_SWIPE_BOX
+        if (canTouchSwipe) {
+            val (x1, y1, x2, y2) = PhoneSwipes.inside(bounds, direction, distance)
+            val dur = PhoneSwipes.scrollDurationMillis(distance)
+            val startWin = service.lastWindowChange
+            var done = 0
+            for (i in 0 until reps) {
+                if (i > 0) {
+                    delay(REPEAT_SWIPE_GAP_MILLIS)
+                    if (service.lastWindowChange > startWin) break
+                }
+                if (!gestures.drag(service, x1, y1, x2, y2, dur)) break
+                done++
             }
+            if (done > 0) {
+                val suffix = if (done > 1) " ×$done" else ""
+                val distWord = if (distance != PhoneScrollDistance.Medium) " (${distance.word})" else ""
+                return "Scrolled ${direction.name.lowercase()}$distWord$suffix (by touch)"
+            }
+        }
+        if (!useSemanticFirst) {
+            var done = 0
+            for (i in 0 until reps) {
+                if (i > 0) delay(REPEAT_SWIPE_GAP_MILLIS)
+                val moved = (node.actionList.any { it.id == exact.id } && node.performAction(exact.id)) ||
+                    node.performAction(along)
+                if (!moved) break
+                done++
+            }
+            if (done > 0) return "Scrolled ${direction.name.lowercase()}" + if (done > 1) " ×$done" else ""
         }
         throw PhoneException("It did not scroll ${direction.name.lowercase()}: it may be at its end")
     }
@@ -131,6 +163,8 @@ internal class PhoneNodeActions(private val gestures: PhoneGestures) {
 
     private companion object {
         const val SHOW_ON_SCREEN_MILLIS = 150L
+        const val REPEAT_SWIPE_GAP_MILLIS = 90L
+        const val MAX_SCROLL_COUNT = 5
         const val EDGE_MARGIN_PX = 24
         const val MIN_SWIPE_BOX = 60
     }

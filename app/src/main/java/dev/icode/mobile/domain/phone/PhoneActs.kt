@@ -8,13 +8,24 @@ sealed interface PhoneAct {
     /** [text] into a field — in place of what it holds, or after it — then its keyboard's action when [submit]. */
     data class Type(val text: String, val replace: Boolean = true, val submit: Boolean = false) : PhoneAct
 
-    data class Scroll(val direction: PhoneDirection) : PhoneAct
+    data class Scroll(
+        val direction: PhoneDirection,
+        val distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
+        val count: Int = 1,
+    ) : PhoneAct
 
     /** Sets a slider / range input (`<input type="range">`, `SeekBar`) to normalized [fraction] in `0f..1f`. */
     data class Progress(val fraction: Float) : PhoneAct
 }
 
 enum class PhoneDirection { Up, Down, Left, Right }
+
+/** Scroll/swipe reach & velocity: [Small] for precise 1-2 tick wheel/picker nudges, [Large] for fast traversal. */
+enum class PhoneScrollDistance(val word: String) {
+    Small("small"),
+    Medium("medium"),
+    Large("large"),
+}
 
 /** Android global navigation keys (`global = true`) and editor/browser keys (`global = false`). */
 enum class PhoneKey(val word: String, val global: Boolean = true) {

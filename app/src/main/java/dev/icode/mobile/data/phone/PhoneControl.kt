@@ -7,6 +7,7 @@ import dev.icode.mobile.domain.phone.PhoneFieldEntry
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneScreen
+import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
 import dev.icode.mobile.domain.phone.PhoneStep
 
@@ -34,6 +35,12 @@ internal interface PhoneControl {
     /** Fast, zero-settle snapshot of the foreground app beneath iCode (null if off or iCode itself). */
     suspend fun peekScreen(): PhoneScreen? = null
 
+    /**
+     * Bounded re-read called ONLY when a change-expecting action initially reports no visible delta
+     * (catches slow OEM spring/wheel animations or late DOM flushes with zero cost on normal actions).
+     */
+    suspend fun recheckScreen(): PhoneScreen = screen(settle = false)
+
     /** Fills multiple visible fields locally with safety & surprise guards, then settles once. */
     suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int? = null): PhoneBatchReport =
         throw UnsupportedOperationException("Batch fill not implemented")
@@ -51,8 +58,12 @@ internal interface PhoneControl {
     /** Types into whichever input field currently has focus, without needing an element number. */
     suspend fun typeFocused(text: String, replace: Boolean = true, submit: Boolean = false): String
 
-    /** The screen itself scrolled, by a swipe across its middle. */
-    suspend fun swipe(direction: PhoneDirection): String
+    /** The screen itself scrolled, by a swipe across its middle (with optional reach & repeat count). */
+    suspend fun swipe(
+        direction: PhoneDirection,
+        distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
+        count: Int = 1,
+    ): String
 
     /** A custom drag or swipe between two screen points; [holdStartMillis] > 0 long-presses before dragging. */
     suspend fun drag(

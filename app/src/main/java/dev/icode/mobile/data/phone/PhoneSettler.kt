@@ -70,6 +70,19 @@ internal object PhoneSettler {
         return current
     }
 
+    /**
+     * Bounded extra wait run ONLY when an action initially reports no visible screen change:
+     * gives slow custom wheel/spring animations or late DOM flushes up to [LATE_ANIM_MILLIS] to finish.
+     */
+    suspend fun waitForLateAnimation(service: PhoneService) {
+        val seen = service.lastEvent
+        val arrived = withTimeoutOrNull(LATE_ANIM_MILLIS) { service.eventTicks.first { it > seen } }
+        if (arrived != null) {
+            settle(arrived, profile = Profile.Quick)
+        }
+    }
+
+    const val LATE_ANIM_MILLIS = 300L
     const val LOAD_POLL_MILLIS = 220L
     const val LOAD_CAP_MILLIS = 3_500L
 }

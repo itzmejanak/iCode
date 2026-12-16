@@ -31,62 +31,54 @@ import org.json.JSONObject
  * Set-of-Mark picture whenever visual grounding is requested or needed for recovery.
  */
 internal class PhoneTools(private val phone: PhoneControl, private val step: AssistantStep) {
-    fun all(): List<AssistantTool> = listOf(
-        Read("phone_screen", "Reads the phone's screen now: its app, loading state, and each visible element numbered. Numbers are good for this screen only.", picture = false),
-        Read("phone_look", "Reads the screen with a Set-of-Mark picture (numbered boxes matching element numbers) for icons, custom JS controls, canvas, maps, or layout.", picture = true),
-        Act("phone_open_app", "Opens an app by its name, straight from its launch intent — faster than the launcher's pages.", listOf(text("name", "The app's name, as the launcher shows it"), PhoneBatchTools.finishParam)) { a -> phone.openApp(a.text("name")) },
-        Act(
-            "phone_open",
-            "Opens a link (web, tel:, sms:, mailto:, geo:, market:) in the app that opens it, or a Settings page by its name (Wi-Fi, Bluetooth, Display, Sound, Battery, Apps, Storage, Location, Notifications…), or an app's App info page.",
-            listOf(text("link", "A link to open", required = false), text("settings", "A Settings page's name", required = false), text("app", "With settings: the app whose App info page opens", required = false), PhoneBatchTools.finishParam),
-        ) { a -> a.textOrNull("link")?.let { phone.openLink(it) } ?: phone.openSettings(a.textOrNull("settings") ?: "App info", a.textOrNull("app")) },
-        Act(
-            "phone_tap",
-            "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap. Or tap a point (x, y) of the last picture.",
-            listOf(int("element", "The element's number", required = false), int("x", "A point of the picture", required = false), int("y", "A point of the picture", required = false), flag("hold", "A long press"), flag("double_tap", "A double tap"), PhoneBatchTools.finishParam),
-        ) { a -> tap(a) },
-        Act(
-            "phone_type",
-            "Types text into a field or terminal by its number, into a point (x, y) of the last picture, or into whichever input is already focused; submit presses the keyboard's action or Enter.",
-            listOf(text("text", "The text"), int("element", "The field's number (omit for focused field)", required = false), int("x", "Optional picture x to tap before typing", required = false), int("y", "Optional picture y to tap before typing", required = false), flag("replace", "Replace existing text (default true)"), flag("submit", "Then press the keyboard's action or Enter"), PhoneBatchTools.finishParam),
-        ) { a -> type(a) },
-        Act(
-            "phone_fill",
-            "Fills multiple visible form fields in one fast local pass (optional tap_after on a checkbox or Submit button), aborting immediately on any unexpected dialog or refusal, then returns the settled screen.",
-            PhoneBatchTools.fillParams,
-        ) { a -> PhoneBatchTools.runFill(phone, a) },
-        Act(
-            "phone_actions",
-            "Runs a short ordered sequence of predictable steps (tap, type, scroll, key, wait) locally with automatic surprise guards: aborts immediately and returns the live screen if an unexpected dialog, modal, error, or window switch appears.",
-            PhoneBatchTools.actionsParams,
-        ) { a -> PhoneBatchTools.runActions(phone, a) },
-        Act(
-            "phone_scroll",
-            "Scrolls an element (a webpage, list, or inner scrollable container) by its number, or the screen itself without one: up, down, left or right.",
-            listOf(text("direction", "up, down, left or right"), int("element", "The scrollable container's number", required = false)),
-        ) { a ->
-            val direction = direction(a.text("direction"))
-            if (a.has("element")) phone.act(a.number("element"), PhoneAct.Scroll(direction)) else phone.swipe(direction)
-        },
-        Act(
-            "phone_drag",
-            "Drags between two points (x1, y1) -> (x2, y2) of the last picture (for carousels, sliders, drag-and-drop, text selection), or sets a slider element by percent (0..100).",
-            listOf(int("element", "Slider element number (with percent)", required = false), int("percent", "Slider target 0..100 (with element)", required = false), int("x1", "Start x in picture pixels", required = false), int("y1", "Start y in picture pixels", required = false), int("x2", "End x in picture pixels", required = false), int("y2", "End y in picture pixels", required = false), int("duration_ms", "Drag duration in ms (default 350)", required = false), flag("hold_start", "Long-press at start before dragging")),
-        ) { a -> drag(a) },
-        Act(
-            "phone_pinch",
-            "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).",
-            listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out")),
-        ) { a -> pinch(a) },
-        Act(
-            "phone_key",
-            "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).",
-            listOf(text("key", "Key name"), PhoneBatchTools.finishParam),
-        ) { a -> phone.key(key(a.text("key"))) },
-        Wait(),
-        HandOver(),
-        Done(),
-    )
+    fun all(includeVision: Boolean = true): List<AssistantTool> = buildList {
+        add(Read("phone_screen", "Reads the phone's screen now: its app, loading state, and each visible element numbered. Numbers are good for this screen only.", picture = false))
+        if (includeVision) add(Read("phone_look", "Reads the screen with a Set-of-Mark picture (numbered boxes matching element numbers) for icons, custom JS controls, canvas, maps, or layout.", picture = true))
+        add(Act("phone_open_app", "Opens an app by its name, straight from its launch intent — faster than the launcher's pages.", listOf(text("name", "The app's name, as the launcher shows it"), PhoneBatchTools.finishParam)) { a -> phone.openApp(a.text("name")) })
+        add(
+            Act(
+                "phone_open",
+                "Opens a link (web, tel:, sms:, mailto:, geo:, market:) in the app that opens it, or a Settings page by its name (Wi-Fi, Bluetooth, Display, Sound, Battery, Apps, Storage, Location, Notifications…), or an app's App info page.",
+                listOf(text("link", "A link to open", required = false), text("settings", "A Settings page's name", required = false), text("app", "With settings: the app whose App info page opens", required = false), PhoneBatchTools.finishParam),
+            ) { a -> a.textOrNull("link")?.let { phone.openLink(it) } ?: phone.openSettings(a.textOrNull("settings") ?: "App info", a.textOrNull("app")) },
+        )
+        val tapParams = buildList {
+            add(int("element", "The element's number", required = !includeVision))
+            if (includeVision) { add(int("x", "A point of the picture", required = false)); add(int("y", "A point of the picture", required = false)) }
+            add(flag("hold", "A long press")); add(flag("double_tap", "A double tap")); add(PhoneBatchTools.finishParam)
+        }
+        add(Act("phone_tap", if (includeVision) "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap. Or tap a point (x, y) of the last picture." else "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap.", tapParams) { a -> tap(a) })
+        val typeParams = buildList {
+            add(text("text", "The text")); add(int("element", "The field's number (omit for focused field)", required = false))
+            if (includeVision) { add(int("x", "Optional picture x to tap before typing", required = false)); add(int("y", "Optional picture y to tap before typing", required = false)) }
+            add(flag("replace", "Replace existing text (default true)")); add(flag("submit", "Then press the keyboard's action or Enter")); add(PhoneBatchTools.finishParam)
+        }
+        add(Act("phone_type", "Types text into a field or terminal by its number or into whichever input is already focused; submit presses the keyboard's action or Enter.", typeParams) { a -> type(a) })
+        add(Act("phone_fill", "Fills multiple visible form fields in one fast local pass (optional tap_after on a checkbox or Submit button), aborting immediately on any unexpected dialog or refusal, then returns the settled screen.", PhoneBatchTools.fillParams) { a -> PhoneBatchTools.runFill(phone, a) })
+        add(Act("phone_actions", "Runs a short ordered sequence of predictable steps (tap, type, scroll, key, wait) locally with automatic surprise guards: aborts immediately and returns the live screen if an unexpected dialog, modal, error, or window switch appears.", PhoneBatchTools.actionsParams) { a -> PhoneBatchTools.runActions(phone, a) })
+        add(
+            Act(
+                "phone_scroll",
+                "Scrolls or swipes an element (webpage, list, wheel picker, or carousel) by its number, or the screen without one. Use distance=\"small\" for fine 1-2 tick picker nudges, \"large\" for fast traversal, and count (1..5) to repeat in one call.",
+                PhoneBatchTools.scrollParams,
+            ) { a ->
+                val dir = direction(a.text("direction")); val dist = PhoneBatchTools.parseDistance(a); val cnt = PhoneBatchTools.parseCount(a)
+                if (a.has("element")) phone.act(a.number("element"), PhoneAct.Scroll(dir, dist, cnt)) else phone.swipe(dir, dist, cnt)
+            },
+        )
+        add(
+            Act(
+                "phone_drag",
+                if (includeVision) "Sets a slider element by percent (0..100), swipes an element by direction (for wheels/carousels), or drags between picture points (x1, y1) -> (x2, y2)." else "Sets a slider element by percent (0..100), or swipes an element by direction (for wheels/carousels).",
+                PhoneBatchTools.dragParams(includeVision),
+            ) { a -> drag(a) },
+        )
+        if (includeVision) {
+            add(Act("phone_pinch", "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).", listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out"))) { a -> pinch(a) })
+        }
+        add(Act("phone_key", "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).", listOf(text("key", "Key name"), PhoneBatchTools.finishParam)) { a -> phone.key(key(a.text("key"))) })
+        add(Wait()); add(HandOver()); add(Done())
+    }
 
     private inner class Read(override val name: String, override val description: String, private val picture: Boolean) : AssistantTool {
         override val parameters = emptyList<AssistantParameter>()
@@ -135,13 +127,18 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
             PhoneBatchTools.applyFinish(phone, arguments)
             val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
             if (!last) return@guarded done
-            val after = phone.screen(settle = false)
-            val diff = PhoneDiff.summarize(before, after)
+            var after = phone.screen(settle = false)
+            var diff = PhoneDiff.summarize(before, after)
+            // Late-animation re-check ONLY on suspected no-op (catches OEM wheel/spring animations with 0 ms cost on normal actions).
+            if (before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed) {
+                after = phone.recheckScreen()
+                diff = PhoneDiff.summarize(before, after)
+            }
             val unchanged = before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed
             val opaquePopup = PhoneWeb.expandedWithoutPopup(before, after)
             val autoLook = step.seesPictures && (after.elements.isEmpty() || unchanged || opaquePopup || (after.web && name == "phone_open" && arguments.has("link")))
             val notice = when {
-                unchanged -> "\n(Note: the screen did not visibly change after that action — inspect the picture, verify the target isn't covered/disabled, scroll, or tap by picture x, y.)"
+                unchanged -> PhoneBatchTools.unchangedHint(step.seesPictures)
                 opaquePopup -> "\n(Note: a dropdown expanded without exposing options in the tree — check the attached picture and tap the desired option by x, y.)"
                 diff.line.isNotEmpty() -> "\n${diff.line}"
                 else -> ""
@@ -232,12 +229,16 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
 
     private suspend fun drag(arguments: JSONObject): String {
         if (arguments.has("element")) {
+            val dirWord = arguments.optString("direction").trim()
+            if (dirWord.isNotEmpty()) {
+                return phone.act(arguments.number("element"), PhoneAct.Scroll(direction(dirWord), PhoneBatchTools.parseDistance(arguments)))
+            }
             val percent = arguments.optInt("percent", -1)
-            if (percent !in 0..100) throw AssistantToolException("Give percent between 0 and 100 for a slider element")
+            if (percent !in 0..100) throw AssistantToolException("Give percent (0..100) for a slider, or direction (up/down/left/right) to swipe an element")
             return phone.act(arguments.number("element"), PhoneAct.Progress(percent / 100f))
         }
         if (!arguments.has("x1") || !arguments.has("y1") || !arguments.has("x2") || !arguments.has("y2")) {
-            throw AssistantToolException("Give element and percent, or x1, y1, x2, y2 of the picture")
+            throw AssistantToolException("Give element with percent/direction, or x1, y1, x2, y2 of the picture")
         }
         val (x1, y1) = picturePoint(arguments.optInt("x1"), arguments.optInt("y1"))
         val (x2, y2) = picturePoint(arguments.optInt("x2"), arguments.optInt("y2"))

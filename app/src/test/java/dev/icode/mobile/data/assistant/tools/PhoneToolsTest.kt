@@ -16,6 +16,7 @@ import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneScreen
+import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -60,7 +61,7 @@ class PhoneToolsTest {
         }
         override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean) =
             "Typed focused".also { done += "typeFocused($text, replace=$replace, submit=$submit)" }
-        override suspend fun swipe(direction: PhoneDirection) = "Scrolled the screen".also { done += "swipe $direction" }
+        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int) = "Scrolled the screen".also { done += "swipe $direction" }
         override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long) =
             "Dragged ($x1, $y1) to ($x2, $y2)".also { done += "drag($x1,$y1->$x2,$y2,hold=$holdStartMillis)" }
         override suspend fun pinch(x: Int, y: Int, scale: Float) =
@@ -161,7 +162,7 @@ class PhoneToolsTest {
         tool("phone_key").run(args("key" to "quick_settings"))
         tool("phone_open").run(args("settings" to "Bluetooth"))
         tool("phone_open").run(args("settings" to "App info", "app" to "WhatsApp"))
-        assertEquals(listOf("swipe Down", "Scroll(direction=Up) on 1", "Pressed quick settings", "Opened Bluetooth", "Opened App info"), phone.done.filter { it != "clear" })
+        assertEquals(listOf("swipe Down", "Scroll(direction=Up, distance=Medium, count=1) on 1", "Pressed quick settings", "Opened Bluetooth", "Opened App info"), phone.done.filter { it != "clear" })
         assertTrue(runCatching { tool("phone_scroll").run(args("direction" to "sideways")) }.exceptionOrNull()!!.message!!.contains("up, down, left or right"))
     }
 

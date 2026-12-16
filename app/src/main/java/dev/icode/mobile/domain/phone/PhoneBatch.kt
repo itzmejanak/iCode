@@ -15,7 +15,12 @@ data class PhoneFieldEntry(
 sealed interface PhoneStep {
     data class Tap(val element: Int, val hold: Boolean = false, val doubleTap: Boolean = false) : PhoneStep
     data class Type(val element: Int, val text: String, val replace: Boolean = true, val submit: Boolean = false) : PhoneStep
-    data class Scroll(val direction: PhoneDirection, val element: Int? = null) : PhoneStep
+    data class Scroll(
+        val direction: PhoneDirection,
+        val element: Int? = null,
+        val distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
+        val count: Int = 1,
+    ) : PhoneStep
     data class Key(val key: PhoneKey) : PhoneStep
     data class Wait(val seconds: Int) : PhoneStep
 }

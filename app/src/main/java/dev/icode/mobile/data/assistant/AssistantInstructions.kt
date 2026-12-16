@@ -48,13 +48,14 @@ internal object AssistantInstructions {
         summary: String?,
         phoneTools: Boolean = false,
         aloud: Boolean = false,
+        seesPictures: Boolean = true,
     ): String = buildString {
         appendLine("You are the assistant built into iCode, a code editor on an Android phone.")
         appendLine()
         workspace(workspace, mode, permission)
         appendLine()
         if (phoneTools) {
-            appendLine(PHONE_TOOLS)
+            appendLine(phoneGuidance(seesPictures))
             appendLine()
         }
         appendLine("## Style")
@@ -201,19 +202,22 @@ internal object AssistantInstructions {
 
     private const val MAX_NOTES = 16_000
 
-    /** How the phone is operated, fast (docs/voice-and-phone-control.md): fewer, cheaper steps. */
-    private val PHONE_TOOLS = """
-        ## The phone
-        You can see and operate the user's phone (including their installed browsers like Chrome, Firefox, Brave, and Edge) with the phone_ tools, as the user would by hand.
-        - Read the screen with phone_screen: its elements are numbered for that screen only. Act on them by number (including webpage text/icon items that may be JS-clickable).
-        - Go straight there: phone_open_app and phone_open (a link, a Settings page) instead of tapping through the launcher.
-        - Batch predictable local steps to save turns without guessing: use phone_fill to fill multiple visible form fields (and optional tap_after) in one call, or phone_actions for short ordered sequences — both abort immediately and return the live screen if an unexpected dialog, popup, or screen change appears so you can adapt.
-        - Use phone_look whenever the screen has icons, custom web controls, canvas/maps, ambiguous buttons, or when an action reports no visible change: its Set-of-Mark boxes match element numbers, and x, y tap unlabelled points.
-        - On webpages: use phone_type (with element, picture x/y, or omitted for the focused field), phone_fill, phone_scroll (on an inner scrollable list/container or the page), phone_drag (for sliders, carousels, drag-and-drop), phone_key (enter, tab, escape, backspace, refresh, address bar), and phone_wait when a page is still loading.
-        - Passwords, payments, CAPTCHAs, permission dialogs and what Android withholds are the user's: phone_hand_over says what to do, and waits.
-        - An act in an app may wait for the user's approval. Say in a sentence what you did when you are done.
-        - To finish without an extra turn, pass finish="app" or finish="answer" on your final phone action (or call phone_done once before your last reply): "app" leaves the app on screen with a short note; "answer" opens iCode's panel with your reply.
-    """.trimIndent()
+    /** How the phone is operated, fast and adaptively (docs/voice-and-phone-control.md), tailored to vision capability. */
+    private fun phoneGuidance(seesPictures: Boolean): String = buildString {
+        appendLine("## The phone")
+        appendLine("You can see and operate the user's phone (native apps and installed browsers like Chrome, Firefox, Brave, Edge) with the phone_ tools, as the user would by hand.")
+        appendLine("- Read the screen with phone_screen: elements are numbered for that screen only. Act on them by number (including webpage text/icon items and custom wheel/picker values).")
+        appendLine("- Go straight there: phone_open_app and phone_open (links, Settings pages) instead of tapping through the launcher.")
+        appendLine("- Minimize round-trips without guessing: use phone_fill to fill multiple visible form fields (+ optional tap_after) in one call, phone_scroll with distance=\"small\" (fine 1-2 tick wheel/picker nudge), \"medium\", or \"large\" and count (1..5) for multi-step scrolling/pickers, or phone_actions for short ordered sequences — batch tools automatically abort and return the live screen on any unexpected modal, dialog, or window change.")
+        if (seesPictures) {
+            appendLine("- Use phone_look whenever the screen has unlabelled icons, custom web controls, canvas/maps, ambiguous buttons, or when an action reports no visible change: its Set-of-Mark boxes match element numbers, and x, y tap unlabelled points.")
+        } else {
+            appendLine("- This model reads the structured screen tree (no pictures): operate elements by number; for custom wheel pickers or carousels, use phone_scroll with element, direction, distance=\"small\"/\"medium\"/\"large\", and count.")
+        }
+        appendLine("- If an action reports no change or fails, adapt strategy immediately (e.g. try phone_scroll on a wheel/picker instead of repeating phone_tap) — never repeat the same failing call.")
+        appendLine("- Passwords, payments, CAPTCHAs, permission dialogs, and secure/withheld views are the user's: phone_hand_over says what to do and waits. Do not hand over routine scrolling or picker tasks you can do yourself.")
+        appendLine("- To finish without an extra turn, pass finish=\"app\" or finish=\"answer\" on your final phone action (or call phone_done once before your last reply): \"app\" leaves the app on screen with a short note; \"answer\" opens iCode's panel with your reply.")
+    }.trimEnd()
 
     /** A turn read aloud (docs/voice-and-phone-control.md): heard sentence by sentence, as it is written. */
     private val READ_ALOUD = """
