@@ -90,11 +90,16 @@ internal class PanelActions(
 
 /** Root composable for the floating panel's overlay window. */
 @Composable
-internal fun PhonePanelWindow(view: PanelView, actions: PanelActions) {
+internal fun PhonePanelWindow(
+    view: PanelView,
+    actions: PanelActions,
+    onDismissDone: () -> Unit = {},
+    onToggleAskingEdge: () -> Unit = {},
+) {
     when (view.surface) {
         PanelSurface.Open -> Panel(view, actions)
-        PanelSurface.Asking -> AskingCard(view.snapshot.assistant, view.snapshot.mcp.question, actions)
-        PanelSurface.Done -> DoneNote(view.presence.note.orEmpty(), actions.open)
+        PanelSurface.Asking -> AskingCard(view.snapshot.assistant, view.snapshot.mcp.question, view.presence.askingAtTop, onToggleAskingEdge, actions)
+        PanelSurface.Done -> DoneNote(view.presence.note.orEmpty(), actions.open, onDismissDone)
         PanelSurface.Working, PanelSurface.Closed -> Unit
     }
 }

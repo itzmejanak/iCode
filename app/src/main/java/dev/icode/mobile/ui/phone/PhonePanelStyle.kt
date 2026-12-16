@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -157,11 +158,11 @@ internal fun OutlinedPillButton(
 ) {
     Box(
         modifier = modifier
-            .height(height)
+            .heightIn(min = height)
             .clip(IcodeShapes.Pill)
             .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_BUTTON), IcodeShapes.Pill)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

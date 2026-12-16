@@ -59,6 +59,9 @@ internal class PhonePresence {
     /** Expanded height toggle for chat/chats list (persisted across close). */
     var tall by mutableStateOf(false)
 
+    /** Lets the user flip the transient Asking card to the top when it covers bottom host controls. */
+    var askingAtTop by mutableStateOf(false)
+
     /** Transient inline Chats search & inline rename state (cleared on close). */
     var chatsQuery by mutableStateOf("")
     var renamingSessionId by mutableStateOf<String?>(null)
@@ -199,6 +202,7 @@ internal class PhonePresence {
         talk = false
         typing = false
         addOpen = false
+        askingAtTop = false
         nav = nav.onClose()
         clearTransientUi()
     }
@@ -210,6 +214,7 @@ internal class PhonePresence {
         talk = false
         typing = false
         addOpen = false
+        askingAtTop = false
         nav = nav.onClose()
         clearTransientUi()
         note = null

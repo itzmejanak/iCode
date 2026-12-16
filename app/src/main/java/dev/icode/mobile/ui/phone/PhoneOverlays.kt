@@ -203,9 +203,14 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         val surface = presence.surface(overlay.asking, overlay.working)
         val view = PanelView(surface, overlay, now, presence)
         CompositionLocalProvider(LocalICodeSnapshot provides now, LocalICodeGateway provides gateway, LocalOnBackPressedDispatcherOwner provides owner) {
-            ProvideOverlayTextContextMenu(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    PhonePanelWindow(view, control.actions)
+            if (surface == PanelSurface.Done) {
+                PhonePanelWindow(view, control.actions, onDismissDone = { presence.noted(); show() }, onToggleAskingEdge = { presence.askingAtTop = !presence.askingAtTop; show() })
+            } else {
+                val align = if (surface == PanelSurface.Asking && presence.askingAtTop) Alignment.TopCenter else Alignment.BottomCenter
+                ProvideOverlayTextContextMenu(Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = align) {
+                        PhonePanelWindow(view, control.actions, onDismissDone = { presence.noted(); show() }, onToggleAskingEdge = { presence.askingAtTop = !presence.askingAtTop; show() })
+                    }
                 }
             }
         }
@@ -230,7 +235,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
             bubbleOut = false
         }
         val surface = presence.surface(next.asking, next.working)
-        place.panel(surface)
+        place.panel(surface, presence.askingAtTop)
         place.rest(next.look == Look.Idle && surface == PanelSurface.Closed && !next.asking, scope)
     }
 

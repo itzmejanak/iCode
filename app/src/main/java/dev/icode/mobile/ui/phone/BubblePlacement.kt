@@ -26,13 +26,7 @@ import kotlinx.coroutines.launch
 internal enum class BubbleEdge { Bottom, Left, Right }
 
 /**
- * Where the bubble's window, the panel's and the target's sit (docs/voice-and-phone-control.md), in the
- * screen's own pixels — the finger's: what keeps them clear of the system bars is added here. The
- * bubble docks on the bottom edge or a side, where it was let go along it, kept for the next time it
- * shows. The panel, its card and its Done note open in a window of their own at the bottom,
- * by the keyboard, so the bubble's window never moves for them. Dragged, the bubble follows the finger;
- * let go, it glides to the nearest edge. Idle a while, it glides half behind its edge and fades;
- * anything new brings it out.
+ * Overlay window placement for the bubble, panel, asking card, and top-anchored Done banner.
  */
 internal class BubblePlacement(
     private val windows: OverlayWindows,
@@ -95,15 +89,22 @@ internal class BubblePlacement(
     }
 
     /** Updates both the bubble and panel overlay windows for [surface]. */
-    fun panel(surface: PanelSurface) {
+    fun panel(surface: PanelSurface, askingAtTop: Boolean = false) {
         lastSurface = surface
         params.flags = if (surface == PanelSurface.Open || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        val atTop = surface == PanelSurface.Done || (surface == PanelSurface.Asking && askingAtTop)
+        panelParams.gravity = (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
         panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) {
             WindowManager.LayoutParams.MATCH_PARENT
         } else {
             WindowManager.LayoutParams.WRAP_CONTENT
         }
         panelParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        panelParams.fitInsetsTypes = if (surface == PanelSurface.Done) {
+            WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
+        } else {
+            WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
+        }
         panelParams.flags = PANEL_FLAGS or when (surface) {
             PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
             PanelSurface.Asking -> 0
@@ -165,11 +166,7 @@ internal class BubblePlacement(
         return hypot(params.x + size / 2f - width / 2f, params.y + size / 2f - targetParams.y - size / 2f) < size * TARGET_REACH
     }
 
-    /**
-     * Let go: it glides to the nearest of the bottom and the sides, where it was let go along it, and
-     * keeps that for the next time — unless it was let go on the target, which puts it away: it comes
-     * back where it was.
-     */
+    /** Let go: glides to the nearest edge and saves it, or puts the bubble away over the top target. */
     fun drop(away: Boolean) {
         if (grip == null) return
         grip = null
@@ -190,8 +187,7 @@ internal class BubblePlacement(
     }
 
     /**
-     * Docked on [edge], [along] it, clear of the system bars and the gesture area; tucked half behind
-     * the edge when idle. [animate], it glides there from where it is.
+     * Docked on [edge], [along] it, clear of system bars; tucked half behind the edge when idle.
      */
     private fun apply(animate: Boolean = true) {
         val (width, height) = screen()

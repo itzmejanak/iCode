@@ -245,7 +245,7 @@ private fun ChoicePill(label: String, chosen: Boolean, onClick: () -> Unit) {
 
 /** Shared approval body for both State 11 (floating card) and inline open-panel approvals. */
 @Composable
-internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: String?, actions: PanelActions) {
+internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: String?, actions: PanelActions, showBadge: Boolean = true) {
     val workspaceName = workspace?.let(AssistantPlace::name)
     val title = AssistantPermissions.question(approval, AssistantPlace.name(workspace))
     val detailLine = humanizePhoneText(approval.detail.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim())
@@ -253,7 +253,7 @@ internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: Stri
     val allowOnceLabel = if (approval.reach == null) "Allow" else "Allow once"
     val answer = { it: AssistantAnswer -> actions.dispatch(ICodeIntent.AnswerAssistant(approval.call.id, it)) }
 
-    AmberStatusBadge("Needs your OK")
+    if (showBadge) AmberStatusBadge("Needs your OK")
     Text(text = title, style = floatingText(18f, FontWeight.SemiBold))
     if (detailLine.isNotEmpty()) {
         Text(detailLine, style = floatingText(15f, color = IcodeColors.TextSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -273,8 +273,8 @@ internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: Stri
 
 /** Shared pause / hand-over body for both State 11 and inline open-panel pauses. */
 @Composable
-internal fun PauseActionsContent(pause: AssistantPause, actions: PanelActions) {
-    AmberStatusBadge("Needs your OK")
+internal fun PauseActionsContent(pause: AssistantPause, actions: PanelActions, showBadge: Boolean = true) {
+    if (showBadge) AmberStatusBadge("Needs your OK")
     Text(text = pause.kind.question, style = floatingText(18f, FontWeight.SemiBold))
     if (pause.detail.isNotBlank()) {
         Text(humanizePhoneText(pause.detail), style = floatingText(15f, color = IcodeColors.TextSecondary), maxLines = 3, overflow = TextOverflow.Ellipsis)

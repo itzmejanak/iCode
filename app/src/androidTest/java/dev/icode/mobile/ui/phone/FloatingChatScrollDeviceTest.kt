@@ -42,10 +42,13 @@ class FloatingChatScrollDeviceTest {
         override fun dispatch(intent: ICodeIntent) = Unit
     }
 
+    private val presence = PhonePresence()
+
     private val actions = PanelActions(
         dispatch = {},
         send = {},
         retry = {},
+        editMessage = {},
         listen = {},
         type = {},
         talk = {},
@@ -56,8 +59,12 @@ class FloatingChatScrollDeviceTest {
         openModel = {},
         openChats = {},
         openInICode = {},
+        openFileInEditor = {},
+        openDiffInICode = {},
+        openTerminalSession = {},
         providers = {},
         settings = {},
+        persistDraft = {},
         pickers = AssistantPickers({}, {}, null, null),
     )
 
@@ -82,6 +89,7 @@ class FloatingChatScrollDeviceTest {
                         mcpQuestion = null,
                         rows = currentRows,
                         lookingWhileWorking = false,
+                        presence = presence,
                         actions = actions,
                         modifier = Modifier.heightIn(max = 360.dp),
                     )
@@ -120,6 +128,7 @@ class FloatingChatScrollDeviceTest {
                         mcpQuestion = null,
                         rows = rows,
                         lookingWhileWorking = false,
+                        presence = presence,
                         actions = actions,
                         modifier = Modifier.heightIn(max = 360.dp),
                     )

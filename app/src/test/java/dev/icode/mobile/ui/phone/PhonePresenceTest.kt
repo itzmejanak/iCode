@@ -50,6 +50,7 @@ class PhonePresenceTest {
         presence.opened()
         presence.draft = "Keep this"
         presence.tall = true
+        presence.askingAtTop = true
         presence.openChats()
         presence.chatsQuery = "filter"
         presence.startInlineRename("s1", "Old")
@@ -60,6 +61,7 @@ class PhonePresenceTest {
         assertNull(presence.renamingSessionId)
         assertEquals("Keep this", presence.draft)
         assertTrue(presence.tall)
+        assertFalse(presence.askingAtTop)
     }
 
     @Test fun `hands-off run transitions through working, asking, looking in, and app done pill`() {

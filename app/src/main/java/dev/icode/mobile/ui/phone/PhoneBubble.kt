@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -96,7 +97,7 @@ internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            HandsOffStepPill(step)
+            HandsOffStepPill(step, dockedBottom = true)
             Mark(view, actions)
         }
         BubbleEdge.Left -> Row(
@@ -104,33 +105,40 @@ internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Mark(view, actions)
-            HandsOffStepPill(step)
+            HandsOffStepPill(step, dockedBottom = false)
         }
         BubbleEdge.Right -> Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HandsOffStepPill(step)
+            HandsOffStepPill(step, dockedBottom = false)
             Mark(view, actions)
         }
     }
 }
 
-/** State 10: Compact floating step pill beside the active bubble. */
+/** State 10: Compact responsive step pill beside the active bubble; wraps cleanly without clipping. */
 @Composable
-private fun HandsOffStepPill(step: String) {
+private fun HandsOffStepPill(step: String, dockedBottom: Boolean) {
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val maxWidth = if (dockedBottom) {
+        (screenWidth - 32.dp).coerceIn(140.dp, 280.dp)
+    } else {
+        (screenWidth - IcodeSizes.Bubble - 44.dp).coerceIn(120.dp, 220.dp)
+    }
     Box(
         modifier = Modifier
-            .widthIn(max = 220.dp)
+            .widthIn(max = maxWidth)
             .clip(RoundedCornerShape(14.dp))
             .background(IcodeColors.Surface.copy(alpha = PhonePanelTokens.STEP_PILL_ALPHA))
+            .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Text(
             text = humanizePhoneText(step),
-            style = floatingText(14f),
-            maxLines = 1,
+            style = floatingText(13.5f, lineHeightRatio = 1.3f),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
