@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/itzmejanak/iCode/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/itzmejanak/iCode/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/itzmejanak/iCode/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/itzmejanak/iCode/compare/v0.2.0...v0.3.0
@@ -10,6 +11,18 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [0.6.0] - 2026-12-16
+
+### Added
+
+- Full floating chat menus and navigation: long-press actions on messages and answers (Copy, Edit with attachment restoration and take-back, Retry, Select text, Read aloud, Delete), tappable step runs and detail views that open files, diffs, or live terminals, searchable Chats with relative timestamps, inline rename, share, duplicate, and delete, and swipeable clarification questions with Back and Skip.
+
+### Fixed
+
+- Fixed `phone_type` failing to enter commands in terminal emulator apps such as Termux and MT Manager by detecting terminal views, validating the active accessibility input connection against the target app, waking untapped terminals, and preserving shell prompts without `Ctrl+A` corruption (#53).
+- Fixed the floating assistant's transient Done banner clipping its Chat action on narrow screens and covering host app bottom controls by anchoring it cleanly at the top with two-line wrapping and swipe/tap dismiss, alongside a top/bottom dock toggle for the Asking card and responsive working-step pill sizing (#54).
+- Improved floating chat long-press vs. scroll gesture handling so context menus open reliably without fighting text selection or list scrolling.
 
 ## [0.5.0] - 2026-12-15
 
