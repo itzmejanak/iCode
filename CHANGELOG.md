@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/itzmejanak/iCode/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/itzmejanak/iCode/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/itzmejanak/iCode/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/itzmejanak/iCode/compare/v0.4.0...v0.5.0
@@ -12,6 +13,19 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [0.7.1] - 2026-12-17
+
+### Added
+
+- Pasting images and files into the terminal — from Gboard's clipboard strip, iCode's Paste key, long-press Paste, or automated paste — now stages them into `/tmp/icode-paste/` inside the Linux runtime and inserts their path so vision TUIs like `opencode` and shell tools can read them directly (#57).
+
+### Fixed
+
+- Fixed "Turn On With Shizuku" and Shizuku input/screenshot fallbacks failing on Android 14 OEM ROMs where Shizuku's user service crashes on startup by falling back directly to Shizuku's server process execution (#61).
+- Fixed phone control returning an empty screen inside iCode itself by excluding only iCode's floating overlays and approval prompts while keeping Explorer, Editor, Terminal, and Settings operable (#59).
+- Fixed accessibility IME typing flakiness — doubled text, dropped first characters, and false refusals — with static Android 13+ IME binding, main-thread session tracking, focus-bounce settling, and ordered input clearing (#58).
+- Suppressed the system soft keyboard during hands-off phone control and automated typing, restoring automatic keyboard display as soon as the assistant pauses, finishes, or the floating panel opens (#60).
 
 ## [0.7.0] - 2026-12-16
 
