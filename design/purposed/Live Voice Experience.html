@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design Proposal · iCode Live Voice Experience (Gemini-Inspired)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f4f3ee;
+    --page-surface: #ffffff;
+    --page-ink: #1b1b19;
+    --page-sub: #64635f;
+    --page-line: rgba(27, 27, 25, 0.10);
+
+    /* Exact IcodePalette.Dark semantic tokens */
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --bg-deep: #060807;
+    --surface: #131812;
+    --surface-elevated: #1C231B;
+    --surface-track: #232B22;
+    --outline: #2A332A;
+    --text-primary: #E9EFE7;
+    --text-secondary: #9AA69A;
+    --text-muted: #5F6C60;
+    --green: #43D9A3;
+    --green-rgb: 67, 217, 163;
+    --blue: #6AA9FF;
+    --blue-rgb: 106, 169, 255;
+    --amber: #FFC24B;
+    --amber-rgb: 255, 194, 75;
+    --error: #FF5449;
+    --error-rgb: 255, 84, 73;
+    --sheet-bg: rgba(24, 30, 23, 0.96);
+    --pill-bg: rgba(28, 35, 27, 0.92);
+    --hairline: rgba(233, 239, 231, 0.10);
+    --btn-subtle: rgba(233, 239, 231, 0.09);
+    --host-bg: #111316;
+    --host-card: #1a1d22;
+    --host-ink: #e5e7eb;
+    --host-sub: #8b93a1;
+  }
+
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --bg-deep: #000000;
+    --surface: #0B0B0B;
+    --surface-elevated: #151915;
+    --surface-track: #1E241D;
+    --outline: #343F34;
+    --text-primary: #F2F6F0;
+    --text-secondary: #AAB5A8;
+    --text-muted: #768476;
+    --sheet-bg: rgba(14, 17, 14, 0.98);
+    --pill-bg: rgba(18, 22, 18, 0.96);
+    --hairline: rgba(242, 246, 240, 0.14);
+    --btn-subtle: rgba(242, 246, 240, 0.10);
+  }
+
+  [data-theme="light"] {
+    --bg: #F5F7F3;
+    --bg-deep: #ECEFE9;
+    --surface: #FFFFFF;
+    --surface-elevated: #E7EBE5;
+    --surface-track: #DCE3DA;
+    --outline: #B7C2B6;
+    --text-primary: #172018;
+    --text-secondary: #425247;
+    --text-muted: #647467;
+    --on-accent: #FFFFFF;
+    --green: #106B4B;
+    --green-rgb: 16, 107, 75;
+    --blue: #235B9B;
+    --blue-rgb: 35, 91, 155;
+    --amber: #8A5A00;
+    --amber-rgb: 138, 90, 0;
+    --error: #B42318;
+    --error-rgb: 180, 35, 24;
+    --sheet-bg: rgba(255, 255, 255, 0.96);
+    --pill-bg: rgba(255, 255, 255, 0.94);
+    --hairline: rgba(23, 32, 24, 0.12);
+    --btn-subtle: rgba(23, 32, 24, 0.07);
+    --host-bg: #eef0f4;
+    --host-card: #ffffff;
+    --host-ink: #1a1d24;
+    --host-sub: #656d7a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--page-bg);
+    color: var(--page-ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 36px 24px 80px; }
+
+  header.hero {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 20px;
+    padding-bottom: 24px; border-bottom: 1px solid var(--page-line); margin-bottom: 28px;
+  }
+  .eyebrow {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: #c84b18; font-weight: 600; margin-bottom: 8px;
+  }
+  h1 {
+    font-family: 'Chakra Petch', sans-serif; font-size: 30px; font-weight: 700;
+    letter-spacing: -0.02em; line-height: 1.15;
+  }
+  .subtitle { color: var(--page-sub); font-size: 14.5px; max-width: 720px; margin-top: 8px; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+    background: var(--page-surface); border: 1px solid var(--page-line);
+    border-radius: 16px; padding: 12px 16px; margin-bottom: 28px;
+    position: sticky; top: 12px; z-index: 40; box-shadow: 0 8px 28px rgba(0,0,0,0.06);
+  }
+  .tb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tb-label {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--page-sub); margin-right: 4px;
+  }
+  .tb-sep { width: 1px; height: 22px; background: var(--page-line); margin: 0 6px; }
+  .chip {
+    border: 1px solid var(--page-line); background: transparent; color: var(--page-ink);
+    font-size: 12.5px; font-weight: 500; padding: 6px 12px; border-radius: 999px;
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .chip:hover { background: rgba(27,27,25,0.05); }
+  .chip.active { background: #1b1b19; color: #fff; border-color: #1b1b19; }
+  .chip.state-btn.active { background: #c84b18; border-color: #c84b18; color: #fff; }
+
+  /* Critique banner */
+  .critique {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;
+    margin-bottom: 32px;
+  }
+  .crit-card {
+    background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .crit-card h3 { font-size: 13px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .crit-card p { font-size: 12.5px; color: var(--page-sub); line-height: 1.45; }
+  .dot-tag { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  /* Options grid */
+  .options-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; align-items: start;
+  }
+  @media (max-width: 1120px) { .options-grid { grid-template-columns: 1fr; } }
+
+  .option-col {
+    background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 22px;
+    padding: 20px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .option-col.recommended {
+    border-color: rgba(255, 107, 44, 0.45);
+    box-shadow: 0 12px 36px rgba(255, 107, 44, 0.08);
+  }
+  .opt-head { display: flex; flex-direction: column; gap: 6px; }
+  .opt-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .opt-letter {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600;
+    padding: 3px 9px; border-radius: 999px; background: rgba(27,27,25,0.07); color: var(--page-ink);
+  }
+  .opt-rec {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 600;
+    padding: 3px 9px; border-radius: 999px; background: rgba(255,107,44,0.14); color: #c84b18;
+  }
+  .opt-title { font-family: 'Chakra Petch', sans-serif; font-size: 20px; font-weight: 700; }
+  .opt-desc { font-size: 13px; color: var(--page-sub); line-height: 1.48; }
+
+  /* Phone frame */
+  .phone-wrap { display: flex; justify-content: center; }
+  .phone {
+    width: 312px; height: 632px; border-radius: 38px;
+    background: var(--bg); color: var(--text-primary);
+    border: 6px solid #1e201e;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.22), inset 0 0 0 1px var(--hairline);
+    position: relative; overflow: hidden; display: flex; flex-direction: column;
+    user-select: none;
+  }
+  .status-bar {
+    height: 30px; padding: 8px 20px 0; display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; font-weight: 600; color: var(--text-secondary); z-index: 15; flex-shrink: 0;
+  }
+  .status-notch {
+    width: 14px; height: 14px; border-radius: 50%; background: #000; position: absolute;
+    left: 50%; top: 9px; transform: translateX(-50%);
+  }
+  .nav-pill {
+    position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%);
+    width: 96px; height: 4px; border-radius: 99px; background: var(--text-primary); opacity: 0.28; z-index: 30;
+  }
+
+  /* Underlying mock chat or host app */
+  .app-layer {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    padding-top: 30px; overflow: hidden;
+  }
+  .icode-topbar {
+    height: 44px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--hairline); background: var(--bg);
+  }
+  .icode-topbar .t-title { font-family: 'Chakra Petch', sans-serif; font-size: 14px; font-weight: 600; }
+  .icode-topbar .t-sub { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text-muted); }
+  .chat-feed {
+    flex: 1; padding: 14px 14px 160px; display: flex; flex-direction: column; gap: 12px;
+    overflow: hidden; background: var(--bg);
+  }
+  .msg-u {
+    align-self: flex-end; max-width: 82%; background: var(--surface-elevated);
+    border: 1px solid var(--hairline); padding: 9px 12px;
+    border-radius: 16px 16px 4px 16px; font-size: 12.5px; color: var(--text-primary);
+  }
+  .msg-a {
+    align-self: flex-start; max-width: 92%; font-size: 12.5px; color: var(--text-primary); line-height: 1.5;
+  }
+  .msg-code {
+    margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--surface);
+    border: 1px solid var(--outline); font-family: 'IBM Plex Mono', monospace; font-size: 10.5px;
+    color: var(--text-secondary); line-height: 1.45;
+  }
+
+  /* Host third-party app mock (for Floating Over Apps view) */
+  .host-app {
+    position: absolute; inset: 0; background: var(--host-bg); color: var(--host-ink);
+    padding: 36px 14px 20px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .host-header { display: flex; justify-content: space-between; align-items: center; padding: 4px 2px; }
+  .host-header strong { font-size: 16px; font-weight: 600; }
+  .host-header span { font-size: 11px; color: var(--host-sub); }
+  .host-card {
+    background: var(--host-card); border-radius: 16px; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 6px; box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+  }
+  .host-card .hc-t { font-size: 13px; font-weight: 600; }
+  .host-card .hc-s { font-size: 11.5px; color: var(--host-sub); line-height: 1.4; }
+  .host-pill-row { display: flex; gap: 8px; margin-top: 2px; }
+  .host-pill { font-size: 10.5px; padding: 4px 9px; border-radius: 99px; background: rgba(128,128,128,0.14); color: var(--host-sub); }
+
+  /* Reactive State Colors */
+  .live-stage, .live-sheet, .live-dock, .live-capsule {
+    --phase-rgb: var(--accent-rgb);
+    --phase-color: var(--accent);
+  }
+  [data-state="speaking"] .live-stage,
+  [data-state="speaking"] .live-sheet,
+  [data-state="speaking"] .live-dock,
+  [data-state="speaking"] .live-capsule {
+    --phase-rgb: var(--green-rgb);
+    --phase-color: var(--green);
+  }
+  [data-state="thinking"] .live-stage,
+  [data-state="thinking"] .live-sheet,
+  [data-state="thinking"] .live-dock,
+  [data-state="thinking"] .live-capsule {
+    --phase-rgb: var(--amber-rgb);
+    --phase-color: var(--amber);
+  }
+  [data-state="interrupted"] .live-stage,
+  [data-state="interrupted"] .live-sheet,
+  [data-state="interrupted"] .live-dock,
+  [data-state="interrupted"] .live-capsule {
+    --phase-rgb: var(--accent-rgb);
+    --phase-color: var(--accent);
+  }
+  [data-state="muted"] .live-stage,
+  [data-state="muted"] .live-sheet,
+  [data-state="muted"] .live-dock,
+  [data-state="muted"] .live-capsule {
+    --phase-rgb: 154, 166, 154;
+    --phase-color: var(--text-secondary);
+  }
+  [data-state="error"] .live-stage,
+  [data-state="error"] .live-sheet,
+  [data-state="error"] .live-dock,
+  [data-state="error"] .live-capsule {
+    --phase-rgb: var(--error-rgb);
+    --phase-color: var(--error);
+  }
+
+  /* ===================== OPTION A: GEMINI HORIZON ===================== */
+  .opt-a-stage {
+    position: absolute; inset: 0; background: var(--bg); z-index: 10;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 36px 18px 26px; overflow: hidden;
+  }
+  .horizon-glow {
+    position: absolute; left: -25%; right: -25%; bottom: -95px; height: 270px;
+    background: radial-gradient(ellipse at 50% 80%, rgba(var(--phase-rgb), 0.50) 0%, rgba(var(--phase-rgb), 0.22) 38%, transparent 72%);
+    filter: blur(22px); pointer-events: none; transition: background 0.4s ease, opacity 0.4s ease;
+    animation: horizonBreath 2.6s ease-in-out infinite;
+  }
+  [data-state="speaking"] .horizon-glow { animation: horizonSpeak 1.1s ease-in-out infinite; }
+  [data-state="thinking"] .horizon-glow { animation: horizonThink 2.2s linear infinite; }
+  [data-state="muted"] .horizon-glow { opacity: 0.22; animation: none; }
+  [data-state="error"] .horizon-glow { opacity: 0.45; animation: none; }
+
+  @keyframes horizonBreath {
+    0%, 100% { transform: scaleY(0.95) scaleX(0.98); opacity: 0.78; }
+    50% { transform: scaleY(1.12) scaleX(1.04); opacity: 1; }
+  }
+  @keyframes horizonSpeak {
+    0%, 100% { transform: scaleY(0.92); opacity: 0.82; }
+    35% { transform: scaleY(1.22); opacity: 1; }
+    70% { transform: scaleY(1.04); opacity: 0.9; }
+  }
+  @keyframes horizonThink {
+    0%, 100% { transform: translateX(-6%) scaleY(0.98); opacity: 0.7; }
+    50% { transform: translateX(6%) scaleY(1.06); opacity: 0.92; }
+  }
+
+  .stage-top {
+    display: flex; align-items: center; justify-content: space-between; z-index: 5;
+  }
+  .live-badge {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px;
+    border-radius: 99px; background: var(--btn-subtle); font-size: 12px; font-weight: 600;
+    color: var(--text-primary);
+  }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--phase-color);
+    box-shadow: 0 0 10px rgba(var(--phase-rgb), 0.9);
+  }
+  .stage-top-actions { display: flex; gap: 6px; }
+  .icon-sm-btn {
+    width: 34px; height: 34px; border-radius: 50%; border: none; background: var(--btn-subtle);
+    color: var(--text-secondary); display: grid; place-items: center; cursor: pointer;
+    font-size: 11px; font-weight: 600; font-family: 'IBM Plex Mono', monospace;
+  }
+  .icon-sm-btn.on { color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--hairline); }
+
+  .stage-center {
+    flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; gap: 14px; padding: 0 10px; z-index: 5; cursor: pointer;
+  }
+  .stage-status {
+    font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--phase-color);
+  }
+  .stage-transcript {
+    font-size: 20px; font-weight: 500; line-height: 1.38; color: var(--text-primary);
+    letter-spacing: -0.015em; max-width: 264px; min-height: 82px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stage-transcript.dim { color: var(--text-secondary); font-size: 17px; }
+  .stage-hint { font-size: 11.5px; color: var(--text-muted); min-height: 18px; }
+
+  /* Audio bars */
+  .wave-bars {
+    display: flex; align-items: center; justify-content: center; gap: 5px; height: 38px; z-index: 5;
+  }
+  .wave-bars span {
+    width: 4px; border-radius: 99px; background: var(--phase-color);
+    transition: height 0.14s ease, background 0.3s ease;
+    height: 10px;
+  }
+  [data-state="listening"] .wave-bars span { animation: barListen 1.2s ease-in-out infinite; }
+  [data-state="speaking"] .wave-bars span { animation: barSpeak 0.65s ease-in-out infinite; }
+  [data-state="thinking"] .wave-bars span { animation: barThink 1.3s ease-in-out infinite; }
+  [data-state="interrupted"] .wave-bars span { height: 22px; }
+  [data-state="muted"] .wave-bars span { height: 4px !important; opacity: 0.35; animation: none; }
+  [data-state="error"] .wave-bars span { height: 4px !important; opacity: 0.6; animation: none; }
+  .wave-bars span:nth-child(1) { animation-delay: 0.00s; }
+  .wave-bars span:nth-child(2) { animation-delay: 0.14s; }
+  .wave-bars span:nth-child(3) { animation-delay: 0.28s; }
+  .wave-bars span:nth-child(4) { animation-delay: 0.18s; }
+  .wave-bars span:nth-child(5) { animation-delay: 0.06s; }
+
+  @keyframes barListen { 0%,100% { height: 9px; } 50% { height: 26px; } }
+  @keyframes barSpeak  { 0%,100% { height: 8px; } 40% { height: 34px; } 75% { height: 15px; } }
+  @keyframes barThink  { 0%,100% { height: 7px; opacity: 0.45; } 50% { height: 14px; opacity: 1; } }
+
+  /* Clean 3-button thumb dock */
+  .controls-row {
+    display: flex; align-items: center; justify-content: center; gap: 18px; z-index: 5;
+    padding-top: 12px;
+  }
+  .ctrl-btn {
+    border: none; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    transition: transform 0.12s ease, background 0.2s ease;
+  }
+  .ctrl-btn:active { transform: scale(0.93); }
+  .ctrl-sub { width: 46px; height: 46px; background: var(--btn-subtle); color: var(--text-primary); }
+  .ctrl-main {
+    width: 58px; height: 58px; background: var(--surface-elevated);
+    color: var(--text-primary); border: 1px solid var(--hairline);
+  }
+  .ctrl-main.muted { background: var(--text-primary); color: var(--bg); }
+  .ctrl-end { width: 58px; height: 58px; background: var(--error); color: #fff; }
+
+  /* Option A Floating Dock */
+  .opt-a-float-glow {
+    position: absolute; left: -15%; right: -15%; bottom: -45px; height: 110px;
+    background: radial-gradient(ellipse at 50% 90%, rgba(var(--phase-rgb), 0.58) 0%, transparent 72%);
+    filter: blur(18px); pointer-events: none; z-index: 12;
+    animation: horizonBreath 2.4s ease-in-out infinite;
+  }
+  [data-state="muted"] .opt-a-float-glow { opacity: 0.2; animation: none; }
+  .opt-a-dock {
+    position: absolute; left: 12px; right: 12px; bottom: 20px; z-index: 16;
+    background: var(--pill-bg); backdrop-filter: blur(16px);
+    border: 1px solid rgba(var(--phase-rgb), 0.34); border-radius: 28px;
+    padding: 8px 10px 8px 14px; display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.34);
+  }
+  .dock-wave {
+    width: 36px; height: 36px; border-radius: 50%; background: rgba(var(--phase-rgb), 0.14);
+    display: flex; align-items: center; justify-content: center; gap: 2.5px; flex-shrink: 0; cursor: pointer;
+  }
+  .dock-wave span { width: 2.5px; border-radius: 9px; background: var(--phase-color); height: 8px; }
+  [data-state="listening"] .dock-wave span { animation: barListen 1.1s ease-in-out infinite; }
+  [data-state="speaking"] .dock-wave span { animation: barSpeak 0.65s ease-in-out infinite; }
+  [data-state="thinking"] .dock-wave span { animation: barThink 1.2s ease-in-out infinite; }
+  [data-state="muted"] .dock-wave span { height: 3px; opacity: 0.4; }
+  .dock-wave span:nth-child(2) { animation-delay: 0.15s; }
+  .dock-wave span:nth-child(3) { animation-delay: 0.28s; }
+  .dock-wave span:nth-child(4) { animation-delay: 0.12s; }
+  .dock-text { flex: 1; min-width: 0; cursor: pointer; }
+  .dock-text .dt-line {
+    font-size: 13px; font-weight: 500; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .dock-text .dt-sub { font-size: 10.5px; color: var(--phase-color); font-weight: 500; }
+  .dock-btn {
+    width: 38px; height: 38px; border-radius: 50%; border: none; display: grid; place-items: center;
+    cursor: pointer; flex-shrink: 0;
+  }
+  .dock-btn.mute { background: var(--btn-subtle); color: var(--text-primary); }
+  .dock-btn.mute.muted { background: var(--text-primary); color: var(--bg); }
+  .dock-btn.end { background: rgba(var(--error-rgb), 0.18); color: var(--error); }
+
+  /* ===================== OPTION B: UNIFIED LIVE SHEET ===================== */
+  .opt-b-scrim {
+    position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 42%, rgba(0,0,0,0.45) 100%);
+    pointer-events: none; z-index: 11;
+  }
+  .opt-b-sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 16;
+    background: var(--sheet-bg); border-radius: 28px 28px 0 0;
+    border-top: 1px solid rgba(var(--phase-rgb), 0.35);
+    padding: 10px 18px 26px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 -10px 36px rgba(0,0,0,0.32); overflow: hidden;
+  }
+  .sheet-top-beam {
+    position: absolute; top: -1px; left: 10%; right: 10%; height: 2.5px; border-radius: 99px;
+    background: linear-gradient(90deg, transparent, var(--phase-color), transparent);
+    box-shadow: 0 2px 18px 2px rgba(var(--phase-rgb), 0.65);
+    animation: horizonBreath 2s ease-in-out infinite;
+  }
+  [data-state="muted"] .sheet-top-beam { opacity: 0.25; animation: none; }
+  .sheet-handle {
+    width: 36px; height: 4px; border-radius: 99px; background: var(--text-primary); opacity: 0.22;
+    align-self: center;
+  }
+  .sheet-header { display: flex; align-items: center; justify-content: space-between; }
+  .sheet-status {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600;
+    color: var(--phase-color);
+  }
+  .sheet-caption {
+    font-size: 15.5px; font-weight: 500; line-height: 1.42; color: var(--text-primary);
+    min-height: 44px; cursor: pointer;
+  }
+  .sheet-caption.dim { color: var(--text-secondary); }
+  .sheet-controls {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 2px;
+  }
+  .sheet-pill-btn {
+    height: 44px; padding: 0 16px; border-radius: 99px; border: none; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600;
+  }
+  .sheet-pill-btn.ghost { background: var(--btn-subtle); color: var(--text-primary); }
+  .sheet-pill-btn.mute { background: var(--surface-elevated); color: var(--text-primary); border: 1px solid var(--hairline); flex: 1; justify-content: center; }
+  .sheet-pill-btn.mute.muted { background: var(--text-primary); color: var(--bg); }
+  .sheet-pill-btn.end { background: var(--error); color: #fff; padding: 0 18px; }
+
+  /* ===================== OPTION C: MINIMAL VOICE CAPSULE ===================== */
+  .opt-c-stage {
+    position: absolute; inset: 0; background: var(--bg); z-index: 10;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    padding: 38px 20px 26px;
+  }
+  .orb-ring {
+    width: 144px; height: 144px; border-radius: 50%; position: relative;
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .orb-halo {
+    position: absolute; inset: -14px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(var(--phase-rgb), 0.34) 0%, transparent 70%);
+    animation: horizonBreath 2.2s ease-in-out infinite;
+  }
+  [data-state="speaking"] .orb-halo { animation: horizonSpeak 0.9s ease-in-out infinite; }
+  [data-state="muted"] .orb-halo { opacity: 0.1; animation: none; }
+  .orb-core {
+    width: 112px; height: 112px; border-radius: 50%;
+    background: var(--surface-elevated);
+    border: 2px solid var(--phase-color);
+    box-shadow: 0 0 28px rgba(var(--phase-rgb), 0.28);
+    display: flex; align-items: center; justify-content: center; z-index: 2;
+  }
+  .opt-c-capsule {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    border-radius: 99px; background: var(--surface-elevated); border: 1px solid var(--hairline);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.22);
+  }
+  .opt-c-float-pill {
+    position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 16;
+    background: var(--pill-bg); border: 1px solid rgba(var(--phase-rgb), 0.42);
+    border-radius: 99px; padding: 7px 8px 7px 14px;
+    display: inline-flex; align-items: center; gap: 10px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.34);
+  }
+
+  /* Comparison notes inside each option card */
+  .opt-points {
+    border-top: 1px solid var(--page-line); padding-top: 12px;
+    display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--page-sub);
+  }
+  .opt-points strong { color: var(--page-ink); font-weight: 600; }
+
+  /* Architecture & Behavior summary table */
+  .spec-box {
+    margin-top: 32px; background: var(--page-surface); border: 1px solid var(--page-line);
+    border-radius: 20px; padding: 22px 24px;
+  }
+  .spec-box h2 { font-family: 'Chakra Petch', sans-serif; font-size: 19px; margin-bottom: 12px; }
+  .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+  .spec-item h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .spec-item p { font-size: 12.5px; color: var(--page-sub); line-height: 1.5; }
+
+  svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .ctrl-main svg, .ctrl-end svg { width: 22px; height: 22px; }
+  .dock-btn svg { width: 17px; height: 17px; }
+</style>
+</head>
+<body data-theme="dark" data-state="listening" data-surface="inapp">
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">iCode Design Proposal · Issue #67</div>
+      <h1>Live Voice Experience — Gemini-Inspired, Built for iCode</h1>
+      <p class="subtitle">
+        Replaces the cramped utility bar with a calm, voice-first conversational presence that speaks iCode’s exact visual language (Dark, AMOLED, Light), works identically inside iCode and floating over other apps, and stays dead-simple to use and maintain.
+      </p>
+    </div>
+  </header>
+
+  <!-- Interactive Controls -->
+  <div class="toolbar">
+    <div class="tb-group">
+      <span class="tb-label">Surface</span>
+      <button class="chip surf-btn active" data-surface="inapp">In-App Assistant</button>
+      <button class="chip surf-btn" data-surface="floating">Floating Over Apps</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <span class="tb-label">Live State</span>
+      <button class="chip state-btn active" data-state="listening">Listening</button>
+      <button class="chip state-btn" data-state="thinking">Thinking</button>
+      <button class="chip state-btn" data-state="speaking">Speaking</button>
+      <button class="chip state-btn" data-state="interrupted">Interrupted</button>
+      <button class="chip state-btn" data-state="muted">Muted</button>
+      <button class="chip state-btn" data-state="error">Error</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <span class="tb-label">Theme</span>
+      <button class="chip theme-btn active" data-theme="dark">Dark</button>
+      <button class="chip theme-btn" data-theme="amoled">AMOLED</button>
+      <button class="chip theme-btn" data-theme="light">Light</button>
+    </div>
+  </div>
+
+  <!-- Why redesign (plan-over-plan critique) -->
+  <div class="critique">
+    <div class="crit-card">
+      <h3><span class="dot-tag" style="background:#FF5449"></span>What felt wrong before</h3>
+      <p>The previous bar stacked 5 tiny buttons and technical tags (<code>OpenAI Realtime</code>) on top of the full text composer — looking like a status warning instead of a real conversation.</p>
+    </div>
+    <div class="crit-card">
+      <h3><span class="dot-tag" style="background:#FF6B2C"></span>What makes Gemini Live feel right</h3>
+      <p>One unmistakable luminous voice horizon, calm large spoken text (optional captions), zero jargon, and just <strong>Mute + End</strong> in thumb reach. Speak or tap the wave to interrupt.</p>
+    </div>
+    <div class="crit-card">
+      <h3><span class="dot-tag" style="background:#43D9A3"></span>Zero overengineering</h3>
+      <p>Zero backend changes required — all 3 options sit cleanly on top of the exact <code>LiveVoiceState</code> &amp; <code>gateway.voiceLevel</code> already built and hardware-verified.</p>
+    </div>
+  </div>
+
+  <!-- 3 Options Side by Side -->
+  <div class="options-grid">
+
+    <!-- ==================== OPTION A ==================== -->
+    <section class="option-col recommended">
+      <div class="opt-head">
+        <div class="opt-badges">
+          <span class="opt-letter">Option A</span>
+          <span class="opt-rec">Recommended · Best Gemini Fit</span>
+        </div>
+        <div class="opt-title">Gemini Horizon</div>
+        <p class="opt-desc">
+          <strong>In-App:</strong> Calm full-stage live screen with a soft luminous horizon rising from the bottom edge, large fading spoken words, and 3 clean thumb buttons.<br>
+          <strong>Floating:</strong> Collapses into a feather-light glowing dock over other apps so you never lose sight of what’s on screen.
+        </p>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone" id="phone-a">
+          <div class="status-notch"></div>
+          <div class="status-bar"><span>12:14</span><span>5G · 92%</span></div>
+
+          <!-- In-App View -->
+          <div class="live-stage opt-a-stage view-inapp">
+            <div class="horizon-glow"></div>
+            <div class="stage-top">
+              <div class="live-badge"><span class="live-dot"></span><span>Live</span></div>
+              <div class="stage-top-actions">
+                <button class="icon-sm-btn on cc-toggle" title="Toggle captions">CC</button>
+                <button class="icon-sm-btn" title="Back to chat">
+                  <svg style="width:15px;height:15px" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="stage-center interrupt-zone" title="Tap to interrupt">
+              <div class="stage-status js-phase">Listening</div>
+              <div class="stage-transcript js-caption">“Can you check why the gradle build failed on release?”</div>
+              <div class="stage-hint js-hint">Speak anytime · hands free</div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;align-items:center;gap:10px;z-index:5">
+              <div class="wave-bars"><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="controls-row">
+                <button class="ctrl-btn ctrl-sub" title="Switch to typing">
+                  <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+                </button>
+                <button class="ctrl-btn ctrl-main js-mute-btn" title="Mute / Unmute">
+                  <svg class="ic-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>
+                </button>
+                <button class="ctrl-btn ctrl-end" title="End live voice">
+                  <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Floating Over Apps View -->
+          <div class="view-floating" style="display:none;position:absolute;inset:0">
+            <div class="host-app">
+              <div class="host-header"><strong>Pull Request #54</strong><span>GitHub</span></div>
+              <div class="host-card">
+                <div class="hc-t">fix(voice): enforce TTS/STT mutual exclusion</div>
+                <div class="hc-s">3 checks passed · Ready to merge into main. Tap a file below to review diff lines.</div>
+                <div class="host-pill-row"><span class="host-pill">+169 / -61</span><span class="host-pill">9 files</span></div>
+              </div>
+              <div class="host-card">
+                <div class="hc-t">VoiceCoordinator.kt</div>
+                <div class="hc-s">Blocks non-interrupting Listen while playbackActive is true and awaits hushAndWait()…</div>
+              </div>
+              <div class="host-card">
+                <div class="hc-t">PanelControl.kt</div>
+                <div class="hc-s">Wires Talk directly to LiveVoiceIntent with instant barge-in support…</div>
+              </div>
+            </div>
+            <div class="live-dock" style="position:absolute;inset:0;pointer-events:none">
+              <div class="opt-a-float-glow"></div>
+              <div class="opt-a-dock" style="pointer-events:auto">
+                <div class="dock-wave interrupt-zone" title="Tap to interrupt">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+                <div class="dock-text">
+                  <div class="dt-line js-dock-line">“Check why the gradle build failed…”</div>
+                  <div class="dt-sub js-dock-sub">Listening · Tap to open chat</div>
+                </div>
+                <button class="dock-btn mute js-mute-btn" title="Mute">
+                  <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>
+                </button>
+                <button class="dock-btn end" title="End">
+                  <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="nav-pill"></div>
+        </div>
+      </div>
+
+      <div class="opt-points">
+        <div><strong>Best for:</strong> True Gemini Live calmness in-app + effortless hands-free overlay over other apps.</div>
+        <div><strong>Why it shines:</strong> Removes composer clutter completely while live; tapping the wave/center interrupts naturally without an extra button.</div>
+        <div><strong>Complexity:</strong> Low — 2 compact composables (~180 lines total), zero backend changes.</div>
+      </div>
+    </section>
+
+    <!-- ==================== OPTION B ==================== -->
+    <section class="option-col">
+      <div class="opt-head">
+        <div class="opt-badges">
+          <span class="opt-letter">Option B</span>
+          <span class="opt-rec" style="background:rgba(67,217,163,0.14);color:#106B4B">Code Visible · 1 Unified Sheet</span>
+        </div>
+        <div class="opt-title">Gemini Bottom Sheet</div>
+        <p class="opt-desc">
+          <strong>Same sheet everywhere:</strong> Keeps your chat messages and code blocks visible above a glowing Gemini-style bottom overlay sheet — both in-app and over other apps.
+        </p>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone" id="phone-b">
+          <div class="status-notch"></div>
+          <div class="status-bar"><span>12:14</span><span>5G · 92%</span></div>
+
+          <!-- Background: chat in-app OR host app floating -->
+          <div class="app-layer view-inapp">
+            <div class="icode-topbar">
+              <div><div class="t-title">Release build check</div><div class="t-sub">~/workspaces/iCode</div></div>
+              <div style="font-size:11px;color:var(--text-muted)">gpt-5</div>
+            </div>
+            <div class="chat-feed">
+              <div class="msg-u">Check why release CI failed</div>
+              <div class="msg-a">
+                Maven Central returned HTTP 429 on <code>compose-group-mapping</code> during release mapping.
+                <div class="msg-code">Task :app:produceReleaseComposeMapping<br>Status 429: Too Many Requests</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="host-app view-floating" style="display:none">
+            <div class="host-header"><strong>Pull Request #54</strong><span>GitHub</span></div>
+            <div class="host-card">
+              <div class="hc-t">fix(voice): enforce TTS/STT mutual exclusion</div>
+              <div class="hc-s">3 checks passed · Ready to merge into main.</div>
+              <div class="host-pill-row"><span class="host-pill">+169 / -61</span><span class="host-pill">9 files</span></div>
+            </div>
+            <div class="host-card">
+              <div class="hc-t">VoiceCoordinator.kt</div>
+              <div class="hc-s">Blocks non-interrupting Listen while playbackActive is true…</div>
+            </div>
+          </div>
+
+          <div class="opt-b-scrim"></div>
+          <div class="live-sheet opt-b-sheet">
+            <div class="sheet-top-beam"></div>
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+              <div class="sheet-status"><span class="live-dot"></span><span class="js-phase">Listening</span></div>
+              <div class="wave-bars" style="height:22px;gap:3.5px"><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
+            <div class="sheet-caption interrupt-zone js-caption">“Can you check why the gradle build failed on release?”</div>
+            <div class="sheet-controls">
+              <button class="sheet-pill-btn ghost" title="Type instead">
+                <svg style="width:17px;height:17px" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M8 14h8"/></svg>
+              </button>
+              <button class="sheet-pill-btn mute js-mute-btn">
+                <svg style="width:17px;height:17px" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>
+                <span class="js-mute-label">Mute</span>
+              </button>
+              <button class="sheet-pill-btn end">
+                <svg style="width:17px;height:17px" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                <span>End</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="nav-pill"></div>
+        </div>
+      </div>
+
+      <div class="opt-points">
+        <div><strong>Best for:</strong> Developers who want to read diffs/code replies while talking continuously.</div>
+        <div><strong>Tradeoff:</strong> Slightly less immersive than Option A in-app, and covers ~30% of the bottom over other apps.</div>
+        <div><strong>Complexity:</strong> Lowest — literally 1 single shared composable for both in-app and floating.</div>
+      </div>
+    </section>
+
+    <!-- ==================== OPTION C ==================== -->
+    <section class="option-col">
+      <div class="opt-head">
+        <div class="opt-badges">
+          <span class="opt-letter">Option C</span>
+          <span class="opt-rec" style="background:rgba(106,169,255,0.15);color:#235B9B">Ultra-Minimal · Compact</span>
+        </div>
+        <div class="opt-title">Voice Orb &amp; Micro-Pill</div>
+        <p class="opt-desc">
+          <strong>In-App:</strong> Centered breathing iCode voice orb with a compact floating pill capsule at the bottom.<br>
+          <strong>Floating:</strong> Ultra-small centered pill leaving &gt;92% of the underlying app unobstructed.
+        </p>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone" id="phone-c">
+          <div class="status-notch"></div>
+          <div class="status-bar"><span>12:14</span><span>5G · 92%</span></div>
+
+          <!-- In-App View -->
+          <div class="live-capsule opt-c-stage view-inapp">
+            <div class="stage-top" style="width:100%">
+              <div class="live-badge"><span class="live-dot"></span><span>Live</span></div>
+              <button class="icon-sm-btn on cc-toggle">CC</button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center;padding:0 12px">
+              <div class="orb-ring interrupt-zone" title="Tap to interrupt">
+                <div class="orb-halo"></div>
+                <div class="orb-core">
+                  <div class="wave-bars"><span></span><span></span><span></span><span></span><span></span></div>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <div class="stage-status js-phase">Listening</div>
+                <div class="stage-transcript dim js-caption" style="font-size:16px;min-height:58px">“Can you check why the gradle build failed on release?”</div>
+              </div>
+            </div>
+
+            <div class="opt-c-capsule">
+              <button class="dock-btn mute js-mute-btn" style="width:44px;height:44px" title="Mute">
+                <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>
+              </button>
+              <button class="dock-btn mute" style="width:44px;height:44px" title="Chat">
+                <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              </button>
+              <button class="dock-btn end" style="width:44px;height:44px;background:var(--error);color:#fff" title="End">
+                <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Floating View -->
+          <div class="view-floating" style="display:none;position:absolute;inset:0">
+            <div class="host-app">
+              <div class="host-header"><strong>Pull Request #54</strong><span>GitHub</span></div>
+              <div class="host-card">
+                <div class="hc-t">fix(voice): enforce TTS/STT mutual exclusion</div>
+                <div class="hc-s">3 checks passed · Ready to merge into main. Tap a file below to review diff lines.</div>
+                <div class="host-pill-row"><span class="host-pill">+169 / -61</span><span class="host-pill">9 files</span></div>
+              </div>
+              <div class="host-card">
+                <div class="hc-t">VoiceCoordinator.kt</div>
+                <div class="hc-s">Blocks non-interrupting Listen while playbackActive is true…</div>
+              </div>
+              <div class="host-card">
+                <div class="hc-t">PanelControl.kt</div>
+                <div class="hc-s">Wires Talk directly to LiveVoiceIntent with instant barge-in…</div>
+              </div>
+            </div>
+            <div class="live-capsule opt-c-float-pill">
+              <div class="dock-wave interrupt-zone" style="width:30px;height:30px"><span></span><span></span><span></span></div>
+              <span class="js-phase" style="font-size:12.5px;font-weight:600;color:var(--text-primary);padding-right:4px">Listening</span>
+              <button class="dock-btn mute js-mute-btn" style="width:34px;height:34px">
+                <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>
+              </button>
+              <button class="dock-btn end" style="width:34px;height:34px">
+                <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="nav-pill"></div>
+        </div>
+      </div>
+
+      <div class="opt-points">
+        <div><strong>Best for:</strong> Minimalists who prefer a centered ChatGPT/orb silhouette and tiny floating footprint.</div>
+        <div><strong>Tradeoff:</strong> Micro-pill hides live captions while floating over other apps; less unmistakable Gemini Live feel.</div>
+        <div><strong>Complexity:</strong> Low — simple circle + pill, zero backend changes.</div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Behavior & User-Friendliness Spec -->
+  <section class="spec-box">
+    <h2>Planned Behavior &amp; User Lifecycle (Simple, Predictable, Zero Bloat)</h2>
+    <div class="spec-grid">
+      <div class="spec-item">
+        <h4>1. One-tap entry, zero dead-ends</h4>
+        <p>Tap the Live waveform button in either the Assistant composer or the floating panel. If microphone permission isn’t granted yet, Android asks once and jumps straight into Listening.</p>
+      </div>
+      <div class="spec-item">
+        <h4>2. Natural interruption without button clutter</h4>
+        <p>While the assistant speaks, just start talking (hardware AEC barge-in) <em>or</em> tap the wave/caption area to cut in immediately. No separate Stop button crowding the row.</p>
+      </div>
+      <div class="spec-item">
+        <h4>3. Seamless chat handoff</h4>
+        <p>Tap the Keyboard/Chat icon (or swipe down) to view the full chat thread and type — every spoken turn is already saved in the same session, and closing Live returns right back to your chat.</p>
+      </div>
+      <div class="spec-item">
+        <h4>4. Hands-off phone actions stay unobtrusive</h4>
+        <p>If you ask iCode to act on another app during Live Voice, the floating dock stays non-focusable at the bottom (never stealing taps from the app) and hides cleanly whenever a screenshot or gesture passes through.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const STATES = {
+    listening: {
+      phase: 'Listening',
+      caption: '“Can you check why the gradle build failed on release?”',
+      dockLine: '“Check why the gradle build failed…”',
+      dockSub: 'Listening · Tap to open chat',
+      hint: 'Speak anytime · hands free',
+      dim: false
+    },
+    thinking: {
+      phase: 'Thinking',
+      caption: 'Checking the latest release logs…',
+      dockLine: 'Checking the latest release logs…',
+      dockSub: 'Thinking · Tap wave to interrupt',
+      hint: 'Tap anywhere above to cancel',
+      dim: true
+    },
+    speaking: {
+      phase: 'Speaking',
+      caption: 'Maven Central rate-limited the compose mapping download with HTTP 429. Re-running the release workflow should clear it.',
+      dockLine: 'Maven Central rate-limited the mapping…',
+      dockSub: 'Speaking · Speak or tap to interrupt',
+      hint: 'Just talk or tap to interrupt',
+      dim: false
+    },
+    interrupted: {
+      phase: 'Listening',
+      caption: 'Listening to you…',
+      dockLine: 'Listening to you…',
+      dockSub: 'Interrupted · Go ahead',
+      hint: 'Audio cleared immediately',
+      dim: true
+    },
+    muted: {
+      phase: 'Muted',
+      caption: 'Microphone is paused',
+      dockLine: 'Microphone paused',
+      dockSub: 'Muted · Tap mic to resume',
+      hint: 'Tap mic when ready to talk',
+      dim: true
+    },
+    error: {
+      phase: 'Connection issue',
+      caption: 'Allow the microphone in Voice settings to talk live.',
+      dockLine: 'Allow microphone in Voice settings',
+      dockSub: 'Tap × to dismiss',
+      hint: 'Tap mic to retry',
+      dim: true
+    }
+  };
+
+  let currentState = 'listening';
+  let captionsOn = true;
+
+  function applyState(state) {
+    currentState = state;
+    document.body.dataset.state = state;
+    document.querySelectorAll('.state-btn').forEach(b => b.classList.toggle('active', b.dataset.state === state));
+    const s = STATES[state];
+    document.querySelectorAll('.js-phase').forEach(el => el.textContent = s.phase);
+    document.querySelectorAll('.js-caption').forEach(el => {
+      el.textContent = captionsOn ? s.caption : (state === 'error' ? s.caption : '');
+      el.classList.toggle('dim', s.dim);
+    });
+    document.querySelectorAll('.js-dock-line').forEach(el => el.textContent = s.dockLine);
+    document.querySelectorAll('.js-dock-sub').forEach(el => el.textContent = s.dockSub);
+    document.querySelectorAll('.js-hint').forEach(el => el.textContent = s.hint);
+    document.querySelectorAll('.js-mute-btn').forEach(btn => btn.classList.toggle('muted', state === 'muted'));
+    document.querySelectorAll('.js-mute-label').forEach(el => el.textContent = state === 'muted' ? 'Resume' : 'Mute');
+  }
+
+  function applySurface(surf) {
+    document.body.dataset.surface = surf;
+    document.querySelectorAll('.surf-btn').forEach(b => b.classList.toggle('active', b.dataset.surface === surf));
+    document.querySelectorAll('.view-inapp').forEach(el => el.style.display = surf === 'inapp' ? '' : 'none');
+    document.querySelectorAll('.view-floating').forEach(el => el.style.display = surf === 'floating' ? '' : 'none');
+  }
+
+  document.querySelectorAll('.state-btn').forEach(btn => btn.addEventListener('click', () => applyState(btn.dataset.state)));
+  document.querySelectorAll('.surf-btn').forEach(btn => btn.addEventListener('click', () => applySurface(btn.dataset.surface)));
+  document.querySelectorAll('.theme-btn').forEach(btn => btn.addEventListener('click', () => {
+    document.body.dataset.theme = btn.dataset.theme;
+    document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b === btn));
+  }));
+
+  document.querySelectorAll('.js-mute-btn').forEach(btn => btn.addEventListener('click', () => {
+    applyState(currentState === 'muted' ? 'listening' : 'muted');
+  }));
+  document.querySelectorAll('.interrupt-zone').forEach(zone => zone.addEventListener('click', () => {
+    if (currentState === 'speaking' || currentState === 'thinking') {
+      applyState('interrupted');
+      setTimeout(() => { if (currentState === 'interrupted') applyState('listening'); }, 900);
+    }
+  }));
+  document.querySelectorAll('.cc-toggle').forEach(btn => btn.addEventListener('click', () => {
+    captionsOn = !captionsOn;
+    document.querySelectorAll('.cc-toggle').forEach(b => b.classList.toggle('on', captionsOn));
+    applyState(currentState);
+  }));
+
+  applyState('listening');
+  applySurface('inapp');
+</script>
+</body>
+</html>

@@ -3,6 +3,8 @@ package dev.icode.mobile.ui.screens.tools
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EditNote
@@ -27,6 +29,7 @@ import dev.icode.mobile.designsystem.IcodeMenuAction
 import dev.icode.mobile.designsystem.IcodeOverflowMenu
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
+import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeWatermark
 import dev.icode.mobile.designsystem.behindSheet
@@ -39,6 +42,8 @@ import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.ui.LiveVoicePill
+import dev.icode.mobile.ui.LiveVoiceStage
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.phone.rehydrateAttachments
@@ -91,6 +96,9 @@ fun AssistantScreen(actions: NavigationActions) {
     val pickers = rememberAssistantPickers(onPicked = attach)
     val ready = state.settings.ready && state.opened
     val title = state.sessions.firstOrNull { it.id == state.session }?.title ?: "New chat"
+    val live = snapshot.voice.live
+    var liveMinimized by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(live.active) { if (live.active) liveMinimized = false }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().behindSheet(sheet != null)) {
@@ -147,6 +155,11 @@ fun AssistantScreen(actions: NavigationActions) {
             }
             // Above the composer on every state of the page: a process outlives the chat that started it.
             if (snapshot.processes.isNotEmpty()) AssistantProcessesRow(snapshot.processes) { sheet = AssistantSheet.Processes }
+            if (live.active && liveMinimized) {
+                Box(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), contentAlignment = Alignment.Center) {
+                    LiveVoicePill(live, onExpand = { liveMinimized = false })
+                }
+            }
             if (ready) {
                 AssistantComposer(
                     state = state,
@@ -165,6 +178,9 @@ fun AssistantScreen(actions: NavigationActions) {
                     onWorkspace = { actions.navigate(Route.WorkspaceExplorer) },
                 )
             }
+        }
+        if (live.active && !liveMinimized) {
+            LiveVoiceStage(live, onMinimize = { liveMinimized = true })
         }
         sheet?.let { open ->
             val close = { sheet = null }

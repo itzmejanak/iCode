@@ -57,7 +57,6 @@ import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.CONTENT_URI
 import dev.icode.mobile.ui.HeardLine
-import dev.icode.mobile.ui.LiveVoiceBar
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.MicButton
@@ -103,7 +102,6 @@ internal fun AssistantComposer(
         Modifier.fillMaxWidth().padding(horizontal = IcodeSpacing.Gutter, vertical = IcodeSpacing.Space2),
         verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
     ) {
-        if (voice.live.active) LiveVoiceBar(voice.live)
         IcodeCard(Modifier.fillMaxWidth(), padding = PaddingValues(IcodeSpacing.Space2)) {
             if (attached.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {

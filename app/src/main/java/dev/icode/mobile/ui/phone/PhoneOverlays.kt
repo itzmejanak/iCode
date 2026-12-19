@@ -209,7 +209,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice)
         val view = PanelView(surface, overlay, now, presence)
         CompositionLocalProvider(LocalICodeSnapshot provides now, LocalICodeGateway provides gateway, LocalOnBackPressedDispatcherOwner provides owner) {
-            if (surface == PanelSurface.Done) {
+            if (surface == PanelSurface.Done || surface == PanelSurface.LiveVoice) {
                 PhonePanelWindow(view, control.actions, onDismissDone = { presence.noted(); show() }, onToggleAskingEdge = { presence.askingAtTop = !presence.askingAtTop; show() })
             } else {
                 val align = if (surface == PanelSurface.Asking && presence.askingAtTop) Alignment.TopCenter else Alignment.BottomCenter

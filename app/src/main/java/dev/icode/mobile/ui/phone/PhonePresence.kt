@@ -29,6 +29,9 @@ internal enum class PanelSurface {
 
     /** The work done, its result on screen: a compact pill says so, for a moment (State 13). */
     Done,
+
+    /** Continuous real-time voice conversation bar over other apps (Issue #67). */
+    LiveVoice,
 }
 
 /**
@@ -90,11 +93,12 @@ internal class PhonePresence {
 
     val route: FloatingPanelRoute get() = nav.current
 
-    fun surface(asking: Boolean, working: Boolean): PanelSurface = when {
+    fun surface(asking: Boolean, working: Boolean, liveVoice: Boolean = false): PanelSurface = when {
         picking -> PanelSurface.Closed
         open -> PanelSurface.Open
         handsOff && asking -> PanelSurface.Asking
         handsOff && working -> PanelSurface.Working
+        liveVoice -> PanelSurface.LiveVoice
         note != null -> PanelSurface.Done
         else -> PanelSurface.Closed
     }
