@@ -95,14 +95,14 @@ internal class BubblePlacement(
         params.flags = if (surface == PanelSurface.Open || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
         val atTop = surface == PanelSurface.Done || (surface == PanelSurface.Asking && askingAtTop)
         panelParams.gravity = (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
-        panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
+        panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking || surface == PanelSurface.LiveVoice) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
         panelParams.height = WindowManager.LayoutParams.WRAP_CONTENT
         panelParams.fitInsetsTypes = if (surface == PanelSurface.Done) WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
         else WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
         panelParams.flags = PANEL_FLAGS or when (surface) {
             PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
             PanelSurface.Asking -> 0
-            PanelSurface.Done -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            PanelSurface.Done, PanelSurface.LiveVoice -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             PanelSurface.Working, PanelSurface.Closed -> CLOSED
         }
         update(view, params)

@@ -159,9 +159,17 @@ internal class AssistantCoordinator(
         val session = shown.session?.takeIf { shown.opened && shown.workspace == workspace } ?: chats.newSession()
         // Sent while the turn there asks its questions: the reply, not a new turn refused as working.
         if (attachments.isEmpty() && questions.replyWith(workspace, session, input)) return
-        // Read aloud as Spoken replies says: decided once, so the turn's instructions and its voice agree.
-        turns.send(workspace, session, input, attachments, stateHolder.current.voice.spoken.speaks(aloud))
+        // Read aloud when Spoken replies says so, or always during an active Live Voice session (#67).
+        turns.send(workspace, session, input, attachments, stateHolder.current.voice.live.active || stateHolder.current.voice.spoken.speaks(aloud))
     }
+
+    /** Records a completed native Realtime voice exchange into the active chat history (#67). */
+    fun recordVoiceExchange(userText: String, assistantText: String) { scope.launch {
+        val ws = here(); val s = page.current.let { it.session?.takeIf { _ -> it.opened && it.workspace == ws } } ?: chats.newSession()
+        if (userText.isNotBlank()) chats.append(ws, s, AssistantMessage.User(userText.trim()))
+        if (assistantText.isNotBlank()) chats.append(ws, s, AssistantMessage.Reply(assistantText.trim()))
+        page.display(ws, s)
+    } }
 
     /**
      * The workspace whose chats a message goes to, null for the chats in none: the page's, so the
@@ -196,30 +204,23 @@ internal class AssistantCoordinator(
 
     private fun retry() {
         if (!page.current.opened) return
-        val workspace = page.current.workspace
-        val session = page.current.session ?: return
-        if (chats.of(workspace, session).messages.lastOrNull() !is AssistantMessage.User) return page.tell(AssistantNotices.nothingToSendAgain())
-        turns.retry(workspace, session)
+        val ws = page.current.workspace; val s = page.current.session ?: return
+        if (chats.of(ws, s).messages.lastOrNull() !is AssistantMessage.User) return page.tell(AssistantNotices.nothingToSendAgain())
+        turns.retry(ws, s)
     }
-
-    /** The last message, unanswered, out of the chat for the user to edit; a chat left empty is a new one. */
     private fun takeBack() {
-        if (!page.current.opened) return
-        val workspace = page.current.workspace
-        val session = page.current.session ?: return
-        if (turns.running != null) return
-        chats.takeBack(workspace, session) ?: return
+        val s = page.current.session?.takeIf { page.current.opened && turns.running == null } ?: return
+        val ws = page.current.workspace
+        chats.takeBack(ws, s) ?: return
         page.state { it.copy(failure = null) }
-        if (chats.of(workspace, session).messages.isEmpty()) page.display(workspace, null) else page.refresh(workspace, session)
-        page.listed(workspace)
+        if (chats.of(ws, s).messages.isEmpty()) page.display(ws, null) else page.refresh(ws, s)
+        page.listed(ws)
     }
-
     private fun compact() {
         if (!page.current.opened) return
-        val workspace = page.current.workspace
-        val session = page.current.session ?: return
-        if (AssistantRules.forModel(chats.of(workspace, session).messages).messages.isEmpty()) return page.tell(AssistantNotices.nothingToCompact())
-        turns.compact(workspace, session)
+        val ws = page.current.workspace; val s = page.current.session ?: return
+        if (AssistantRules.forModel(chats.of(ws, s).messages).messages.isEmpty()) return page.tell(AssistantNotices.nothingToCompact())
+        turns.compact(ws, s)
     }
 
     private fun delete(session: String) {

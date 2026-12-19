@@ -52,6 +52,7 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.voice.VoiceFrom
+import dev.icode.mobile.ui.LiveVoiceBar
 import dev.icode.mobile.ui.screens.tools.sendable
 
 /**
@@ -91,6 +92,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
 
     val pillFill = IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_PILL)
     if (lookingWhileWorking) return LookingFooter(pillFill, actions.stop)
+    if (voice.live.active) return LiveVoiceBar(voice.live)
 
     Box(Modifier.fillMaxWidth()) {
         Row(
@@ -106,10 +108,10 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
             if (!typingLayout) {
                 FloatingIconButton(
                     icon = Icons.Outlined.GraphicEq,
-                    description = if (presence.talk) "Talk is on: tap to stop" else "Talk: keep talking, hands free",
+                    description = "Start live voice conversation",
                     enabled = !working,
-                    tint = if (presence.talk) IcodeColors.Accent else iconButtonTint(),
-                    containerColor = if (presence.talk) IcodeColors.Accent.copy(alpha = 0.20f) else pillFill,
+                    tint = if (voice.live.active) IcodeColors.Accent else iconButtonTint(),
+                    containerColor = if (voice.live.active) IcodeColors.Accent.copy(alpha = 0.20f) else pillFill,
                     iconSize = 20.dp,
                     onClick = actions.talk,
                 )

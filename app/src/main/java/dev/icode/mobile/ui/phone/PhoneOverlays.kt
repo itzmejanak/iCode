@@ -31,6 +31,7 @@ import dev.icode.mobile.designsystem.IcodeTheme
 import dev.icode.mobile.designsystem.PaletteKind
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.WorkspacePreferences
@@ -101,7 +102,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         bubble.setContent {
             Themed {
                 if (snapshot != null) {
-                    val handsOffWorking = presence.surface(overlay.asking, overlay.working) == PanelSurface.Working
+                    val handsOffWorking = presence.surface(overlay.asking, overlay.working, overlay.liveVoice) == PanelSurface.Working
                     val stepText = overlay.step?.takeIf { it.isNotBlank() } ?: "Working…"
                     PhoneBubble(
                         BubbleView(
@@ -205,7 +206,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
 
     @Composable
     private fun PanelContent(now: ICodeSnapshot) {
-        val surface = presence.surface(overlay.asking, overlay.working)
+        val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice)
         val view = PanelView(surface, overlay, now, presence)
         CompositionLocalProvider(LocalICodeSnapshot provides now, LocalICodeGateway provides gateway, LocalOnBackPressedDispatcherOwner provides owner) {
             if (surface == PanelSurface.Done) {
@@ -241,9 +242,9 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
             listOf(bubbleWindow, panelWindow).forEach(windows::remove)
             bubbleOut = false
         }
-        val surface = presence.surface(next.asking, next.working)
+        val surface = presence.surface(next.asking, next.working, next.liveVoice)
         place.panel(surface, presence.askingAtTop)
-        place.rest(next.look == Look.Idle && surface == PanelSurface.Closed && !next.asking, scope)
+        place.rest(next.look == Look.Idle && surface == PanelSurface.Closed && !next.asking && !next.liveVoice, scope)
     }
 
     private fun drag() {
@@ -263,7 +264,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
             overTarget = false
             control.close()
             if (overlay.working) control.stop()
-            gateway.dispatch(VoiceIntent.Silence)
+            if (overlay.liveVoice) gateway.dispatch(LiveVoiceIntent.Stop) else gateway.dispatch(VoiceIntent.Silence)
             gateway.dispatch(PhoneIntent.ShowBubble(false))
         }
         show()

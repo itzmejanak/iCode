@@ -2,6 +2,7 @@ package dev.icode.mobile.domain.phone
 
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.McpQuestion
+import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.domain.voice.VoiceState
 
@@ -26,6 +27,8 @@ data class PhoneOverlay(
     val question: McpQuestion? = null,
     /** The model's questions wait in the chat the panel sends to: what it sends is the reply. */
     val replying: Boolean = false,
+    /** Continuous real-time voice conversation mode is active (#67). */
+    val liveVoice: Boolean = false,
 ) {
     enum class Glow { Off, On, Dim }
 
@@ -60,7 +63,14 @@ data class PhoneOverlay(
                 asking || looking -> Glow.Dim
                 else -> Glow.On
             }
+            val live = voice.live
             val look = when {
+                live.active -> when (live.phase) {
+                    LiveVoicePhase.Speaking -> Look.Speaking
+                    LiveVoicePhase.Thinking -> if (turn?.onPhone == true) Look.Acting else Look.Thinking
+                    LiveVoicePhase.Listening, LiveVoicePhase.Interrupted, LiveVoicePhase.Connecting -> Look.Listening
+                    LiveVoicePhase.Muted, LiveVoicePhase.Error, LiveVoicePhase.Idle -> Look.Idle
+                }
                 voice.listening(VoiceFrom.Bubble) -> Look.Listening
                 voice.playbackActive -> Look.Speaking
                 turn?.onPhone == true -> Look.Acting
@@ -69,7 +79,7 @@ data class PhoneOverlay(
             }
             return PhoneOverlay(
                 bubble = access.bubble && !iCodeOnScreen, glow = glow, look = look, working = turn != null, asking = asking, step = turn?.step,
-                question = question, replying = assistant.replying,
+                question = question, replying = assistant.replying, liveVoice = live.active,
             )
         }
     }

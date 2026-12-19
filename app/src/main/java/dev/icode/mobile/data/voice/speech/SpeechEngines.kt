@@ -26,7 +26,7 @@ internal class SpeechEngines(
     private val androidVoice by lazy { AndroidVoice(context.applicationContext, scope) }
 
     /** One client for every provider's sockets and requests, made when one is first used. */
-    private val http by lazy {
+    internal val http: HttpClient by lazy {
         HttpClient(OkHttp) {
             install(WebSockets)
             // Set per request, for the uploads: a socket waits on the user, and has no timeout of its own.

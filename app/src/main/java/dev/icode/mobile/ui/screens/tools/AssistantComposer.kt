@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.StopCircle
@@ -50,11 +51,13 @@ import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.CONTENT_URI
 import dev.icode.mobile.ui.HeardLine
+import dev.icode.mobile.ui.LiveVoiceBar
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.MicButton
@@ -81,14 +84,16 @@ internal fun AssistantComposer(
     val gateway = LocalICodeGateway.current
     val voice = LocalICodeSnapshot.current.voice
     val settings = state.settings
-    // Asked once, from the microphone: allowed, it listens straight away.
     val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         gateway.dispatch(VoiceIntent.Refresh)
         if (granted) gateway.dispatch(VoiceIntent.Listen(VoiceFrom.Chat))
     }
-    // Once the user stops talking, what was heard is sent with what was typed; while a turn runs, it waits in the
-    // field — unless the turn waits on its questions, which it answers.
+    val askLiveMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        gateway.dispatch(VoiceIntent.Refresh)
+        if (granted) gateway.dispatch(LiveVoiceIntent.Start(VoiceFrom.Chat))
+    }
     OnHeard(voice, VoiceFrom.Chat) { words ->
+        if (voice.live.active) return@OnHeard
         onDraft(listOf(draft, words).filter { it.isNotBlank() }.joinToString(" "))
         if (!state.running || state.replying && attached.isEmpty()) onSend()
     }
@@ -98,6 +103,7 @@ internal fun AssistantComposer(
         Modifier.fillMaxWidth().padding(horizontal = IcodeSpacing.Gutter, vertical = IcodeSpacing.Space2),
         verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
     ) {
+        if (voice.live.active) LiveVoiceBar(voice.live)
         IcodeCard(Modifier.fillMaxWidth(), padding = PaddingValues(IcodeSpacing.Space2)) {
             if (attached.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
@@ -167,6 +173,15 @@ internal fun AssistantComposer(
                         Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconSm))
                     }
                 }
+                IconButton(onClick = {
+                    when {
+                        voice.live.active -> gateway.dispatch(LiveVoiceIntent.Stop)
+                        !voice.microphone -> askLiveMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+                        else -> gateway.dispatch(LiveVoiceIntent.Start(VoiceFrom.Chat))
+                    }
+                }) {
+                    Icon(Icons.Outlined.GraphicEq, if (voice.live.active) "End live voice" else "Live voice conversation", Modifier.size(IcodeSizes.IconMd), tint = if (voice.live.active) IcodeColors.Accent else IcodeColors.TextSecondary)
+                }
                 MicButton(voice, VoiceFrom.Chat, gateway::dispatch) { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
                 when {
                     state.runningHere && !(state.replying && draft.isNotBlank()) -> IconButton(onClick = { gateway.dispatch(ICodeIntent.StopAssistant) }) {
@@ -202,12 +217,12 @@ internal fun AssistantComposer(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // Permissions are the chat's, chosen here as VS Code's are (docs/assistant-and-mcp.md).
-                Choice(
-                    state.permission.label, "Permissions", AssistantPermission.entries, state.permission, AssistantPermission::label,
-                    { permissionLine(it, state.workspace?.let(AssistantPlace::name)) },
-                    icon = true,
-                ) { gateway.dispatch(ICodeIntent.SetAssistantPermission(it)) }
+                IcodeSelect(
+                    options = AssistantPermission.entries, selected = state.permission, optionLabel = AssistantPermission::label,
+                    onSelect = { gateway.dispatch(ICodeIntent.SetAssistantPermission(it)) }, label = state.permission.label,
+                    variant = IcodeSelectVariant.Chip, chipIcon = Icons.Outlined.Shield, chipRole = "Permissions",
+                    optionDescription = { permissionLine(it, state.workspace?.let(AssistantPlace::name)) },
+                )
             }
             ContextMeter(state)
         }
@@ -244,35 +259,7 @@ internal fun modelLabel(state: AssistantState): String {
     return "${model.id} · ${AssistantRules.effortFor(settings.effort, model)?.label ?: AUTO}"
 }
 
-/** A toolbar choice and its menu, anchored to it — now via IcodeSelect Chip. */
-@Composable
-private fun <T> Choice(
-    label: String,
-    role: String,
-    options: List<T>,
-    selected: T,
-    optionLabel: (T) -> String,
-    optionDescription: (T) -> String?,
-    icon: Boolean = false,
-    onSelect: (T) -> Unit,
-) {
-    IcodeSelect(
-        options = options,
-        selected = selected,
-        optionLabel = optionLabel,
-        onSelect = onSelect,
-        label = label,
-        variant = IcodeSelectVariant.Chip,
-        chipIcon = Icons.Outlined.Shield.takeIf { icon },
-        chipRole = role,
-        optionDescription = optionDescription,
-    )
-}
-
-/**
- * A file going with the message — a photo as its thumbnail — and × to take it off. A tap shows a
- * photo, and opens a file of the workspace in the editor.
- */
+/** A file going with the message — a photo as its thumbnail — and × to take it off. */
 @Composable
 internal fun AttachedFile(file: DraftFile, onRemove: () -> Unit) {
     val open = attachmentOpener(file.name, file.kind, file.location, file.location.takeUnless { it.startsWith(CONTENT_URI) })

@@ -17,6 +17,9 @@ internal interface VoiceOutput {
     /** Returns once everything queued has been heard. */
     suspend fun drain()
 
+    /** Discards queued audio immediately without closing the output, ready for the next response (#67). */
+    fun flush() {}
+
     /** Silence at once, and what is queued goes; the output is not used again. */
     fun close()
 }
@@ -25,7 +28,7 @@ internal interface VoiceOutput {
  * Android's `AudioTrack`, streaming, with the attributes Android's own voice speaks with. Writes never
  * block, so a session that is hushed stops at once.
  */
-internal class VoicePlayer : VoiceOutput {
+internal class VoicePlayer(private val communication: Boolean = false) : VoiceOutput {
     private val trackLock = Any()
     private var track: AudioTrack? = null
     private var rate = 0
@@ -33,6 +36,16 @@ internal class VoicePlayer : VoiceOutput {
 
     /** Frames written since the track last started, and so not yet known to be heard. */
     private var written = 0L
+
+    override fun flush() {
+        synchronized(trackLock) {
+            val current = track ?: return
+            if (closed) return
+            runCatching { current.pause() }
+            runCatching { current.flush() }
+            written = 0
+        }
+    }
 
     override suspend fun play(pcm: ByteArray, rate: Int) {
         if (pcm.isEmpty()) return
@@ -101,7 +114,7 @@ internal class VoicePlayer : VoiceOutput {
             val bytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (bytes <= 0) throw ProviderFailed(SpeechFailure.Unavailable)
             val created = AudioTrack.Builder()
-                .setAudioAttributes(SPEECH)
+                .setAudioAttributes(if (communication) COMMUNICATION else SPEECH)
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setBufferSizeInBytes(bytes * 2)
@@ -120,6 +133,12 @@ internal class VoicePlayer : VoiceOutput {
         /** The assistant speaking: the attributes Android's own voice speaks with here. */
         val SPEECH: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+
+        /** Full-duplex live voice output paired with Android hardware AEC (#67). */
+        val COMMUNICATION: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
 

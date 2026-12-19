@@ -57,6 +57,7 @@ import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.AiIcon
+import dev.icode.mobile.ui.LiveVoiceBar
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import dev.icode.mobile.ui.screens.tools.AttachedFile
 
@@ -100,6 +101,7 @@ internal fun PhonePanelWindow(
         PanelSurface.Open -> Panel(view, actions)
         PanelSurface.Asking -> AskingCard(view.snapshot.assistant, view.snapshot.mcp.question, view.presence.askingAtTop, onToggleAskingEdge, actions)
         PanelSurface.Done -> DoneNote(view.presence.note.orEmpty(), actions.open, onDismissDone)
+        PanelSurface.LiveVoice -> LiveVoiceBar(view.snapshot.voice.live, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), onOpenChat = actions.open)
         PanelSurface.Working, PanelSurface.Closed -> Unit
     }
 }
@@ -135,10 +137,7 @@ private fun Panel(view: PanelView, actions: PanelActions) {
     val attachmentProblem = remember(presence.attached, state.settings.model) {
         AssistantRules.attachmentProblem(presence.attached.map { it.kind }, state.settings.model)
     }
-    val setTall = { value: Boolean ->
-        presence.tall = value
-        actions.persistDraft()
-    }
+    val setTall = { value: Boolean -> presence.tall = value; actions.persistDraft() }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (showSuggestions) Suggestions(state, actions)

@@ -8,6 +8,8 @@ import androidx.core.content.edit
 import dev.icode.mobile.data.assistant.SharedPreferencesAssistantProviderStore
 import dev.icode.mobile.data.phone.PhoneForegroundService
 import dev.icode.mobile.data.runtime.TerminalSessionManager
+import dev.icode.mobile.data.voice.live.LiveAssistantBridge
+import dev.icode.mobile.data.voice.live.LiveVoiceCoordinator
 import dev.icode.mobile.data.voice.speech.SpeechEngines
 import dev.icode.mobile.data.voice.speech.SpeechHearings
 import dev.icode.mobile.data.voice.speech.SpeechProviderStore
@@ -22,6 +24,7 @@ import dev.icode.mobile.data.voice.speech.words
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.notices.VoiceNotices
+import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.SpeechWay
@@ -58,6 +61,7 @@ internal class VoiceCoordinator(
     context: Context,
     private val stateHolder: ICodeStateHolder,
     private val scope: CoroutineScope,
+    private val assistantBridge: LiveAssistantBridge = LiveAssistantBridge(),
 ) {
     private val app = context.applicationContext
     private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -125,6 +129,16 @@ internal class VoiceCoordinator(
     )
 
     private val voice: VoiceState get() = stateHolder.current.voice
+    private val live = LiveVoiceCoordinator(
+        app, stateHolder, scope, providers, http = { engines.http },
+        openAiAssistantKey = { stateHolder.current.assistant.settings.providers.firstOrNull { it.kind == AssistantProviderKind.OpenAI && it.hasKey }?.let { assistantKey(it.id) } },
+        refusal = ::refusal, stopOneShotListening = ::stopListening, hushSpeechAndWait = sessions::hushAndWait,
+        startPipelineHearing = { from -> startListening(from, provider = null, interrupt = false) },
+        sendAssistantMessage = { text -> assistantBridge.send(text) },
+        stopAssistant = { assistantBridge.stop() },
+        recordVoiceExchange = { u, a -> assistantBridge.recordExchange(u, a) },
+        onLevel = { _level.value = it },
+    )
 
     fun start() {
         providers.start()
@@ -135,7 +149,7 @@ internal class VoiceCoordinator(
         scope.launch {
             var before = stateHolder.current.assistant
             stateHolder.snapshot.map { it.assistant }.distinctUntilChanged().collect { after ->
-                reader.next(before, after, voice.spoken).forEach(::cue)
+                reader.next(before, after, if (voice.live.active) SpokenReplies.InBubble else voice.spoken).forEach(::cue)
                 before = after
             }
         }
@@ -145,6 +159,7 @@ internal class VoiceCoordinator(
     fun handle(intent: VoiceIntent) {
         when (intent) {
             VoiceIntent.Refresh -> update { it.copy(microphone = microphone()) }
+            is LiveVoiceIntent -> live.handle(intent)
             is VoiceIntent.Listen -> startListening(intent.from, provider = null, interrupt = intent.interrupt)
             VoiceIntent.FinishListening -> hearings.finish()
             VoiceIntent.CancelListening -> stopListening()
@@ -152,7 +167,7 @@ internal class VoiceCoordinator(
             is SpeechIntent.Hear -> sample(intent.id)
             is SpeechIntent.Choices -> choices(intent.id)
             is SpeechIntent -> providers.handle(intent)
-            VoiceIntent.Silence -> sessions.hush()
+            VoiceIntent.Silence -> if (live.active) live.handle(LiveVoiceIntent.Interrupt) else sessions.hush()
             VoiceIntent.Sample -> sample(provider = null)
             is VoiceIntent.Read -> read(intent.key, intent.text)
             is VoiceIntent.ChooseSpokenReplies -> choose(intent.spoken)
@@ -222,39 +237,21 @@ internal class VoiceCoordinator(
         }
     }
 
-    private fun stopListening() {
-        listenRequest?.cancel()
-        listenRequest = null
-        hearings.stop()
-    }
+    private fun stopListening() { listenRequest?.cancel(); listenRequest = null; hearings.stop() }
 
     /** The sample, said by [provider] — null: the one that speaks. */
-    private fun sample(provider: String?) {
-        stopListening()
-        sessions.begin(provider = provider)
-        sessions.say(SAMPLE)
-        sessions.end()
-    }
+    private fun sample(provider: String?) { stopListening(); sessions.begin(provider = provider); sessions.say(SAMPLE); sessions.end() }
 
     /** An answer read on request, as Spoken replies would say it, whatever they are set to: the user asked. */
     private fun read(key: String, text: String) {
         val sentences = SpokenText.ready(text, final = true).sentences
         if (sentences.isEmpty()) return
-        stopListening()
-        sessions.begin(reading = key)
-        sentences.forEach(sessions::say)
-        sessions.end()
+        stopListening(); sessions.begin(reading = key); sentences.forEach(sessions::say); sessions.end()
     }
 
     private fun cue(cue: VoiceCue) = when (cue) {
-        VoiceCue.Begin -> {
-            stopListening()
-            sessions.begin()
-        }
-        is VoiceCue.Say -> {
-            stopListening()
-            sessions.say(cue.text)
-        }
+        VoiceCue.Begin -> { stopListening(); sessions.begin() }
+        is VoiceCue.Say -> { stopListening(); sessions.say(cue.text) }
         VoiceCue.End -> sessions.end()
         VoiceCue.Hush -> sessions.hush()
     }
@@ -265,10 +262,6 @@ internal class VoiceCoordinator(
         update { it.copy(spoken = spoken) }
     }
 
-    /**
-     * Until 2026-11-04 iCode could download open-source voice models; the owner chose Android's engines
-     * alone. What an earlier build left — the models' files and their settings — is removed.
-     */
     private fun forgetModels() {
         File(app.noBackupFilesDir, OLD_MODELS).takeIf { it.exists() }?.deleteRecursively()
         if (OLD_KEYS.any(preferences::contains)) preferences.edit { OLD_KEYS.forEach(::remove) }

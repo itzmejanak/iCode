@@ -64,6 +64,8 @@ data class VoiceState(
     val failures: Map<String, String> = emptyMap(),
     /** What each provider's API listed for its page, by its ID, while iCode runs; absent while it is asked. */
     val choices: Map<String, VoiceChoices> = emptyMap(),
+    /** Active real-time voice conversation session state (#67). */
+    val live: LiveVoiceState = LiveVoiceState(),
 ) {
     /** The provider that serves [way], by its ID. */
     fun chosenId(way: SpeechWay): String = when (way) {
@@ -75,7 +77,7 @@ data class VoiceState(
     fun chosen(way: SpeechWay): SpeechProvider = providers.firstOrNull { it.id == chosenId(way) } ?: SpeechProvider.Android
 
     /** True whenever speech output is active, starting up, or pausing between sentences (#68). */
-    val playbackActive: Boolean get() = speaking || ttsActive || reading != null
+    val playbackActive: Boolean get() = speaking || ttsActive || reading != null || live.phase == LiveVoicePhase.Speaking
 
     /** The microphone listens for [from]. */
     fun listening(from: VoiceFrom): Boolean = heard?.let { it.from == from && !it.final } == true

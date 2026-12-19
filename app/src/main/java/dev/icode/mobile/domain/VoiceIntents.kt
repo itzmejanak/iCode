@@ -1,5 +1,6 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.voice.LiveVoiceTransport
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.SpokenReplies
@@ -57,4 +58,19 @@ sealed interface SpeechIntent : VoiceIntent {
 
     /** [id]'s voices, and its models where it lists them, asked of its API for its page. */
     data class Choices(val id: String) : SpeechIntent
+}
+
+/** First-class real-time voice conversation controls (Issue #67). */
+sealed interface LiveVoiceIntent : VoiceIntent {
+    /** Starts a continuous hands-free voice session from [from]; [transport] null auto-selects. */
+    data class Start(val from: VoiceFrom, val transport: LiveVoiceTransport? = null) : LiveVoiceIntent
+
+    /** Ends the active live voice session and releases microphone/speaker resources. */
+    data object Stop : LiveVoiceIntent
+
+    /** Mutes or unmutes the microphone while keeping the live session open. */
+    data object ToggleMute : LiveVoiceIntent
+
+    /** Explicitly interrupts active speech/thinking (manual barge-in) and returns to listening. */
+    data object Interrupt : LiveVoiceIntent
 }

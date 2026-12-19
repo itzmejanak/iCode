@@ -20,6 +20,7 @@ import dev.icode.mobile.data.language.LanguageServices
 import dev.icode.mobile.data.notices.NoticeBoard
 import dev.icode.mobile.data.phone.PhoneCoordinator
 import dev.icode.mobile.data.voice.VoiceCoordinator
+import dev.icode.mobile.data.voice.live.LiveAssistantBridge
 import dev.icode.mobile.data.run.RunCoordinator
 import dev.icode.mobile.data.runtime.RuntimeToolsCoordinator
 import dev.icode.mobile.data.runtime.RuntimeCoordinator
@@ -170,9 +171,9 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     private val runs = RunCoordinator(stateHolder, scope, runtimeLayout, execution, appContext)
     /** Phone control and voice (docs/voice-and-phone-control.md): the accessibility service, Shizuku, the bubble; the microphone, spoken answers. */
     private val phone = PhoneCoordinator(appContext, stateHolder, scope)
-    private val voice = VoiceCoordinator(appContext, stateHolder, scope)
+    private val voice = VoiceCoordinator(appContext, stateHolder, scope, LiveAssistantBridge(::sendLiveVoice, ::stopLiveVoice, ::recordLiveVoice))
     /** iCode's assistant (docs/assistant-and-mcp.md): its turns are its own jobs, its tools iCode's owners. */
-    private val assistant = AssistantCoordinator.create(
+    private val assistant: AssistantCoordinator = AssistantCoordinator.create(
         appContext, stateHolder, scope,
         AssistantToolbox(source, ripgrep, gitCli, execution, runs, runtimeLayout::isInstalled, { documents.blockingEdits(it) != null },
             changed = { session.requestRefresh(rebuildIndex = true) }, phone = phone.control, terminals = terminals, voice = voice, languages = languages, runtimeTools = runtimeTools),
@@ -208,10 +209,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         files.start(settings.values(null).filter { it.loaded && it.loadError == null }.map { it.explorer })
     }
 
-    /** The live session behind a terminal tab, for the view that draws it. Main thread. */
     fun terminalSession(id: String): TerminalSession? = terminals.session(id)
-
-    /** Reports screen changes of a terminal session until the handle is closed. Main thread. */
     fun observeTerminal(id: String, onScreenChanged: () -> Unit): AutoCloseable = terminals.observe(id, onScreenChanged)
 
     override fun dispatch(intent: ICodeIntent) {
@@ -235,11 +233,8 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
             // Reading the runtime's own files changes nothing: it never waits on the mutation lock.
             ICodeIntent.RefreshRuntimeDetails -> runtime.refreshDetails()
             is ICodeIntent.UpdateDocumentText -> documents.updateText(intent)
-            // Folder reads and expansion state belong to WorkspaceTree; they do
-            // not wait behind an unrelated Git refresh on the mutation lock.
+            // Folder reads and search own cancellable jobs off the workspace mutation lock.
             is ICodeIntent.ToggleFolder -> session.activeRoot?.let { root -> scope.launch { tree.toggle(root, intent.path) } }
-            // Search owns cancellable jobs. It must never wait behind a workspace
-            // mutation, and a new query must be able to cancel the old process.
             ICodeIntent.PrepareWorkspaceSearch -> session.activeRoot?.let(search::prepareIndex)
             is ICodeIntent.RunContentSearch -> search.runContentSearch(intent.query, intent.matchCase, intent.wholeWord, intent.regex)
             ICodeIntent.ClearContentSearch -> search.clear()
@@ -331,6 +326,10 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
             }
         }
     }
+
+    private fun sendLiveVoice(text: String) { if (!stateHolder.current.assistant.opened) dispatch(ICodeIntent.OpenAssistant(inWorkspace = true)); dispatch(ICodeIntent.SendAssistantMessage(text, aloud = true)) }
+    private fun stopLiveVoice() = dispatch(ICodeIntent.StopAssistant)
+    private fun recordLiveVoice(user: String, reply: String): Unit = assistant.recordVoiceExchange(user, reply)
 
     /** No screen is left: what serves one stops, while the work the user started goes on. */
     internal fun screensGone() = session.stopWatching().also { languages.stopAll() }
