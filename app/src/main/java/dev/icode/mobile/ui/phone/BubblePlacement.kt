@@ -40,23 +40,14 @@ internal class BubblePlacement(
     private val side = (SIDE_MARGIN_DP * density).toInt()
     private val lift = (BOTTOM_MARGIN_DP * density).toInt()
 
-    /** The edge it docks on, as it was last let go. */
     var edge by mutableStateOf(BubbleEdge.entries.firstOrNull { it.name == saved.getString(KEY_EDGE, null) } ?: BubbleEdge.Bottom)
         private set
-
-    /** Where along [edge] it sits, as a share of the screen: its middle across at the bottom, down on a side. */
     private var along = saved.getFloat(KEY_ALONG, 0.5f)
-
-    /** Half sunk behind its edge, and faded. */
     var tucked by mutableStateOf(false)
         private set
-
-    /** Where the finger holds the window while it drags it, from the window's top left; null when none does. */
     private var grip: Pair<Float, Float>? = null
     var dragging by mutableStateOf(false)
         private set
-
-    /** Nothing goes on, and the panel is closed: it tucks after a while. */
     private var resting = false
     private var touchPassthrough = false
     private var lastSurface = PanelSurface.Closed
@@ -92,7 +83,8 @@ internal class BubblePlacement(
     /** Updates both the bubble and panel overlay windows for [surface]. */
     fun panel(surface: PanelSurface, askingAtTop: Boolean = false) {
         lastSurface = surface
-        params.flags = if (surface == PanelSurface.Open || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        val hideBubble = surface == PanelSurface.Open || surface == PanelSurface.LiveVoice
+        params.flags = if (hideBubble || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
         val atTop = surface == PanelSurface.Done || (surface == PanelSurface.Asking && askingAtTop)
         panelParams.gravity = (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
         panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
@@ -122,7 +114,8 @@ internal class BubblePlacement(
     fun setTouchPassthrough(enabled: Boolean) {
         if (touchPassthrough == enabled) return
         touchPassthrough = enabled
-        params.flags = if (lastSurface == PanelSurface.Open || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        val hideBubble = lastSurface == PanelSurface.Open || lastSurface == PanelSurface.LiveVoice
+        params.flags = if (hideBubble || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
         update(view, params)
     }
 
@@ -282,11 +275,8 @@ internal class BubblePlacement(
         const val KEY_ALONG = "along"
 
         fun overlay(flags: Int) = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            flags,
-            PixelFormat.TRANSLUCENT,
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT,
         ).apply {
             fitInsetsTypes = 0
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS

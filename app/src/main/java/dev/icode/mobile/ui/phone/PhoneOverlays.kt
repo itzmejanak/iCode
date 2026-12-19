@@ -102,14 +102,14 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         bubble.setContent {
             Themed {
                 if (snapshot != null) {
-                    val handsOffWorking = presence.surface(overlay.asking, overlay.working, overlay.liveVoice) == PanelSurface.Working
+                    val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice)
                     val stepText = overlay.step?.takeIf { it.isNotBlank() } ?: "Working…"
                     PhoneBubble(
                         BubbleView(
                             overlay = overlay,
-                            open = presence.open,
+                            open = presence.open || surface == PanelSurface.LiveVoice,
                             tucked = place.tucked,
-                            handsOffStep = stepText.takeIf { handsOffWorking },
+                            handsOffStep = stepText.takeIf { surface == PanelSurface.Working },
                             dockedEdge = place.edge,
                             dragging = place.dragging,
                             activeKey = cursor.activeKey,

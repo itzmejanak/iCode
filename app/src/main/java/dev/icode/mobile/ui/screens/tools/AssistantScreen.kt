@@ -42,7 +42,7 @@ import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
-import dev.icode.mobile.ui.LiveVoicePill
+import dev.icode.mobile.ui.LiveVoiceArcDome
 import dev.icode.mobile.ui.LiveVoiceStage
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
@@ -156,11 +156,10 @@ fun AssistantScreen(actions: NavigationActions) {
             // Above the composer on every state of the page: a process outlives the chat that started it.
             if (snapshot.processes.isNotEmpty()) AssistantProcessesRow(snapshot.processes) { sheet = AssistantSheet.Processes }
             if (live.active && liveMinimized) {
-                Box(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), contentAlignment = Alignment.Center) {
-                    LiveVoicePill(live, onExpand = { liveMinimized = false })
+                Box(Modifier.fillMaxWidth().padding(bottom = IcodeSpacing.Space2), contentAlignment = Alignment.Center) {
+                    LiveVoiceArcDome(live = live, onOpenChat = { liveMinimized = false })
                 }
-            }
-            if (ready) {
+            } else if (ready) {
                 AssistantComposer(
                     state = state,
                     draft = draft,

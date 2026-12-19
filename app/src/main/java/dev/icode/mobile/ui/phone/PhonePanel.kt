@@ -57,7 +57,7 @@ import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.AiIcon
-import dev.icode.mobile.ui.LiveVoicePill
+import dev.icode.mobile.ui.LiveVoiceArcDome
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import dev.icode.mobile.ui.screens.tools.AttachedFile
 
@@ -101,7 +101,7 @@ internal fun PhonePanelWindow(
         PanelSurface.Open -> Panel(view, actions)
         PanelSurface.Asking -> AskingCard(view.snapshot.assistant, view.snapshot.mcp.question, view.presence.askingAtTop, onToggleAskingEdge, actions)
         PanelSurface.Done -> DoneNote(view.presence.note.orEmpty(), actions.open, onDismissDone)
-        PanelSurface.LiveVoice -> LiveVoicePill(view.snapshot.voice.live, Modifier.padding(bottom = 16.dp), onExpand = actions.open)
+        PanelSurface.LiveVoice -> LiveVoiceArcDome(view.snapshot.voice.live, onOpenChat = actions.open, modifier = Modifier.padding(bottom = 8.dp))
         PanelSurface.Working, PanelSurface.Closed -> Unit
     }
 }
@@ -129,7 +129,7 @@ private fun Panel(view: PanelView, actions: PanelActions) {
         else -> PhonePanelTokens.PANEL_ALPHA
     }
     val horizontalPad = if (inSubRoute) 12.dp else 16.dp
-    val verticalGap = if (inSubRoute) 12.dp else if (hasChat) 14.dp else 14.dp
+    val verticalGap = if (inSubRoute) 12.dp else 14.dp
     val freshVoiceProblem = voice.heard
         ?.takeIf { it.from == VoiceFrom.Bubble && it.id > presence.voiceProblemSeenId }
         ?.problem

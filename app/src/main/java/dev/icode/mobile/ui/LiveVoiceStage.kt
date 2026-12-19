@@ -2,7 +2,6 @@ package dev.icode.mobile.ui
 
 import android.animation.ValueAnimator
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,9 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.icode.mobile.designsystem.IcodeColors
@@ -129,29 +124,21 @@ internal fun LiveVoiceStage(live: LiveVoiceState, onMinimize: () -> Unit, modifi
                 )
                 Spacer(Modifier.height(16.dp))
                 val shownText = if (captionsOn || live.phase == LiveVoicePhase.Error) stageCaption(live) else ""
-                AnimatedContent(
-                    targetState = shownText,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                    label = "live-caption",
-                ) { text ->
-                    val quiet = live.phase == LiveVoicePhase.Muted || live.phase == LiveVoicePhase.Thinking || live.phase == LiveVoicePhase.Connecting
-                    Text(
-                        text = text,
-                        style = IcodeType.Title.copy(
-                            fontSize = if (quiet) 18.sp else 22.sp,
-                            lineHeight = if (quiet) 26.sp else 30.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = when {
-                                live.phase == LiveVoicePhase.Error -> IcodeColors.Error
-                                quiet -> IcodeColors.TextSecondary
-                                else -> IcodeColors.TextPrimary
-                            },
-                        ),
-                        textAlign = TextAlign.Center,
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                val quiet = live.phase == LiveVoicePhase.Muted || live.phase == LiveVoicePhase.Thinking || live.phase == LiveVoicePhase.Connecting
+                LiveAutoScrollCaption(
+                    text = shownText,
+                    style = IcodeType.Title.copy(
+                        fontSize = if (quiet) 18.sp else 22.sp,
+                        lineHeight = if (quiet) 26.sp else 30.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = when {
+                            live.phase == LiveVoicePhase.Error -> IcodeColors.Error
+                            quiet -> IcodeColors.TextSecondary
+                            else -> IcodeColors.TextPrimary
+                        },
+                    ),
+                    maxHeight = 176.dp,
+                )
                 Spacer(Modifier.height(14.dp))
                 Text(stageHint(live), style = IcodeType.Caption.copy(color = IcodeColors.TextMuted), textAlign = TextAlign.Center)
             }

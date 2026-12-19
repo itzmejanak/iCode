@@ -52,7 +52,7 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.voice.VoiceFrom
-import dev.icode.mobile.ui.LiveVoicePill
+import dev.icode.mobile.ui.LiveVoicePanelStrip
 import dev.icode.mobile.ui.screens.tools.sendable
 
 /**
@@ -93,7 +93,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
     val pillFill = IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_PILL)
     if (lookingWhileWorking) return LookingFooter(pillFill, actions.stop)
     if (voice.live.active) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LiveVoicePill(voice.live) }
+        LiveVoicePanelStrip(voice.live, onCollapse = actions.close)
         return
     }
 
