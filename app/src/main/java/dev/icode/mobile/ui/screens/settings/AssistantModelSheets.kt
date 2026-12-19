@@ -35,6 +35,7 @@ import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.SectionLabel
 import dev.icode.mobile.designsystem.SettingRow
+import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.designsystem.TwoColumnActions
 import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantAvailable
@@ -140,6 +141,8 @@ internal fun ModelOptionsSheet(
     spec: AssistantModelSpec,
     known: AssistantModel?,
     modifier: Modifier,
+    inUse: Boolean = false,
+    onUse: (() -> Unit)? = null,
     onClose: () -> Unit,
     onSave: (AssistantModelSpec) -> Unit,
     onRemove: () -> Unit,
@@ -179,6 +182,18 @@ internal fun ModelOptionsSheet(
             )
         },
     ) {
+        if (inUse) {
+            StatusLabel("In use in chat", IcodeColors.Green)
+        } else if (onUse != null) {
+            SecondaryButton(
+                "Use in Chat",
+                {
+                    onUse()
+                    onClose()
+                },
+                Modifier.fillMaxWidth(),
+            )
+        }
         if (known != null) {
             Muted("iCode knows this model.")
             DetailRow("Context", known.contextWindow?.let { "${AssistantRules.tokenCount(it)} tokens" } ?: "—")

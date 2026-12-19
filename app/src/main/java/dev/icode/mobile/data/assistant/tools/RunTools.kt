@@ -1,8 +1,11 @@
 package dev.icode.mobile.data.assistant.tools
 
 import dev.icode.mobile.data.assistant.AssistantParameter
+import dev.icode.mobile.data.assistant.AssistantParameterType
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
+import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.data.run.RunCoordinator
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
@@ -10,8 +13,23 @@ import dev.icode.mobile.domain.RunConfiguration
 import org.json.JSONObject
 
 // The Run tab for the assistant (docs/runtime-and-terminal.md): Build & Run, and the commands saved
-// there — listed, added, changed and deleted through the RunCoordinator the tab's +, Edit and
-// Delete use, so the open tab shows each at once.
+// there — listed, started/stopped, added, changed and deleted through the RunCoordinator the tab's
+// ▶, ■, +, Edit and Delete use, so the open tab shows each at once.
+
+/** Shared backend capability for the workspace Run tab (Build & Run + saved commands). */
+internal fun runCommandsCapability(runs: RunCoordinator): BackendCapability = capability(
+    id = "run_commands",
+    label = "Run commands",
+    workspaceScoped = true,
+) { workspace, _, _ ->
+    listOf(
+        RunAndroidAppTool(workspace, runs),
+        ListRunCommandsTool(workspace, runs),
+        ControlRunCommandTool(workspace, runs),
+        SaveRunCommandTool(workspace, runs),
+        DeleteRunCommandTool(workspace, runs),
+    )
+}
 
 /** Build & Run, as the Run tab's ▶ starts it (docs/runtime-and-terminal.md); asked about first. */
 internal class RunAndroidAppTool(private val workspace: AssistantWorkspace, private val runs: RunCoordinator) : AssistantTool {
@@ -51,6 +69,37 @@ internal class ListRunCommandsTool(private val workspace: AssistantWorkspace, pr
                 is RunConfiguration.AndroidApp -> "- ${configuration.name} · Android app, found in the project: `${configuration.command}`"
                 is RunConfiguration.Command -> "- ${configuration.name} · id ${configuration.id}: `${configuration.command}`"
             }
+        }
+    }
+}
+
+/** Starts or stops any configuration on the Run tab by id (saved command or Android app). */
+internal class ControlRunCommandTool(private val workspace: AssistantWorkspace, private val runs: RunCoordinator) : AssistantTool {
+    override val name = AssistantToolName.ControlRunCommand.id
+    override val description = "Starts or stops a Run tab configuration by id (from list_run_commands — a saved command or " +
+        "an Android app), exactly as tapping ▶ or ■ on the Run tab does. Starting returns the managed process ID to follow with process_status."
+    override val parameters = listOf(
+        AssistantParameter("id", "The Run configuration's id (from list_run_commands)"),
+        AssistantParameter("action", "start or stop", AssistantParameterType.Choice(listOf("start", "stop"))),
+    )
+    override val kind = AssistantToolKind.Command
+
+    override fun summary(arguments: JSONObject): String {
+        val action = arguments.textOrNull("action")?.replaceFirstChar { it.uppercase() } ?: "Control"
+        val id = arguments.textOrNull("id").orEmpty()
+        val name = runs.configurationsOf(workspace.root.path).firstOrNull { it.id == id }?.name ?: id
+        return "$action the Run command $name"
+    }
+
+    override suspend fun run(arguments: JSONObject): String {
+        val id = arguments.text("id")
+        return when (val action = arguments.text("action")) {
+            "start" -> {
+                val process = runs.start(workspace.root.path, id).getOrElse { throw AssistantToolException(it.message ?: "Did not start") }
+                "Started ${process.id} · ${process.name}: `${process.command}` in ${process.directory}."
+            }
+            "stop" -> runs.stop(workspace.root.path, id).getOrElse { throw AssistantToolException(it.message ?: "Could not stop") }
+            else -> throw AssistantToolException("action is start or stop, not $action")
         }
     }
 }

@@ -27,6 +27,7 @@ import dev.icode.mobile.designsystem.DangerButton
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
+import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeListRow
@@ -126,6 +127,21 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                 } else {
                     LabeledTextField("API Key", key, { key = it }, placeholder = if (kind.needsKey) "Paste the key" else "Optional", secret = true)
                 }
+                IcodeSection("Connection") {
+                    val check = state.available?.takeIf { it.provider == id }
+                    val canTest = (!kind.asksBaseUrl || baseUrl.isNotBlank()) && (!kind.needsKey || key.isNotBlank() || keySaved)
+                    when {
+                        check?.loading == true -> IcodeLoadingLine("Testing connection…")
+                        check?.failure != null -> Text(check.failure, style = IcodeType.Caption.copy(color = IcodeColors.Error))
+                        check != null -> StatusLabel("Connected · ${check.models.size} models", IcodeColors.Green)
+                    }
+                    SecondaryButton(
+                        "Test Connection",
+                        { gateway.dispatch(ICodeIntent.ListAssistantModels(id, kind, baseUrl, key.takeIf { it.isNotBlank() })) },
+                        Modifier.fillMaxWidth(),
+                        enabled = canTest && check?.loading != true,
+                    )
+                }
                 IcodeSection("Models") {
                     if (models.isEmpty()) {
                         Text("The models this provider offers the chat: add one or more.", style = IcodeType.Caption.copy(color = IcodeColors.TextMuted))
@@ -197,10 +213,16 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                         onModels = { models = it },
                     )
                 } else if (shown != null) {
+                    val activeModel = saved != null && state.settings.choice == AssistantChoice(saved.id, shown.id)
+                    val canUse = saved != null && !changed && !activeModel && saved.models.any { it.id == shown.id }
                     ModelOptionsSheet(
                         spec = shown,
                         known = knownOf(shown.id),
                         modifier = modifier,
+                        inUse = activeModel,
+                        onUse = if (canUse) {
+                            { gateway.dispatch(ICodeIntent.ChooseAssistantModel(saved.id, shown.id)) }
+                        } else null,
                         onClose = close,
                         onSave = { changed -> models = models.map { if (it.id == changed.id) changed else it } },
                         onRemove = { models = models - shown },

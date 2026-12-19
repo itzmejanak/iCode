@@ -6,6 +6,7 @@ import dev.icode.mobile.data.assistant.koog.KoogAssistantEngine
 import dev.icode.mobile.data.assistant.mcp.McpServers
 import dev.icode.mobile.data.assistant.tools.AssistantToolbox
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
+import dev.icode.mobile.data.capabilities.BackendCapabilities
 import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.runtime.GuestPaths
 import dev.icode.mobile.data.workspace.ICodeStateHolder
@@ -60,16 +61,17 @@ internal class AssistantCoordinator(
     /** A chat's own terminal tab, opened if it has none ([AssistantToolbox.openTab]); throws with why it cannot be. */
     private val openTab: suspend (workspace: String?, chat: String) -> String = { _, _ -> error("No terminal") },
     private val phoneSnapshot: suspend () -> String = { "" },
+    capabilities: (AssistantProviders) -> BackendCapabilities = { BackendCapabilities.Empty },
 ) {
     private val page = AssistantPage(stateHolder, scope, chats)
     private val settings = AssistantProviders(stateHolder, scope, engine, providers, page)
     private val commitMessages = AssistantCommitMessages(scope, engine, providers, settings::settings, page, git)
     private val questions = AssistantQuestions(page)
     private val turns = AssistantTurns(
-        page, scope, engine, providers, settings::settings, chats, AssistantTools.of(tools, mcp, phoneSnapshot), describe, paths,
+        page, scope, engine, providers, settings::settings, chats,
+        AssistantTools.of(tools, mcp, phoneSnapshot, capabilities(settings)), describe, paths,
         attachments { location -> stateHolder.current.openDocuments.firstOrNull { it.location == location }?.text },
-        storageAccess,
-        questions,
+        storageAccess, questions,
     )
 
     /**
@@ -89,9 +91,7 @@ internal class AssistantCoordinator(
         }
     }
 
-    fun handle(intent: ICodeIntent.AssistantIntent) {
-        intents.trySend(intent)
-    }
+    fun handle(intent: ICodeIntent.AssistantIntent) { intents.trySend(intent) }
 
     private suspend fun apply(intent: ICodeIntent.AssistantIntent) {
         when (intent) {
@@ -230,16 +230,8 @@ internal class AssistantCoordinator(
         scope.launch { forget(workspace, session) }
         if (page.current.session == session) page.display(workspace, null) else page.listed(workspace)
     }
-
-    private fun rename(session: String, title: String) {
-        if (page.current.opened && chats.rename(page.current.workspace, session, title) != null) page.listed(page.current.workspace)
-    }
-
-    private fun duplicate(session: String) {
-        if (!page.current.opened) return
-        val workspace = page.current.workspace
-        chats.duplicate(workspace, session)?.let { page.display(workspace, it.id) }
-    }
+    private fun rename(session: String, title: String) { if (page.current.opened && chats.rename(page.current.workspace, session, title) != null) page.listed(page.current.workspace) }
+    private fun duplicate(session: String) { if (page.current.opened) chats.duplicate(page.current.workspace, session)?.let { page.display(page.current.workspace, it.id) } }
 
     private fun deleteMessage(entryKey: String) {
         val session = page.current.session?.takeIf { page.current.opened && turns.running == null } ?: return
@@ -293,6 +285,7 @@ internal class AssistantCoordinator(
             storageAccess = Environment::isExternalStorageManager,
             mcp = McpServers.create(context, icode, scope, toolbox.execution, toolbox.runtimeInstalled, activeRoot),
             forget = toolbox::forget, openTab = toolbox::openTab, phoneSnapshot = toolbox::initialPhoneContext,
+            capabilities = { providers -> toolbox.capabilities + assistantProviderCapability(providers) },
         )
     }
 }

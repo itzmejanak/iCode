@@ -143,4 +143,15 @@ class RunToolsTest {
         assertEquals(listOf("android:app"), stateHolder.current.run.configurations.map { it.id })
         assertEquals("No command on this workspace's Run tab has the id ${dev.id}: list_run_commands lists them", refused { delete.run(args("id" to dev.id)) })
     }
+
+    @Test fun `assistant starts and stops a saved Run command through RunCoordinator`() = runBlocking {
+        val control = ControlRunCommandTool(workspace, runs)
+        assertEquals(AssistantToolKind.Command, control.kind)
+        val dev = runs.saveCommand(root.path, null, "dev", "npm run dev")
+        val started = control.run(args("id" to dev.id, "action" to "start"))
+        assertEquals(true, started.contains("dev") && started.contains("npm run dev"))
+        assertEquals(true, stateHolder.current.run.recordOf(root.path, dev.id)?.process != null)
+        val stopped = control.run(args("id" to dev.id, "action" to "stop"))
+        assertEquals(true, stopped.contains("Stopped dev"))
+    }
 }

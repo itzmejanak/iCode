@@ -6,6 +6,8 @@ import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.assistant.tools.textOrNull
+import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.LanguageServiceConfiguration
@@ -16,6 +18,13 @@ import org.json.JSONObject
 // does, through LanguageServices' own operations. A configuration outlasts the chat and its command runs
 // in the runtime later, so every change is asked about, in every mode, as MCP servers and speech
 // providers are; starting and stopping a server is a command, asked as the chat's mode says.
+
+/** Shared backend capability for language servers and LSP code intelligence. */
+internal fun languageServiceCapability(services: LanguageServices): BackendCapability = capability(
+    id = "language_services",
+    label = "Language servers",
+    workspaceScoped = true,
+) { workspace, _, _ -> languageServiceTools(services, workspace) }
 
 /** The tools a chat in [workspace] has over [services]. */
 internal fun languageServiceTools(services: LanguageServices, workspace: AssistantWorkspace): List<AssistantTool> = listOf(

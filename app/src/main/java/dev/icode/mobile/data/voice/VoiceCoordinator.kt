@@ -174,19 +174,29 @@ internal class VoiceCoordinator(
         return "Open iCode once to use the microphone".takeUnless { iCodeOnScreen.value || voice.away }
     }
 
+    /** Current spoken-replies setting, read by both Voice UI and assistant tools. */
+    fun spokenReplies(): SpokenReplies = voice.spoken
+
+    /** Updates spoken-replies mode (Off / Spoken / Always); shared by UI and assistant tools. */
+    fun setSpokenReplies(spoken: SpokenReplies) = choose(spoken)
+
+    /** Queries [id]'s remote speech API for available voices and models; shared by UI and tools. */
+    suspend fun fetchChoices(id: String): VoiceChoices =
+        providers.connection(id, SpeechWay.Speaking).map { (provider, key) ->
+            try {
+                engines.choicesOf(provider, key)
+            } catch (stopped: CancellationException) {
+                throw stopped
+            } catch (failed: Exception) {
+                VoiceChoices(problem = failed.words(provider, SpeechWay.Speaking))
+            }
+        }.getOrElse { VoiceChoices(problem = it.message) }
+
     /** What [id]'s API lists for its page, asked again; a failure is kept for the page, in its words. */
     private fun choices(id: String) {
         update { it.copy(choices = it.choices - id) }
         scope.launch {
-            val listed = providers.connection(id, SpeechWay.Speaking).map { (provider, key) ->
-                try {
-                    engines.choicesOf(provider, key)
-                } catch (stopped: CancellationException) {
-                    throw stopped
-                } catch (failed: Exception) {
-                    VoiceChoices(problem = failed.words(provider, SpeechWay.Speaking))
-                }
-            }.getOrElse { VoiceChoices(problem = it.message) }
+            val listed = fetchChoices(id)
             update { it.copy(choices = it.choices + (id to listed)) }
         }
     }

@@ -5,6 +5,8 @@ import dev.icode.mobile.data.assistant.AssistantParameterType
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.tools.textOrNull
+import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.McpRules
@@ -20,6 +22,13 @@ import org.json.JSONObject
 // The agent's hold on the MCP servers (docs/assistant-and-mcp.md): what the MCP pages show and do,
 // through McpServers' own operations. A value is given, never read back; a workspace's server stays
 // its .mcp.json's, and trusting one stays the user's. Every change is asked about, in every mode.
+
+/** Shared backend capability for MCP server configuration over [servers]. */
+internal fun mcpServerCapability(servers: McpServers): BackendCapability = capability(
+    id = "mcp_servers",
+    label = "MCP servers",
+    userOnlyBoundaries = setOf("trust_workspace_server", "oauth_sign_in"),
+) { workspace, _, _ -> mcpServerTools(workspace.place, servers) }
 
 /** The tools a chat in [workspace] has over [servers]. */
 internal fun mcpServerTools(workspace: String?, servers: McpServers): List<AssistantTool> =

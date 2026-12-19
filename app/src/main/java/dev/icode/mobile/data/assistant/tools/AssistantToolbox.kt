@@ -2,29 +2,36 @@ package dev.icode.mobile.data.assistant.tools
 
 import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
+import dev.icode.mobile.data.capabilities.BackendCapabilities
 import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.language.LanguageServices
-import dev.icode.mobile.data.language.languageServiceTools
+import dev.icode.mobile.data.language.languageServiceCapability
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.data.run.RunCoordinator
 import dev.icode.mobile.data.runtime.RuntimeExecution
+import dev.icode.mobile.data.runtime.RuntimeToolsCoordinator
 import dev.icode.mobile.data.runtime.TerminalRuns
 import dev.icode.mobile.data.runtime.TerminalSessions
+import dev.icode.mobile.data.runtime.runtimeToolsCapability
 import dev.icode.mobile.data.search.WorkspaceSearchEngine
-import dev.icode.mobile.data.voice.speech.SpeechProviders
-import dev.icode.mobile.data.voice.speech.speechProviderTools
+import dev.icode.mobile.data.voice.VoiceCoordinator
+import dev.icode.mobile.data.voice.speech.speechProviderCapability
 import dev.icode.mobile.data.workspace.WorkspaceFileSource
 import dev.icode.mobile.domain.phone.PhoneReading
 import java.io.File
 
-/** Every tool the assistant has, made for the workspace and the chat a turn works in. */
+/**
+ * Every native tool the assistant has, made for the workspace and chat a turn works in.
+ * Configurable backend domains (Run commands, Language servers, Speech/Voice, Runtime tools)
+ * register uniformly through [capabilities] over the exact same owners used by UI intents (#62).
+ */
 internal class AssistantToolbox(
     private val source: WorkspaceFileSource,
     private val search: WorkspaceSearchEngine,
     private val git: CliGitService,
     /** The runtime the tools run in: also where the assistant's local MCP servers start (docs/assistant-and-mcp.md). */
     val execution: RuntimeExecution,
-    private val runs: RunCoordinator,
+    runs: RunCoordinator,
     val runtimeInstalled: () -> Boolean,
     /** An open tab holds unsaved edits at this location. */
     private val unsavedEdits: (String) -> Boolean,
@@ -34,14 +41,26 @@ internal class AssistantToolbox(
     private val phone: PhoneControl,
     /** The Terminal panel's own sessions, where the assistant's commands run (docs/assistant-and-mcp.md). */
     terminals: TerminalSessions,
-    /** What hears the microphone, which the assistant sets up as the user does (docs/voice-and-phone-control.md). */
-    private val speech: SpeechProviders,
+    /** Voice & speech owner, shared with Settings › Assistant › Voice. */
+    voice: VoiceCoordinator,
     /** The language servers, which the assistant sets up and asks as the user does (docs/editor-and-language-services.md). */
-    private val languages: LanguageServices,
+    languages: LanguageServices,
+    /** Curated Linux runtime tools installer, shared with Settings › Runtime Environment › Runtime Tools. */
+    runtimeTools: RuntimeToolsCoordinator,
 ) {
     private val terminal = TerminalRuns(terminals)
     private val shell = AssistantShell(execution.environment, execution.processes, terminal)
     private val processes = execution.processes
+
+    /** Gateway-owned backend capabilities exposed identically to UI and assistant (#62). */
+    val capabilities = BackendCapabilities(
+        listOf(
+            runCommandsCapability(runs),
+            languageServiceCapability(languages),
+            speechProviderCapability(voice.providers, voice::spokenReplies, voice::setSpokenReplies, voice::fetchChoices),
+            runtimeToolsCapability(runtimeTools),
+        ),
+    )
 
     /** What a deleted chat leaves in the runtime goes: its terminal tabs, in the workspace at [location] or in none. */
     suspend fun forget(location: String?, chat: String) = terminal.close(chatOf(location, chat))
@@ -58,13 +77,10 @@ internal class AssistantToolbox(
         return "\n\n## Current phone screen (live snapshot — element numbers are active now)\n${PhoneReading.text(screen)}"
     }
 
-    /**
-     * The tools of a chat in [workspace], on [step]: the phone's while phone control is on; the Run
-     * and language-server tools for a workspace only, none for a chat in no workspace (docs/design-and-navigation.md).
-     */
+    /** Core workspace, terminal, process, phone, and user-question tools; configurable capabilities join via [capabilities]. */
     fun forWorkspace(workspace: AssistantWorkspace, chat: String, step: AssistantStep): List<AssistantTool> {
         val writer = WorkspaceWriter(workspace, source, unsavedEdits, changed)
-        val files = listOf(
+        val core = listOf(
             ListFilesTool(workspace, search),
             ReadFileTool(workspace, source),
             SearchTextTool(workspace, search),
@@ -81,16 +97,6 @@ internal class AssistantToolbox(
             SendProcessInputTool(processes, execution.layout.paths),
             StopProcessTool(processes, execution.layout.paths),
         ) + (if (phone.on) PhoneTools(phone, step).all(includeVision = step.seesPictures) else emptyList())
-        val workspaceOnly = if (workspace.workspace == null) {
-            emptyList()
-        } else {
-            listOf(
-                RunAndroidAppTool(workspace, runs),
-                ListRunCommandsTool(workspace, runs),
-                SaveRunCommandTool(workspace, runs),
-                DeleteRunCommandTool(workspace, runs),
-            ) + languageServiceTools(languages, workspace)
-        }
-        return files + workspaceOnly + speechProviderTools(speech) + AskUserTool(step)
+        return core + AskUserTool(step)
     }
 }

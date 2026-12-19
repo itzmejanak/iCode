@@ -5,12 +5,16 @@ import dev.icode.mobile.data.assistant.AssistantParameterType
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.tools.textOrNull
+import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.SpeechWay
+import dev.icode.mobile.domain.voice.SpokenReplies
+import dev.icode.mobile.domain.voice.VoiceChoices
 import dev.icode.mobile.domain.voice.VoiceRules
 import dev.icode.mobile.domain.voice.Voices
 import java.util.Locale
@@ -21,27 +25,63 @@ import org.json.JSONObject
 // aloud. A key is given, never read back; every change is asked about, in every mode: a provider
 // outlasts the chat, and decides where the user's voice and the answers go.
 
+/** Shared backend capability for speech providers, voice choices, and spoken-replies settings. */
+internal fun speechProviderCapability(
+    providers: SpeechProviders,
+    spokenReplies: (() -> SpokenReplies)? = null,
+    setSpokenReplies: ((SpokenReplies) -> Unit)? = null,
+    fetchChoices: (suspend (String) -> VoiceChoices)? = null,
+): BackendCapability = capability(
+    id = "speech_providers",
+    label = "Speech and voice providers",
+    userOnlyBoundaries = setOf("request_microphone_permission"),
+) { _, _, _ -> speechProviderTools(providers, spokenReplies, setSpokenReplies, fetchChoices) }
+
 /** The tools a chat has over [providers]. */
-internal fun speechProviderTools(providers: SpeechProviders): List<AssistantTool> =
-    listOf(ListSpeechProvidersTool(providers), SaveSpeechProviderTool(providers), RemoveSpeechProviderTool(providers))
+internal fun speechProviderTools(
+    providers: SpeechProviders,
+    spokenReplies: (() -> SpokenReplies)? = null,
+    setSpokenReplies: ((SpokenReplies) -> Unit)? = null,
+    fetchChoices: (suspend (String) -> VoiceChoices)? = null,
+): List<AssistantTool> = listOf(
+    ListSpeechProvidersTool(providers, spokenReplies, fetchChoices),
+    SaveSpeechProviderTool(providers, setSpokenReplies),
+    RemoveSpeechProviderTool(providers),
+)
 
 /** The speech providers, which one listens and which one speaks, and how each did: read-only. */
-internal class ListSpeechProvidersTool(private val providers: SpeechProviders) : AssistantTool {
+internal class ListSpeechProvidersTool(
+    private val providers: SpeechProviders,
+    private val spokenReplies: (() -> SpokenReplies)? = null,
+    private val fetchChoices: (suspend (String) -> VoiceChoices)? = null,
+) : AssistantTool {
     override val name = AssistantToolName.ListSpeechProviders.id
     override val description = "Lists the speech providers that hear the user's microphone, in the bubble and the chat, and that read the " +
         "answers aloud — Android's own and the ones the user added: each one's id, name, kind, model, language, whether its API key is " +
         "set (never the key), where its audio goes, how it reads aloud (voice, voice model, speed, where the text goes), its last " +
-        "failure, and which one listens and which one speaks now. save_speech_provider and remove_speech_provider change them."
-    override val parameters = emptyList<AssistantParameter>()
+        "failure, and which one listens and which one speaks now. Pass choices_for with a provider id to fetch its live remote voices/models. " +
+        "save_speech_provider and remove_speech_provider change them."
+    override val parameters = listOf(
+        AssistantParameter("choices_for", "Optional provider id to fetch live remote voices and voice models from its API", required = false),
+    )
     override val kind = AssistantToolKind.Read
 
-    override fun summary(arguments: JSONObject): String = "List the speech providers"
+    override fun summary(arguments: JSONObject): String =
+        arguments.textOrNull("choices_for")?.let { "List voices for speech provider $it" } ?: "List the speech providers"
 
     override suspend fun run(arguments: JSONObject): String {
+        arguments.textOrNull("choices_for")?.let { id ->
+            val fetch = fetchChoices ?: throw AssistantToolException("Fetching live voices is unavailable here")
+            val listed = fetch(id)
+            listed.problem?.let { throw AssistantToolException(it) }
+            val voices = listed.voices.take(40).joinToString("\n") { "- ${it.id} (${it.label})" }.ifEmpty { "none listed" }
+            val models = listed.models.take(20).joinToString(", ") { it.id }.ifEmpty { "default" }
+            return "Voices for $id:\n$voices\nvoice models: $models"
+        }
         val inUse = providers.inUse()
         val speaker = providers.speaker()
         val failures = providers.failures()
-        return providers.list().joinToString("\n\n") { provider ->
+        val body = providers.list().joinToString("\n\n") { provider ->
             buildString {
                 append(provider.id).append(" · ").append(provider.name).append(" · ").append(provider.kind.name)
                 if (provider.id == inUse) append(" · listens now")
@@ -62,6 +102,8 @@ internal class ListSpeechProvidersTool(private val providers: SpeechProviders) :
                 failures[provider.id]?.let { append("\nlast failure: ").append(it) }
             }
         }
+        val mode = spokenReplies?.invoke()?.let { "\n\nspoken_replies: ${it.name}" }.orEmpty()
+        return body + mode
     }
 }
 
@@ -84,8 +126,11 @@ private fun reading(provider: SpeechProvider): String {
     ).joinToString(" · ")
 }
 
-/** A provider added, or one changed; asked about each time. */
-internal class SaveSpeechProviderTool(private val providers: SpeechProviders) : AssistantTool {
+/** A provider added, or one changed, or spoken-replies mode updated; asked about each time. */
+internal class SaveSpeechProviderTool(
+    private val providers: SpeechProviders,
+    private val setSpokenReplies: ((SpokenReplies) -> Unit)? = null,
+) : AssistantTool {
     override val name = AssistantToolName.SaveSpeechProvider.id
     override val description = "Adds a speech provider or changes one, as the Speech Providers page does; the user is asked first, every " +
         "time. To add, give kind, then what it needs: key (an API key the user gave), address for a server of its own, region for Azure, " +
@@ -108,6 +153,7 @@ internal class SaveSpeechProviderTool(private val providers: SpeechProviders) : 
         AssistantParameter("voice_model", "The model that reads aloud, where its kind has one to choose", required = false),
         AssistantParameter("speed", "How fast it reads: 0.75, 1, 1.25 or 1.5, where its kind takes a speed", AssistantParameterType.Number, required = false),
         AssistantParameter("use", "What it does from now on: hears the microphone, reads the answers aloud, or both", AssistantParameterType.Choice(USES), required = false),
+        AssistantParameter("spoken_replies", "When answers are read aloud: Off or InBubble", AssistantParameterType.Choice(SpokenReplies.entries.map { it.name }), required = false),
     )
     override val kind = AssistantToolKind.Change
     override val asksAlways = true
@@ -136,6 +182,17 @@ internal class SaveSpeechProviderTool(private val providers: SpeechProviders) : 
     }
 
     override suspend fun run(arguments: JSONObject): String {
+        val spokenArg = arguments.textOrNull("spoken_replies")
+        val spokenMode = spokenArg?.let { word ->
+            SpokenReplies.entries.firstOrNull { it.name.equals(word, ignoreCase = true) }
+                ?: throw AssistantToolException("spoken_replies is ${SpokenReplies.entries.joinToString { it.name }}, not $word")
+        }
+        val providerKeys = listOf("id", "kind", "name", "key", "key_from", "address", "model", "language", "region", "voice", "voice_model", "speed", "use")
+        if (spokenMode != null && providerKeys.none { arguments.has(it) }) {
+            val setter = setSpokenReplies ?: throw AssistantToolException("Changing spoken_replies is unavailable here")
+            setter(spokenMode)
+            return "Spoken replies set to ${spokenMode.label}."
+        }
         val existing = arguments.textOrNull("id")?.let { id -> existing(arguments) ?: throw AssistantToolException("There is no speech provider $id: list_speech_providers lists them") }
         val provider = existing?.let { changed(it, arguments) } ?: drafted(arguments) ?: throw AssistantToolException("Give kind, to add one: ${KINDS.joinToString { it.name }}")
         val ways = uses(arguments)
@@ -143,12 +200,14 @@ internal class SaveSpeechProviderTool(private val providers: SpeechProviders) : 
         ways.firstNotNullOfOrNull { SpeechRules.wayProblem(provider, it) }?.let { throw AssistantToolException(it) }
         val kept = providers.save(provider, arguments.textOrNull("key")).getOrElse { throw AssistantToolException(it.message ?: "Not saved") }
         ways.forEach { way -> providers.use(kept.id, way).getOrElse { throw AssistantToolException(it.message ?: "Not chosen") } }
+        spokenMode?.let { setSpokenReplies?.invoke(it) }
         val all = providers.list()
         val serving = SpeechWay.entries.filter { kept.kind.serves(it) }.joinToString("") { way ->
             val chosen = all.firstOrNull { it.id == if (way == SpeechWay.Listening) providers.inUse() else providers.speaker() }
             if (chosen?.id == kept.id) "; it ${way.task}" else "; ${chosen?.name ?: "Android"} still ${way.task}"
         }
-        return "${if (existing == null) "Added" else "Changed"} ${kept.name} (${kept.id})" + (if (kept.hasKey) ", key set" else "") + serving + "."
+        val spokenSuffix = spokenMode?.let { "; spoken replies: ${it.label}" }.orEmpty()
+        return "${if (existing == null) "Added" else "Changed"} ${kept.name} (${kept.id})" + (if (kept.hasKey) ", key set" else "") + serving + spokenSuffix + "."
     }
 
     /** The ways `use` chooses it for; `true`, as before, is listening. */

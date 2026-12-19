@@ -161,15 +161,24 @@ internal class RunCoordinator(
         return start(workspace, app.id)
     }
 
-    /** Its process is stopped; an install waiting on Android is abandoned. */
-    private fun stop(workspace: String, configuration: String) {
-        val record = stateHolder.current.run.recordOf(workspace, configuration) ?: return
+    /** Its process is stopped; an install waiting on Android is abandoned. Shared by UI and assistant tools. */
+    fun stop(workspace: String, configuration: String): Result<String> {
+        val found = configurationsOf(workspace).firstOrNull { it.id == configuration }
+            ?: return Result.failure(IOException("No Run configuration has the id $configuration"))
+        val record = stateHolder.current.run.recordOf(workspace, configuration)
+            ?: return Result.failure(IOException("${found.name} is not running"))
         val process = record.process?.let(processes::info)
-        if (process?.running == true) {
-            processes.stop(process.id)
-        } else if (record.androidStep == AndroidAppStep.Installing && record.failure == null) {
-            synchronized(following) { following.remove(workspace to configuration) }?.cancel()
-            update(workspace, configuration) { it.copy(failure = "The install was cancelled") }
+        return when {
+            process?.running == true -> {
+                processes.stop(process.id)
+                Result.success("Stopped ${found.name} (${process.id}).")
+            }
+            record.androidStep == AndroidAppStep.Installing && record.failure == null -> {
+                synchronized(following) { following.remove(workspace to configuration) }?.cancel()
+                update(workspace, configuration) { it.copy(failure = "The install was cancelled") }
+                Result.success("Cancelled the install for ${found.name}.")
+            }
+            else -> Result.failure(IOException("${found.name} is not running"))
         }
     }
 

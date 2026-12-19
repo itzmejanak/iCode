@@ -1,15 +1,16 @@
 package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.data.assistant.mcp.McpServers
-import dev.icode.mobile.data.assistant.mcp.mcpServerTools
+import dev.icode.mobile.data.assistant.mcp.mcpServerCapability
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
+import dev.icode.mobile.data.capabilities.BackendCapabilities
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.McpRules
 
 /**
- * What a turn's tools are made from (docs/assistant-and-mcp.md): iCode's own — the MCP servers' own management
- * among them (docs/assistant-and-mcp.md) — then its MCP servers'.
+ * What a turn's tools are made from (docs/assistant-and-mcp.md): iCode's core tools and shared
+ * [BackendCapabilities] (each backed by the same owner as the UI, Issue #62), then MCP servers' tools.
  */
 internal interface AssistantTools {
     /** The tools a chat in [place] is offered on [step] in [mode], and what their servers/phone tell the model. */
@@ -26,14 +27,17 @@ internal interface AssistantTools {
         fun offers(mode: AssistantMode, tool: AssistantTool): Boolean =
             mode == AssistantMode.Code || mode == AssistantMode.Orchestrator || tool.kind == AssistantToolKind.Read
 
-        /** [own], iCode's tools, first; then [mcp]'s servers', in what room is left ([McpRules.MAX_TOOLS]). */
+        /** [own] core tools + [capabilities] first; then [mcp]'s servers', in what room is left ([McpRules.MAX_TOOLS]). */
         fun of(
             own: (AssistantWorkspace, String, AssistantStep) -> List<AssistantTool>,
             mcp: McpServers?,
             phoneSnapshot: suspend () -> String = { "" },
+            capabilities: BackendCapabilities = BackendCapabilities.Empty,
         ): AssistantTools = object : AssistantTools {
+            private val allCapabilities = mcp?.let { capabilities + mcpServerCapability(it) } ?: capabilities
+
             override suspend fun of(place: AssistantWorkspace, chat: String, step: AssistantStep, mode: AssistantMode, aloud: Boolean): Offered {
-                val mine = (own(place, chat, step) + mcp?.let { mcpServerTools(place.place, it) }.orEmpty()).filter { offers(mode, it) }
+                val mine = (own(place, chat, step) + allCapabilities.toolsFor(place, chat, step)).filter { offers(mode, it) }
                 val theirs = mcp?.offer(place.place, step, mine.map { it.name }.toSet(), McpRules.MAX_TOOLS - mine.size) { offers(mode, it) }
                 val liveScreen = if (aloud && mine.any { it.name.startsWith("phone_") }) phoneSnapshot() else ""
                 return Offered(mine + theirs?.tools.orEmpty(), theirs?.instructions.orEmpty() + liveScreen)

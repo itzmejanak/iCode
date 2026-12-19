@@ -153,6 +153,46 @@ internal class RuntimeToolsCoordinator(
         stateHolder.update { it.copy(runtimeTools = it.runtimeTools.copy(offerPending = false)) }
     }
 
+    /** Current runtime tools snapshot (installed inventory, measured downloads, active work). */
+    fun status(): RuntimeToolsState = stateHolder.current.runtimeTools
+
+    /**
+     * Installs and/or removes curated runtime tools through the single [installer] dpkg lock,
+     * shared by both Runtime Tools UI and assistant tools (Issue #62). Tools requiring an
+     * unaccepted third-party licence are refused with instructions to accept them in Runtime Tools.
+     */
+    suspend fun applyTools(install: List<String>, remove: List<String>): Result<String> {
+        val unknown = (install + remove).distinct().filter { RuntimeTools.byId(it) == null }
+        if (unknown.isNotEmpty()) {
+            return Result.failure(IllegalArgumentException("Unknown runtime tool id(s): ${unknown.joinToString()}. Available: ${RuntimeTools.all.joinToString { it.id }}"))
+        }
+        val inventory = installer.installed.value ?: run {
+            installer.refresh()
+            installer.installed.value
+        } ?: return Result.failure(IllegalStateException("Runtime inventory is unavailable; install the Linux runtime first"))
+        var chosen: Set<String> = RuntimeTools.all.filter { RuntimeToolRules.isInstalled(it, inventory) }.mapTo(linkedSetOf()) { it.id }
+        remove.forEach { id -> if (id in chosen) chosen = RuntimeToolRules.toggle(chosen, id) }
+        install.forEach { id -> chosen = RuntimeToolRules.withRequirements(chosen + id) }
+        val plan = RuntimeToolRules.plan(chosen, inventory)
+        if (plan.isEmpty) return Result.success("No runtime tool changes needed.")
+        val licensed = plan.install.filter { it.licence != null }
+        if (licensed.isNotEmpty()) {
+            val names = licensed.joinToString { it.name }
+            return Result.failure(IllegalArgumentException("$names require accepting their licence in ${RuntimeTools.PAGE}"))
+        }
+        return when (val outcome = installer.apply(plan, accepted = emptySet())) {
+            RuntimePackageInstaller.Outcome.Ready -> {
+                val summary = listOfNotNull(
+                    plan.install.takeIf { it.isNotEmpty() }?.let { "Installed ${it.joinToString { t -> t.name }}" },
+                    plan.remove.takeIf { it.isNotEmpty() }?.let { "Removed ${it.joinToString { t -> t.name }}" },
+                ).joinToString("; ")
+                Result.success("$summary.")
+            }
+            RuntimePackageInstaller.Outcome.Cancelled -> Result.failure(IllegalStateException("Runtime tool change was cancelled"))
+            is RuntimePackageInstaller.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
+        }
+    }
+
     /** An install waits for lists being read, which it needs; sizes stop once it begins ([RuntimeToolSizes]). */
     private fun apply(chosen: Set<String>, accepted: Set<String>) {
         scope.launch {
