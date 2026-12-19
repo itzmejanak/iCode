@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/itzmejanak/iCode/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/itzmejanak/iCode/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/itzmejanak/iCode/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/itzmejanak/iCode/compare/v0.5.0...v0.6.0
@@ -13,6 +14,19 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [0.8.0] - 2026-12-19
+
+### Added
+
+- Real-time Live Voice conversation mode with continuous hands-free listening, hardware echo cancellation, mid-sentence barge-in, and both OpenAI Realtime and universal streaming pipeline support (#67).
+- Full-screen Gemini Horizon live voice stage in Assistant and a box-free floating Living Light Orb with frosted Mute/End satellites, audio-aligned listening motion, and unlimited auto-scrolling captions over other apps.
+- Equal-client backend capability parity across UI and assistant tools, adding provider Test Connection, Use in Chat, model discovery, spoken-reply controls, and shared command execution (#62).
+
+### Fixed
+
+- Enforced strict mutual exclusion between speech playback and microphone listening so the assistant never hears its own spoken replies (#68).
+- Isolated live voice hearings from the chat composers so spoken live prompts never leak into the floating input box or send twice after closing live mode.
 
 ## [0.7.1] - 2026-12-17
 
