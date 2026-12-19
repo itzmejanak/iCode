@@ -62,7 +62,7 @@ data class PhoneOverlay(
             }
             val look = when {
                 voice.listening(VoiceFrom.Bubble) -> Look.Listening
-                voice.speaking -> Look.Speaking
+                voice.playbackActive -> Look.Speaking
                 turn?.onPhone == true -> Look.Acting
                 turn != null -> Look.Thinking
                 else -> Look.Idle

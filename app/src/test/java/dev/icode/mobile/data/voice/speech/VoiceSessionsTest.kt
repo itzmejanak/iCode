@@ -142,6 +142,22 @@ class VoiceSessionsTest {
         assertNull(voice.request)
     }
 
+    @Test
+    fun `active tracks the full session and hushAndWait waits until playback stops`() {
+        voice.hold = true
+        assertTrue(!sessions.active)
+        sessions.begin()
+        assertTrue("Session must report active immediately on begin (#68)", sessions.active)
+        sessions.say("Reading aloud.")
+        runBlocking { withTimeout(5_000) { voice.speaking.await() } }
+        val wasActive = runBlocking { withTimeout(5_000) { sessions.hushAndWait() } }
+        assertTrue("hushAndWait must report playback was active", wasActive)
+        assertTrue("Engine must already have stopped when hushAndWait returns (#68)", voice.stopped)
+        assertTrue("Session must be inactive after hushAndWait", !sessions.active)
+        val second = runBlocking { withTimeout(5_000) { sessions.hushAndWait() } }
+        assertTrue("Subsequent hushAndWait when idle must return false", !second)
+    }
+
     /** A voice that says what it is given, or holds on until it is stopped, or fails. */
     private class FakeVoice : VoiceEngine {
         val said = Collections.synchronizedList(mutableListOf<String>())

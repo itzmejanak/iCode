@@ -35,6 +35,10 @@ internal class VoiceSessions(
     private var sentences: Channel<String>? = null
     private var job: Job? = null
     private var session = 0L
+    private var activeSession = false
+
+    /** True from [begin] until the session ends or is hushed (covers engine startup and inter-sentence gaps, #68). */
+    val active: Boolean get() = synchronized(lock) { activeSession }
 
     /** A new session, with [provider] — null: the one that speaks; [reading]: the answer it reads on request, by its key. */
     fun begin(reading: String? = null, provider: String? = null) {
@@ -59,12 +63,28 @@ internal class VoiceSessions(
         synchronized(lock) { hushLocked() }
     }
 
+    /**
+     * Stops any active speech session and waits until its engine has released audio output (#68).
+     * Returns true when a session was active or still shutting down.
+     */
+    suspend fun hushAndWait(): Boolean {
+        val running = synchronized(lock) {
+            val current = job
+            val wasActive = activeSession || current?.isActive == true
+            hushLocked()
+            if (wasActive) current else null
+        }
+        running?.cancelAndJoin()
+        return running != null
+    }
+
     private fun beginLocked(reading: String?, provider: String?): Channel<String> {
         val previous = job
         hushLocked()
         val queue = Channel<String>(Channel.UNLIMITED)
         val id = ++session
         sentences = queue
+        activeSession = true
         began(reading)
         job = scope.launch {
             previous?.cancelAndJoin()
@@ -72,7 +92,12 @@ internal class VoiceSessions(
             try {
                 failure = speak(id, provider, queue)
             } finally {
-                synchronized(lock) { if (session == id) ended(failure) }
+                synchronized(lock) {
+                    if (session == id) {
+                        activeSession = false
+                        ended(failure)
+                    }
+                }
             }
         }
         return queue
@@ -93,6 +118,7 @@ internal class VoiceSessions(
     }
 
     private fun hushLocked() {
+        activeSession = false
         sentences?.close()
         sentences = null
         job?.cancel()

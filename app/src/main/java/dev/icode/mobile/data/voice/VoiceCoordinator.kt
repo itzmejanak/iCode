@@ -37,6 +37,8 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -72,8 +74,9 @@ internal class VoiceCoordinator(
 
     /** The assistant's providers' keys, read only: an OpenAI speech provider may use one (docs/voice-and-phone-control.md). */
     private val assistantKeys by lazy { SharedPreferencesAssistantProviderStore(app) }
+    private var listenRequest: Job? = null
     private val engines = SpeechEngines(app, scope, onLevel = { _level.value = it })
-    private val hearings = SpeechHearings(
+    private val hearings: SpeechHearings = SpeechHearings(
         scope,
         refusal = ::refusal,
         use = { id ->
@@ -92,10 +95,11 @@ internal class VoiceCoordinator(
             _level.value = 0f
             providers.heard(provider.id, failure)
         },
+        blocked = { sessions.active },
     )
 
     private val focus = VoiceFocus(app)
-    private val sessions = VoiceSessions(
+    private val sessions: VoiceSessions = VoiceSessions(
         scope,
         use = { id ->
             providers.connection(id, SpeechWay.Speaking).mapCatching { (provider, key) ->
@@ -104,14 +108,18 @@ internal class VoiceCoordinator(
                 VoiceUse(provider, engines.voiceOf(provider, key), request)
             }
         },
-        began = { key -> update { it.copy(reading = key) } },
+        began = { key ->
+            stopListening()
+            update { it.copy(reading = key, ttsActive = true) }
+        },
         playing = { playing ->
+            if (playing) stopListening()
             focus.hold(playing)
             update { it.copy(speaking = playing) }
         },
         ended = { failure ->
             focus.hold(false)
-            update { it.copy(speaking = false, reading = null) }
+            update { it.copy(speaking = false, ttsActive = false, reading = null) }
             failure?.let { words -> scope.launch { stateHolder.tell(VoiceNotices.notReadAloud(words)) } }
         },
     )
@@ -137,16 +145,10 @@ internal class VoiceCoordinator(
     fun handle(intent: VoiceIntent) {
         when (intent) {
             VoiceIntent.Refresh -> update { it.copy(microphone = microphone()) }
-            is VoiceIntent.Listen -> {
-                sessions.hush()
-                hearings.listen(intent.from)
-            }
+            is VoiceIntent.Listen -> startListening(intent.from, provider = null, interrupt = intent.interrupt)
             VoiceIntent.FinishListening -> hearings.finish()
-            VoiceIntent.CancelListening -> hearings.stop()
-            is SpeechIntent.Test -> {
-                sessions.hush()
-                hearings.listen(VoiceFrom.Test, intent.id)
-            }
+            VoiceIntent.CancelListening -> stopListening()
+            is SpeechIntent.Test -> startListening(VoiceFrom.Test, provider = intent.id, interrupt = true)
             is SpeechIntent.Hear -> sample(intent.id)
             is SpeechIntent.Choices -> choices(intent.id)
             is SpeechIntent -> providers.handle(intent)
@@ -189,8 +191,36 @@ internal class VoiceCoordinator(
         }
     }
 
+    /**
+     * Enforces mutual exclusion between TTS playback and STT listening (#68): non-interrupting
+     * requests (panel open / Talk resume) are ignored while TTS is active; explicit interrupts await
+     * full audio teardown plus a short acoustic settle before opening the microphone.
+     */
+    private fun startListening(from: VoiceFrom, provider: String?, interrupt: Boolean) {
+        val playbackActive = sessions.active || voice.playbackActive
+        if (!interrupt && playbackActive) return
+        listenRequest?.cancel()
+        listenRequest = null
+        if (!playbackActive) {
+            hearings.listen(from, provider)
+            return
+        }
+        listenRequest = scope.launch {
+            val wasActive = sessions.hushAndWait()
+            if (wasActive) delay(ACOUSTIC_TAIL_MILLIS)
+            if (!sessions.active && !voice.playbackActive) hearings.listen(from, provider)
+        }
+    }
+
+    private fun stopListening() {
+        listenRequest?.cancel()
+        listenRequest = null
+        hearings.stop()
+    }
+
     /** The sample, said by [provider] — null: the one that speaks. */
     private fun sample(provider: String?) {
+        stopListening()
         sessions.begin(provider = provider)
         sessions.say(SAMPLE)
         sessions.end()
@@ -200,14 +230,21 @@ internal class VoiceCoordinator(
     private fun read(key: String, text: String) {
         val sentences = SpokenText.ready(text, final = true).sentences
         if (sentences.isEmpty()) return
+        stopListening()
         sessions.begin(reading = key)
         sentences.forEach(sessions::say)
         sessions.end()
     }
 
     private fun cue(cue: VoiceCue) = when (cue) {
-        VoiceCue.Begin -> sessions.begin()
-        is VoiceCue.Say -> sessions.say(cue.text)
+        VoiceCue.Begin -> {
+            stopListening()
+            sessions.begin()
+        }
+        is VoiceCue.Say -> {
+            stopListening()
+            sessions.say(cue.text)
+        }
         VoiceCue.End -> sessions.end()
         VoiceCue.Hush -> sessions.hush()
     }
@@ -240,5 +277,7 @@ internal class VoiceCoordinator(
         val OLD_KEYS = listOf("listening", "listenModel", "speaking", "voice")
         const val SAMPLE = "Hello! This is how I read my answers aloud."
         const val MIC_WAIT_MILLIS = 1_500L
+        /** Lets residual speaker output fade before opening the microphone after an explicit interrupt (#68). */
+        const val ACOUSTIC_TAIL_MILLIS = 160L
     }
 }

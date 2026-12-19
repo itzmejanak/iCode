@@ -15,9 +15,11 @@ import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
+import dev.icode.mobile.domain.voice.SpokenReplies
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.screens.tools.sendable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -40,6 +42,8 @@ internal class PanelControl(
     private var ends: Int? = null
     private var turnChat: Pair<String?, String>? = null
     private var talkAfter: Int? = null
+    private var talkSawSpeech = false
+    private var talkResumeJob: Job? = null
 
     private val host = PanelHostBridge(service, gateway, presence, scope, show, ::close, ::open)
 
@@ -84,44 +88,29 @@ internal class PanelControl(
     }
 
     fun tap() {
-        if (overlay().look == Look.Speaking) return gateway.dispatch(VoiceIntent.Silence)
+        val voice = now()?.voice
+        if (overlay().look == Look.Speaking || voice?.playbackActive == true) return gateway.dispatch(VoiceIntent.Silence)
         open()
-        if (!presence.looking && !overlay().working && now()?.voice?.microphone == true) listen()
+        if (!presence.looking && !overlay().working && voice?.microphone == true) listen(interrupt = false)
     }
 
     fun back() {
-        if (presence.dismissSubView()) {
-            show()
-            return
-        }
-        close()
+        if (presence.dismissSubView()) show() else close()
     }
 
     fun close() {
         if (!presence.open) return
-        cancelListeningIfActive()
-        host.persistState()
-        presence.closed()
-        talkAfter = null
-        show()
+        cancelListeningIfActive(); host.persistState(); presence.closed(); clearTalkPending(); show()
     }
 
-    fun stop() {
-        presence.stopping()
-        gateway.dispatch(ICodeIntent.StopAssistant)
-    }
+    fun stop() { presence.stopping(); gateway.dispatch(ICodeIntent.StopAssistant) }
 
     private fun retry() {
         val state = now()?.assistant ?: return
         if (state.running) return
-        if (AssistantRules.unanswered(state) != null) {
-            gateway.dispatch(ICodeIntent.RetryAssistantMessage)
-            return
-        }
+        if (AssistantRules.unanswered(state) != null) return gateway.dispatch(ICodeIntent.RetryAssistantMessage)
         val lastUser = state.messages.lastOrNull { it is AssistantMessage.User } as? AssistantMessage.User ?: return
-        if (lastUser.text.isNotBlank()) {
-            gateway.dispatch(ICodeIntent.SendAssistantMessage(lastUser.text, aloud = true))
-        }
+        if (lastUser.text.isNotBlank()) gateway.dispatch(ICodeIntent.SendAssistantMessage(lastUser.text, aloud = true))
     }
 
     /**
@@ -173,23 +162,17 @@ internal class PanelControl(
         show()
     }
 
-    private fun openModel() {
-        cancelListeningIfActive()
-        presence.openModel()
-        show()
-    }
+    private fun openModel() { cancelListeningIfActive(); presence.openModel(); show() }
+    private fun openChats() { cancelListeningIfActive(); presence.openChats(); show() }
 
-    private fun openChats() {
-        cancelListeningIfActive()
-        presence.openChats()
-        show()
-    }
+    private fun listen() = listen(interrupt = true)
 
-    private fun listen() {
+    private fun listen(interrupt: Boolean) {
+        if (!interrupt && now()?.voice?.playbackActive == true) return
         presence.typing = false
         presence.addOpen = false
         if (!presence.open) open()
-        gateway.dispatch(VoiceIntent.Listen(VoiceFrom.Bubble))
+        gateway.dispatch(VoiceIntent.Listen(VoiceFrom.Bubble, interrupt = interrupt))
         show()
     }
 
@@ -202,8 +185,8 @@ internal class PanelControl(
 
     private fun talk() {
         presence.talk = !presence.talk
-        if (presence.talk) return listen()
-        talkAfter = null
+        if (presence.talk) return listen(interrupt = true)
+        clearTalkPending()
         cancelListeningIfActive()
     }
 
@@ -223,7 +206,10 @@ internal class PanelControl(
         presence.clearEditBanner()
         presence.typing = false
         presence.addOpen = false
-        if (presence.talk) talkAfter = state.ended?.number ?: 0
+        if (presence.talk) {
+            clearTalkPending()
+            talkAfter = state.ended?.number ?: 0
+        }
         host.persistState()
         show()
     }
@@ -252,13 +238,27 @@ internal class PanelControl(
 
     private fun talkOn(next: ICodeSnapshot) {
         val after = talkAfter ?: return
-        if (!presence.talk || !presence.open) return run { talkAfter = null }
+        if (!presence.talk || !presence.open) return clearTalkPending()
+        if (next.voice.playbackActive) {
+            talkSawSpeech = true
+            talkResumeJob?.cancel()
+            talkResumeJob = null
+            return
+        }
         val ended = (next.assistant.ended?.number ?: 0) > after && next.assistant.turn == null
-        if (ended && !next.voice.speaking && !next.voice.listening(VoiceFrom.Bubble)) {
-            talkAfter = null
-            listen()
+        if (!ended || next.voice.listening(VoiceFrom.Bubble) || talkResumeJob != null) return
+        val waitMs = if (talkSawSpeech || next.voice.spoken == SpokenReplies.Off) TALK_SETTLE_MILLIS else SPEECH_START_GRACE_MILLIS
+        talkResumeJob = scope.launch {
+            delay(waitMs)
+            talkResumeJob = null
+            val live = now() ?: return@launch
+            if (!presence.talk || !presence.open || live.voice.playbackActive || live.voice.listening(VoiceFrom.Bubble)) return@launch
+            clearTalkPending()
+            listen(interrupt = false)
         }
     }
+
+    private fun clearTalkPending() { talkAfter = null; talkSawSpeech = false; talkResumeJob?.cancel(); talkResumeJob = null }
 
     private fun reconcileRoutes(assistant: AssistantState) {
         if (!presence.nav.canPop && presence.renamingSessionId == null) return
@@ -278,5 +278,7 @@ internal class PanelControl(
 
     private companion object {
         const val GIVE_WAY_MILLIS = 250L
+        const val TALK_SETTLE_MILLIS = 200L
+        const val SPEECH_START_GRACE_MILLIS = 350L
     }
 }

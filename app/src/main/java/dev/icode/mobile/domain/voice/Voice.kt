@@ -48,6 +48,8 @@ data class VoiceState(
     val away: Boolean = false,
     val heard: Heard? = null,
     val speaking: Boolean = false,
+    /** True from when a speech-output session starts until it ends or is hushed (covers startup and gaps between sentences, #68). */
+    val ttsActive: Boolean = false,
     /** The answer read on request ([dev.icode.mobile.domain.VoiceIntent.Read]), by its key, while it is read. */
     val reading: String? = null,
     /** The speech providers (docs/voice-and-phone-control.md), Android's first. */
@@ -71,6 +73,9 @@ data class VoiceState(
 
     /** The provider that serves [way]. */
     fun chosen(way: SpeechWay): SpeechProvider = providers.firstOrNull { it.id == chosenId(way) } ?: SpeechProvider.Android
+
+    /** True whenever speech output is active, starting up, or pausing between sentences (#68). */
+    val playbackActive: Boolean get() = speaking || ttsActive || reading != null
 
     /** The microphone listens for [from]. */
     fun listening(from: VoiceFrom): Boolean = heard?.let { it.from == from && !it.final } == true

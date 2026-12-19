@@ -31,6 +31,7 @@ class SpeechHearingsTest {
     private val heard = MutableStateFlow<Heard?>(null)
     private val engine = FakeEngine()
     private var refusal: String? = null
+    private var blocked = false
     private var use: Result<SpeechUse> = Result.success(SpeechUse(SpeechProvider.Android, engine, SpeechRequest(language = "en-US")))
     private val endings = mutableListOf<Pair<String, String?>>()
     private val hearings = SpeechHearings(
@@ -39,6 +40,7 @@ class SpeechHearingsTest {
         use = { use },
         heard = { change -> synchronized(heard) { heard.value = change(heard.value) } },
         ended = { provider, failure -> synchronized(endings) { endings += provider.id to failure } },
+        blocked = { blocked },
     )
 
     @After
@@ -136,6 +138,15 @@ class SpeechHearingsTest {
         assertEquals(VoiceFrom.Chat, last?.from)
         assertEquals("new words", last?.text)
         assertTrue(heard.value?.text != "late words")
+    }
+
+    @Test
+    fun `blocked prevents starting the microphone while speech output is active`() {
+        blocked = true
+        hearings.listen(VoiceFrom.Bubble)
+        runBlocking { kotlinx.coroutines.delay(50) }
+        assertEquals("Engine must not start while TTS playback owns audio (#68)", 0, engine.calls)
+        assertNull("Blocked listen must not emit a spurious error", heard.value)
     }
 
     /** An engine the test speaks for. */

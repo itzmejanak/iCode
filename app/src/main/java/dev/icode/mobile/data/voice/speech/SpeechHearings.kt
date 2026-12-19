@@ -30,6 +30,8 @@ internal class SpeechHearings(
     private val heard: ((Heard?) -> Heard?) -> Unit,
     /** A hearing with this provider ended: why it failed, in its words; or, null, it heard. */
     private val ended: (SpeechProvider, String?) -> Unit = { _, _ -> },
+    /** True while TTS playback owns audio output: prevents opening the microphone while speaking (#68). */
+    private val blocked: () -> Boolean = { false },
 ) {
     private val lock = Any()
     private var hearing = 0L
@@ -38,6 +40,7 @@ internal class SpeechHearings(
 
     /** Listens for [from] with [provider] — null: the one in use. Whatever was heard before and not final goes. */
     fun listen(from: VoiceFrom, provider: String? = null) {
+        if (blocked()) return
         val id = synchronized(lock) {
             stopLocked()
             ++hearing
@@ -48,10 +51,12 @@ internal class SpeechHearings(
                 end(id, Heard(id, from, "", final = true, problem = it))
                 return@launch
             }
+            if (blocked()) return@launch
             val chosen = use(provider).getOrElse {
                 end(id, Heard(id, from, "", final = true, problem = it.message))
                 return@launch
             }
+            if (blocked()) return@launch
             val finish = CompletableDeferred<Unit>()
             synchronized(lock) {
                 if (hearing != id) return@launch

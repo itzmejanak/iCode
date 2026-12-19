@@ -10,8 +10,12 @@ sealed interface VoiceIntent : ICodeIntent {
     /** Whether the microphone may be used, read again: Android's prompt answered, or iCode back in front. */
     data object Refresh : VoiceIntent
 
-    /** The microphone tapped in [from]: listening starts, and what is heard goes back there. */
-    data class Listen(val from: VoiceFrom) : VoiceIntent
+    /**
+     * Listening requested from [from]. When [interrupt] is true (explicit user mic tap), active TTS
+     * is hushed and awaited before opening the microphone; when false (automatic open/resume), the
+     * request is ignored while speech output is active (#68).
+     */
+    data class Listen(val from: VoiceFrom, val interrupt: Boolean = true) : VoiceIntent
 
     /** Tapped again: the user is done talking, and what was heard is final. */
     data object FinishListening : VoiceIntent
