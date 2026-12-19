@@ -222,9 +222,9 @@ internal class PanelControl(
     }
 
     private fun heard(next: ICodeSnapshot) {
-        if (next.voice.live.active) return
         val heard = next.voice.heard?.takeIf { it.from == VoiceFrom.Bubble && it.final && it.id != heardId } ?: return
         heardId = heard.id
+        if (next.voice.live.active) return
         val words = heard.sent ?: return
         val said = listOf(presence.draft, words).filter(String::isNotBlank).joinToString(" ")
         if (!presence.typing && (next.assistant.turn == null || next.assistant.replying)) return send(said)

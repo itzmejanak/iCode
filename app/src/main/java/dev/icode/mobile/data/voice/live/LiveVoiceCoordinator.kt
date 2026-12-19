@@ -80,7 +80,7 @@ internal class LiveVoiceCoordinator(
             stopOneShotListening()
             hushSpeechAndWait()
 
-            val transport = buildTransport(from, requested)
+            val transport = buildTransport(requested)
             synchronized(lock) { activeTransport = transport }
             update { it.copy(transport = transport.kind, error = null) }
 
@@ -130,7 +130,7 @@ internal class LiveVoiceCoordinator(
         scope.launch { transport.interrupt() }
     }
 
-    private fun buildTransport(from: VoiceFrom, requested: LiveVoiceTransport?): LiveTransport {
+    private fun buildTransport(requested: LiveVoiceTransport?): LiveTransport {
         val realtimeConfig = resolveOpenAiRealtime()
         val useRealtime = when (requested) {
             LiveVoiceTransport.OpenAiRealtime -> realtimeConfig != null
@@ -152,8 +152,8 @@ internal class LiveVoiceCoordinator(
         }
         return PipelineLiveSession(
             snapshots = stateHolder.snapshot,
-            from = from,
-            startHearing = { startPipelineHearing(from) },
+            from = VoiceFrom.Live,
+            startHearing = { startPipelineHearing(VoiceFrom.Live) },
             stopHearing = stopOneShotListening,
             sendAssistant = sendAssistantMessage,
             stopAssistant = stopAssistant,

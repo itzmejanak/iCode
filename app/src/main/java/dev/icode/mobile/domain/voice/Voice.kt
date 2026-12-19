@@ -22,8 +22,8 @@ enum class SpokenReplies(val label: String, val description: String) {
     }
 }
 
-/** Where the microphone was tapped: the words heard go back there. Test: a speech provider's page, trying it. */
-enum class VoiceFrom { Bubble, Chat, Test }
+/** Where the microphone was tapped: the words heard go back there. Test: speech provider check; Live: continuous voice session. */
+enum class VoiceFrom { Bubble, Chat, Test, Live }
 
 /**
  * Words heard, as far as they have come; [final] once the user stopped talking, and then they are

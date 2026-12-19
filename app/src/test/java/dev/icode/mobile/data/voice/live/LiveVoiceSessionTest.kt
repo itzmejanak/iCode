@@ -186,7 +186,7 @@ class LiveVoiceSessionTest {
 
         val session = PipelineLiveSession(
             snapshots = stateHolder.snapshot,
-            from = VoiceFrom.Bubble,
+            from = VoiceFrom.Live,
             startHearing = {
                 val count = hearingStarts.incrementAndGet()
                 if (count == 2) secondListenStarted.complete(Unit)
@@ -220,7 +220,9 @@ class LiveVoiceSessionTest {
             withTimeout(5_000) {
                 while (hearingStarts.get() < 1) delay(10)
                 // Turn 1: user speaks -> assistant replies & speaks -> user barges in with AEC voice!
-                stateHolder.update { it.copy(voice = it.voice.copy(heard = Heard(1L, VoiceFrom.Bubble, "Explain Coroutines", final = true))) }
+                stateHolder.update { it.copy(voice = it.voice.copy(heard = Heard(1L, VoiceFrom.Live, "Explain Coroutines", final = true))) }
+                assertFalse("Live hearings must stay isolated from Bubble composer", stateHolder.current.voice.listening(VoiceFrom.Bubble))
+                assertFalse("Live hearings must stay isolated from Chat composer", stateHolder.current.voice.listening(VoiceFrom.Chat))
                 while (sentPrompts.isEmpty()) delay(10)
                 assertEquals("Explain Coroutines", sentPrompts.first())
 
@@ -245,7 +247,7 @@ class LiveVoiceSessionTest {
                 // Turn 2: complete normally without interruption.
                 stateHolder.update {
                     it.copy(
-                        voice = it.voice.copy(heard = Heard(2L, VoiceFrom.Bubble, "Keep it short", final = true)),
+                        voice = it.voice.copy(heard = Heard(2L, VoiceFrom.Live, "Keep it short", final = true)),
                     )
                 }
                 while (sentPrompts.size < 2) delay(10)
