@@ -2,29 +2,29 @@ package dev.icode.mobile.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.icode.mobile.BuildConfig
 import dev.icode.mobile.designsystem.IcodeBottomSheet
@@ -33,6 +33,7 @@ import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeTag
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
@@ -48,61 +49,82 @@ internal fun updateOfferColor(tone: UpdateOfferTone): Color = when (tone) {
     UpdateOfferTone.Ready -> IcodeColors.Green
 }
 
-/** Quiet update dot overlaid on a top-bar Settings gear icon (#76). */
+/**
+ * Unified 24 dp Upgrade Ring (`↑`) glyph shared across all 4 update states (#76):
+ * - Optional: crisp Blue outline ring + upward arrow
+ * - Required: Amber ring + subtle amber tint + upward arrow
+ * - Downloading: live Blue progress ring + same upward arrow
+ * - Ready: complete Green ring + soft green wash + same upward arrow
+ */
 @Composable
-internal fun UpdateIndicatorDot(tone: UpdateOfferTone, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .size(8.dp)
-            .clip(CircleShape)
-            .background(updateOfferColor(tone))
-            .border(1.5.dp, IcodeColors.Background, CircleShape),
-    )
-}
-
-/** Compact tappable update chip inside `HomeStatusBar` (VS Code status-bar idiom, #76). */
-@Composable
-internal fun UpdateStatusChip(offer: UpdateOffer, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun UpdateStateGlyph(offer: UpdateOffer, modifier: Modifier = Modifier) {
     val color = updateOfferColor(offer.tone)
-    Row(
-        modifier = modifier
-            .padding(end = IcodeSpacing.Space1)
-            .height(28.dp)
-            .clip(IcodeShapes.Pill)
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.34f), IcodeShapes.Pill)
-            .clickable(role = Role.Button, onClickLabel = offer.title, onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-        Text(
-            text = offer.chipLabel,
-            style = IcodeType.MonoSmall.copy(color = color, fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+    Box(modifier.size(IcodeSizes.IconXl), contentAlignment = Alignment.Center) {
+        if (offer.tone == UpdateOfferTone.Downloading) {
+            val fraction = offer.progress?.coerceIn(0f, 1f)
+            if (fraction != null) {
+                CircularProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxSize(),
+                    color = color,
+                    strokeWidth = 2.dp,
+                    trackColor = IcodeColors.Outline,
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                )
+            } else {
+                CircularProgressIndicator(
+                    modifier = Modifier.fillMaxSize(),
+                    color = color,
+                    strokeWidth = 2.dp,
+                    trackColor = IcodeColors.Outline,
+                    strokeCap = StrokeCap.Round,
+                )
+            }
+        } else {
+            val fill = when (offer.tone) {
+                UpdateOfferTone.Required -> color.copy(alpha = 0.15f)
+                UpdateOfferTone.Ready -> color.copy(alpha = 0.18f)
+                else -> Color.Transparent
+            }
+            val stroke = if (offer.tone == UpdateOfferTone.Ready) 2.1.dp else 1.85.dp
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(fill)
+                    .border(stroke, color, CircleShape),
+            )
+        }
+        Icon(
+            imageVector = Icons.Outlined.ArrowUpward,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(14.dp),
         )
     }
 }
 
-/** Compact pill badge used on `Settings › Application` when an update is waiting (#76). */
+/** Icon-only top-bar update action placed beside Settings on Home (#76). */
 @Composable
-internal fun UpdateBadgePill(offer: UpdateOffer, modifier: Modifier = Modifier) {
-    val color = updateOfferColor(offer.tone)
-    Box(
-        modifier
-            .clip(IcodeShapes.Pill)
-            .background(color.copy(alpha = 0.15f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+internal fun UpdateTopBarAction(offer: UpdateOffer, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.semantics { contentDescription = offer.title },
     ) {
-        Text(offer.badgeLabel, style = IcodeType.MonoSmall.copy(color = color, fontWeight = FontWeight.SemiBold), maxLines = 1)
+        UpdateStateGlyph(offer)
     }
 }
 
+/** Sharp native `3 dp` tag used on `Settings › Application` when an update is waiting (#76). */
+@Composable
+internal fun UpdateBadgePill(offer: UpdateOffer, modifier: Modifier = Modifier) {
+    IcodeTag(offer.badgeLabel, updateOfferColor(offer.tone), modifier = modifier)
+}
+
 /**
- * Non-blocking VS Code-style update sheet opened from the Home status-bar chip or gear indicator
- * (#76): lets the user download, track in Downloads, install, or dismiss without gating their work.
+ * Non-blocking update sheet opened from the Home top-bar update icon (#76): lets the user download,
+ * track in Downloads, install, or dismiss without gating their work.
  */
 @Composable
 internal fun UpdateOfferSheet(
@@ -112,7 +134,6 @@ internal fun UpdateOfferSheet(
     modifier: Modifier = Modifier,
 ) {
     val gateway = LocalICodeGateway.current
-    val toneColor = updateOfferColor(offer.tone)
     IcodeBottomSheet(
         title = offer.title,
         subtitle = "Current: ${BuildConfig.VERSION_NAME}",
@@ -120,10 +141,10 @@ internal fun UpdateOfferSheet(
         modifier = modifier,
         leading = {
             Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(toneColor.copy(alpha = 0.16f)),
+                Modifier.size(IcodeSizes.BadgeSm).clip(IcodeShapes.Small).background(IcodeColors.SurfaceElevated),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.SystemUpdate, contentDescription = null, tint = toneColor, modifier = Modifier.size(IcodeSizes.IconMd))
+                UpdateStateGlyph(offer)
             }
         },
     ) {

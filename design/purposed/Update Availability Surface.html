@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Issue #76 · App-Level Update Availability Surface (Design Options A, B, C)</title>
+<title>Issue #76 · Final Selected Design — Upgrade Ring (↑)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -15,49 +15,47 @@
     --page-sub: #64635f;
     --page-line: rgba(27, 27, 25, 0.10);
 
-    /* Exact IcodePalette.Dark semantic tokens */
+    --bg: #0A0D0B;
+    --surface: #121712;
+    --surface-el: #1B221B;
+    --outline: rgba(233, 239, 231, 0.12);
     --accent: #FF6B2C;
     --accent-rgb: 255, 107, 44;
-    --bg: #0A0D0B;
-    --surface: #131812;
-    --surface-elevated: #1C231B;
-    --outline: rgba(233, 239, 231, 0.12);
-    --text-primary: #E9EFE7;
-    --text-secondary: #9AA69A;
-    --text-muted: #5F6C60;
+    --on-accent: #0A0D0B;
     --blue: #58A6FF;
     --blue-rgb: 88, 166, 255;
-    --green: #43D9A3;
-    --green-rgb: 67, 217, 163;
+    --green: #3CD084;
+    --green-rgb: 60, 208, 132;
     --amber: #FFC24B;
     --amber-rgb: 255, 194, 75;
-    --error: #FF5449;
+    --text-primary: #E9EFE7;
+    --text-secondary: #9AA69A;
+    --text-muted: #667366;
   }
-
   [data-theme="amoled"] {
     --bg: #000000;
-    --surface: #0B0B0B;
-    --surface-elevated: #151915;
-    --outline: rgba(242, 246, 240, 0.15);
+    --surface: #0B0D0B;
+    --surface-el: #151915;
+    --outline: rgba(242, 246, 240, 0.14);
     --text-primary: #F2F6F0;
     --text-secondary: #AAB5A8;
     --text-muted: #768476;
   }
-
   [data-theme="light"] {
     --bg: #F5F7F3;
     --surface: #FFFFFF;
-    --surface-elevated: #EDF1EB;
-    --outline: rgba(23, 32, 24, 0.13);
+    --surface-el: #ECEFE9;
+    --outline: rgba(23, 32, 24, 0.14);
+    --on-accent: #FFFFFF;
+    --blue: #1D5BD6;
+    --blue-rgb: 29, 91, 214;
+    --green: #147D4E;
+    --green-rgb: 20, 125, 78;
+    --amber: #9A6400;
+    --amber-rgb: 154, 100, 0;
     --text-primary: #172018;
     --text-secondary: #425247;
     --text-muted: #647467;
-    --blue: #1D5BD6;
-    --blue-rgb: 29, 91, 214;
-    --green: #106B4B;
-    --green-rgb: 16, 107, 75;
-    --amber: #9A6400;
-    --amber-rgb: 154, 100, 0;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -66,25 +64,26 @@
     background: var(--page-bg); color: var(--page-ink); line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 1260px; margin: 0 auto; padding: 34px 24px 80px; }
+  .wrap { max-width: 1380px; margin: 0 auto; padding: 28px 22px 72px; }
 
-  header.hero { padding-bottom: 20px; border-bottom: 1px solid var(--page-line); margin-bottom: 22px; }
+  header.hero { padding-bottom: 16px; border-bottom: 1px solid var(--page-line); margin-bottom: 18px; }
   .eyebrow {
     font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.12em;
     text-transform: uppercase; color: #c84b18; font-weight: 600; margin-bottom: 8px;
-    display: inline-flex; align-items: center; gap: 8px;
+    display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
   }
   .tag-pill {
-    background: rgba(29, 91, 214, 0.12); color: #1D5BD6; padding: 2px 9px; border-radius: 99px;
+    background: rgba(16, 107, 75, 0.12); color: #106B4B; padding: 2px 9px; border-radius: 99px;
     font-size: 10px; letter-spacing: 0.08em;
   }
-  h1 { font-family: 'Chakra Petch', sans-serif; font-size: 29px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
-  .subtitle { color: var(--page-sub); font-size: 14px; max-width: 840px; margin-top: 8px; }
+  h1 { font-family: 'Chakra Petch', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .subtitle { color: var(--page-sub); font-size: 13.5px; max-width: 960px; margin-top: 6px; }
+  .subtitle code { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #c84b18; }
 
   .toolbar {
-    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
     background: var(--page-surface); border: 1px solid var(--page-line);
-    border-radius: 16px; padding: 12px 16px; margin-bottom: 26px;
+    border-radius: 14px; padding: 10px 16px; margin-bottom: 18px;
     position: sticky; top: 12px; z-index: 60; box-shadow: 0 8px 28px rgba(0,0,0,0.06);
   }
   .tb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -92,532 +91,463 @@
     font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; text-transform: uppercase;
     letter-spacing: 0.08em; color: var(--page-sub); margin-right: 4px;
   }
-  .tb-sep { width: 1px; height: 22px; background: var(--page-line); margin: 0 4px; }
-  .chip {
+  .chip-btn {
     border: 1px solid var(--page-line); background: transparent; color: var(--page-ink);
-    font-size: 12px; font-weight: 500; padding: 5.5px 11px; border-radius: 999px;
-    cursor: pointer; transition: all 0.15s ease;
+    font-size: 12px; font-weight: 500; padding: 5px 11px; border-radius: 999px;
+    cursor: pointer; transition: all 0.14s ease;
   }
-  .chip:hover { background: rgba(27,27,25,0.05); }
-  .chip.active { background: #1b1b19; color: #fff; border-color: #1b1b19; }
-  .chip.state-btn.active { background: #c84b18; border-color: #c84b18; color: #fff; }
-  .chip.screen-btn.active { background: #106B4B; border-color: #106B4B; color: #fff; }
+  .chip-btn:hover { background: rgba(27,27,25,0.05); }
+  .chip-btn.active { background: #1b1b19; color: #fff; border-color: #1b1b19; }
+  .chip-btn.state-btn.active { background: #c84b18; border-color: #c84b18; color: #fff; }
 
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: start; }
-  @media (max-width: 1120px) { .grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .states-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px;
+  }
+  @media (max-width: 900px) { .states-strip { grid-template-columns: repeat(2, 1fr); } }
+  .state-card {
+    background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 12px;
+    padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+    transition: border-color 0.14s ease;
+  }
+  .state-card:hover { border-color: rgba(255,107,44,0.45); }
+  .state-card.active { border-color: #c84b18; box-shadow: 0 4px 16px rgba(200,75,24,0.10); }
+  .icon-preview-box {
+    width: 44px; height: 44px; border-radius: 8px; background: var(--bg);
+    border: 1px solid var(--outline); display: grid; place-items: center; flex-shrink: 0;
+  }
+  .sc-title { font-family: 'Chakra Petch', sans-serif; font-size: 13.5px; font-weight: 700; }
+  .sc-desc { font-size: 11.5px; color: var(--page-sub); line-height: 1.35; }
+
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 1320px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
 
   .card {
     background: var(--page-surface); border: 1px solid var(--page-line);
-    border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
     box-shadow: 0 10px 30px rgba(0,0,0,0.04);
   }
-  .card.rec { border-color: rgba(255, 107, 44, 0.42); box-shadow: 0 12px 34px rgba(255, 107, 44, 0.07); }
-  .c-head { display: flex; flex-direction: column; gap: 6px; min-height: 116px; }
-  .c-badges { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .c-head { display: flex; flex-direction: column; gap: 4px; min-height: 82px; }
+  .c-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .badge {
     font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600;
-    padding: 2.5px 9px; border-radius: 99px; background: rgba(27,27,25,0.07); color: var(--page-ink);
+    padding: 2px 8px; border-radius: 4px; background: rgba(27,27,25,0.07); color: var(--page-ink);
   }
   .badge.accent { background: rgba(255,107,44,0.13); color: #c84b18; }
-  .badge.green { background: rgba(16,107,75,0.12); color: #106B4B; }
-  .c-title { font-family: 'Chakra Petch', sans-serif; font-size: 19px; font-weight: 700; }
-  .c-desc { font-size: 12.5px; color: var(--page-sub); line-height: 1.46; }
+  .c-title { font-family: 'Chakra Petch', sans-serif; font-size: 16.5px; font-weight: 700; }
+  .c-desc { font-size: 11.8px; color: var(--page-sub); line-height: 1.42; }
+  .c-desc code { font-family: 'IBM Plex Mono', monospace; font-size: 10.8px; color: #c84b18; }
 
-  /* Phone frame */
   .phone-wrap { display: flex; justify-content: center; }
   .phone {
-    width: 306px; height: 610px; border-radius: 36px;
+    width: 294px; height: 560px; border-radius: 30px;
     background: var(--bg); color: var(--text-primary);
-    border: 6px solid #1e201e;
-    box-shadow: 0 20px 50px rgba(0,0,0,0.22);
-    position: relative; overflow: hidden; user-select: none;
-    display: flex; flex-direction: column;
-  }
-  .status-bar {
-    height: 28px; padding: 7px 20px 0; display: flex; justify-content: space-between;
-    font-size: 10.5px; font-weight: 600; color: var(--text-secondary); flex-shrink: 0;
-  }
-  .topbar {
-    height: 46px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between;
-    border-bottom: 1px solid var(--outline); flex-shrink: 0;
-  }
-  .tb-title { font-family: 'Chakra Petch', sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
-  .tb-sub { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; color: var(--text-muted); }
-  .icon-btn {
-    width: 34px; height: 34px; border-radius: 50%; border: none; background: transparent;
-    color: var(--text-primary); display: grid; place-items: center; cursor: pointer; position: relative;
-  }
-  .icon-btn:hover { background: rgba(255,255,255,0.06); }
-  .dot {
-    position: absolute; top: 6px; right: 6px; width: 7.5px; height: 7.5px; border-radius: 50%;
-    border: 1.5px solid var(--bg); background: var(--upd-color);
+    border: 5px solid #1b1e1b; box-shadow: 0 18px 44px rgba(0,0,0,0.22);
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
   }
 
-  /* Update semantic tone by state */
-  .screen { --upd-color: var(--blue); --upd-rgb: var(--blue-rgb); flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
-  [data-state="required"] .screen { --upd-color: var(--amber); --upd-rgb: var(--amber-rgb); }
-  [data-state="downloading"] .screen { --upd-color: var(--blue); --upd-rgb: var(--blue-rgb); }
-  [data-state="ready"] .screen { --upd-color: var(--green); --upd-rgb: var(--green-rgb); }
+  .screen {
+    --upd: var(--blue); --upd-rgb: var(--blue-rgb);
+    flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative;
+  }
+  [data-state="required"] .screen { --upd: var(--amber); --upd-rgb: var(--amber-rgb); }
+  [data-state="downloading"] .screen { --upd: var(--blue); --upd-rgb: var(--blue-rgb); }
+  [data-state="ready"] .screen { --upd: var(--green); --upd-rgb: var(--green-rgb); }
 
   svg { stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  .topbar {
+    height: 50px; padding: 0 8px 0 14px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--outline); background: var(--bg); flex-shrink: 0;
+  }
+  .tb-title { font-family: 'Chakra Petch', sans-serif; font-size: 16px; font-weight: 700; }
+  .tb-sub { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text-muted); }
+  .tb-actions { display: flex; align-items: center; gap: 2px; }
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 50%; border: none; background: transparent;
+    color: var(--text-primary); display: grid; place-items: center; position: relative; cursor: pointer;
+  }
+
+  .upd-glyph { width: 24px; height: 24px; position: relative; display: grid; place-items: center; }
+  .upd-ring { position: absolute; inset: 0; width: 24px; height: 24px; transform: rotate(-90deg); }
+  .upd-inner { position: relative; z-index: 1; display: grid; place-items: center; }
 
   .body { flex: 1; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
   .sec-lbl {
     font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600;
     letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted);
-    padding: 8px 6px 3px;
+    padding: 6px 2px 2px;
   }
-  .link-row {
-    display: flex; align-items: center; gap: 10px; padding: 8px 6px;
-    font-size: 13px; font-weight: 500; color: var(--accent);
-  }
-  .ws-row {
-    display: flex; flex-direction: column; gap: 2px; padding: 9px 6px;
-    border-bottom: 1px solid var(--outline);
-  }
-  .ws-row strong { font-size: 13px; font-weight: 600; color: var(--text-primary); }
-  .ws-row span { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; color: var(--text-muted); }
+  .start-link { display: flex; align-items: center; gap: 10px; padding: 7px 2px; font-size: 13px; font-weight: 500; color: var(--accent); }
+  .ws-row { padding: 8px 2px; border-bottom: 1px solid var(--outline); }
+  .ws-row strong { display: block; font-size: 13px; font-weight: 600; }
+  .ws-row span { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text-muted); }
 
-  /* Settings list preview */
-  .set-row {
-    display: flex; align-items: center; gap: 10px; padding: 10px 10px; border-radius: 12px;
-    background: var(--surface); border: 1px solid var(--outline);
-  }
-  .set-row .txt { flex: 1; min-width: 0; }
-  .set-row .t { font-size: 12.8px; font-weight: 600; }
-  .set-row .s { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .set-pill {
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600;
-    padding: 2.5px 7px; border-radius: 99px;
-    background: rgba(var(--upd-rgb), 0.15); color: var(--upd-color);
-  }
-
-  /* Code editor preview (for Workspace screen mode) */
-  .code-area {
-    flex: 1; padding: 10px 12px; font-family: 'IBM Plex Mono', monospace; font-size: 11px;
-    line-height: 1.6; color: var(--text-secondary); overflow: hidden;
-  }
-  .code-ln { display: flex; gap: 10px; }
-  .code-ln em { color: var(--text-muted); font-style: normal; width: 16px; text-align: right; }
-  .kw { color: var(--accent); }
-  .fn { color: var(--blue); }
-  .str { color: var(--green); }
-
-  /* Home status bar (VS Code floor) */
   .floor {
-    height: 44px; background: var(--surface); border-top: 1px solid var(--outline);
+    height: 46px; background: var(--surface); border-top: 1px solid var(--outline);
     display: flex; align-items: center; padding-right: 4px; flex-shrink: 0;
   }
   .remote-box {
-    width: 44px; height: 100%; background: var(--accent); color: #fff;
-    display: grid; place-items: center; flex-shrink: 0;
+    width: 44px; height: 100%; background: var(--accent); color: var(--on-accent);
+    display: grid; place-items: center; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700;
   }
-  .floor-btn {
-    width: 38px; height: 38px; display: grid; place-items: center; color: var(--text-secondary);
-    position: relative; cursor: pointer;
-  }
+  .floor-btn { width: 38px; height: 38px; display: grid; place-items: center; color: var(--text-secondary); }
   .floor-spacer { flex: 1; }
-  .floor-chip {
-    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
-    border-radius: 99px; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 600;
-    background: rgba(var(--upd-rgb), 0.14); color: var(--upd-color);
-    border: 1px solid rgba(var(--upd-rgb), 0.34); cursor: pointer; margin-right: 4px;
-    transition: transform 0.12s ease;
-  }
-  .floor-chip:active { transform: scale(0.95); }
-  .floor-chip .mini-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--upd-color); }
 
-  /* Option B: Slim hairline inline strip under Home topbar */
-  .inline-strip {
-    margin: 10px 12px 2px; padding: 9px 11px; border-radius: 12px;
-    background: rgba(var(--upd-rgb), 0.10);
-    border: 1px solid rgba(var(--upd-rgb), 0.30);
-    display: flex; align-items: center; gap: 9px; position: relative; overflow: hidden;
+  .blurred { filter: blur(3.5px); opacity: 0.55; flex: 1; display: flex; flex-direction: column; }
+  .scrim {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.44);
+    display: flex; align-items: flex-end; z-index: 10;
   }
-  .strip-bar {
-    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-    background: rgba(var(--upd-rgb), 0.16); pointer-events: none; transition: width 0.3s ease;
-  }
-  [data-state="downloading"] .strip-bar { width: 62%; }
-  [data-state="ready"] .strip-bar { width: 100%; opacity: 0.55; }
-  .strip-ico { color: var(--upd-color); flex-shrink: 0; position: relative; z-index: 2; }
-  .strip-copy { flex: 1; min-width: 0; position: relative; z-index: 2; }
-  .strip-t { font-size: 12.2px; font-weight: 600; color: var(--text-primary); line-height: 1.25; }
-  .strip-s { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text-secondary); margin-top: 1px; }
-  .strip-act {
-    position: relative; z-index: 2; border: none; background: transparent;
-    font-size: 11.8px; font-weight: 700; color: var(--upd-color); cursor: pointer;
-    padding: 4px 6px; border-radius: 8px;
-  }
-  .strip-x {
-    position: relative; z-index: 2; border: none; background: transparent;
-    color: var(--text-muted); cursor: pointer; display: grid; place-items: center; padding: 2px;
-  }
-
-  /* Option A: Compact interactive bottom sheet */
-  .sheet-scrim {
-    position: absolute; inset: 0; background: rgba(0,0,0,0.48); z-index: 20;
-    display: flex; align-items: flex-end; opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
-  }
-  .sheet-scrim.open { opacity: 1; pointer-events: auto; }
   .sheet {
-    width: 100%; background: var(--surface-elevated); border-top: 1px solid var(--outline);
-    border-radius: 20px 20px 0 0; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 11px;
+    width: 100%; background: var(--surface); border-top: 1px solid var(--outline);
+    border-radius: 12px 12px 0 0; padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 12px;
   }
-  .sheet-handle { width: 32px; height: 3.5px; border-radius: 99px; background: var(--text-muted); opacity: 0.45; align-self: center; }
-  .sheet-row { display: flex; align-items: center; gap: 10px; }
-  .sheet-badge {
-    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
-    background: rgba(var(--upd-rgb), 0.16); color: var(--upd-color);
+  .sheet-handle { width: 32px; height: 3px; border-radius: 99px; background: var(--text-muted); opacity: 0.45; align-self: center; }
+  .sheet-head { display: flex; align-items: center; gap: 10px; }
+  .sheet-ico {
+    width: 32px; height: 32px; border-radius: 4px; display: grid; place-items: center; flex-shrink: 0;
+    background: var(--surface-el); color: var(--upd);
   }
-  .sheet-h { font-size: 14.5px; font-weight: 700; color: var(--text-primary); }
-  .sheet-p { font-size: 11.5px; color: var(--text-secondary); line-height: 1.4; }
-  .sheet-prog { height: 5px; border-radius: 99px; background: var(--outline); overflow: hidden; }
-  .sheet-prog span { display: block; height: 100%; width: 62%; background: var(--upd-color); border-radius: 99px; }
-  .sheet-btns { display: flex; gap: 8px; margin-top: 2px; }
-  .s-btn {
-    flex: 1; height: 38px; border-radius: 10px; border: 1px solid var(--outline);
-    background: transparent; color: var(--text-primary); font-size: 12px; font-weight: 600; cursor: pointer;
-  }
-  .s-btn.pri { background: var(--upd-color); border-color: transparent; color: #0a0d0b; }
-  [data-theme="light"] .s-btn.pri { color: #ffffff; }
+  .sheet-t { font-family: 'Chakra Petch', sans-serif; font-size: 15px; font-weight: 700; line-height: 1.2; }
+  .sheet-s { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+  .sheet-detail { font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
 
-  /* Option C: Unified Floating Hub (expanded in Workspace mode) */
-  .hub-panel {
-    position: absolute; right: 10px; bottom: 56px; width: 190px;
-    background: var(--surface-elevated); border: 1px solid var(--outline);
-    border-radius: 16px; padding: 10px; box-shadow: 0 14px 36px rgba(0,0,0,0.45);
-    display: flex; flex-direction: column; gap: 8px; z-index: 15;
+  .liquid-card {
+    position: relative; overflow: hidden; border-radius: 4px;
+    background: var(--surface-el); border: 1px solid var(--outline); padding: 11px 12px;
   }
-  .hub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .hub-tile {
-    height: 44px; border-radius: 10px; background: var(--surface); border: 1px solid var(--outline);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    font-size: 9px; color: var(--text-secondary);
+  .liquid-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 62%;
+    background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.09), rgba(var(--accent-rgb), 0.21));
+    border-right: 1.5px solid rgba(var(--accent-rgb), 0.42);
   }
-  .hub-upd {
-    display: flex; align-items: center; gap: 7px; padding: 7px 9px; border-radius: 10px;
-    background: rgba(var(--upd-rgb), 0.14); border: 1px solid rgba(var(--upd-rgb), 0.34);
-    color: var(--upd-color); font-size: 11px; font-weight: 600; cursor: pointer;
-  }
-  .hub-upd span { flex: 1; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; }
+  .liquid-txt { position: relative; z-index: 1; font-family: 'IBM Plex Mono', monospace; font-size: 10.8px; color: var(--text-secondary); }
 
-  .pros-cons {
-    background: rgba(27,27,25,0.03); border-radius: 12px; padding: 10px 12px;
-    font-size: 12px; color: var(--page-sub); line-height: 1.48;
+  .sheet-btns { display: flex; gap: 8px; }
+  .btn-sec, .btn-pri {
+    flex: 1; height: 34px; border-radius: 4px; font-family: 'Chakra Petch', sans-serif;
+    font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; cursor: pointer;
   }
-  .pros-cons strong { color: var(--page-ink); }
+  .btn-sec { background: var(--surface); border: 1px solid var(--outline); color: var(--text-primary); }
+  .btn-pri { background: var(--accent); border: none; color: var(--on-accent); text-transform: uppercase; }
+
+  .ws-split { flex: 1; display: flex; overflow: hidden; }
+  .rail {
+    width: 46px; background: var(--surface); border-right: 1px solid var(--outline);
+    display: flex; flex-direction: column; align-items: center; padding: 6px 0; gap: 4px;
+  }
+  .rail-item {
+    width: 38px; height: 38px; border-radius: 4px; display: grid; place-items: center;
+    color: var(--text-secondary); position: relative;
+  }
+  .rail-item.active { color: var(--text-primary); }
+  .rail-item.active::before {
+    content: ''; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 2px; background: var(--accent);
+  }
+  .rail-dot {
+    position: absolute; top: 7px; left: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--upd);
+  }
+  .tree { flex: 1; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text-secondary); }
+  .tree-item { display: flex; align-items: center; gap: 7px; padding: 3px 4px; }
+  .tree-item.sel { background: var(--surface-el); border-radius: 4px; color: var(--text-primary); }
+
+  .set-page { flex: 1; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .srow {
+    background: var(--surface); border: 1px solid var(--outline); border-radius: 4px;
+    padding: 10px; display: flex; align-items: center; gap: 10px;
+  }
+  .srow.hl { border-color: rgba(var(--upd-rgb), 0.42); }
+  .ibadge {
+    width: 30px; height: 30px; border-radius: 4px; background: var(--surface-el);
+    display: grid; place-items: center; color: var(--accent); flex-shrink: 0;
+  }
+  .srow .txt { flex: 1; min-width: 0; }
+  .srow .rt { font-size: 12.8px; font-weight: 600; line-height: 1.2; }
+  .srow .rs { font-size: 10.8px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .tag-chip {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600;
+    padding: 2.5px 6px; border-radius: 3px;
+    background: rgba(var(--upd-rgb), 0.16); color: var(--upd); flex-shrink: 0;
+  }
+  .chev { color: var(--text-secondary); display: grid; place-items: center; }
 </style>
 </head>
-<body data-theme="dark" data-state="available" data-screen="home">
+<body data-theme="dark" data-state="available">
 <div class="wrap">
   <header class="hero">
-    <div class="eyebrow">Issue #76 · Final Implemented Design <span class="tag-pill">OPTION A · IMPLEMENTED</span></div>
-    <h1>App-Level Update Availability Surface (Option A)</h1>
+    <div class="eyebrow">Issue #76 · Final Selected Design <span class="tag-pill">OPTION 1 · UPGRADE RING (↑) · IMPLEMENTED</span></div>
+    <h1>Top-Bar Upgrade Ring (↑) &amp; Native Update Sheet</h1>
     <p class="subtitle">
-      Backend update checks, <code>required</code> flag, Downloads progress, SHA-256 verification, and install flow already exist. Choose how update availability becomes visible on surfaces you already touch — always non-blocking, never gating your work.
+      Implemented in <code>UpdateOfferUi.kt</code>, <code>LauncherScreen.kt</code>, <code>WorkspaceExplorerScreen.kt</code>, and <code>SettingsRootScreen.kt</code>: one unified <code>24dp</code> Upgrade Ring (<code>↑</code>) across all 4 states beside Settings in <code>IcodeTopBar</code>, keeping <code>HomeStatusBar</code> uncluttered.
     </p>
   </header>
 
   <div class="toolbar">
     <div class="tb-group">
       <span class="tb-label">Update State</span>
-      <button class="chip state-btn active" data-state="available">Available (0.8.1)</button>
-      <button class="chip state-btn" data-state="required">Required (0.8.1)</button>
-      <button class="chip state-btn" data-state="downloading">Downloading (62%)</button>
-      <button class="chip state-btn" data-state="ready">Ready to Install</button>
+      <button class="chip-btn state-btn active" data-state="available">Available</button>
+      <button class="chip-btn state-btn" data-state="required">Required</button>
+      <button class="chip-btn state-btn" data-state="downloading">Downloading (62%)</button>
+      <button class="chip-btn state-btn" data-state="ready">Ready to Install</button>
     </div>
-    <div class="tb-sep"></div>
-    <div class="tb-group">
-      <span class="tb-label">Screen</span>
-      <button class="chip screen-btn active" data-screen="home">Home (Launcher)</button>
-      <button class="chip screen-btn" data-screen="workspace">Workspace (Editor)</button>
-      <button class="chip screen-btn" data-screen="settings">Settings Root</button>
-    </div>
-    <div class="tb-sep"></div>
     <div class="tb-group">
       <span class="tb-label">Theme</span>
-      <button class="chip theme-btn active" data-theme="dark">Dark</button>
-      <button class="chip theme-btn" data-theme="amoled">AMOLED</button>
-      <button class="chip theme-btn" data-theme="light">Light</button>
+      <button class="chip-btn theme-btn active" data-theme="dark">Dark</button>
+      <button class="chip-btn theme-btn" data-theme="amoled">AMOLED</button>
+      <button class="chip-btn theme-btn" data-theme="light">Light</button>
     </div>
   </div>
 
+  <div class="states-strip" id="icon-strip"></div>
+
   <div class="grid">
-    <!-- ==================== OPTION A ==================== -->
-    <section class="card rec">
-      <div class="c-head">
-        <div class="c-badges">
-          <span class="badge accent">Option A · Final Implemented</span>
-          <span class="badge green">Zero Layout Shift</span>
-        </div>
-        <div class="c-title">Status-Bar Chip + Gear Dot + Sheet</div>
-        <p class="c-desc">Pure VS Code idiom: a quiet dot on the <strong>Settings gear</strong>, a compact tappable chip in <code>HomeStatusBar</code> (<code>↑ 0.8.1</code> / <code>62%</code> / <code>Install</code>), and a badge on <strong>Settings › About</strong>. Tapping opens a clean compact sheet with Download / Install / Dismiss.</p>
-      </div>
-
-      <div class="phone-wrap">
-        <div class="phone">
-          <div class="status-bar"><span>12:52</span><span>5G · 82%</span></div>
-          <div class="screen" id="opt-a"></div>
-        </div>
-      </div>
-
-      <div class="pros-cons">
-        <strong>Why it fits iCode:</strong> Zero extra banners pushing Home or Editor content down. Mirrors VS Code's status bar + gear badge directly, works identically for optional (blue) and required (amber) updates, and gives a clear 1-tap sheet without digging into Settings › About.
-      </div>
-    </section>
-
-    <!-- ==================== OPTION B ==================== -->
     <section class="card">
       <div class="c-head">
-        <div class="c-badges">
-          <span class="badge">Option B</span>
-          <span class="badge">Immediate on Home</span>
-        </div>
-        <div class="c-title">Home Slim Inline Strip + Gear Dot</div>
-        <p class="c-desc">A single hairline-bordered inline strip at the top of <strong>Home</strong> (with liquid fill while downloading and inline <code>Update</code> / <code>Install</code> + dismiss <code>×</code>), plus a quiet dot on the Settings gear &amp; About row. Never intrudes inside Editor/Terminal.</p>
+        <div class="c-badges"><span class="badge accent">Surface 1</span><span class="badge">LauncherScreen</span></div>
+        <div class="c-title">Home: Top-Bar Upgrade Ring</div>
+        <p class="c-desc">Icon-only <code>UpdateTopBarAction</code> right beside Settings gear. Zero text; clean bottom status bar.</p>
       </div>
-
-      <div class="phone-wrap">
-        <div class="phone">
-          <div class="status-bar"><span>12:52</span><span>5G · 82%</span></div>
-          <div class="screen" id="opt-b"></div>
-        </div>
-      </div>
-
-      <div class="pros-cons">
-        <strong>Trade-off:</strong> Impossible to miss on Home and uses iCode's liquid-card fill language while downloading, though it takes ~52 dp at the top of the Home list until dismissed (stays calm &amp; non-blocking for required updates).
-      </div>
+      <div class="phone-wrap"><div class="phone"><div class="screen" id="p-home"></div></div></div>
     </section>
 
-    <!-- ==================== OPTION C ==================== -->
     <section class="card">
       <div class="c-head">
-        <div class="c-badges">
-          <span class="badge">Option C</span>
-          <span class="badge">Workspace-Reachable</span>
-        </div>
-        <div class="c-title">Status Chip + Unified Hub Row + About</div>
-        <p class="c-desc">Combines Option A's <code>HomeStatusBar</code> chip &amp; Settings › About badge with a compact <code>Update · 0.8.1</code> utility row inside the <strong>Unified Floating Hub</strong> while working in a workspace — so you also see it if you stay inside a workspace all day.</p>
+        <div class="c-badges"><span class="badge accent">Surface 2</span><span class="badge">UpdateOfferSheet</span></div>
+        <div class="c-title">Non-Gating Update Sheet</div>
+        <p class="c-desc">Same <code>UpdateStateGlyph</code> in a native <code>4dp</code> icon square + <code>IcodeLiquidCard</code> while downloading.</p>
       </div>
+      <div class="phone-wrap"><div class="phone"><div class="screen" id="p-sheet"></div></div></div>
+    </section>
 
-      <div class="phone-wrap">
-        <div class="phone">
-          <div class="status-bar"><span>12:52</span><span>5G · 82%</span></div>
-          <div class="screen" id="opt-c"></div>
-        </div>
+    <section class="card">
+      <div class="c-head">
+        <div class="c-badges"><span class="badge accent">Surface 3</span><span class="badge">WorkspaceExplorer</span></div>
+        <div class="c-title">Workspace: Rail Settings Dot</div>
+        <p class="c-desc">Quiet tone dot on the bottom-left Settings icon in <code>ActivityRail</code>.</p>
       </div>
+      <div class="phone-wrap"><div class="phone"><div class="screen" id="p-ws"></div></div></div>
+    </section>
 
-      <div class="pros-cons">
-        <strong>Trade-off:</strong> Covers long workspace sessions where you never return to Home, without adding any banner over your code. Slightly more touchpoints (Home status bar + Unified Hub + Settings › About).
+    <section class="card">
+      <div class="c-head">
+        <div class="c-badges"><span class="badge accent">Surface 4</span><span class="badge">SettingsRootScreen</span></div>
+        <div class="c-title">Settings: Application Tag</div>
+        <p class="c-desc">Standing <code>3dp</code> <code>IcodeTag</code> + dynamic update title on <code>Application</code>.</p>
       </div>
+      <div class="phone-wrap"><div class="phone"><div class="screen" id="p-settings"></div></div></div>
     </section>
   </div>
 </div>
 
 <script>
   let state = 'available';
-  let screen = 'home';
-  let sheetOpenA = false;
+  const UP_ARROW = '<svg style="width:13px;height:13px;stroke-width:2.2" viewBox="0 0 24 24"><path d="M12 18V6m0 0-5 5m5-5 5 5"/></svg>';
 
   const COPY = {
-    available:   { chip: '↑ 0.8.1', stripTitle: 'iCode 0.8.1 available', stripSub: 'Tap to download in background', act: 'Update', pill: '0.8.1', sheetTitle: 'iCode 0.8.1 is available', sheetSub: 'Download in the background and install whenever you are ready.', pri: 'Download', sec: 'Later', dismissible: true },
-    required:    { chip: 'Update · 0.8.1', stripTitle: 'Update required · 0.8.1', stripSub: 'This build is below the supported minimum', act: 'Update', pill: 'REQUIRED', sheetTitle: 'Update required (0.8.1)', sheetSub: 'Your current build is below the minimum supported version. You can keep working and update when ready.', pri: 'Download now', sec: 'Not now', dismissible: false },
-    downloading: { chip: '62%', stripTitle: 'Downloading iCode 0.8.1…', stripSub: '18.4 / 29.6 MB · verifying SHA-256 next', act: 'View', pill: '62%', sheetTitle: 'Downloading iCode 0.8.1', sheetSub: 'Downloading in the background. You can track it in Downloads.', pri: 'Open Downloads', sec: 'Hide', dismissible: false },
-    ready:       { chip: 'Install', stripTitle: 'iCode 0.8.1 ready to install', stripSub: 'Verified SHA-256 · tap to restart & install', act: 'Install', pill: 'INSTALL', sheetTitle: 'iCode 0.8.1 is ready', sheetSub: 'Package verified. Tap Install to update and restart iCode.', pri: 'Install update', sec: 'Later', dismissible: false }
+    available: {
+      label: 'Available',
+      iconDesc: 'Blue outline ring + ↑',
+      badge: '0.8.1',
+      title: 'iCode 0.8.1 is available',
+      detail: 'Download in the background and install whenever you are ready.',
+      pri: 'Download',
+      sec: 'Dismiss',
+    },
+    required: {
+      label: 'Required',
+      iconDesc: 'Amber ring + subtle tint + ↑',
+      badge: 'REQUIRED',
+      title: 'Update required (0.8.1)',
+      detail: 'This build is below the minimum supported version. Keep working and update whenever you are ready.',
+      pri: 'Download now',
+      sec: 'Not now',
+    },
+    downloading: {
+      label: 'Downloading (62%)',
+      iconDesc: 'Live Blue progress ring + ↑',
+      badge: '62%',
+      title: 'Downloading iCode 0.8.1',
+      detail: '18.4 / 29.6 MB · SHA-256 verification runs automatically.',
+      pri: 'Open Downloads',
+      sec: 'Hide',
+    },
+    ready: {
+      label: 'Ready to Install',
+      iconDesc: 'Complete Green ring + wash + ↑',
+      badge: 'INSTALL',
+      title: 'iCode 0.8.1 is ready',
+      detail: 'Verified SHA-256 package is ready. Tap Install to update and restart iCode.',
+      pri: 'Install update',
+      sec: 'Later',
+    },
   };
 
   const ICO = {
     gear: '<svg style="width:19px;height:19px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>',
-    upd: '<svg style="width:17px;height:17px" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 20h14"/></svg>',
     term: '<svg style="width:17px;height:17px" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
     chat: '<svg style="width:17px;height:17px" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
     dl: '<svg style="width:17px;height:17px" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     bell: '<svg style="width:17px;height:17px" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
-    x: '<svg style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
-    back: '<svg style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6 6m-6-6 6-6"/></svg>'
+    folder: '<svg style="width:16px;height:16px" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    search: '<svg style="width:17px;height:17px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    git: '<svg style="width:17px;height:17px" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M8.5 6H14a4 4 0 0 1 4 4v5.5"/></svg>',
+    back: '<svg style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6 6m-6-6 6-6"/></svg>',
+    chev: '<svg style="width:16px;height:16px" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+    info: '<svg style="width:16px;height:16px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+    palette: '<svg style="width:16px;height:16px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>',
+    code: '<svg style="width:16px;height:16px" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+    spark: '<svg style="width:16px;height:16px" viewBox="0 0 24 24"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>',
+    store: '<svg style="width:16px;height:16px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>',
   };
 
-  function homeBody(extraTop = '') {
-    return `${extraTop}
-      <div class="body">
-        <div class="sec-lbl">Start</div>
-        <div class="link-row">Import…</div>
-        <div class="link-row">Clone Repository…</div>
-        <div class="link-row">Workspaces</div>
-        <div class="sec-lbl">Recent</div>
-        <div class="ws-row"><strong>iCode</strong><span>~/workspaces/iCode · main</span></div>
-        <div class="ws-row"><strong>icode-web</strong><span>~/workspaces/icode-web · main</span></div>
-        <div class="ws-row"><strong>api-sandbox</strong><span>~/workspaces/api-sandbox · dev</span></div>
-      </div>`;
+  function unifiedGlyph(s) {
+    const r = 10;
+    const circ = 2 * Math.PI * r;
+    const color = s === 'required' ? 'var(--amber)' : s === 'ready' ? 'var(--green)' : 'var(--blue)';
+    const fill =
+      s === 'required' ? 'rgba(var(--amber-rgb),0.15)' :
+      s === 'ready' ? 'rgba(var(--green-rgb),0.18)' :
+      'none';
+
+    const ringSvg = s === 'downloading'
+      ? `<svg class="upd-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="${r}" stroke="var(--outline)" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="${r}" stroke="${color}" stroke-width="2" fill="none" stroke-dasharray="${circ}" stroke-dashoffset="${circ * 0.38}" stroke-linecap="round"/></svg>`
+      : `<svg class="upd-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="${r}" stroke="${color}" stroke-width="${s === 'ready' ? 2.1 : 1.85}" fill="${fill}"/></svg>`;
+
+    return `<div class="upd-glyph" style="color:${color}">${ringSvg}<div class="upd-inner">${UP_ARROW}</div></div>`;
   }
 
-  function floorBar(showChip, onClickAttr = '') {
-    const c = COPY[state];
+  function homeInner(c) {
     return `
+      <div class="topbar">
+        <div class="tb-title">iCode</div>
+        <div class="tb-actions">
+          <button class="icon-btn" title="${c.title}">${unifiedGlyph(state)}</button>
+          <button class="icon-btn" title="Settings">${ICO.gear}</button>
+        </div>
+      </div>
+      <div class="body">
+        <div class="sec-lbl">Start</div>
+        <div class="start-link">${ICO.folder} Import…</div>
+        <div class="start-link">${ICO.git} Clone Repository…</div>
+        <div class="start-link">${ICO.folder} Workspaces</div>
+        <div class="sec-lbl" style="margin-top:8px">Recent</div>
+        <div class="ws-row"><strong>iCode</strong><span>/workspace/iCode · main</span></div>
+        <div class="ws-row"><strong>icode-web</strong><span>/workspace/icode-web · main</span></div>
+        <div class="ws-row"><strong>api-sandbox</strong><span>/workspace/api-sandbox · dev</span></div>
+      </div>
       <div class="floor">
-        <div class="remote-box" style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700">&gt;_</div>
+        <div class="remote-box">&gt;_</div>
         <div class="floor-btn">${ICO.term}</div>
         <div class="floor-btn">${ICO.chat}</div>
         <div class="floor-btn">${ICO.dl}</div>
         <div class="floor-spacer"></div>
-        ${showChip ? `<button class="floor-chip" ${onClickAttr}><span class="mini-dot"></span>${c.chip}</button>` : ''}
         <div class="floor-btn">${ICO.bell}</div>
-      </div>`;
-  }
-
-  function workspaceView(withHubRow = false, withGearDot = true) {
-    const c = COPY[state];
-    return `
-      <div class="topbar">
-        <div><div class="tb-title" style="font-size:14.5px">LiveVoiceArcDome.kt</div><div class="tb-sub">iCode · main</div></div>
-        <button class="icon-btn" title="Settings">${ICO.gear}${withGearDot ? '<span class="dot"></span>' : ''}</button>
-      </div>
-      <div class="code-area">
-        <div class="code-ln"><em>12</em><span><span class="kw">fun</span> <span class="fn">LiveVoiceArcDome</span>(</span></div>
-        <div class="code-ln"><em>13</em><span>  live: LiveVoiceState,</span></div>
-        <div class="code-ln"><em>14</em><span>  onOpenChat: () -&gt; Unit,</span></div>
-        <div class="code-ln"><em>15</em><span>) {</span></div>
-        <div class="code-ln"><em>16</em><span>  <span class="kw">val</span> level <span class="kw">by</span> gateway.voiceLevel</span></div>
-        <div class="code-ln"><em>17</em><span>  <span class="kw">val</span> micLive = voice.listening(</span></div>
-        <div class="code-ln"><em>18</em><span>    VoiceFrom.Live</span></div>
-        <div class="code-ln"><em>19</em><span>  )</span></div>
-        <div class="code-ln"><em>20</em><span>  <span class="fn">LiveCaptionPill</span>(whisper)</span></div>
-        <div class="code-ln"><em>21</em><span>  <span class="fn">LivingLightOrbCanvas</span>(...)</span></div>
-        <div class="code-ln"><em>22</em><span>}</span></div>
-      </div>
-      ${withHubRow ? `
-        <div class="hub-panel">
-          <div class="hub-grid">
-            <div class="hub-tile">Files</div><div class="hub-tile">Search</div><div class="hub-tile">Git</div>
-            <div class="hub-tile">Term</div><div class="hub-tile">Chat</div><div class="hub-tile">Run</div>
-          </div>
-          <div class="hub-upd">${ICO.upd}<span>${c.chip}</span></div>
-        </div>` : ''}`;
-  }
-
-  function settingsView() {
-    const c = COPY[state];
-    return `
-      <div class="topbar">
-        <div style="display:flex;align-items:center;gap:8px">${ICO.back}<div class="tb-title">Settings</div></div>
-      </div>
-      <div class="body" style="gap:8px">
-        <div class="sec-lbl">Appearance &amp; editing</div>
-        <div class="set-row"><div class="txt"><div class="t">Appearance</div><div class="s">Theme, accent, UI text scale</div></div></div>
-        <div class="set-row"><div class="txt"><div class="t">Editor</div><div class="s">Font size, tabs, word wrap</div></div></div>
-        <div class="sec-lbl">Assistant &amp; code</div>
-        <div class="set-row"><div class="txt"><div class="t">Assistant</div><div class="s">Providers, voice, phone control</div></div></div>
-        <div class="sec-lbl">System</div>
-        <div class="set-row"><div class="txt"><div class="t">Runtime</div><div class="s">Ubuntu 24.04 · healthy</div></div></div>
-        <div class="set-row" style="border-color:rgba(var(--upd-rgb),0.45)">
-          <div class="txt"><div class="t">About</div><div class="s" style="color:var(--upd-color)">${c.stripTitle}</div></div>
-          <span class="set-pill">${c.pill}</span>
-        </div>
-      </div>`;
-  }
-
-  function sheetHtml() {
-    const c = COPY[state];
-    return `
-      <div class="sheet-scrim ${sheetOpenA ? 'open' : ''}" id="a-scrim">
-        <div class="sheet" onclick="event.stopPropagation()">
-          <div class="sheet-handle"></div>
-          <div class="sheet-row">
-            <div class="sheet-badge">${ICO.upd}</div>
-            <div><div class="sheet-h">${c.sheetTitle}</div><div class="tb-sub">Current: 0.8.0 · Stable</div></div>
-          </div>
-          <div class="sheet-p">${c.sheetSub}</div>
-          ${state === 'downloading' ? '<div class="sheet-prog"><span></span></div>' : ''}
-          <div class="sheet-btns">
-            <button class="s-btn" onclick="toggleSheetA(false)">${c.sec}</button>
-            <button class="s-btn pri" onclick="toggleSheetA(false)">${c.pri}</button>
-          </div>
-        </div>
       </div>`;
   }
 
   function render() {
     const c = COPY[state];
-    // Option A
-    const a = document.getElementById('opt-a');
-    if (screen === 'home') {
-      a.innerHTML = `
-        <div class="topbar">
-          <div class="tb-title">iCode</div>
-          <button class="icon-btn" onclick="toggleSheetA(true)" title="Settings (update available)">${ICO.gear}<span class="dot"></span></button>
-        </div>
-        ${homeBody()}
-        ${floorBar(true, 'onclick="toggleSheetA(true)"')}
-        ${sheetHtml()}`;
-    } else if (screen === 'workspace') {
-      a.innerHTML = workspaceView(false, true) + sheetHtml();
-    } else {
-      a.innerHTML = settingsView();
-    }
-    const scrim = document.getElementById('a-scrim');
-    if (scrim) scrim.addEventListener('click', () => toggleSheetA(false));
 
-    // Option B
-    const b = document.getElementById('opt-b');
-    if (screen === 'home') {
-      const strip = `
-        <div class="inline-strip">
-          <div class="strip-bar"></div>
-          <span class="strip-ico">${ICO.upd}</span>
-          <div class="strip-copy"><div class="strip-t">${c.stripTitle}</div><div class="strip-s">${c.stripSub}</div></div>
-          <button class="strip-act">${c.act}</button>
-          ${c.dismissible ? `<button class="strip-x" title="Dismiss">${ICO.x}</button>` : ''}
-        </div>`;
-      b.innerHTML = `
-        <div class="topbar">
-          <div class="tb-title">iCode</div>
-          <button class="icon-btn">${ICO.gear}<span class="dot"></span></button>
+    document.getElementById('icon-strip').innerHTML = ['available', 'required', 'downloading', 'ready'].map(s => `
+      <div class="state-card ${s === state ? 'active' : ''}" onclick="setState('${s}')">
+        <div class="icon-preview-box">${unifiedGlyph(s)}</div>
+        <div>
+          <div class="sc-title">${COPY[s].label}</div>
+          <div class="sc-desc">${COPY[s].iconDesc}</div>
         </div>
-        ${homeBody(strip)}
-        ${floorBar(false)}`;
-    } else if (screen === 'workspace') {
-      b.innerHTML = workspaceView(false, true);
-    } else {
-      b.innerHTML = settingsView();
-    }
+      </div>`).join('');
 
-    // Option C
-    const oc = document.getElementById('opt-c');
-    if (screen === 'home') {
-      oc.innerHTML = `
-        <div class="topbar">
-          <div class="tb-title">iCode</div>
-          <button class="icon-btn">${ICO.gear}<span class="dot"></span></button>
+    document.getElementById('p-home').innerHTML = homeInner(c);
+
+    const bodyBlock = state === 'downloading'
+      ? `<div class="liquid-card"><div class="liquid-fill"></div><div class="liquid-txt">${c.detail}</div></div>`
+      : `<div class="sheet-detail">${c.detail}</div>`;
+
+    document.getElementById('p-sheet').innerHTML = `
+      <div class="blurred">${homeInner(c)}</div>
+      <div class="scrim">
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head">
+            <div class="sheet-ico">${unifiedGlyph(state)}</div>
+            <div>
+              <div class="sheet-t">${c.title}</div>
+              <div class="sheet-s">Current: 0.8.0</div>
+            </div>
+          </div>
+          ${bodyBlock}
+          <div class="sheet-btns">
+            <button class="btn-sec">${c.sec}</button>
+            <button class="btn-pri">${c.pri}</button>
+          </div>
         </div>
-        ${homeBody()}
-        ${floorBar(true)}`;
-    } else if (screen === 'workspace') {
-      oc.innerHTML = workspaceView(true, false);
-    } else {
-      oc.innerHTML = settingsView();
-    }
+      </div>`;
+
+    document.getElementById('p-ws').innerHTML = `
+      <div class="topbar">
+        <div><div class="tb-title" style="font-size:15px">iCode</div><div class="tb-sub">/workspace/iCode</div></div>
+        <div class="icon-btn" style="font-size:19px">+</div>
+      </div>
+      <div class="ws-split">
+        <div class="rail">
+          <div class="rail-item active">${ICO.folder}</div>
+          <div class="rail-item" style="color:var(--accent)">${ICO.term}</div>
+          <div class="rail-item">${ICO.search}</div>
+          <div class="rail-item">${ICO.git}</div>
+          <div class="rail-item">${ICO.chat}</div>
+          <div style="flex:1"></div>
+          <div class="rail-item" title="Settings, ${c.title}">${ICO.gear}<span class="rail-dot"></span></div>
+        </div>
+        <div class="tree">
+          <div class="sec-lbl" style="padding:0 0 4px">Workspace Explorer</div>
+          <div class="tree-item">${ICO.folder} app/</div>
+          <div class="tree-item" style="padding-left:14px">${ICO.folder} src/main/</div>
+          <div class="tree-item sel" style="padding-left:22px">UpdateOfferUi.kt</div>
+          <div class="tree-item" style="padding-left:22px">AgentRulesScreen.kt</div>
+          <div class="tree-item" style="padding-left:22px">LauncherScreen.kt</div>
+          <div class="tree-item">${ICO.folder} design/purposed/</div>
+          <div class="tree-item">${ICO.folder} tools/</div>
+          <div class="tree-item">build.gradle.kts</div>
+        </div>
+      </div>`;
+
+    document.getElementById('p-settings').innerHTML = `
+      <div class="topbar">
+        <div style="display:flex;align-items:center;gap:8px">${ICO.back}<div class="tb-title">Settings</div></div>
+        <div class="icon-btn">${ICO.search}</div>
+      </div>
+      <div class="set-page">
+        <div class="sec-lbl">Appearance &amp; editing</div>
+        <div class="srow"><div class="ibadge">${ICO.palette}</div><div class="txt"><div class="rt">Appearance</div><div class="rs">Theme and its variants, accent</div></div><span class="chev">${ICO.chev}</span></div>
+        <div class="srow"><div class="ibadge">${ICO.code}</div><div class="txt"><div class="rt">Editor</div><div class="rs">Font, indentation, keys, autosave</div></div><span class="chev">${ICO.chev}</span></div>
+        <div class="sec-lbl">Assistant &amp; code</div>
+        <div class="srow"><div class="ibadge">${ICO.spark}</div><div class="txt"><div class="rt">Assistant</div><div class="rs">Providers, voice, phone control, rules</div></div><span class="chev">${ICO.chev}</span></div>
+        <div class="sec-lbl">System</div>
+        <div class="srow"><div class="ibadge">${ICO.store}</div><div class="txt"><div class="rt">Runtime</div><div class="rs">Ubuntu environment, health, repair</div></div><span class="chev">${ICO.chev}</span></div>
+        <div class="srow hl">
+          <div class="ibadge">${ICO.info}</div>
+          <div class="txt">
+            <div class="rt">Application</div>
+            <div class="rs" style="color:var(--upd)">${c.title}</div>
+          </div>
+          <span class="tag-chip">${c.badge}</span>
+          <span class="chev">${ICO.chev}</span>
+        </div>
+      </div>`;
   }
 
-  window.toggleSheetA = (open) => { sheetOpenA = open; render(); };
-
-  document.querySelectorAll('.state-btn').forEach(btn => btn.addEventListener('click', () => {
-    state = btn.dataset.state;
+  window.setState = (next) => {
+    state = next;
     document.body.dataset.state = state;
-    document.querySelectorAll('.state-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.state-btn').forEach(x => x.classList.toggle('active', x.dataset.state === state));
     render();
-  }));
-  document.querySelectorAll('.screen-btn').forEach(btn => btn.addEventListener('click', () => {
-    screen = btn.dataset.screen;
-    document.body.dataset.screen = screen;
-    sheetOpenA = false;
-    document.querySelectorAll('.screen-btn').forEach(b => b.classList.toggle('active', b === btn));
-    render();
-  }));
-  document.querySelectorAll('.theme-btn').forEach(btn => btn.addEventListener('click', () => {
-    document.body.dataset.theme = btn.dataset.theme;
-    document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b === btn));
+  };
+
+  document.querySelectorAll('.state-btn').forEach(b => b.addEventListener('click', () => setState(b.dataset.state)));
+  document.querySelectorAll('.theme-btn').forEach(b => b.addEventListener('click', () => {
+    document.body.dataset.theme = b.dataset.theme;
+    document.querySelectorAll('.theme-btn').forEach(x => x.classList.toggle('active', x === b));
   }));
 
   render();

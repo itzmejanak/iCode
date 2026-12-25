@@ -22,7 +22,7 @@ class UpdateSurfaceRulesTest {
         val initial = UpdateSurfaceRules.visible(WebState(update = available))
         assertNotNull(initial)
         assertEquals(UpdateOfferTone.Optional, initial!!.tone)
-        assertEquals("↑ 0.8.1", initial.chipLabel)
+        assertEquals("0.8.1", initial.badgeLabel)
         assertTrue(initial.dismissible)
 
         val dismissed = WebState(update = available, dismissedUpdateVersion = "0.8.1")
@@ -42,7 +42,6 @@ class UpdateSurfaceRulesTest {
         assertNotNull(offer)
         assertEquals(UpdateOfferTone.Required, offer!!.tone)
         assertEquals("REQUIRED", offer.badgeLabel)
-        assertEquals("Update · 0.9.0", offer.chipLabel)
         assertFalse(offer.dismissible)
     }
 
@@ -52,14 +51,15 @@ class UpdateSurfaceRulesTest {
         val dlOffer = UpdateSurfaceRules.visible(WebState(update = downloading, dismissedUpdateVersion = "0.8.1"))
         assertNotNull(dlOffer)
         assertEquals(UpdateOfferTone.Downloading, dlOffer!!.tone)
-        assertEquals("62%", dlOffer.chipLabel)
+        assertEquals("62%", dlOffer.badgeLabel)
+        assertEquals(0.62f, dlOffer.progress!!, 0.001f)
         assertEquals("Open Downloads", dlOffer.primaryLabel)
 
         val ready = UpdateCheck.ReadyToInstall("0.8.1", "/tmp/0.8.1.apk", "https://example.invalid/a.apk", "abc", required = false)
         val readyOffer = UpdateSurfaceRules.visible(WebState(update = ready, dismissedUpdateVersion = "0.8.1"))
         assertNotNull(readyOffer)
         assertEquals(UpdateOfferTone.Ready, readyOffer!!.tone)
-        assertEquals("Install", readyOffer.chipLabel)
+        assertEquals("INSTALL", readyOffer.badgeLabel)
         assertEquals("Install update", readyOffer.primaryLabel)
     }
 }
