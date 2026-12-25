@@ -24,6 +24,8 @@ data class PhoneAccess(
      * a second icon whose tap turns phone control off. iCode's bubble replaces it; the user removes it.
      */
     val systemButton: Boolean = false,
+    /** Human-readable name of the last third-party app operated in the active/latest turn (#75). */
+    val lastAppLabel: String? = null,
 ) {
     val shizukuReady: Boolean get() = shizuku == ShizukuState.Ready
 }

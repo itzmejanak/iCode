@@ -38,26 +38,27 @@ internal class AndroidPhoneControl(
     private val own: String,
     private val stage: PhoneActionStage = PhoneActionStage(),
     batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
+    private val onLastAppChanged: (String?) -> Unit = {},
 ) : PhoneControl {
     private val gestures = PhoneGestures(shizuku)
     private val nodeActions = PhoneNodeActions(gestures)
     private val input = PhoneInput(gestures, shizuku)
     private val batch = PhoneActionBatch(own, gestures, nodeActions, input, stage, batchCapacity)
     private val lock = Mutex()
-
-    /** The latest screen as read, with its elements' nodes. */
     @Volatile private var lastRead: PhoneTree.Read? = null
     @Volatile private var turnApp: String? = null
-    /** Uptime when the previous action finished settling: skips duplicate settles when nothing changed since. */
     @Volatile private var lastSettledAt: Long = 0L
     private var reads = 0
 
     override val on: Boolean get() = PhoneService.current.value != null
     override val latest: PhoneScreen? get() = lastRead?.screen
     override val lastApp: String? get() = turnApp
-    override fun resetTurnApp() { turnApp = null }
+    override fun resetTurnApp() { if (turnApp != null) { turnApp = null; onLastAppChanged(null) } }
     override fun openPackage(packageName: String): Boolean = launcher.openPackage(packageName)
-    private fun recordApp(pkg: String?) { pkg?.takeIf { it.isNotBlank() && it != own && it != SYSTEM_UI }?.let { turnApp = it } }
+    private fun recordApp(pkg: String?) {
+        val clean = pkg?.takeIf { it.isNotBlank() && it != own && it != SYSTEM_UI && !launcher.isHomePackage(it) } ?: return
+        if (turnApp != clean) { turnApp = clean; onLastAppChanged(clean) }
+    }
     override fun label(packageName: String): String = launcher.label(packageName)
     override fun appNamed(name: String): Pair<String, String>? =
         (PhonePlaces.app(name, launcher.apps()) as? PhonePlaces.Found.One)?.value?.let { it.label to it.packageName }
@@ -159,10 +160,7 @@ internal class AndroidPhoneControl(
         stage.beforeTap(PhonePoint(x.toFloat(), y.toFloat()), bounds = null, holdMillis = if (hold) PhoneGestures.HOLD_MILLIS else 0L)
         val started = SystemClock.uptimeMillis()
         if (!gestures.tap(service, x, y, hold = hold, doubleTap = doubleTap)) throw PhoneException(REFUSED)
-        lastSettledAt = PhoneSettler.settle(
-            started,
-            profile = if (lastRead?.screen?.web == true) PhoneSettler.Profile.Navigation else PhoneSettler.Profile.Action,
-        )
+        lastSettledAt = PhoneSettler.settle(started, if (lastRead?.screen?.web == true) PhoneSettler.Profile.Navigation else PhoneSettler.Profile.Action)
         return when {
             doubleTap -> "Double-tapped ($x, $y)"
             hold -> "Held ($x, $y)"

@@ -170,13 +170,9 @@ private fun Panel(view: PanelView, actions: PanelActions) {
 
                 if (hasChat) {
                     FloatingChatBody(
-                        state = state,
-                        voice = voice,
-                        mcpQuestion = view.snapshot.mcp.question,
-                        rows = rows,
-                        lookingWhileWorking = lookingWhileWorking,
-                        presence = presence,
-                        actions = actions,
+                        state = state, voice = voice, mcpQuestion = view.snapshot.mcp.question,
+                        lastAppLabel = view.snapshot.phone.lastAppLabel, rows = rows,
+                        lookingWhileWorking = lookingWhileWorking, presence = presence, actions = actions,
                         modifier = Modifier.weight(1f, fill = false).heightIn(max = maxChatHeight),
                     )
                 }

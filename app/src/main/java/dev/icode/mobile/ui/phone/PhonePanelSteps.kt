@@ -208,13 +208,14 @@ internal fun CollapsibleStepsPill(
     }
 }
 
-/** State 15: Couldn't finish explanation + Show me the app / Try again pill buttons. */
+/** State 15: Couldn't finish explanation + Show target app (or Open in iCode) / Try again pill buttons. */
 @Composable
-internal fun CouldntFinishBlock(message: String, actions: PanelActions) {
+internal fun CouldntFinishBlock(message: String, lastAppLabel: String?, actions: PanelActions) {
+    val openLabel = if (lastAppLabel.isNullOrBlank()) "Open in iCode" else "Show $lastAppLabel"
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text = humanizePhoneText(message), style = floatingText(16f, lineHeightRatio = 1.5f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedPillButton("Show me the app", Modifier.weight(1f), height = 46.dp, fontSizeSp = 15f, onClick = actions.showApp)
+            OutlinedPillButton(openLabel, Modifier.weight(1f), height = 46.dp, fontSizeSp = 15f, onClick = actions.showApp)
             Box(
                 modifier = Modifier
                     .weight(1f)

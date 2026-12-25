@@ -1,6 +1,8 @@
 package dev.icode.mobile.ui.phone
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import dev.icode.mobile.data.notify.NotificationLink
 import dev.icode.mobile.data.phone.PhoneCapture
@@ -57,10 +59,7 @@ internal class PanelHostBridge(
         prefs.edit().putString(KEY_SAVED, presence.savedState().encode()).apply()
     }
 
-    fun openIn(place: BackgroundPlace) {
-        close()
-        service.startActivity(NotificationLink.intent(service, NotificationLink.Work(place)))
-    }
+    fun openIn(place: BackgroundPlace) = startMainActivity(NotificationLink.intent(service, NotificationLink.Work(place)))
 
     fun openFileInEditor(location: String) {
         gateway.dispatch(ICodeIntent.OpenFile(location))
@@ -72,9 +71,25 @@ internal class PanelHostBridge(
         openIn(BackgroundPlace.DiffView)
     }
 
-    fun openTerminalSession(sessionId: String) {
+    fun openTerminalSession(sessionId: String) = startMainActivity(NotificationLink.intent(service, NotificationLink.Session(sessionId)))
+
+    /**
+     * Launches iCode's [MainActivity] BEFORE closing the overlay window so the still-visible
+     * overlay preserves Android 14+ background-activity-launch eligibility across OEMs.
+     */
+    private fun startMainActivity(intent: Intent) {
+        val launched = runCatching { service.startActivity(intent) }.isSuccess
+        if (!launched) {
+            runCatching {
+                PendingIntent.getActivity(
+                    service,
+                    0,
+                    intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ).send()
+            }
+        }
         close()
-        service.startActivity(NotificationLink.intent(service, NotificationLink.Session(sessionId)))
     }
 
     /** Queued bubble voice action waiting on [SystemPermission.Microphone]. */

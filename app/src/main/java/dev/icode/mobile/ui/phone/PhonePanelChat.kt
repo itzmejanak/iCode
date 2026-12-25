@@ -42,6 +42,7 @@ internal fun FloatingChatBody(
     state: AssistantState,
     voice: VoiceState,
     mcpQuestion: McpQuestion?,
+    lastAppLabel: String?,
     rows: List<AssistantEntry>,
     lookingWhileWorking: Boolean,
     presence: PhonePresence,
@@ -98,7 +99,7 @@ internal fun FloatingChatBody(
                     item(key = "floating_failure") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (needsHeaderAtEnd) AssistantHeader(waiting = false)
-                            CouldntFinishBlock(message, actions)
+                            CouldntFinishBlock(message, lastAppLabel, actions)
                         }
                     }
                 }

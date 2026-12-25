@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.core.content.edit
+import dev.icode.mobile.data.notify.NotificationLink
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.BackgroundPlace
 import dev.icode.mobile.domain.notices.PhoneNotices
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.PhoneIntent
@@ -34,7 +36,17 @@ internal class PhoneCoordinator(
     private val app = context.applicationContext
     private val shizuku = ShizukuShell(app)
     private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-    val control: PhoneControl = AndroidPhoneControl(PhoneLauncher(app), shizuku, app.packageName, batchCapacity = batchCapacity)
+    private val launcher = PhoneLauncher(app)
+    val control: PhoneControl = AndroidPhoneControl(
+        launcher = launcher,
+        shizuku = shizuku,
+        own = app.packageName,
+        batchCapacity = batchCapacity,
+        onLastAppChanged = { pkg ->
+            val label = pkg?.let(launcher::label)
+            stateHolder.update { it.copy(phone = it.phone.copy(lastAppLabel = label)) }
+        },
+    )
 
     /** iCode's service as Android's list of enabled services names it. */
     private val component = ComponentName(app, PhoneService::class.java).flattenToString()
@@ -82,7 +94,11 @@ internal class PhoneCoordinator(
     }
 
     private fun showLastApp() {
-        val pkg = control.lastApp ?: return
+        val pkg = control.lastApp
+        if (pkg == null) {
+            runCatching { app.startActivity(NotificationLink.intent(app, NotificationLink.Work(BackgroundPlace.Assistant))) }
+            return
+        }
         val front = PhoneService.current.value?.rootInActiveWindow?.packageName?.toString()
         if (front == pkg) return
         if (!control.openPackage(pkg)) {
@@ -92,7 +108,13 @@ internal class PhoneCoordinator(
 
     private fun refresh() = scope.launch(Dispatchers.IO) {
         val service = PhoneService.current.value != null
-        val access = PhoneAccess(service = service, shizuku = shizuku.state(), bubble = service && preferences.getBoolean(BUBBLE, true), systemButton = onSystemButton())
+        val access = PhoneAccess(
+            service = service,
+            shizuku = shizuku.state(),
+            bubble = service && preferences.getBoolean(BUBBLE, true),
+            systemButton = onSystemButton(),
+            lastAppLabel = control.lastApp?.let(control::label),
+        )
         stateHolder.update { it.copy(phone = access) }
     }
 

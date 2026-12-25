@@ -20,6 +20,17 @@ internal class PhoneLauncher(private val context: Context) {
     @Volatile private var cachedApps: List<PhonePlaces.App>? = null
     @Volatile private var cachedAtMillis: Long = 0L
     private val labels = ConcurrentHashMap<String, String>()
+    @Volatile private var homePackages: Set<String>? = null
+
+    /** True when [packageName] is a home launcher app (not a target app to reopen via "Show app"). */
+    fun isHomePackage(packageName: String): Boolean {
+        val known = homePackages ?: runCatching {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            context.packageManager.queryIntentActivities(home, 0)
+                .mapTo(HashSet()) { it.activityInfo.packageName }
+        }.getOrDefault(emptySet()).also { homePackages = it }
+        return packageName in known
+    }
 
     /** The apps the launcher lists, by their names; cached briefly with miss-triggered refresh. */
     fun apps(forceRefresh: Boolean = false): List<PhonePlaces.App> {

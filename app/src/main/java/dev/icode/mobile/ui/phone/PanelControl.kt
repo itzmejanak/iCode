@@ -116,8 +116,12 @@ internal class PanelControl(
     private fun dismissPermission() { host.clearPendingMic(); presence.permissionPrompt = null; show() }
 
     private fun showApp() {
-        close()
+        if (now()?.phone?.lastAppLabel == null) {
+            host.openIn(BackgroundPlace.Assistant)
+            return
+        }
         gateway.dispatch(PhoneIntent.ShowLastApp)
+        close()
     }
 
     fun stop() { presence.stopping(); gateway.dispatch(ICodeIntent.StopAssistant) }
