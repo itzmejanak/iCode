@@ -64,7 +64,7 @@ internal fun FloatingChatBody(
         is AssistantEntry.Steps -> lastVisible.steps.any { it.status == AssistantStepStatus.Running || it.status == AssistantStepStatus.Asking }
         else -> false
     }
-    val hasLiveText = state.runningHere && !state.turn?.live?.text.isNullOrBlank()
+    val hasLiveText = state.runningHere && rows.any { it.key == AssistantRules.LIVE_ANSWER }
     val showThinking = state.runningHere && !lookingWhileWorking && !hasPendingAsk && !hasActiveStep && !hasLiveText
     val lastAnswerIndex = remember(visible) { visible.indexOfLast { it is AssistantEntry.Answer } }
     val needsHeaderAtEnd = lastVisible == null || lastVisible is AssistantEntry.Said

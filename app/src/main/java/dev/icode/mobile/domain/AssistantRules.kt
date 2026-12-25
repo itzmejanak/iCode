@@ -284,8 +284,8 @@ object AssistantRules {
 
     private const val PDF = "application/pdf"
     private val UNSHOWN_CHANGES = setOf(GitStatusCodes.UNTRACKED, GitStatusCodes.DELETED, GitStatusCodes.CONFLICTED)
-    private const val LIVE_REASONING = "live-reasoning"
-    private const val LIVE_ANSWER = "live-answer"
+    const val LIVE_REASONING = "live-reasoning"
+    const val LIVE_ANSWER = "live-answer"
     private const val OPENROUTER_HOST = "openrouter.ai"
     private const val OPENROUTER_HINT = "Choose the OpenRouter type for OpenRouter: only it shows the models' reasoning"
 

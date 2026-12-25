@@ -27,7 +27,12 @@ interface ICodeGateway {
     val voiceLevel: StateFlow<Float>
         get() = ZERO_VOICE_LEVEL
 
+    /** Live streaming delta of the active assistant turn, kept off [snapshot] to avoid per-token UI storms. */
+    val assistantLive: StateFlow<AssistantLiveState>
+        get() = EMPTY_ASSISTANT_LIVE
+
     fun dispatch(intent: ICodeIntent)
 }
 
 private val ZERO_VOICE_LEVEL: StateFlow<Float> = MutableStateFlow(0f)
+private val EMPTY_ASSISTANT_LIVE: StateFlow<AssistantLiveState> = MutableStateFlow(AssistantLiveState())

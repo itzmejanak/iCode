@@ -488,10 +488,13 @@ class AssistantCoordinatorTest {
         }
         coordinator.handle(ICodeIntent.SendAssistantMessage("What does a.kt do?"))
         runBlocking { withTimeout(5_000) { shown.await() } }
-        assertEquals(AssistantLive("Check a.kt.", "It sta"), state().turn?.live)
+        // Streaming text is published beside the snapshot, never inside it: a token must not rebuild the app's state.
+        assertEquals(AssistantLive("Check a.kt.", "It sta"), stateHolder.assistantLive.value.live)
+        assertNull(state().turn?.live)
         go.complete(Unit)
         val after = runBlocking { withTimeout(5_000) { recorded.await() } }
         assertNull(after.turn?.live)
+        assertNull(stateHolder.assistantLive.value.live)
         assertEquals(AssistantMessage.Reply("It starts the app.", reasoning = "Check a.kt."), after.messages.last())
         until { state().turn == null }
     }

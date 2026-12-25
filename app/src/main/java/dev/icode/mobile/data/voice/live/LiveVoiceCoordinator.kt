@@ -152,6 +152,7 @@ internal class LiveVoiceCoordinator(
         }
         return PipelineLiveSession(
             snapshots = stateHolder.snapshot,
+            assistantLive = stateHolder.assistantLive,
             from = VoiceFrom.Live,
             startHearing = { startPipelineHearing(VoiceFrom.Live) },
             stopHearing = stopOneShotListening,

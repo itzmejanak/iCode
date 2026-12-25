@@ -36,7 +36,7 @@ import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
-import dev.icode.mobile.domain.AssistantStepRules
+import dev.icode.mobile.domain.ChatFeedRules
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
@@ -70,8 +70,9 @@ fun AssistantScreen(actions: NavigationActions) {
     // Inside the workspace its chats, again when the workspace changes under the page; outside it, the chats in none.
     LaunchedEffect(snapshot.activeWorkspaceLocation, actions.inWorkspace) { gateway.dispatch(ICodeIntent.OpenAssistant(actions.inWorkspace)) }
     var sheet by rememberSaveable { mutableStateOf<AssistantSheet?>(null) }
-    // The chat's rows, each run of steps one: drawn, and opened in a sheet by key, at a step of a run.
-    val rows = remember(state) { AssistantStepRules.rows(AssistantRules.entries(state)) }
+    // The chat's rows, each run of steps one: opened in a sheet by key, at a step of a run. The same cached rows
+    // the list draws (without the reply being written, which streams separately and opens nothing).
+    val rows = remember(state) { ChatFeedRules.rows(state) }
     var entryKey by rememberSaveable(state.workspace, state.session) { mutableStateOf<String?>(null) }
     var stepKey by rememberSaveable(state.workspace, state.session) { mutableStateOf<String?>(null) }
     val entry = rows.firstOrNull { it.key == entryKey }
@@ -139,7 +140,6 @@ fun AssistantScreen(actions: NavigationActions) {
                 !state.opened -> Box(Modifier.weight(1f)) { IcodeWatermark(Modifier.align(Alignment.Center)) }
                 else -> AssistantChatView(
                     state,
-                    rows,
                     Modifier.weight(1f),
                     onSuggestion = { draft = it },
                     onOpen = { row, step ->

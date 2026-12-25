@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.voice.live
 
 import dev.icode.mobile.data.voice.speech.SpeechMicrophone
+import dev.icode.mobile.domain.AssistantLiveState
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.voice.LiveVoicePhase
@@ -30,6 +31,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 internal class PipelineLiveSession(
     private val snapshots: StateFlow<ICodeSnapshot>,
+    /** Streaming text arrives here, off [snapshots], so a token never rebuilds the whole app state. */
+    private val assistantLive: StateFlow<AssistantLiveState>,
     private val from: VoiceFrom,
     private val startHearing: () -> Unit,
     private val stopHearing: () -> Unit,
@@ -142,13 +145,17 @@ internal class PipelineLiveSession(
         var bargeInJob: Job? = null
         var interrupted = false
 
-        val observer = launch {
-            snapshots.collect { snap ->
-                val liveText = snap.assistant.turn?.live?.text.orEmpty()
+        val liveObserver = launch {
+            assistantLive.collect { liveState ->
+                val liveText = liveState.live?.text.orEmpty()
                 if (liveText.isNotBlank() && liveText != lastLive) {
                     lastLive = liveText
                     events.onAssistantTranscript(liveText, final = false)
                 }
+            }
+        }
+        val observer = launch {
+            snapshots.collect { snap ->
                 if (snap.voice.playbackActive && !sawPlayback) {
                     sawPlayback = true
                     events.onPhase(LiveVoicePhase.Speaking)
@@ -178,6 +185,7 @@ internal class PipelineLiveSession(
             }
         } finally {
             bargeInJob?.cancel()
+            liveObserver.cancel()
             observer.cancel()
         }
 

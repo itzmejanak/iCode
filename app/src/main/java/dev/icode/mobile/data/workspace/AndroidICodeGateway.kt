@@ -189,7 +189,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     override val languageCompletions get() = languages.completions
     override val languageHighlights get() = languages.highlights
     override val voiceLevel get() = voice.level
-
+    override val assistantLive get() = stateHolder.assistantLive
     init {
         notices.start(scope) { listOfNotNull(terminals.ledger.takePrevious(), interruptedTransfer) }
         phone.start(); policy.start(); voice.start(); languages.start(); web.start()

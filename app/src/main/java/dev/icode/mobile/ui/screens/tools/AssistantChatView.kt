@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTone
@@ -44,59 +48,78 @@ import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.ChatFeedRules
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalWorkspacePreferences
 import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
+import dev.icode.mobile.ui.chat.FollowTail
+import dev.icode.mobile.ui.chat.LoadEarlierButton
+import dev.icode.mobile.ui.chat.rememberChatFeed
 import kotlinx.coroutines.launch
 
 /**
- * The chat: what was said and done — [rows], each run of steps one — pinched larger or smaller with
+ * The chat: what was said and done — its feed, each run of steps one row — pinched larger or smaller with
  * two fingers as the editor is; then what the turn is doing and what it waits on ([AssistantAsking]). A row with
  * more behind it [onOpen]s it in a sheet, at a step for the question's details; a long press on one
  * that offers actions [onHold]s it, for its actions' sheet. A chat with nothing
  * in it yet is the home screen's: the logo, and what to ask.
+ *
+ * The feed is derived off the main thread and windowed to its newest rows ([rememberChatFeed]); the
+ * reply being written comes from the gateway's own stream, so a streamed token redraws this list
+ * alone, once per frame at most — never the screen around it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AssistantChatView(
     state: AssistantState,
-    rows: List<AssistantEntry>,
     modifier: Modifier,
     onSuggestion: (String) -> Unit,
     onOpen: (row: String, step: String?) -> Unit,
     onHold: (row: String) -> Unit,
 ) {
     val gateway = LocalICodeGateway.current
+    val liveState = gateway.assistantLive.collectAsStateWithLifecycle()
+    val following = rememberSaveable(state.workspace, state.session) { mutableStateOf(true) }
+    val windowLimit = rememberSaveable(state.workspace, state.session) { mutableIntStateOf(ChatFeedRules.INITIAL_WINDOW) }
+    val feed by rememberChatFeed(state, liveState, windowLimit, nearEnd = { following.value })
+    val rows = feed.rows
     Column(modifier) {
         if (rows.isEmpty() && state.failure == null) {
             AssistantWelcome(state, Modifier.weight(1f), onSuggestion)
         } else {
-            val count = rows.size + if (state.failure != null) 1 else 0
+            val failureItems = if (state.failure != null) 1 else 0
+            val olderItem = if (feed.hasOlder) 1 else 0
             // Each chat opens laid out at its end: never scrolled down through all it holds, drawing
             // every reply on the way, as it was. Left for another tool and come back to, it is where it
             // was read to (docs/design-and-navigation.md): its place, and whether it follows, are kept.
-            val list = rememberSaveable(state.workspace, state.session, saver = LazyListState.Saver) { LazyListState((count - 1).coerceAtLeast(0)) }
+            val list = rememberSaveable(state.workspace, state.session, saver = LazyListState.Saver) {
+                LazyListState((rows.size + failureItems + olderItem - 1).coerceAtLeast(0))
+            }
             // At the end, the list follows what comes; scrolled up to read, it stays, and ↓ brings it back.
-            var following by rememberSaveable(state.workspace, state.session) { mutableStateOf(true) }
             // The list's own glide to the end is not the user scrolling away from it.
             var gliding by remember(list) { mutableStateOf(false) }
             LaunchedEffect(list) {
                 snapshotFlow { list.isScrollInProgress to list.canScrollForward }.collect { (moving, more) ->
                     when {
                         gliding -> Unit
-                        moving -> following = !more
+                        moving -> following.value = !more
                         // At rest at the end: whatever brought it there, what comes next is followed.
-                        !more -> following = true
+                        !more -> following.value = true
                     }
                 }
             }
-            // A run of steps grows in its row: each step it takes is followed as a new row is.
-            val steps = (rows.lastOrNull() as? AssistantEntry.Steps)?.steps?.size
-            LaunchedEffect(list, rows.size, steps, state.failure, state.turn?.step) {
-                if (following) list.scrollToEnd()
-            }
+            // While the turn works, the end stays in view as rows and the reply grow: one request per
+            // new layout, to a zero-height tail row, so a long last row shows its end too.
+            FollowTail(
+                listState = list,
+                rows = rows,
+                extraTailItems = failureItems + olderItem + 1,
+                working = state.runningHere,
+                shouldAutoScroll = { following.value },
+                isUserDragging = { list.isScrollInProgress && !gliding },
+            )
             // What the user just sent is shown, wherever they were, and what answers it followed — once:
             // coming back to the chat is not sending it again.
             val sent = rows.lastOrNull { it is AssistantEntry.Said }?.key
@@ -104,19 +127,15 @@ internal fun AssistantChatView(
             LaunchedEffect(list, sent) {
                 if (sent == shownSent) return@LaunchedEffect
                 shownSent = sent
-                following = true
+                following.value = true
                 list.scrollToEnd()
-            }
-            val written = state.turn?.live?.let { it.reasoning.length + it.text.length } ?: 0
-            LaunchedEffect(written) {
-                if (written > 0 && following) list.scrollToEnd()
             }
             // The keyboard's arrival shrinks the viewport; scroll to the end once, on each time it
             // appears, so the latest stays visible. Its insets animate — only the on-going state
             // is watched, or the list would be re-jumped to the end at every frame of the rise.
             val isImeVisible = WindowInsets.isImeVisible
             LaunchedEffect(isImeVisible) {
-                if (isImeVisible && following) list.scrollToEnd()
+                if (isImeVisible && following.value) list.scrollToEnd()
             }
             val scope = rememberCoroutineScope()
             val chatZoom = LocalWorkspacePreferences.current.zoom.chat
@@ -134,7 +153,12 @@ internal fun AssistantChatView(
                         contentPadding = PaddingValues(IcodeSpacing.Gutter),
                         verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
                     ) {
-                        itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                        if (feed.hasOlder) {
+                            item(key = "load-earlier") {
+                                LoadEarlierButton(feed.hiddenCount, onLoadMore = { windowLimit.intValue += ChatFeedRules.PAGE_STEP })
+                            }
+                        }
+                        itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row::class }) { index, row ->
                             // The answer a turn ends on; one still being worked on may yet go on to a step.
                             val ends = rows.getOrNull(index + 1) !is AssistantEntry.Steps && !(index == rows.lastIndex && state.runningHere)
                             AssistantEntryRow(
@@ -159,13 +183,15 @@ internal fun AssistantChatView(
                                 }
                             }
                         }
+                        // Zero height, only while the turn works: the end FollowTail scrolls to, so a long last row shows its end.
+                        if (state.runningHere) item(key = "tail") { Spacer(Modifier.height(IcodeSpacing.None)) }
                     }
                 }
                 JumpToLatestButton(
-                    visible = !following,
+                    visible = !following.value,
                     contentDescription = "Jump to the latest",
                     onClick = {
-                        following = true
+                        following.value = true
                         scope.launch {
                             gliding = true
                             try {

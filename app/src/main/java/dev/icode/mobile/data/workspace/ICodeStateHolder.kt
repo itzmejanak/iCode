@@ -1,6 +1,8 @@
 package dev.icode.mobile.data.workspace
 
 import dev.icode.mobile.data.log.BackendLog
+import dev.icode.mobile.domain.AssistantLive
+import dev.icode.mobile.domain.AssistantLiveState
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.notices.Notice
@@ -25,9 +27,11 @@ import kotlinx.coroutines.withContext
  */
 internal class ICodeStateHolder {
     private val mutableSnapshot = MutableStateFlow(emptySnapshot())
+    private val mutableAssistantLive = MutableStateFlow(AssistantLiveState())
     private val mutableEffects = MutableSharedFlow<ICodeEffect>(extraBufferCapacity = 1)
 
     val snapshot: StateFlow<ICodeSnapshot> = mutableSnapshot.asStateFlow()
+    val assistantLive: StateFlow<AssistantLiveState> = mutableAssistantLive.asStateFlow()
     val effects: SharedFlow<ICodeEffect> = mutableEffects.asSharedFlow()
 
     val current: ICodeSnapshot get() = mutableSnapshot.value
@@ -39,6 +43,15 @@ internal class ICodeStateHolder {
     val mutations = Mutex()
 
     fun update(change: (ICodeSnapshot) -> ICodeSnapshot) = mutableSnapshot.update(change)
+
+    /** Publishes per-token assistant streaming output without mutating [snapshot]. */
+    fun setAssistantLive(workspace: String?, session: String?, live: AssistantLive?) {
+        mutableAssistantLive.value = if (live == null) AssistantLiveState() else AssistantLiveState(workspace, session, live)
+    }
+
+    fun clearAssistantLive() {
+        if (mutableAssistantLive.value.live != null) mutableAssistantLive.value = AssistantLiveState()
+    }
 
     suspend fun emit(effect: ICodeEffect) = mutableEffects.emit(effect)
 

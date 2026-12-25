@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.AssistantLive
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.AssistantState
@@ -56,12 +57,20 @@ internal class AssistantPage(
     fun refresh(workspace: String?, session: String, recorded: Boolean = false) {
         val chat = chats.of(workspace, session)
         val allowed = chats.allowedInWorkspace(workspace, session)
+        if (recorded) stateHolder.clearAssistantLive()
         state {
             val turn = if (recorded) it.turn?.copy(live = null) else it.turn
             if (!it.opened || it.workspace != workspace || it.session != session) it.copy(turn = turn)
             else it.copy(messages = chat.messages, contextTokens = chat.contextTokens, allowedInWorkspace = allowed, turn = turn)
         }
     }
+
+    /** Publishes streaming reasoning/text off [ICodeSnapshot] so per-token deltas stay fast. */
+    fun live(workspace: String?, session: String, reasoning: String, text: String) {
+        stateHolder.setAssistantLive(workspace, session, AssistantLive(reasoning, text))
+    }
+
+    fun clearLive() = stateHolder.clearAssistantLive()
 
     /** [workspace]'s list as saved now. */
     fun listed(workspace: String?) {

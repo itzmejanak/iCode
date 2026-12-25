@@ -186,6 +186,7 @@ class LiveVoiceSessionTest {
 
         val session = PipelineLiveSession(
             snapshots = stateHolder.snapshot,
+            assistantLive = stateHolder.assistantLive,
             from = VoiceFrom.Live,
             startHearing = {
                 val count = hearingStarts.incrementAndGet()

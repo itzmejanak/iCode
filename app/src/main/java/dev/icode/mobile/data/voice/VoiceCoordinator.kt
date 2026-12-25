@@ -44,6 +44,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -148,7 +149,14 @@ internal class VoiceCoordinator(
         }
         scope.launch {
             var before = stateHolder.current.assistant
-            stateHolder.snapshot.map { it.assistant }.distinctUntilChanged().collect { after ->
+            combine(
+                stateHolder.snapshot.map { it.assistant }.distinctUntilChanged(),
+                stateHolder.assistantLive,
+            ) { assistant, liveState ->
+                val live = liveState.forChat(assistant.workspace, assistant.session)
+                val turn = assistant.turn
+                if (turn != null && live != null) assistant.copy(turn = turn.copy(live = live)) else assistant
+            }.collect { after ->
                 reader.next(before, after, if (voice.live.active) SpokenReplies.InBubble else voice.spoken).forEach(::cue)
                 before = after
             }

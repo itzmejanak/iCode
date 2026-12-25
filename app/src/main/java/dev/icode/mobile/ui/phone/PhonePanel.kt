@@ -49,7 +49,9 @@ import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
-import dev.icode.mobile.domain.AssistantStepRules
+import dev.icode.mobile.domain.ChatFeedRules
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
@@ -113,9 +115,10 @@ private fun Panel(view: PanelView, actions: PanelActions) {
     val state = view.snapshot.assistant
     val voice = view.snapshot.voice
     val presence = view.presence
-    val rows = remember(state.messages, state.turn?.live, state.runningHere, state.approval?.call?.id, state.clarification?.call?.id) {
-        AssistantStepRules.rows(AssistantRules.entries(state))
-    }
+    // The reply being written streams beside the snapshot (the gateway's own flow), so a token never rebuilds app state.
+    val liveState by LocalICodeGateway.current.assistantLive.collectAsStateWithLifecycle()
+    val live = liveState.forChat(state.workspace, state.session)
+    val rows = remember(state.messages, live, state.runningHere, state.approval?.call?.id, state.clarification?.call?.id) { ChatFeedRules.rows(state, live) }
     val route = presence.route
     val inSubRoute = route != FloatingPanelRoute.Chat
     val hasChat = rows.isNotEmpty() || state.failure != null || state.runningHere

@@ -150,6 +150,7 @@ internal class AssistantTurns(
                     }
                     questions.clear()
                     tools.done()
+                    page.clearLive()
                     page.listed(workspace)
                     page.refresh(workspace, session)
                     page.state { it.turnEnded().copy(failure = if (shows(it.opened, it.workspace, it.session)) failure else it.failure) }
@@ -236,7 +237,7 @@ internal class AssistantTurns(
         }
 
         override fun writing(reasoning: String, text: String) {
-            page.state { it.copy(turn = it.turn?.copy(live = AssistantLive(reasoning, text))) }
+            page.live(workspace, session, reasoning, text)
         }
 
         override fun replied(reply: AssistantMessage.Reply) {
