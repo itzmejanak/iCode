@@ -84,6 +84,7 @@ internal class RuntimeLayout(context: Context) {
         }.getOrDefault(false)
     }
 
+    fun openAsset(path: String) = appContext.assets.open(path) // APK asset stream (e.g. runtime/icode-agentd).
     /** The release the installer recorded ("Ubuntu 24.04.5 LTS"), or null when there is none to read. */
     fun installedRelease(): String? = runCatching {
         JSONObject(installMarker.readText()).getString("base")

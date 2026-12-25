@@ -1,6 +1,7 @@
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -324,13 +325,92 @@ abstract class GenerateCatalogFileTypes : DefaultTask() {
     }
 }
 
+/**
+ * Cross-compiles the trimmed Go coding-agent supervisor (`agentd/`) for `linux/arm64` and packages
+ * it under APK assets (`runtime/icode-agentd` + `runtime/icode-agentd.sha256`); the APK's Deflate
+ * compresses the binary without AGP stripping a `.gz` suffix.
+ */
+abstract class BuildAgentd : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val moduleDir: DirectoryProperty
+
+    @get:Optional
+    @get:Input
+    abstract val goBinOverride: Property<String>
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val goExe = resolveGo()
+        val runtimeDir = output.get().asFile.resolve("runtime")
+        runtimeDir.mkdirs()
+        runtimeDir.resolve("icode-agentd.gz").delete()
+        val outBin = runtimeDir.resolve("icode-agentd")
+        val process = ProcessBuilder(
+            goExe, "build", "-trimpath", "-ldflags=-s -w", "-o", outBin.absolutePath, ".",
+        ).apply {
+            directory(moduleDir.get().asFile)
+            environment()["CGO_ENABLED"] = "0"
+            environment()["GOOS"] = "linux"
+            environment()["GOARCH"] = "arm64"
+            redirectErrorStream(true)
+        }.start()
+        val log = process.inputStream.bufferedReader().readText()
+        val exit = process.waitFor()
+        if (exit != 0) {
+            throw GradleException("go build agentd failed (exit $exit):\n$log")
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        outBin.inputStream().buffered().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        runtimeDir.resolve("icode-agentd.sha256").writeText(sha256)
+    }
+
+    private fun resolveGo(): String {
+        val explicit = goBinOverride.orNull?.trim().orEmpty()
+        if (explicit.isNotEmpty()) {
+            val file = File(explicit)
+            if (file.isFile && file.canExecute()) return file.absolutePath
+            throw GradleException("Configured goBin/GO_BIN is not executable: $explicit")
+        }
+        val pathDirs = System.getenv("PATH")?.split(File.pathSeparator).orEmpty()
+        val candidates = pathDirs.map { File(it, "go") } + listOf(
+            File(System.getProperty("user.home"), ".local/go/bin/go"),
+            File("/usr/local/go/bin/go"),
+        )
+        return candidates.firstOrNull { it.isFile && it.canExecute() }?.absolutePath
+            ?: throw GradleException("Go toolchain not found. Install Go (matching agentd/go.mod) or pass -PgoBin=/path/to/go.")
+    }
+}
+
 androidComponents {
+    val buildAgentd = tasks.register<BuildAgentd>("buildAgentd") {
+        moduleDir.set(rootProject.layout.projectDirectory.dir("agentd"))
+        sources.from(rootProject.fileTree("agentd") { include("**/*.go", "go.mod", "go.sum") })
+        goBinOverride.set(providers.gradleProperty("goBin").orElse(providers.environmentVariable("GO_BIN")))
+        output.set(layout.buildDirectory.dir("generated/agentdAssets"))
+    }
     onVariants { variant ->
         val name = variant.name.replaceFirstChar(Char::titlecase)
         val fileTypes = tasks.register<GenerateCatalogFileTypes>("generate${name}CatalogFileTypes") {
             catalog.set(layout.projectDirectory.file("src/main/assets/textmate/catalog.json"))
         }
         variant.sources.java?.addGeneratedSourceDirectory(fileTypes, GenerateCatalogFileTypes::output)
+        variant.sources.assets?.addGeneratedSourceDirectory(buildAgentd, BuildAgentd::output)
         val check = tasks.register<CheckPageAlignment>("check${name}PageAlignment") {
             nativeLibs.set(layout.buildDirectory.dir("intermediates/merged_native_libs/${variant.name}/merge${name}NativeLibs/out/lib"))
             abis.set(android.defaultConfig.ndk.abiFilters.toList())

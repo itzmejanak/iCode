@@ -23,6 +23,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agentd/go.mod
+          cache-dependency-path: agentd/go.sum
       - uses: gradle/actions/setup-gradle@v5
       - name: Install NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-36" > /dev/null

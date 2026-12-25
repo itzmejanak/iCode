@@ -14,6 +14,7 @@ Versions and identifiers below reflect the current source and local artifact met
 | Termux terminal JNI | `third_party/termux-terminal-jni` | Apache-2.0; provenance and license explanation in its `README.md` |
 | Termux terminal emulator 0.118.3, including iCode changes | `third_party/termux-terminal-emulator` | `third_party/termux-terminal-emulator/LICENSE-termux-app.md` and `README.md` (Apache-2.0 exception for terminal libraries) |
 | RaTeX 0.1.15 native library | `third_party/ratex` | `app/src/main/resources/licenses/RaTeX.txt` |
+| AntiGem coding-agent bridge Go packages (trimmed) | `agentd/pkg/`; <https://github.com/antigem/antigem> | `agentd/NOTICE` and `LICENSE` (GPL-3.0) |
 
 The native build copies PRoot and libandroid-shmem into the build directory and applies `third_party/patches/<component>/*.patch`. The checked-out submodules remain unchanged.
 

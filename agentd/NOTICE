@@ -1,0 +1,16 @@
+icode-agentd includes Go packages adapted from AntiGem (https://github.com/antigem/antigem),
+which is licensed under the GNU General Public License v3.0 (GPL-3.0).
+
+Pulled packages under agentd/pkg/:
+  attention, checkpoint, claude, cliutil, codex, commands, config, dsh,
+  opencode, phoneenv, preview, procgroup, security, ws
+
+Local modifications for iCode:
+- Replaced Go module import prefix "gemini-server/" with "icode-agentd/".
+- Removed pkg/codex/voice.go and pkg/codex/voice_test.go (replaced by
+  pkg/codex/voice_stub.go) to drop the pion/webrtc dependency tree.
+- Replaced upstream main.go with a slim, loopback-authenticated supervisor
+  entrypoint tailored to iCode's persistent Ubuntu PRoot host.
+
+Both iCode and AntiGem are distributed under GPL-3.0. See ../LICENSE for the
+full license text.
