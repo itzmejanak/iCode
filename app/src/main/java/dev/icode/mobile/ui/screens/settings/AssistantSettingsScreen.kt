@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -102,6 +103,18 @@ fun AssistantSettingsScreen(actions: NavigationActions) {
                     AccessState(if (snapshot.phone.service) "ON" else "OFF", allowed = snapshot.phone.service)
                     Chevron()
                 }
+                val policy = snapshot.agentPolicy
+                SettingRow(
+                    "Rules",
+                    Modifier.fillMaxWidth(),
+                    subtitle = if (policy.checkInSteps == dev.icode.mobile.domain.AgentPolicy.DEFAULT_CHECK_IN_STEPS) {
+                        "${policy.checkInSteps} steps (Auto)"
+                    } else {
+                        "${policy.checkInSteps} steps"
+                    },
+                    leadingIcon = Icons.Outlined.Tune,
+                    onClick = { actions.navigate(Route.AssistantRules) },
+                ) { Chevron() }
             }
         }
     }

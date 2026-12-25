@@ -1,0 +1,144 @@
+package dev.icode.mobile.data.assistant
+
+import dev.icode.mobile.data.assistant.tools.TestRuntime
+import dev.icode.mobile.data.git.CliGitService
+import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.data.workspace.WorkspaceRoot
+import dev.icode.mobile.domain.AgentPolicy
+import dev.icode.mobile.domain.AgentPolicyIntent
+import dev.icode.mobile.domain.AssistantMessage
+import dev.icode.mobile.domain.AssistantModel
+import dev.icode.mobile.domain.AssistantModelSpec
+import dev.icode.mobile.domain.AssistantPause
+import dev.icode.mobile.domain.AssistantPermission
+import dev.icode.mobile.domain.AssistantProviderKind
+import dev.icode.mobile.domain.ICodeIntent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class AgentPolicyTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+    }
+
+    @Test
+    fun `check-in steps persist across restarts and clamp within bounds`() {
+        val prefs = InMemoryPreferences()
+        val stateHolder = ICodeStateHolder()
+        val first = AgentPolicyCoordinator(prefs, stateHolder).also { it.start() }
+        assertEquals(AgentPolicy.DEFAULT_CHECK_IN_STEPS, stateHolder.current.agentPolicy.checkInSteps)
+
+        first.handle(AgentPolicyIntent.SetCheckInSteps(65))
+        assertEquals(65, first.current.checkInSteps)
+        assertEquals(65, stateHolder.current.agentPolicy.checkInSteps)
+
+        first.handle(AgentPolicyIntent.SetCheckInSteps(999))
+        assertEquals(AgentPolicy.MAX_CHECK_IN_STEPS, first.current.checkInSteps)
+
+        first.handle(AgentPolicyIntent.SetCheckInSteps(1))
+        assertEquals(AgentPolicy.MIN_CHECK_IN_STEPS, first.current.checkInSteps)
+
+        first.handle(AgentPolicyIntent.SetCheckInSteps(55))
+        val secondState = ICodeStateHolder()
+        val reopened = AgentPolicyCoordinator(prefs, secondState).also { it.start() }
+        assertEquals(55, reopened.current.checkInSteps)
+        assertEquals(55, secondState.current.agentPolicy.checkInSteps)
+    }
+
+    @Test
+    fun `shared policy capability reads and updates the exact same owner with approval required`() = runBlocking {
+        val stateHolder = ICodeStateHolder()
+        val coordinator = AgentPolicyCoordinator(InMemoryPreferences(), stateHolder).also { it.start() }
+        val getTool = GetAgentPolicyTool(coordinator)
+        val setTool = SetAgentPolicyTool(coordinator)
+
+        assertTrue(setTool.asksAlways)
+        assertTrue(getTool.run(JSONObject()).contains("check_in_steps: 40"))
+
+        val updatedText = setTool.run(JSONObject().put("check_in_steps", 75))
+        assertEquals(75, coordinator.current.checkInSteps)
+        assertEquals(75, stateHolder.current.agentPolicy.checkInSteps)
+        assertTrue(updatedText.contains("check_in_steps: 75"))
+    }
+
+    @Test
+    fun `assistant turns honor shared check-in budget and include it in instructions`() = runBlocking {
+        val stateHolder = ICodeStateHolder()
+        val policy = AgentPolicyCoordinator(InMemoryPreferences(), stateHolder).also {
+            it.start()
+            it.setCheckInSteps(15)
+        }
+        val providers = SharedPreferencesAssistantProviderStore(InMemoryPreferences(), { it }, { it })
+        providers.saveProvider("", AssistantProviderKind.OpenAI, "OpenAI", null, "sk-test", listOf(AssistantModelSpec("gpt-5")))
+        providers.setPermission(AssistantPermission.FullAccess)
+        val runtime = TestRuntime(temp.newFolder("runtime"))
+        var seenMaxSteps = -1
+        var seenInstructions = ""
+        var firstPass = true
+
+        val engine = object : AssistantEngine {
+            override val catalogue = mapOf(AssistantProviderKind.OpenAI to listOf(AssistantModel("gpt-5", 100_000, known = true)))
+            override fun model(kind: AssistantProviderKind, spec: AssistantModelSpec) = AssistantModel(spec.id, 100_000)
+            override suspend fun available(connection: AssistantConnection) = emptyList<AssistantModel>()
+            override suspend fun run(turn: AssistantTurnRequest, events: AssistantEvents) {
+                seenMaxSteps = turn.maxSteps
+                seenInstructions = turn.instructions
+                if (firstPass) {
+                    firstPass = false
+                    throw AssistantStepLimitException()
+                }
+                events.replied(AssistantMessage.Reply("Done"))
+            }
+            override suspend fun compact(connection: AssistantConnection, model: AssistantModel, instructions: String, history: List<AssistantMessage>) = ""
+            override suspend fun answer(connection: AssistantConnection, model: AssistantModel, instructions: String, request: String) = ""
+        }
+
+        val assistant = AssistantCoordinator(
+            stateHolder = stateHolder,
+            scope = scope,
+            engine = engine,
+            providers = providers,
+            chats = AssistantChats(AssistantChatStore(temp.newFolder("chats"))),
+            tools = { _, _, _ -> emptyList() },
+            activeRoot = { runtime.root.path },
+            describe = { WorkspaceRoot("app", it, "/workspace/app") },
+            paths = runtime.paths,
+            attachments = { openText -> AssistantAttachments({ error("unused") }, { it }, openText, readText = { error("unused") }) },
+            git = { _, _ -> CliGitService.CommandResult(0, "", "") },
+            storageAccess = { true },
+            policy = policy::current,
+        )
+        assistant.start()
+        withTimeout(5_000) { while (!stateHolder.current.assistant.settings.ready) delay(10) }
+        assistant.handle(ICodeIntent.OpenAssistant(inWorkspace = true))
+        withTimeout(5_000) { while (!stateHolder.current.assistant.opened) delay(10) }
+
+        assistant.handle(ICodeIntent.SendAssistantMessage("Do long work"))
+        withTimeout(5_000) { while (stateHolder.current.assistant.pause == null) delay(10) }
+
+        assertEquals(15, seenMaxSteps)
+        assertTrue(seenInstructions.contains("up to 15 tool steps"))
+        assertEquals(AssistantPause.Kind.StepLimit, stateHolder.current.assistant.pause!!.kind)
+        assertTrue(stateHolder.current.assistant.pause!!.detail.contains("15 steps"))
+
+        assistant.handle(ICodeIntent.ContinueAssistant)
+        withTimeout(5_000) { while (stateHolder.current.assistant.running) delay(10) }
+    }
+}

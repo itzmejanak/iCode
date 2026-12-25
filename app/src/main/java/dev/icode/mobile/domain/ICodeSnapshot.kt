@@ -73,6 +73,8 @@ data class ICodeSnapshot(
     val systemAccess: SystemAccess? = null,
     /** What iCode may do on the phone (docs/voice-and-phone-control.md). */
     val phone: PhoneAccess = PhoneAccess(),
+    /** Shared assistant rules, autonomy budget, and phone batching policy (#69, #70, #71). */
+    val agentPolicy: AgentPolicy = AgentPolicy(),
     /** Voice in and out: its settings, models, the microphone and what is heard (docs/voice-and-phone-control.md). */
     val voice: VoiceState = VoiceState(),
     val terminal: TerminalSnapshot = TerminalSnapshot(),

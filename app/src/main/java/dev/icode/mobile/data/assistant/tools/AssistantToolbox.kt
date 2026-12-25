@@ -1,7 +1,9 @@
 package dev.icode.mobile.data.assistant.tools
 
+import dev.icode.mobile.data.assistant.AgentPolicyCoordinator
 import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
+import dev.icode.mobile.data.assistant.agentPolicyCapability
 import dev.icode.mobile.data.capabilities.BackendCapabilities
 import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.language.LanguageServices
@@ -47,6 +49,8 @@ internal class AssistantToolbox(
     languages: LanguageServices,
     /** Curated Linux runtime tools installer, shared with Settings › Runtime Environment › Runtime Tools. */
     runtimeTools: RuntimeToolsCoordinator,
+    /** Shared assistant rules & policy owner, backing Settings › Assistant › Rules (#69, #70, #71). */
+    val policy: AgentPolicyCoordinator,
 ) {
     private val terminal = TerminalRuns(terminals)
     private val shell = AssistantShell(execution.environment, execution.processes, terminal)
@@ -59,6 +63,7 @@ internal class AssistantToolbox(
             languageServiceCapability(languages),
             speechProviderCapability(voice.providers, voice::spokenReplies, voice::setSpokenReplies, voice::fetchChoices),
             runtimeToolsCapability(runtimeTools),
+            agentPolicyCapability(policy),
         ),
     )
 

@@ -12,6 +12,7 @@ import dev.icode.mobile.data.runtime.GuestPaths
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.data.workspace.WorkspaceFileSource
 import dev.icode.mobile.data.workspace.WorkspaceRoot
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantChoice
 import dev.icode.mobile.domain.AssistantExports
 import dev.icode.mobile.domain.AssistantMessage
@@ -63,6 +64,7 @@ internal class AssistantCoordinator(
     private val openTab: suspend (workspace: String?, chat: String) -> String = { _, _ -> error("No terminal") },
     private val phoneSnapshot: suspend () -> String = { "" },
     capabilities: (AssistantProviders) -> BackendCapabilities = { BackendCapabilities.Empty },
+    policy: () -> AgentPolicy = { AgentPolicy() },
 ) {
     private val page = AssistantPage(stateHolder, scope, chats)
     private val settings = AssistantProviders(stateHolder, scope, engine, providers, page)
@@ -72,7 +74,7 @@ internal class AssistantCoordinator(
         page, scope, engine, providers, settings::settings, chats,
         AssistantTools.of(tools, mcp, phoneSnapshot, capabilities(settings)), describe, paths,
         attachments { location -> stateHolder.current.openDocuments.firstOrNull { it.location == location }?.text },
-        storageAccess, questions,
+        storageAccess, questions, policy,
     )
 
     /**
@@ -264,10 +266,6 @@ internal class AssistantCoordinator(
     }
 
     companion object {
-        /**
-         * The assistant on Koog, its settings in preferences, its chats in iCode's storage, its files
-         * [source]'s and the phone's, its commit messages written from what [git] reads.
-         */
         fun create(
             context: Context,
             icode: ICodeStateHolder,
@@ -293,7 +291,7 @@ internal class AssistantCoordinator(
             storageAccess = Environment::isExternalStorageManager,
             mcp = McpServers.create(context, icode, scope, toolbox.execution, toolbox.runtimeInstalled, activeRoot),
             forget = toolbox::forget, openTab = toolbox::openTab, phoneSnapshot = toolbox::initialPhoneContext,
-            capabilities = { providers -> toolbox.capabilities + assistantProviderCapability(providers) },
+            capabilities = { providers -> toolbox.capabilities + assistantProviderCapability(providers) }, policy = toolbox.policy::current,
         )
     }
 }

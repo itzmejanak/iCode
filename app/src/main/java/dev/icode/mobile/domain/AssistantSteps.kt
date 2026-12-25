@@ -50,6 +50,8 @@ enum class AssistantToolName(val id: String, val title: String, private val one:
     WorkspaceSymbols("workspace_symbols", "Workspace symbols", "searched the symbols", "searched the symbols %d times"),
     RenameSymbol("rename_symbol", "Rename symbol", "renamed a symbol", "renamed %d symbols"),
     FormatFile("format_file", "Format file", "formatted a file", "formatted %d files"),
+    GetAgentPolicy("get_agent_policy", "Assistant rules", "read the assistant rules", "read the assistant rules %d times"),
+    SetAgentPolicy("set_agent_policy", "Update rules", "updated the assistant rules", "updated the assistant rules %d times"),
     AskUser("ask_user", "Question", "asked you", "asked you %d times"),
     ;
 

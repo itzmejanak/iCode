@@ -4,6 +4,7 @@ import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.data.runtime.GuestPaths
 import dev.icode.mobile.data.workspace.WorkspaceRoot
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantHistory
 import dev.icode.mobile.domain.AssistantLive
@@ -49,8 +50,8 @@ internal class AssistantTurns(
     private val attachments: AssistantAttachments,
     /** All Files Access, as Android answers it now: phone storage is read with it (docs/voice-and-phone-control.md). */
     private val storageAccess: () -> Boolean,
-    /** What the turn asks the user; its answers come to it from the coordinator. */
     private val questions: AssistantQuestions,
+    private val policy: () -> AgentPolicy = { AgentPolicy() },
 ) {
     private val lock = Any()
     private var job: Job? = null
@@ -83,14 +84,10 @@ internal class AssistantTurns(
         compact(setup(), AssistantRules.forModel(chats.of(workspace, session).messages))
     }
 
-    fun stop() {
-        synchronized(lock) { job }?.cancel()
-    }
+    fun stop() { synchronized(lock) { job }?.cancel() }
 
     /** Stops the turn in [workspace], if one runs there, and waits until its chat is saved. */
-    suspend fun stopIn(workspace: String) {
-        synchronized(lock) { job.takeIf { place?.first == workspace } }?.cancelAndJoin()
-    }
+    suspend fun stopIn(workspace: String) { synchronized(lock) { job.takeIf { place?.first == workspace } }?.cancelAndJoin() }
 
     /** One turn at a time: the job, not the page, decides — a second Send in the same instant finds the first. */
     private fun launch(workspace: String?, session: String, aloud: Boolean = false, work: suspend Turn.() -> Unit) = synchronized(lock) {
@@ -173,18 +170,20 @@ internal class AssistantTurns(
             chats.append(workspace, session, message)
             page.listed(workspace)
             page.refresh(workspace, session)
-            if ((AssistantRules.contextShare(before.contextTokens, setup.model.contextWindow) ?: 0f) >= AssistantRules.COMPACT_AT) {
+            val activePolicy = policy()
+            if ((AssistantRules.contextShare(before.contextTokens, setup.model.contextWindow) ?: 0f) >= activePolicy.autoCompactShare) {
                 compact(setup, AssistantRules.forModel(before.messages))
             }
             val history = AssistantRules.forModel(chats.of(workspace, session).messages.dropLast(1))
             step.seesPictures = setup.model.images
             val offer = tools.of(setup.place, session, step, setup.settings.mode, aloud = aloud)
             val offered = offer.tools
+            val stepLimit = activePolicy.checkInSteps
             val request = AssistantTurnRequest(
                 connection = setup.connection,
                 model = setup.model,
                 effort = AssistantRules.effortFor(setup.settings.effort, setup.model),
-                instructions = AssistantInstructions.of(setup.place, setup.settings.mode, permission(), history.summary, offered.any { it.name.startsWith(PHONE_TOOLS) }, aloud, setup.model.images) + offer.instructions,
+                instructions = AssistantInstructions.of(setup.place, setup.settings.mode, permission(), history.summary, offered.any { it.name.startsWith(PHONE_TOOLS) }, aloud, setup.model.images, activePolicy) + offer.instructions,
                 history = history.messages,
                 input = message,
                 tools = offered.map { tool ->
@@ -192,7 +191,7 @@ internal class AssistantTurns(
                         synchronized(lock) { counted[call.id] = changes }
                     }
                 },
-                maxSteps = MAX_STEPS,
+                maxSteps = stepLimit,
                 picture = step::take,
             )
             var next = request
@@ -206,8 +205,9 @@ internal class AssistantTurns(
                     }
                 } catch (limit: AssistantStepLimitException) {
                     // The user says whether it goes on; it goes on from the chat as it is.
-                    questions.pause(AssistantPause(AssistantPause.Kind.StepLimit, "It has taken $MAX_STEPS steps on this message."), THINKING)
-                    next = goOn(next)
+                    val latestLimit = policy().checkInSteps
+                    questions.pause(AssistantPause(AssistantPause.Kind.StepLimit, "It has taken $stepLimit steps on this message."), THINKING)
+                    next = goOn(next).copy(maxSteps = latestLimit)
                 }
             }
         }
@@ -289,11 +289,8 @@ internal class AssistantTurns(
 
     private companion object {
         const val TAG = "Assistant"
-        const val MAX_STEPS = 40
         const val THINKING = "Thinking…"
         const val COMPACTING = "Compacting the chat…"
-
-        /** The phone tools' names start so: a turn that calls one acts on the phone. */
         const val PHONE_TOOLS = "phone_"
         const val NOT_SET_UP = "Set up the assistant first: add a provider and choose a model"
     }

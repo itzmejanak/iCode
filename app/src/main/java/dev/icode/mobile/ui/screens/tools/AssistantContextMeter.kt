@@ -30,6 +30,7 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.LocalICodeSnapshot
 
 /**
  * How full the model's context is — "84k / 200k" — as of the chat's last request, so it moves with
@@ -38,6 +39,7 @@ import dev.icode.mobile.ui.LocalICodeGateway
 @Composable
 internal fun ContextMeter(state: AssistantState) {
     val gateway = LocalICodeGateway.current
+    val compactAt = LocalICodeSnapshot.current.agentPolicy.autoCompactShare
     val window = state.settings.model?.contextWindow
     val label = AssistantRules.contextLabel(state.contextTokens, window)
     val share = AssistantRules.contextShare(state.contextTokens, window) ?: 0f
@@ -54,7 +56,7 @@ internal fun ContextMeter(state: AssistantState) {
                 CircularProgressIndicator(
                     progress = { share },
                     modifier = Modifier.size(IcodeSizes.IconSm),
-                    color = if (share >= AssistantRules.COMPACT_AT) IcodeColors.Amber else IcodeColors.Accent,
+                    color = if (share >= compactAt) IcodeColors.Amber else IcodeColors.Accent,
                     trackColor = IcodeColors.SurfaceTrack,
                     strokeWidth = IcodeSpacing.Micro,
                 )

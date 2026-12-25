@@ -45,6 +45,7 @@ class RouteTest {
         Route.ShizukuSetup, // 2026-11-03: Shizuku's one-page state and setup (docs/voice-and-phone-control.md)
         Route.McpServers, // 2026-11-05: MCP servers for the assistant's chats (docs/assistant-and-mcp.md)
         Route.McpServer, // 2026-11-05: one MCP server — its fields, tools, log (docs/assistant-and-mcp.md)
+        Route.AssistantRules, // 2026-12-25: shared assistant rules, autonomy budget, and operating guidance (#69, #71)
         Route.ManageStorage, // 2026-10-27: what storage holds, kind by kind, and the explorer's views of it (docs/workspaces-and-files.md)
     )
 

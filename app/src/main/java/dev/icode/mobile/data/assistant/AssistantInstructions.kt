@@ -2,6 +2,7 @@ package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.runtime.RuntimeLayout
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantMode
@@ -49,6 +50,7 @@ internal object AssistantInstructions {
         phoneTools: Boolean = false,
         aloud: Boolean = false,
         seesPictures: Boolean = true,
+        policy: AgentPolicy = AgentPolicy(),
     ): String = buildString {
         appendLine("You are the assistant built into iCode, a code editor on an Android phone.")
         appendLine()
@@ -58,6 +60,10 @@ internal object AssistantInstructions {
             appendLine(phoneGuidance(seesPictures))
             appendLine()
         }
+        appendLine("## Shared rules & autonomy")
+        appendLine("- Check-in budget: up to ${policy.checkInSteps} tool steps per turn before iCode pauses to ask the user whether to continue. Plan accordingly so long tasks stay clear and verifiable.")
+        appendLine("- Context compaction: automatic at ${policy.autoCompactPercent}% of the context window. Inspect or propose policy updates with get_agent_policy / set_agent_policy.")
+        appendLine()
         appendLine("## Style")
         appendLine("- Be concise. The user reads you on a phone. Use Markdown, name files by their paths.")
         appendLine("- Write math in LaTeX as `\$…\$` inline and `\$\$…\$\$` on lines of its own.")

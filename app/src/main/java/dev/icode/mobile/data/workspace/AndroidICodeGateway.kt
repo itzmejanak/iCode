@@ -2,6 +2,7 @@ package dev.icode.mobile.data.workspace
 
 import android.content.Context
 import com.termux.terminal.TerminalSession
+import dev.icode.mobile.data.assistant.AgentPolicyCoordinator
 import dev.icode.mobile.data.assistant.AssistantCoordinator
 import dev.icode.mobile.data.assistant.tools.AssistantToolbox
 import dev.icode.mobile.data.files.FileChangeLog
@@ -38,6 +39,7 @@ import dev.icode.mobile.data.system.AndroidSystemAccess
 import dev.icode.mobile.data.tasks.BackgroundWork
 import dev.icode.mobile.data.tasks.TaskRunner
 import dev.icode.mobile.data.web.WebCoordinator
+import dev.icode.mobile.domain.AgentPolicyIntent
 import dev.icode.mobile.domain.BackgroundWorkRules
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.FilesIntent
@@ -172,12 +174,13 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     private val runs = RunCoordinator(stateHolder, scope, runtimeLayout, execution, appContext)
     /** Phone control and voice (docs/voice-and-phone-control.md): the accessibility service, Shizuku, the bubble; the microphone, spoken answers. */
     private val phone = PhoneCoordinator(appContext, stateHolder, scope)
+    private val policy = AgentPolicyCoordinator(appContext, stateHolder)
     private val voice = VoiceCoordinator(appContext, stateHolder, scope, LiveAssistantBridge(::sendLiveVoice, ::stopLiveVoice, ::recordLiveVoice))
     /** iCode's assistant (docs/assistant-and-mcp.md): its turns are its own jobs, its tools iCode's owners. */
     private val assistant: AssistantCoordinator = AssistantCoordinator.create(
         appContext, stateHolder, scope,
         AssistantToolbox(source, ripgrep, gitCli, execution, runs, runtimeLayout::isInstalled, { documents.blockingEdits(it) != null },
-            changed = { session.requestRefresh(rebuildIndex = true) }, phone = phone.control, terminals = terminals, voice = voice, languages = languages, runtimeTools = runtimeTools),
+            changed = { session.requestRefresh(rebuildIndex = true) }, phone = phone.control, terminals = terminals, voice = voice, languages = languages, runtimeTools = runtimeTools, policy = policy),
         activeRoot = { session.activeRoot }, source = source, paths = runtimeLayout.paths, git = gitCli,
     )
 
@@ -189,10 +192,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
 
     init {
         notices.start(scope) { listOfNotNull(terminals.ledger.takePrevious(), interruptedTransfer) }
-        phone.start()
-        voice.start()
-        languages.start()
-        web.start()
+        phone.start(); policy.start(); voice.start(); languages.start(); web.start()
         scope.launch { library.refresh(); WorkspaceStaging(runtimeLayout.workspaces.root).sweep(); session.start() }
         scope.launch { recovery.loadRecoverable() }
         terminal.follow(scope, settings.values(null).filter { it.loaded && it.loadError == null }.map { it.terminal })
@@ -238,6 +238,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
             // A transfer is its own job: nothing waits behind a slow remote.
             is ICodeIntent.TransferIntent -> gitTransfers.handle(intent)
             is ICodeIntent.AssistantIntent -> assistant.handle(intent)
+            is AgentPolicyIntent -> policy.handle(intent)
             is PhoneIntent -> phone.handle(intent)
             is VoiceIntent -> voice.handle(intent)
             is ICodeIntent.ProcessIntent -> execution.processes.handle(intent)
