@@ -60,9 +60,7 @@ internal object AssistantInstructions {
             appendLine(phoneGuidance(seesPictures, policy))
             appendLine()
         }
-        appendLine("## Shared rules & autonomy")
-        appendLine("- Check-in budget: up to ${policy.checkInSteps} tool steps per turn before iCode pauses to ask the user whether to continue. Plan accordingly so long tasks stay clear and verifiable.")
-        appendLine("- Context compaction: automatic at ${policy.autoCompactPercent}% of the context window. Inspect or propose policy updates with get_agent_policy / set_agent_policy.")
+        appendLine(operatingGuidance(policy, phoneTools))
         appendLine()
         appendLine("## Style")
         appendLine("- Be concise. The user reads you on a phone. Use Markdown, name files by their paths.")
@@ -226,8 +224,30 @@ internal object AssistantInstructions {
             appendLine("- This model reads the structured screen tree (no pictures): operate elements by number; for custom wheel pickers or carousels, use phone_scroll with element, direction, distance=\"small\"/\"medium\"/\"large\", and count.")
         }
         appendLine("- If an action reports no change or fails, adapt strategy immediately (e.g. try phone_scroll on a wheel/picker instead of repeating phone_tap) — never repeat the same failing call.")
-        appendLine("- Passwords, payments, CAPTCHAs, permission dialogs, and secure/withheld views are the user's: phone_hand_over says what to do and waits. Do not hand over routine scrolling or picker tasks you can do yourself.")
+        appendLine("- Follow the shared hand-over boundaries above with phone_hand_over (say what to do and wait). Do not hand over routine scrolling or picker tasks you can do yourself.")
         appendLine("- To finish without an extra turn, pass finish=\"app\" or finish=\"answer\" on your final phone action (or call phone_done once before your last reply): \"app\" leaves the app on screen with a short note; \"answer\" opens iCode's panel with your reply.")
+    }.trimEnd()
+
+    /**
+     * Operating guidance rendered directly from the shared [AgentPolicy] capability (#69, #70, #71)
+     * so user and assistant see and govern the exact same rules rather than hidden prompt text.
+     */
+    private fun operatingGuidance(policy: AgentPolicy, phoneTools: Boolean): String = buildString {
+        appendLine("## Shared rules & operating guidance")
+        appendLine("- Check-in budget: up to ${policy.checkInSteps} tool steps per turn before iCode pauses to ask the user whether to continue. Plan accordingly so long tasks stay clear and verifiable.")
+        appendLine("- Context compaction: automatic at ${policy.autoCompactPercent}% of the context window. Inspect or propose updates to Settings › Assistant › Rules with get_agent_policy / set_agent_policy.")
+        val handOverAction = if (phoneTools) "use phone_hand_over" else "ask the user"
+        appendLine("- Security hand-over (always): ${AgentPolicy.CORE_SECURITY_HAND_OVERS.joinToString(", ")} are always the user's — stop and hand over ($handOverAction) instead of proceeding alone.")
+        if (policy.extraHandOvers.isNotEmpty()) {
+            val rules = policy.extraHandOvers.sortedBy { it.ordinal }.joinToString("; ") { it.guidance }
+            val pauseAction = if (phoneTools) "phone_hand_over or ask_user" else "ask_user"
+            appendLine("- Extra user hand-over rules: pause and confirm or hand over ($pauseAction) before $rules.")
+        }
+        if (policy.customInstructions.isNotBlank()) {
+            appendLine()
+            appendLine("## User instructions (Settings › Assistant › Rules)")
+            appendLine(policy.customInstructions)
+        }
     }.trimEnd()
 
     /** A turn read aloud (docs/voice-and-phone-control.md): heard sentence by sentence, as it is written. */

@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.assistant
 
+import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.assistant.tools.PhoneBatchTools
 import dev.icode.mobile.data.assistant.tools.TestRuntime
 import dev.icode.mobile.data.git.CliGitService
@@ -7,6 +8,8 @@ import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.data.workspace.WorkspaceRoot
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AgentPolicyIntent
+import dev.icode.mobile.domain.AssistantMode
+import dev.icode.mobile.domain.HandOverBoundary
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantModel
@@ -105,6 +108,55 @@ class AgentPolicyTest {
 
         reopened.handle(AgentPolicyIntent.SetSmartBatching(true))
         assertTrue(reopened.current.smartBatching)
+    }
+
+    @Test
+    fun `operating guidance and hand-over boundaries persist, render into instructions, and share one capability`() = runBlocking {
+        val prefs = InMemoryPreferences()
+        val stateHolder = ICodeStateHolder()
+        val coordinator = AgentPolicyCoordinator(prefs, stateHolder).also { it.start() }
+        val capability = agentPolicyCapability(coordinator)
+
+        assertTrue("core_security_hand_over" in capability.userOnlyBoundaries)
+        assertTrue("auto_compact_safety" in capability.userOnlyBoundaries)
+
+        coordinator.handle(AgentPolicyIntent.ToggleHandOverBoundary(HandOverBoundary.SendingMessages))
+        coordinator.handle(AgentPolicyIntent.ToggleHandOverBoundary(HandOverBoundary.DeletingData))
+        coordinator.handle(AgentPolicyIntent.SetCustomInstructions("  Run tests after edits.  "))
+
+        assertEquals(setOf(HandOverBoundary.SendingMessages, HandOverBoundary.DeletingData), coordinator.current.extraHandOvers)
+        assertEquals("Run tests after edits.", coordinator.current.customInstructions)
+
+        val reopened = AgentPolicyCoordinator(prefs, ICodeStateHolder()).also { it.start() }
+        assertEquals(coordinator.current, reopened.current)
+
+        val getTool = GetAgentPolicyTool(reopened)
+        val setTool = SetAgentPolicyTool(reopened)
+        val report = getTool.run(JSONObject())
+        assertTrue(report.contains("security_hand_over: ALWAYS"))
+        assertTrue(report.contains("sending_messages"))
+        assertTrue(report.contains("Run tests after edits."))
+
+        val prompt = AssistantInstructions.of(
+            workspace = AssistantWorkspace(workspace = null, paths = TestRuntime(temp.newFolder("guidance-runtime")).paths),
+            mode = AssistantMode.Code,
+            permission = AssistantPermission.AskFirst,
+            summary = null,
+            phoneTools = true,
+            policy = reopened.current,
+        )
+        assertTrue(prompt.contains("Security hand-over (always): Passwords, Payments, CAPTCHAs"))
+        assertTrue(prompt.contains("sending messages, emails, or public posts"))
+        assertTrue(prompt.contains("deleting accounts, messages, or user data"))
+        assertTrue(prompt.contains("Run tests after edits."))
+
+        // Tool can update & clear optional fields while invalid boundary IDs fail cleanly.
+        val invalid = runCatching { setTool.run(JSONObject().put("extra_hand_overs", "unknown_rule")) }
+        assertTrue(invalid.isFailure)
+
+        setTool.run(JSONObject().put("extra_hand_overs", "submitting_forms").put("custom_instructions", ""))
+        assertEquals(setOf(HandOverBoundary.SubmittingForms), reopened.current.extraHandOvers)
+        assertEquals("", reopened.current.customInstructions)
     }
 
     @Test

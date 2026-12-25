@@ -40,6 +40,7 @@ import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantProvider
 import dev.icode.mobile.domain.AssistantProviderKind
@@ -111,11 +112,7 @@ fun AssistantSettingsScreen(actions: NavigationActions) {
                 SettingRow(
                     "Rules",
                     Modifier.fillMaxWidth(),
-                    subtitle = if (policy.checkInSteps == dev.icode.mobile.domain.AgentPolicy.DEFAULT_CHECK_IN_STEPS) {
-                        "${policy.checkInSteps} steps (Auto)"
-                    } else {
-                        "${policy.checkInSteps} steps"
-                    },
+                    subtitle = rulesSummary(policy),
                     leadingIcon = Icons.Outlined.Tune,
                     onClick = { actions.navigate(Route.AssistantRules) },
                 ) { Chevron() }
@@ -123,6 +120,16 @@ fun AssistantSettingsScreen(actions: NavigationActions) {
         }
     }
 }
+
+private fun rulesSummary(policy: AgentPolicy): String = listOfNotNull(
+    if (policy.checkInSteps == AgentPolicy.DEFAULT_CHECK_IN_STEPS) "${policy.checkInSteps} steps (Auto)" else "${policy.checkInSteps} steps",
+    when (val count = policy.extraHandOvers.size) {
+        0 -> "Security hand-over"
+        1 -> "+1 pause rule"
+        else -> "+$count pause rules"
+    },
+    "Custom note".takeIf { policy.customInstructions.isNotBlank() },
+).joinToString(" · ")
 
 private fun providerCount(count: Int) = if (count == 1) "1 provider" else "$count providers"
 

@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AgentPolicyIntent
+import dev.icode.mobile.domain.HandOverBoundary
 
 /**
  * Single owner of the persisted [AgentPolicy] shared across Settings UI, assistant turns, and the
@@ -34,6 +35,8 @@ internal class AgentPolicyCoordinator(
         when (intent) {
             is AgentPolicyIntent.SetCheckInSteps -> setCheckInSteps(intent.steps)
             is AgentPolicyIntent.SetSmartBatching -> setSmartBatching(intent.enabled)
+            is AgentPolicyIntent.ToggleHandOverBoundary -> toggleHandOver(intent.boundary)
+            is AgentPolicyIntent.SetCustomInstructions -> setCustomInstructions(intent.instructions)
         }
     }
 
@@ -48,11 +51,30 @@ internal class AgentPolicyCoordinator(
         publish(current.copy(smartBatching = enabled))
     }
 
+    fun toggleHandOver(boundary: HandOverBoundary): AgentPolicy = synchronized(lock) {
+        val next = if (boundary in current.extraHandOvers) current.extraHandOvers - boundary else current.extraHandOvers + boundary
+        setExtraHandOvers(next)
+    }
+
+    fun setExtraHandOvers(boundaries: Set<HandOverBoundary>): AgentPolicy = synchronized(lock) {
+        val encoded = AgentPolicy.encodeHandOvers(boundaries)
+        preferences.edit { putString(KEY_EXTRA_HAND_OVERS, encoded) }
+        publish(current.copy(extraHandOvers = AgentPolicy.parseHandOvers(encoded)))
+    }
+
+    fun setCustomInstructions(instructions: String): AgentPolicy = synchronized(lock) {
+        val cleaned = AgentPolicy.cleanInstructions(instructions)
+        preferences.edit { putString(KEY_CUSTOM_INSTRUCTIONS, cleaned) }
+        publish(current.copy(customInstructions = cleaned))
+    }
+
     private fun read(): AgentPolicy = AgentPolicy(
         checkInSteps = AgentPolicy.clampCheckInSteps(
             preferences.getInt(KEY_CHECK_IN_STEPS, AgentPolicy.DEFAULT_CHECK_IN_STEPS),
         ),
         smartBatching = preferences.getBoolean(KEY_SMART_BATCHING, true),
+        extraHandOvers = AgentPolicy.parseHandOvers(preferences.getString(KEY_EXTRA_HAND_OVERS, "") ?: ""),
+        customInstructions = AgentPolicy.cleanInstructions(preferences.getString(KEY_CUSTOM_INSTRUCTIONS, "") ?: ""),
     )
 
     private fun publish(next: AgentPolicy): AgentPolicy {
@@ -65,5 +87,7 @@ internal class AgentPolicyCoordinator(
         const val PREFERENCES_NAME = "agent_policy"
         const val KEY_CHECK_IN_STEPS = "check_in_steps"
         const val KEY_SMART_BATCHING = "smart_batching"
+        const val KEY_EXTRA_HAND_OVERS = "extra_hand_overs"
+        const val KEY_CUSTOM_INSTRUCTIONS = "custom_instructions"
     }
 }
