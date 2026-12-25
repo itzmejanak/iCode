@@ -132,6 +132,8 @@ data class ICodeSnapshot(
     val assistant: AssistantState = AssistantState(),
     /** The assistant's MCP servers (docs/assistant-and-mcp.md): their settings, connections and questions. */
     val mcp: McpState = McpState(),
+    /** External coding agents managed by `icode-agentd` (OpenCode, Codex, Claude Code, DeepSeek Harness). */
+    val codingAgents: CodingAgentsState = CodingAgentsState(),
 ) {
     /** [location], in the open workspace, as the runtime names it: what Copy path gives. */
     fun runtimePathOf(location: String): String = activeWorkspaceLocation?.let { WorkspaceRuntimePath.within(it, activePath, location) } ?: location

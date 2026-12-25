@@ -2,6 +2,7 @@ package dev.icode.mobile.data.assistant
 
 import android.content.Context
 import android.os.Environment
+import dev.icode.mobile.data.agents.CodingAgentsCoordinator
 import dev.icode.mobile.data.assistant.koog.KoogAssistantEngine
 import dev.icode.mobile.data.assistant.mcp.McpServers
 import dev.icode.mobile.data.assistant.tools.AssistantToolbox
@@ -19,6 +20,7 @@ import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSession
+import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
@@ -65,6 +67,7 @@ internal class AssistantCoordinator(
     private val phoneSnapshot: suspend () -> String = { "" },
     capabilities: (AssistantProviders) -> BackendCapabilities = { BackendCapabilities.Empty },
     policy: () -> AgentPolicy = { AgentPolicy() },
+    private val codingAgents: CodingAgentsCoordinator? = null,
 ) {
     private val page = AssistantPage(stateHolder, scope, chats)
     private val settings = AssistantProviders(stateHolder, scope, engine, providers, page)
@@ -116,7 +119,8 @@ internal class AssistantCoordinator(
             is ICodeIntent.ExportAssistantSession -> export(intent.id)
             ICodeIntent.NewAssistantChat -> page.display(here(), null)
             is ICodeIntent.SendAssistantMessage -> send(intent.text, intent.attachments, intent.aloud)
-            ICodeIntent.StopAssistant -> turns.stop()
+            ICodeIntent.StopAssistant -> { turns.stop(); codingAgents?.stopActiveTurn() }
+            is CodingAgentIntent -> codingAgents?.handle(intent)
             is ICodeIntent.AnswerAssistant -> questions.answer(intent.callId, intent.answer)
             is ICodeIntent.ReplyAssistant -> questions.reply(intent.callId, intent.reply)
             ICodeIntent.ContinueAssistant -> questions.resume()
@@ -168,8 +172,9 @@ internal class AssistantCoordinator(
         val session = shown.session?.takeIf { shown.opened && shown.workspace == workspace } ?: chats.newSession()
         // Sent while the turn there asks its questions: the reply, not a new turn refused as working.
         if (attachments.isEmpty() && questions.replyWith(workspace, session, input)) return
-        // Read aloud when Spoken replies says so, or always during an active Live Voice session (#67).
-        turns.send(workspace, session, input, attachments, stateHolder.current.voice.live.active || stateHolder.current.voice.spoken.speaks(aloud))
+        val aloudTurn = stateHolder.current.voice.live.active || stateHolder.current.voice.spoken.speaks(aloud)
+        if (codingAgents?.sendTurn(workspace, session, input, aloud = aloudTurn) == true) return
+        turns.send(workspace, session, input, attachments, aloudTurn)
     }
 
     /** Records a completed native Realtime voice exchange into the active chat history (#67). */
@@ -275,23 +280,21 @@ internal class AssistantCoordinator(
             source: WorkspaceFileSource,
             paths: GuestPaths,
             git: CliGitService,
-        ) = AssistantCoordinator(
-            icode, scope, KoogAssistantEngine.create(), SharedPreferencesAssistantProviderStore(context),
-            AssistantChats(AssistantChatStore(File(context.applicationContext.filesDir, "assistant/chats"))),
-            toolbox::forWorkspace, activeRoot, source::describeRoot, paths,
-            attachments = { openText ->
-                AssistantAttachments(
-                    ContentResolverPhoneFiles(context.applicationContext.contentResolver),
-                    AssistantImages::prepare,
-                    openText,
-                    readText = { location -> source.readDocument(location).text },
-                )
-            },
-            git = { workspace, arguments -> git.run(workspace, arguments) },
-            storageAccess = Environment::isExternalStorageManager,
-            mcp = McpServers.create(context, icode, scope, toolbox.execution, toolbox.runtimeInstalled, activeRoot),
-            forget = toolbox::forget, openTab = toolbox::openTab, phoneSnapshot = toolbox::initialPhoneContext,
-            capabilities = { providers -> toolbox.capabilities + assistantProviderCapability(providers) }, policy = toolbox.policy::current,
-        )
+        ): AssistantCoordinator {
+            val chats = AssistantChats(AssistantChatStore(File(context.applicationContext.filesDir, "assistant/chats")))
+            val page = AssistantPage(icode, scope, chats)
+            val agents = CodingAgentsCoordinator(toolbox.execution.agentd, icode, scope, chats, page, paths)
+            return AssistantCoordinator(
+                icode, scope, KoogAssistantEngine.create(), SharedPreferencesAssistantProviderStore(context), chats,
+                toolbox::forWorkspace, activeRoot, source::describeRoot, paths,
+                attachments = { openText ->
+                    AssistantAttachments(ContentResolverPhoneFiles(context.applicationContext.contentResolver), AssistantImages::prepare, openText) { source.readDocument(it).text }
+                },
+                git = { workspace, arguments -> git.run(workspace, arguments) }, storageAccess = Environment::isExternalStorageManager,
+                mcp = McpServers.create(context, icode, scope, toolbox.execution, toolbox.runtimeInstalled, activeRoot),
+                forget = toolbox::forget, openTab = toolbox::openTab, phoneSnapshot = toolbox::initialPhoneContext,
+                capabilities = { providers -> toolbox.capabilities + assistantProviderCapability(providers) }, policy = toolbox.policy::current, codingAgents = agents,
+            )
+        }
     }
 }
