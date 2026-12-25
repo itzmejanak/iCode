@@ -104,7 +104,13 @@ internal fun AskingCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            AmberStatusBadge(if (clarification != null) "Waiting for you" else "Needs your OK")
+            AmberStatusBadge(
+                when {
+                    clarification != null -> "Waiting for you"
+                    pause?.permission != null -> "Permission needed"
+                    else -> "Needs your OK"
+                },
+            )
             val moveIcon = if (atTop) Icons.Outlined.VerticalAlignBottom else Icons.Outlined.VerticalAlignTop
             val moveLabel = if (atTop) "Move card to bottom" else "Move card to top"
             Box(

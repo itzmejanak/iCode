@@ -1,9 +1,12 @@
 package dev.icode.mobile.data.system
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Environment
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import dev.icode.mobile.domain.SystemAccess
 import dev.icode.mobile.domain.SystemPermission
@@ -26,6 +29,7 @@ class AndroidSystemAccess(context: Context) {
         unrestrictedBattery = app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName),
         storage = Environment.isExternalStorageManager(),
         installApps = app.packageManager.canRequestPackageInstalls(),
+        microphone = ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
         offered = SystemPermission.entries.filterTo(mutableSetOf()) { permission ->
             offeredKey(permission)?.let { offered.getBoolean(it, false) } == true
         },
@@ -37,13 +41,13 @@ class AndroidSystemAccess(context: Context) {
     }
 
     /**
-     * Storage and InstallApps are asked where they are needed, each time they are missing, so they
-     * have no mark. Keys are stored; do not rename.
+     * Storage, InstallApps, and Microphone are asked where needed, each time they are missing,
+     * so they have no onboarding mark. Keys are stored; do not rename.
      */
     private fun offeredKey(permission: SystemPermission): String? = when (permission) {
         SystemPermission.Notifications -> "offered.notifications"
         SystemPermission.Battery -> "offered.battery"
-        SystemPermission.Storage, SystemPermission.InstallApps -> null
+        SystemPermission.Storage, SystemPermission.InstallApps, SystemPermission.Microphone -> null
     }
 
     private companion object {

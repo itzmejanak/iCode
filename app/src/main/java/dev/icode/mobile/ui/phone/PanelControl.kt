@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantStepRules
 import dev.icode.mobile.domain.BackgroundPlace
+import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
@@ -70,6 +71,7 @@ internal class PanelControl(
         providers = { host.openIn(BackgroundPlace.AssistantProviders) },
         settings = { host.openIn(BackgroundPlace.AssistantSettings) },
         persistDraft = host::persistState,
+        dismissPermission = ::dismissPermission,
         pickers = host.pickers,
     )
 
@@ -93,7 +95,7 @@ internal class PanelControl(
         }
         if (overlay().look == Look.Speaking || voice?.playbackActive == true) return gateway.dispatch(VoiceIntent.Silence)
         open()
-        if (!presence.looking && !overlay().working && voice?.microphone == true) listen(interrupt = false)
+        if (!presence.looking && !overlay().working && voice?.microphone == true && voice.away) listen(interrupt = false)
     }
 
     fun back() {
@@ -102,11 +104,16 @@ internal class PanelControl(
 
     fun close() {
         if (!presence.open) return
+        host.clearPendingMic()
         if (now()?.voice?.live?.active != true) cancelListeningIfActive()
         host.persistState()
         presence.closed()
         show()
     }
+
+    fun handleBackgroundEffect(effect: ICodeEffect) = host.handleBackgroundEffect(effect, ::startBubbleListen, ::startBubbleTalk)
+
+    private fun dismissPermission() { host.clearPendingMic(); presence.permissionPrompt = null; show() }
 
     private fun showApp() {
         close()
@@ -178,7 +185,14 @@ internal class PanelControl(
     private fun listen() = listen(interrupt = true)
 
     private fun listen(interrupt: Boolean) {
-        if (!interrupt && now()?.voice?.playbackActive == true) return
+        val voice = now()?.voice
+        if (!interrupt && voice?.playbackActive == true) return
+        if (voice?.microphone != true || !voice.away) return host.queueMicListen(interrupt)
+        startBubbleListen(interrupt)
+    }
+
+    private fun startBubbleListen(interrupt: Boolean) {
+        presence.permissionPrompt = null
         presence.typing = false
         presence.addOpen = false
         if (!presence.open) open()
@@ -187,6 +201,8 @@ internal class PanelControl(
     }
 
     private fun type() {
+        host.clearPendingMic()
+        presence.permissionPrompt = null
         presence.typing = true
         presence.addOpen = false
         val spoken = now()?.voice?.heard?.takeIf { it.from == VoiceFrom.Bubble && !it.final }?.text
@@ -194,12 +210,18 @@ internal class PanelControl(
     }
 
     private fun talk() {
-        if (now()?.voice?.live?.active == true) {
+        val voice = now()?.voice
+        if (voice?.live?.active == true) {
             presence.talk = false
             gateway.dispatch(LiveVoiceIntent.Stop)
-            show()
-            return
+            return show()
         }
+        if (voice?.microphone != true || !voice.away) return host.queueMicTalk()
+        startBubbleTalk()
+    }
+
+    private fun startBubbleTalk() {
+        presence.permissionPrompt = null
         presence.talk = true
         presence.typing = false
         presence.addOpen = false

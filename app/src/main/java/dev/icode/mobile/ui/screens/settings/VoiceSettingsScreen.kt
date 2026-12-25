@@ -1,8 +1,5 @@
 package dev.icode.mobile.ui.screens.settings
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSelect
@@ -28,6 +24,8 @@ import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.AiIconResolver
+import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.SpeechWay
@@ -47,13 +45,6 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 fun VoiceSettingsScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
     val voice = LocalICodeSnapshot.current.voice
-    val context = LocalContext.current
-    // Asked once here; refused, the next tap opens App info, where Android keeps it.
-    var refused by rememberSaveable { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        refused = !granted
-        gateway.dispatch(VoiceIntent.Refresh)
-    }
     var choosing by rememberSaveable { mutableStateOf<SpeechWay?>(null) }
     RefreshOnResume { gateway.dispatch(VoiceIntent.Refresh) }
     Box(Modifier.fillMaxSize()) {
@@ -64,13 +55,9 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
                     SettingRow(
                         "Microphone",
                         Modifier.fillMaxWidth(),
-                        subtitle = when {
-                            voice.microphone -> "Used only while listening"
-                            refused -> "Allow it in App info › Permissions"
-                            else -> "To speak to the assistant"
-                        },
+                        subtitle = if (voice.microphone) "Used only while listening" else "To speak to the assistant",
                         leadingIcon = Icons.Outlined.Mic,
-                        onClick = { if (refused) context.openAppInfo() else ask.launch(Manifest.permission.RECORD_AUDIO) }.takeUnless { voice.microphone },
+                        onClick = { gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone)) }.takeUnless { voice.microphone },
                     ) { AccessState(if (voice.microphone) "ALLOWED" else "NOT ALLOWED", allowed = voice.microphone) }
                 }
                 IcodeSection("Listening") {

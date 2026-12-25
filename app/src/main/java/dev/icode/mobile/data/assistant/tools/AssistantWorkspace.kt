@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.assistant.tools
 
+import dev.icode.mobile.data.assistant.AssistantPermissionNeededException
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.runtime.GuestPaths
@@ -7,6 +8,7 @@ import dev.icode.mobile.data.runtime.RuntimeLayout
 import dev.icode.mobile.data.storage.WorkspacePaths
 import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantPlace
+import dev.icode.mobile.domain.SystemPermission
 import java.io.File
 import java.io.IOException
 import org.json.JSONObject
@@ -52,7 +54,7 @@ internal class AssistantWorkspace(
         } catch (failure: IOException) {
             throw AssistantToolException(failure.message ?: "$written cannot be followed")
         }
-        if (paths.inShared(file) && !storageAccess()) throw AssistantToolException(NO_STORAGE_ACCESS)
+        if (paths.inShared(file) && !storageAccess()) throw AssistantPermissionNeededException(SystemPermission.Storage, NO_STORAGE_ACCESS)
         return file
     }
 
@@ -101,10 +103,8 @@ internal class AssistantWorkspace(
     }
 
     companion object {
-        /** What the model is told of phone storage without All Files Access: what the user can do. */
-        const val NO_STORAGE_ACCESS =
-            "Phone storage needs All Files Access, which iCode does not have. Ask the user to turn it on in " +
-                "iCode's Settings › Storage › All Files Access, then try again."
+        /** Reason shown when phone storage needs All Files Access; [AssistantGate] asks in-place (#73). */
+        const val NO_STORAGE_ACCESS = "All Files Access is needed to read or edit files on phone storage."
     }
 }
 

@@ -105,7 +105,6 @@ sealed interface ICodeIntent {
     data class DeleteBranch(val branch: String) : ICodeIntent
     /** A local branch tracking [remoteBranch] (`origin/feature`), named by Git from the remote's refspec. */
     data class CheckoutRemoteBranch(val remoteBranch: String) : ICodeIntent
-
     /** Installs Git into the runtime when it is not present yet. */
     data object ProvisionGit : ICodeIntent
     data object RefreshGit : ICodeIntent
@@ -243,8 +242,9 @@ sealed interface ICodeIntent {
     data class AnswerAssistant(val callId: String, val answer: AssistantAnswer) : AssistantIntent
     /** The user's reply to the questions of the call [callId] (docs/assistant-and-mcp.md). */
     data class ReplyAssistant(val callId: String, val reply: AssistantReply) : AssistantIntent
-    /** The turn's pause answered: it goes on (Continue, Done). Stop is [StopAssistant]. */
+    /** The turn's pause answered: it goes on (Continue, Done). Stop is [StopAssistant]; [DeclineAssistantPause] declines a permission pause (#73). */
     data object ContinueAssistant : AssistantIntent
+    data object DeclineAssistantPause : AssistantIntent
     /** Summarizes the shown chat so later turns send less. */
     data object CompactAssistantChat : AssistantIntent
     /** The shown chat's own terminal tab, opened if it has none, for the menu's Terminal (docs/assistant-and-mcp.md). */

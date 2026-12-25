@@ -2,6 +2,7 @@ package dev.icode.mobile.data.assistant.tools
 
 import dev.icode.mobile.data.assistant.AssistantParameter
 import dev.icode.mobile.data.assistant.AssistantParameterType
+import dev.icode.mobile.data.assistant.AssistantPermissionNeededException
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.capabilities.BackendCapability
@@ -10,6 +11,7 @@ import dev.icode.mobile.data.run.RunCoordinator
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.RunConfiguration
+import dev.icode.mobile.domain.SystemPermission
 import org.json.JSONObject
 
 // The Run tab for the assistant (docs/runtime-and-terminal.md): Build & Run, and the commands saved
@@ -44,6 +46,8 @@ internal class RunAndroidAppTool(private val workspace: AssistantWorkspace, priv
     override fun summary(arguments: JSONObject): String = "Build & Run the Android app"
 
     override suspend fun run(arguments: JSONObject): String {
+        val hasApp = runs.configurationsOf(workspace.root.path).any { it is RunConfiguration.AndroidApp }
+        if (hasApp && !runs.canInstallApps()) throw AssistantPermissionNeededException(SystemPermission.InstallApps, INSTALL_ACCESS_REASON)
         val process = runs.startAndroidApp(workspace.root.path).getOrElse { throw AssistantToolException(it.message ?: "Build & Run did not start") }
         return "Started ${process.id} · ${process.name}: `${process.command}` in ${process.directory}. " +
             "When it ends with exit code 0 the app is installed and opened."
@@ -95,6 +99,10 @@ internal class ControlRunCommandTool(private val workspace: AssistantWorkspace, 
         val id = arguments.text("id")
         return when (val action = arguments.text("action")) {
             "start" -> {
+                val target = runs.configurationsOf(workspace.root.path).firstOrNull { it.id == id }
+                if (target is RunConfiguration.AndroidApp && !runs.canInstallApps()) {
+                    throw AssistantPermissionNeededException(SystemPermission.InstallApps, INSTALL_ACCESS_REASON)
+                }
                 val process = runs.start(workspace.root.path, id).getOrElse { throw AssistantToolException(it.message ?: "Did not start") }
                 "Started ${process.id} · ${process.name}: `${process.command}` in ${process.directory}."
             }
@@ -173,6 +181,8 @@ internal class DeleteRunCommandTool(private val workspace: AssistantWorkspace, p
         return "Deleted “${command.name}” from the Run tab."
     }
 }
+
+private const val INSTALL_ACCESS_REASON = "Allow iCode to install the APK it builds."
 
 /** The command saved on [workspace]'s Run tab by [id]; the model is told when there is none, or it is an app found there. */
 private fun RunCoordinator.savedCommand(workspace: AssistantWorkspace, id: String): RunConfiguration.Command =

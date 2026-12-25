@@ -41,6 +41,7 @@ internal class RunCoordinator(
     private val guestOf: (String) -> String?,
     private val android: AndroidBuilds,
     private val commands: RunCommandStore,
+    private val installApps: () -> Boolean = { true },
 ) {
     constructor(stateHolder: ICodeStateHolder, scope: CoroutineScope, layout: RuntimeLayout, execution: RuntimeExecution, context: Context) : this(
         stateHolder,
@@ -50,7 +51,11 @@ internal class RunCoordinator(
         layout.workspaces::guestOf,
         AndroidApps(stateHolder, layout, execution, ApkInstaller(context)),
         RunCommandStore(File(context.filesDir, "run-commands.json")),
+        { context.applicationContext.packageManager.canRequestPackageInstalls() },
     )
+
+    /** Whether Android currently allows iCode to hand built APKs to the system installer (#73). */
+    fun canInstallApps(): Boolean = installApps()
 
     /** What follows each Android build, by workspace and configuration: an install waiting on Android is cancelled through it. */
     private val following = mutableMapOf<Pair<String, String>, Job>()

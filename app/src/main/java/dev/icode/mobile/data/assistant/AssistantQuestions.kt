@@ -10,6 +10,7 @@ import dev.icode.mobile.domain.AssistantQuestion
 import dev.icode.mobile.domain.AssistantReach
 import dev.icode.mobile.domain.AssistantReply
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.SystemPermission
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -22,6 +23,7 @@ internal class AssistantQuestions(private val page: AssistantPage) {
     private val lock = Any()
     private var approval: CompletableDeferred<AssistantAnswer>? = null
     private var pause: CompletableDeferred<Unit>? = null
+    private var permissionWait: Pair<SystemPermission, CompletableDeferred<Boolean>>? = null
     private var clarification: CompletableDeferred<AssistantReply>? = null
 
     /** [call] waits for the user's answer; [detail], [code] and [reach] are what its card and page show. */
@@ -36,6 +38,15 @@ internal class AssistantQuestions(private val page: AssistantPage) {
     /** The turn waits between steps until the user goes on; then its step reads [then]. */
     suspend fun pause(question: AssistantPause, then: String): Unit =
         wait(hold = { pause = it }, show = { it.copy(pause = question) }, hide = { it.copy(pause = null) }, then = then)
+
+    /** Pauses the turn to ask the user for [permission] in-place from any surface (#73). */
+    suspend fun requestPermission(permission: SystemPermission, detail: String, then: String): Boolean =
+        wait(
+            hold = { deferred -> permissionWait = deferred?.let { permission to it } },
+            show = { it.copy(pause = AssistantPause(AssistantPause.Kind.Permission, detail, permission)) },
+            hide = { it.copy(pause = null) },
+            then = then,
+        )
 
     /** [call] asks the user [questions] and waits for the reply. */
     suspend fun clarify(call: AssistantCall, questions: List<AssistantQuestion>): AssistantReply =
@@ -79,6 +90,18 @@ internal class AssistantQuestions(private val page: AssistantPage) {
         synchronized(lock) { pause }?.complete(Unit)
     }
 
+    /** Android resolved [permission]: when granted, resumes any tool waiting on it (#73). */
+    fun resolvePermission(permission: SystemPermission, granted: Boolean) {
+        if (!granted) return
+        val waiting = synchronized(lock) { permissionWait?.takeIf { it.first == permission }?.second } ?: return
+        waiting.complete(true)
+    }
+
+    /** The user tapped "Not now" on a permission pause: the tool fails cleanly without killing the turn. */
+    fun declinePause() {
+        synchronized(lock) { permissionWait }?.second?.complete(false)
+    }
+
     /** The user's [reply] to the questions of [callId], if they are the ones asked. */
     fun reply(callId: String, reply: AssistantReply) {
         if (page.current.clarification?.call?.id != callId) return
@@ -100,9 +123,11 @@ internal class AssistantQuestions(private val page: AssistantPage) {
     fun clear() = synchronized(lock) {
         approval?.cancel()
         pause?.cancel()
+        permissionWait?.second?.cancel()
         clarification?.cancel()
         approval = null
         pause = null
+        permissionWait = null
         clarification = null
     }
 

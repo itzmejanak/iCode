@@ -21,6 +21,7 @@ import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
+import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.notices.AssistantNotices
 import dev.icode.mobile.domain.notices.NoticePlace
 import java.io.File
@@ -92,6 +93,7 @@ internal class AssistantCoordinator(
     }
 
     fun handle(intent: ICodeIntent.AssistantIntent) { intents.trySend(intent) }
+    fun permissionResolved(permission: SystemPermission, granted: Boolean) = questions.resolvePermission(permission, granted)
 
     private suspend fun apply(intent: ICodeIntent.AssistantIntent) {
         when (intent) {
@@ -116,6 +118,7 @@ internal class AssistantCoordinator(
             is ICodeIntent.AnswerAssistant -> questions.answer(intent.callId, intent.answer)
             is ICodeIntent.ReplyAssistant -> questions.reply(intent.callId, intent.reply)
             ICodeIntent.ContinueAssistant -> questions.resume()
+            ICodeIntent.DeclineAssistantPause -> questions.declinePause()
             ICodeIntent.CompactAssistantChat -> compact()
             ICodeIntent.OpenAssistantTerminal -> openTerminal()
             ICodeIntent.RetryAssistantMessage -> retry()

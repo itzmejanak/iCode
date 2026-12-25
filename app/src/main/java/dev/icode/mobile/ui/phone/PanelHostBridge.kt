@@ -7,11 +7,15 @@ import dev.icode.mobile.data.phone.PhoneCapture
 import dev.icode.mobile.data.phone.PhoneService
 import dev.icode.mobile.domain.BackgroundPlace
 import dev.icode.mobile.domain.GitChange
+import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.NoticeIntent
+import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.notices.PhoneNotices
 import dev.icode.mobile.domain.phone.FloatingPanelSavedState
+import dev.icode.mobile.ui.SharedFiles
+import dev.icode.mobile.ui.copyText
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import dev.icode.mobile.ui.screens.tools.DraftFile
 import dev.icode.mobile.ui.screens.tools.attachedWith
@@ -71,6 +75,86 @@ internal class PanelHostBridge(
     fun openTerminalSession(sessionId: String) {
         close()
         service.startActivity(NotificationLink.intent(service, NotificationLink.Session(sessionId)))
+    }
+
+    /** Queued bubble voice action waiting on [SystemPermission.Microphone]. */
+    private var pendingMicTalk = false
+    private var pendingMicListen: Boolean? = null
+
+    fun clearPendingMic() { pendingMicTalk = false; pendingMicListen = null }
+
+    fun queueMicListen(interrupt: Boolean) {
+        pendingMicTalk = false
+        pendingMicListen = interrupt
+        gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
+    }
+
+    fun queueMicTalk() {
+        pendingMicTalk = true
+        pendingMicListen = null
+        gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
+    }
+
+    fun handleBackgroundEffect(
+        effect: ICodeEffect,
+        startListen: (Boolean) -> Unit,
+        startTalk: () -> Unit,
+    ) {
+        when (effect) {
+            is ICodeEffect.ShareChat -> shareChat(effect.title, effect.text)
+            is ICodeEffect.RequestSystemPermission -> requestSystemPermission(effect.permission, settingsOnly = false) { granted ->
+                onPermissionFinished(effect.permission, granted, startListen, startTalk)
+            }
+            is ICodeEffect.OpenSystemSettings -> requestSystemPermission(effect.permission, settingsOnly = true) { granted ->
+                onPermissionFinished(effect.permission, granted, startListen, startTalk)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun onPermissionFinished(
+        permission: SystemPermission,
+        granted: Boolean,
+        startListen: (Boolean) -> Unit,
+        startTalk: () -> Unit,
+    ) {
+        if (permission != SystemPermission.Microphone) {
+            if (granted && presence.permissionPrompt == permission) presence.permissionPrompt = null
+            return
+        }
+        if (!granted) {
+            presence.talk = false
+            presence.permissionPrompt = SystemPermission.Microphone
+            if (!presence.open) open()
+            return
+        }
+        val talk = pendingMicTalk
+        val listenInterrupt = pendingMicListen
+        clearPendingMic()
+        presence.permissionPrompt = null
+        when {
+            talk -> startTalk()
+            listenInterrupt != null -> startListen(listenInterrupt)
+        }
+    }
+
+    private fun shareChat(title: String, text: String) {
+        close()
+        val shared = runCatching { SharedFiles.shareText(service, title, text) }.isSuccess
+        if (!shared) copyText(service, title, text, "Transcript copied", gateway::dispatch)
+    }
+
+    /** Launches Android's permission prompt/page via [PhonePermissionActivity] over the current app (#73). */
+    private fun requestSystemPermission(permission: SystemPermission, settingsOnly: Boolean, onResolved: (Boolean) -> Unit) {
+        val wasOpen = presence.open
+        presence.addOpen = false
+        presence.picking = true
+        show()
+        PhonePermissionActivity.start(service, permission, settingsOnly) { granted ->
+            presence.picking = false
+            onResolved(granted)
+            if (wasOpen && !presence.open && !presence.talk && !presence.handsOff) open() else show()
+        }
     }
 
     private fun pick(pick: PhonePickActivity.Pick) {

@@ -87,6 +87,7 @@ internal class PanelActions(
     val providers: () -> Unit,
     val settings: () -> Unit,
     val persistDraft: () -> Unit,
+    val dismissPermission: () -> Unit,
     val pickers: AssistantPickers,
 )
 
@@ -200,9 +201,8 @@ private fun Panel(view: PanelView, actions: PanelActions) {
                     }
                 }
 
-                val inlineHint = attachmentProblem ?: freshVoiceProblem
-                if (inlineHint != null && !lookingWhileWorking) {
-                    Text(inlineHint, style = floatingText(13f, color = IcodeColors.Amber), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+                if (!lookingWhileWorking) {
+                    FloatingComposerNotice(presence.permissionPrompt, attachmentProblem ?: freshVoiceProblem, actions)
                 }
 
                 PhonePanelInput(view, actions)

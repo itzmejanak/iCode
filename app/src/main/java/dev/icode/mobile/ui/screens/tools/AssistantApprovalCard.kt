@@ -105,13 +105,22 @@ internal fun AssistantApprovalCard(approval: AssistantApproval, workspace: Strin
 @Composable
 internal fun AssistantPauseCard(pause: AssistantPause, modifier: Modifier) {
     val gateway = LocalICodeGateway.current
+    val permission = pause.permission
     IcodeCard(modifier.fillMaxWidth(), padding = PaddingValues(IcodeSpacing.Space2)) {
         Column(Modifier.padding(horizontal = IcodeSpacing.Space1), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
-            Text(pause.kind.question, style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold))
+            Text(
+                if (permission != null) "${permission.label} needed" else pause.kind.question,
+                style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold),
+            )
             Text(pause.detail, style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2, Alignment.End)) {
-                SecondaryButton("Stop", { gateway.dispatch(ICodeIntent.StopAssistant) }, compact = true)
-                PrimaryButton(pause.kind.proceed, { gateway.dispatch(ICodeIntent.ContinueAssistant) }, compact = true)
+                if (permission != null) {
+                    SecondaryButton("Not now", { gateway.dispatch(ICodeIntent.DeclineAssistantPause) }, compact = true)
+                    PrimaryButton("Allow", { gateway.dispatch(ICodeIntent.RequestSystemPermission(permission)) }, compact = true)
+                } else {
+                    SecondaryButton("Stop", { gateway.dispatch(ICodeIntent.StopAssistant) }, compact = true)
+                    PrimaryButton(pause.kind.proceed, { gateway.dispatch(ICodeIntent.ContinueAssistant) }, compact = true)
+                }
             }
         }
     }

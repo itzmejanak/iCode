@@ -191,9 +191,10 @@ fun IcodeApp(
 
         LaunchedEffect(gateway) {
             gateway.effects.collect { effect ->
+                val foreground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 when (effect) {
-                    is ICodeEffect.RequestSystemPermission -> systemPrompts.request(effect.permission)
-                    is ICodeEffect.OpenSystemSettings -> systemPrompts.openSettings(effect.permission)
+                    is ICodeEffect.RequestSystemPermission -> if (foreground) systemPrompts.request(effect.permission)
+                    is ICodeEffect.OpenSystemSettings -> if (foreground) systemPrompts.openSettings(effect.permission)
                     // The permission screen walks on to its next step by itself.
                     is ICodeEffect.SystemPermissionResolved -> Unit
                     // What made the workspace gives way to it, so Back returns to the launcher.
@@ -216,7 +217,7 @@ fun IcodeApp(
                     }
                     is ICodeEffect.Told -> notices.arrived(effect.notice, pageOpen = navigation.current == Route.Notifications)
                     // A chat shared as its transcript: Android's share sheet, as the terminal's output is.
-                    is ICodeEffect.ShareChat -> SharedFiles.shareText(context, effect.title, effect.text)
+                    is ICodeEffect.ShareChat -> if (foreground) SharedFiles.shareText(context, effect.title, effect.text)
                     is ICodeEffect.ViewFile -> fileViewer.show(effect.location, File(effect.location).name, effect.viewer)
                     is ICodeEffect.OpenInOtherApp -> SharedFiles.open(context, effect.location, gateway::dispatch)
                     is ICodeEffect.OpenExternalUrl -> {

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.icode.mobile.domain.AssistantAttachmentKind
+import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.phone.FloatingPanelNav
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.FloatingPanelSavedState
@@ -75,6 +76,9 @@ internal class PhonePresence {
 
     /** Editing indicator shown above the composer when editing a held message. */
     var editingLabel by mutableStateOf<String?>(null)
+
+    /** Active Option B inline permission recovery card above the composer (#73). */
+    var permissionPrompt by mutableStateOf<SystemPermission?>(null)
 
     /** A file being picked or the screen captured: nothing of the panel shows meanwhile. */
     var picking by mutableStateOf(false)
@@ -190,8 +194,9 @@ internal class PhonePresence {
         }
     }
 
-    /** Pops one level of inline UI (delete confirm → inline rename → route stack → Add tray). */
+    /** Pops one level of inline UI (permission card → delete confirm → inline rename → route stack → Add tray). */
     fun dismissSubView(): Boolean = when {
+        permissionPrompt != null -> { permissionPrompt = null; true }
         confirmDeleteKey != null -> { confirmDeleteKey = null; true }
         renamingSessionId != null -> { cancelInlineRename(); true }
         nav.canPop -> { nav = nav.pop(); true }
@@ -268,6 +273,7 @@ internal class PhonePresence {
     )
 
     private fun clearTransientUi() {
+        permissionPrompt = null
         confirmDeleteKey = null
         renamingSessionId = null
         renameDraft = ""

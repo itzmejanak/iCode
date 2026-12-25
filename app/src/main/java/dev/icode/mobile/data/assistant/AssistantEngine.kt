@@ -104,7 +104,13 @@ internal interface AssistantEvents {
 }
 
 /** A refusal the model reads as the tool's result: it can correct itself, ask, or explain. */
-internal class AssistantToolException(message: String) : Exception(message)
+internal open class AssistantToolException(message: String) : Exception(message)
+
+/** Raised by a tool when an Android permission is missing so [AssistantGate] asks in-place (#73). */
+internal class AssistantPermissionNeededException(
+    val permission: dev.icode.mobile.domain.SystemPermission,
+    message: String,
+) : AssistantToolException(message)
 
 /** A turn that could not go on, in the words the page shows. */
 internal open class AssistantTurnException(message: String, cause: Throwable? = null) : Exception(message, cause)

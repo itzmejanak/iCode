@@ -41,9 +41,7 @@ import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
-import dev.icode.mobile.ui.SharedFiles
 import dev.icode.mobile.ui.appearancePalette
-import dev.icode.mobile.ui.copyText
 import dev.icode.mobile.ui.systemDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -133,14 +131,10 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
                 show()
             }
         }
-        // Handle ShareChat from the floating Chats drawer while iCode itself is in the background.
+        // Handle background-triggered share and on-demand Android permission effects when iCode is away (#73).
         scope.launch {
             gateway.effects.collect { effect ->
-                if (effect is ICodeEffect.ShareChat && !onScreen) {
-                    control.close()
-                    val shared = runCatching { SharedFiles.shareText(service, effect.title, effect.text) }.isSuccess
-                    if (!shared) copyText(service, effect.title, effect.text, "Transcript copied", gateway::dispatch)
-                }
+                if (!onScreen) control.handleBackgroundEffect(effect)
             }
         }
         // The Done note shows for a moment, then the bubble alone again.

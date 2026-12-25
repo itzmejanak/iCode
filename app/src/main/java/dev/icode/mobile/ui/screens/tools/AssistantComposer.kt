@@ -1,8 +1,5 @@
 package dev.icode.mobile.ui.screens.tools
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +28,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,8 +52,10 @@ import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.LiveVoiceIntent
+import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.AiIcon
@@ -83,13 +87,18 @@ internal fun AssistantComposer(
     val gateway = LocalICodeGateway.current
     val voice = LocalICodeSnapshot.current.voice
     val settings = state.settings
-    val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        gateway.dispatch(VoiceIntent.Refresh)
-        if (granted) gateway.dispatch(VoiceIntent.Listen(VoiceFrom.Chat))
-    }
-    val askLiveMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        gateway.dispatch(VoiceIntent.Refresh)
-        if (granted) gateway.dispatch(LiveVoiceIntent.Start(VoiceFrom.Chat))
+    var pendingVoice by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(gateway) {
+        gateway.effects.collect { effect ->
+            if (effect !is ICodeEffect.SystemPermissionResolved || effect.permission != SystemPermission.Microphone) return@collect
+            val next = pendingVoice ?: return@collect
+            pendingVoice = null
+            if (!effect.granted) return@collect
+            when (next) {
+                PENDING_LISTEN -> gateway.dispatch(VoiceIntent.Listen(VoiceFrom.Chat))
+                PENDING_LIVE -> gateway.dispatch(LiveVoiceIntent.Start(VoiceFrom.Chat))
+            }
+        }
     }
     OnHeard(voice, VoiceFrom.Chat) { words ->
         if (voice.live.active) return@OnHeard
@@ -174,13 +183,19 @@ internal fun AssistantComposer(
                 IconButton(onClick = {
                     when {
                         voice.live.active -> gateway.dispatch(LiveVoiceIntent.Stop)
-                        !voice.microphone -> askLiveMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+                        !voice.microphone -> {
+                            pendingVoice = PENDING_LIVE
+                            gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
+                        }
                         else -> gateway.dispatch(LiveVoiceIntent.Start(VoiceFrom.Chat))
                     }
                 }) {
                     Icon(Icons.Outlined.GraphicEq, if (voice.live.active) "End live voice" else "Live voice conversation", Modifier.size(IcodeSizes.IconMd), tint = if (voice.live.active) IcodeColors.Accent else IcodeColors.TextSecondary)
                 }
-                MicButton(voice, VoiceFrom.Chat, gateway::dispatch) { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
+                MicButton(voice, VoiceFrom.Chat, gateway::dispatch) {
+                    pendingVoice = PENDING_LISTEN
+                    gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
+                }
                 when {
                     state.runningHere && !(state.replying && draft.isNotBlank()) -> IconButton(onClick = { gateway.dispatch(ICodeIntent.StopAssistant) }) {
                         Icon(Icons.Outlined.StopCircle, contentDescription = "Stop", tint = IcodeColors.Error)
@@ -275,4 +290,6 @@ internal fun AttachedFile(file: DraftFile, onRemove: () -> Unit) {
 }
 
 internal const val AUTO = "Auto"
+private const val PENDING_LISTEN = "listen"
+private const val PENDING_LIVE = "live"
 private const val MAX_LINES = 8

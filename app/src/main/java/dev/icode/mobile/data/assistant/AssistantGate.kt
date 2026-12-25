@@ -34,6 +34,17 @@ internal class AssistantGate(
     private val counted: (AssistantCall, LineChanges) -> Unit,
 ) : AssistantTool by tool {
     override suspend fun run(arguments: JSONObject): String {
+        while (true) {
+            try {
+                return runGated(arguments)
+            } catch (need: AssistantPermissionNeededException) {
+                val granted = questions.requestPermission(need.permission, need.message ?: "${need.permission.label} is needed.", calling()?.summary ?: "Working…")
+                if (!granted) throw AssistantToolException("${need.permission.label} was not granted.")
+            }
+        }
+    }
+
+    private suspend fun runGated(arguments: JSONObject): String {
         val opened = chats.roots(workspace, session)
         val outside = place.outside(tool.reach(arguments)).filterNot { path -> opened.any { AssistantPermissions.within(path, it) } }
         val actor = tool as? AssistantPlaceActor

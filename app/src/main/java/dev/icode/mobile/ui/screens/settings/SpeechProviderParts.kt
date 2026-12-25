@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,7 +25,10 @@ import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.StatusLabel
+import dev.icode.mobile.domain.ICodeEffect
+import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.SpeechIntent
+import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.Regions
 import dev.icode.mobile.domain.voice.SpeechProvider
@@ -169,6 +173,15 @@ internal fun Test(voice: VoiceState, provider: SpeechProvider, enabled: Boolean)
     val heard = voice.heard?.takeIf { it.from == VoiceFrom.Test }
     val listening = voice.listening(VoiceFrom.Test)
     val failure = voice.failures[provider.id]
+    var waitingForMic by rememberSaveable(provider.id) { mutableStateOf(false) }
+    LaunchedEffect(gateway, provider.id) {
+        gateway.effects.collect { effect ->
+            if (effect is ICodeEffect.SystemPermissionResolved && effect.permission == SystemPermission.Microphone && waitingForMic) {
+                waitingForMic = false
+                if (effect.granted) gateway.dispatch(SpeechIntent.Test(provider.id))
+            }
+        }
+    }
     when {
         listening -> Text(heard?.text?.ifBlank { null } ?: "Listening…", style = IcodeType.Body)
         heard?.problem != null -> Text(heard.problem, style = IcodeType.Caption.copy(color = IcodeColors.Error))
@@ -182,8 +195,18 @@ internal fun Test(voice: VoiceState, provider: SpeechProvider, enabled: Boolean)
             SecondaryButton("Stop", { gateway.dispatch(VoiceIntent.CancelListening) }, Modifier.weight(1f))
         }
     } else {
-        SecondaryButton("Test", { gateway.dispatch(SpeechIntent.Test(provider.id)) }, Modifier.fillMaxWidth(), enabled = enabled && voice.microphone)
-        if (!voice.microphone) Text("Allow the microphone on the Voice page first.", style = IcodeType.Caption.copy(color = IcodeColors.TextMuted))
+        SecondaryButton(
+            text = "Test",
+            onClick = {
+                if (voice.microphone) gateway.dispatch(SpeechIntent.Test(provider.id))
+                else {
+                    waitingForMic = true
+                    gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+        )
     }
 }
 

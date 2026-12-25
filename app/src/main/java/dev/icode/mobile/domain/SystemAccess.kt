@@ -4,24 +4,30 @@ package dev.icode.mobile.domain
  * A permission iCode asks Android for. None is needed for a workspace: they live in iCode's own
  * storage (docs/workspaces-and-files.md).
  */
-enum class SystemPermission {
+enum class SystemPermission(val label: String) {
     /** Running terminal sessions are listed in the notification drawer. Onboarding offers it once. */
-    Notifications,
+    Notifications("Notifications"),
 
     /** Battery optimisation leaves running sessions alone. Onboarding offers it once. */
-    Battery,
+    Battery("Background runs"),
 
     /**
      * All Files Access: phone storage, the file explorer's Shared place (docs/workspaces-and-files.md).
      * Asked where it is needed, each time it is needed and missing; never in onboarding.
      */
-    Storage,
+    Storage("All Files Access"),
 
     /**
      * Install unknown apps: Build & Run installs the app it built (docs/runtime-and-terminal.md).
      * Asked where it is needed, each time it is needed and missing; never in onboarding.
      */
-    InstallApps,
+    InstallApps("Install apps"),
+
+    /**
+     * Microphone: voice input, Live Voice, and speech tests (docs/voice-and-phone-control.md).
+     * Asked at the point of need from any surface, never in onboarding.
+     */
+    Microphone("Microphone"),
 }
 
 /**
@@ -35,6 +41,7 @@ data class SystemAccess(
     val unrestrictedBattery: Boolean,
     val storage: Boolean = false,
     val installApps: Boolean = false,
+    val microphone: Boolean = false,
     /** Onboarding's permissions it has already offered; each is offered once. */
     val offered: Set<SystemPermission> = emptySet(),
 ) {
@@ -43,6 +50,7 @@ data class SystemAccess(
         SystemPermission.Battery -> unrestrictedBattery
         SystemPermission.Storage -> storage
         SystemPermission.InstallApps -> installApps
+        SystemPermission.Microphone -> microphone
     }
 
     /**
@@ -54,7 +62,7 @@ data class SystemAccess(
         get() = ONBOARDING.filter { permission -> !granted(permission) && permission !in offered }
 
     private companion object {
-        /** Storage and InstallApps are not among them: each is asked where it is needed. */
+        /** Storage, InstallApps, and Microphone are asked where needed, never in onboarding. */
         val ONBOARDING = listOf(SystemPermission.Notifications, SystemPermission.Battery)
     }
 }

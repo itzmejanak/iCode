@@ -271,14 +271,17 @@ internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: Stri
     }
 }
 
-/** Shared pause / hand-over body for both State 11 and inline open-panel pauses. */
+/** Shared pause / hand-over / permission body for both State 11 and inline open-panel pauses (#73). */
 @Composable
 internal fun PauseActionsContent(pause: AssistantPause, actions: PanelActions, showBadge: Boolean = true) {
+    pause.permission?.let { p ->
+        return FloatingPermissionCard(p, pause.detail, framed = showBadge,
+            onAllow = { actions.dispatch(ICodeIntent.RequestSystemPermission(p)) },
+            onNotNow = { actions.dispatch(ICodeIntent.DeclineAssistantPause) })
+    }
     if (showBadge) AmberStatusBadge("Needs your OK")
     Text(text = pause.kind.question, style = floatingText(18f, FontWeight.SemiBold))
-    if (pause.detail.isNotBlank()) {
-        Text(humanizePhoneText(pause.detail), style = floatingText(15f, color = IcodeColors.TextSecondary), maxLines = 3, overflow = TextOverflow.Ellipsis)
-    }
+    if (pause.detail.isNotBlank()) Text(humanizePhoneText(pause.detail), style = floatingText(15f, color = IcodeColors.TextSecondary), maxLines = 3, overflow = TextOverflow.Ellipsis)
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedPillButton("Stop", Modifier.weight(1f), onClick = actions.stop)
         Box(

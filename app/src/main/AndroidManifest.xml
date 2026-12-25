@@ -96,6 +96,15 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- On-demand Android permissions from the floating panel or background agent turns (#73):
+             runs SystemPrompts in its own translucent task so iCode's main window stays behind. -->
+        <activity
+            android:name=".ui.phone.PhonePermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- The workspaces in Android's Files app, and to any app the user picks them for;
              only the system's documents UI binds it (docs/workspaces-and-files.md). -->
         <provider

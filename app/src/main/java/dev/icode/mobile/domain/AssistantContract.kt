@@ -181,15 +181,12 @@ data class AssistantApproval(
     val always: Boolean = false,
 )
 
-/**
- * A question a turn asks between its steps, about no call (docs/voice-and-phone-control.md): whether
- * it goes on past its step limit, or, on the phone, a step only the user can take. Continue goes on;
- * Stop ends the turn.
- */
-data class AssistantPause(val kind: Kind, /** What the card says under its question. */ val detail: String) {
+/** A turn waiting between steps: step limit, phone hand-over, or an on-demand Android permission (#73). */
+data class AssistantPause(val kind: Kind, val detail: String, val permission: SystemPermission? = null) {
     enum class Kind(val question: String, val proceed: String) {
         StepLimit("Keep going?", "Continue"),
         HandOver("Your turn", "Done"),
+        Permission("Permission needed", "Allow"),
     }
 }
 

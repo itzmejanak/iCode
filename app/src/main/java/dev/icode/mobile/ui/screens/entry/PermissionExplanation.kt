@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -91,6 +92,17 @@ private fun stepOf(permission: SystemPermission): PermissionStep = when (permiss
             PermissionPoint(Icons.Outlined.Tune, "Change anytime in Android's settings for iCode"),
         ),
         allowLabel = "Allow Installs",
+    )
+    SystemPermission.Microphone -> PermissionStep(
+        icon = Icons.Outlined.Mic,
+        title = "Microphone",
+        description = "Speak directly to the assistant in chat, Live Voice, or the floating panel.",
+        points = listOf(
+            PermissionPoint(Icons.Outlined.Mic, "Used only while listening or in an active Live Voice session"),
+            PermissionPoint(Icons.Outlined.CheckCircle, "Works across chat, speech tests, and over other apps"),
+            PermissionPoint(Icons.Outlined.Tune, "Change anytime in Android's permissions for iCode"),
+        ),
+        allowLabel = "Allow Microphone",
     )
 }
 

@@ -26,13 +26,16 @@ class SystemAccessTest {
 
     @Test
     fun `granted answers each permission`() {
-        val access = SystemAccess(notifications = false, unrestrictedBattery = true, storage = true, installApps = false)
-        assertEquals(listOf(false, true, true, false), SystemPermission.entries.map(access::granted))
+        val access = SystemAccess(notifications = false, unrestrictedBattery = true, storage = true, installApps = false, microphone = true)
+        assertEquals(listOf(false, true, true, false, true), SystemPermission.entries.map(access::granted))
     }
 
     @Test
-    fun `phone storage and installing apps are never onboarding steps, each is asked where it is needed`() {
-        assertEquals(listOf(SystemPermission.Notifications, SystemPermission.Battery), nothing.copy(storage = false, installApps = false).onboardingSteps)
+    fun `phone storage, installing apps, and microphone are never onboarding steps`() {
+        assertEquals(
+            listOf(SystemPermission.Notifications, SystemPermission.Battery),
+            nothing.copy(storage = false, installApps = false, microphone = false).onboardingSteps,
+        )
         assertEquals(emptyList<SystemPermission>(), nothing.copy(notifications = true, unrestrictedBattery = true).onboardingSteps)
     }
 }

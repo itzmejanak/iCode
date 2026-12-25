@@ -53,8 +53,9 @@ import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LanguageIntent
 import dev.icode.mobile.domain.PhoneIntent
-import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.StageLineChange
+import dev.icode.mobile.domain.SystemPermission
+import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.WebIntent
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -192,11 +193,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         voice.start()
         languages.start()
         web.start()
-        scope.launch {
-            library.refresh()
-            WorkspaceStaging(runtimeLayout.workspaces.root).sweep()
-            session.start()
-        }
+        scope.launch { library.refresh(); WorkspaceStaging(runtimeLayout.workspaces.root).sweep(); session.start() }
         scope.launch { recovery.loadRecoverable() }
         terminal.follow(scope, settings.values(null).filter { it.loaded && it.loadError == null }.map { it.terminal })
         gitWorkspace.lineChanges.follow(settings.values(null).filter { it.loaded && it.loadError == null }.map { it.editor.changeMarkers })
@@ -250,12 +247,10 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
                 stateHolder.mutations.withLock {
                     when (intent) {
                         is ICodeIntent.RequestSystemPermission -> stateHolder.emit(ICodeEffect.RequestSystemPermission(intent.permission))
-                        // Android's prompt closed: whatever the answer, the permission has been offered.
-                        is ICodeIntent.SystemPermissionAnswered ->
-                            stateHolder.emit(ICodeEffect.SystemPermissionResolved(intent.permission, runtime.permissionAnswered(intent.permission)))
+                        is ICodeIntent.SystemPermissionAnswered -> onPermissionAnswered(intent.permission)
                         is ICodeIntent.DeclineSystemPermission -> runtime.declinePermission(intent.permission)
                         is ICodeIntent.OpenSystemSettings -> stateHolder.emit(ICodeEffect.OpenSystemSettings(intent.permission))
-                        ICodeIntent.RefreshSystemAccess -> runtime.refreshSystemAccess()
+                        ICodeIntent.RefreshSystemAccess -> { runtime.refreshSystemAccess(); voice.handle(VoiceIntent.Refresh) }
                         is ICodeIntent.CreateWorkspace -> lifecycle.create(intent)
                         is ICodeIntent.OpenWorkspace -> session.open(intent.path, persist = true)
                         is ICodeIntent.OpenWorkspaceTerminal -> session.open(intent.path, persist = true, openTerminal = true)
@@ -327,10 +322,15 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         }
     }
 
+    private suspend fun onPermissionAnswered(permission: SystemPermission) {
+        val granted = runtime.permissionAnswered(permission)
+        if (permission == SystemPermission.Microphone) voice.handle(VoiceIntent.Refresh)
+        assistant.permissionResolved(permission, granted)
+        stateHolder.emit(ICodeEffect.SystemPermissionResolved(permission, granted))
+    }
     private fun sendLiveVoice(text: String) { if (!stateHolder.current.assistant.opened) dispatch(ICodeIntent.OpenAssistant(inWorkspace = true)); dispatch(ICodeIntent.SendAssistantMessage(text, aloud = true)) }
     private fun stopLiveVoice() = dispatch(ICodeIntent.StopAssistant)
     private fun recordLiveVoice(user: String, reply: String): Unit = assistant.recordVoiceExchange(user, reply)
-
     /** No screen is left: what serves one stops, while the work the user started goes on. */
     internal fun screensGone() = session.stopWatching().also { languages.stopAll() }
 }
