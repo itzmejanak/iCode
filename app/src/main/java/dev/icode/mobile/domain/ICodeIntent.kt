@@ -220,6 +220,8 @@ sealed interface ICodeIntent {
      * the open workspace's chats are shown; outside it, the chats in no workspace (docs/design-and-navigation.md).
      */
     data class OpenAssistant(val inWorkspace: Boolean) : AssistantIntent
+    /** Switches the assistant's shown chat place to [workspace] (or null for Home `~`, #72). */
+    data class OpenAssistantPlace(val workspace: String?) : AssistantIntent
     /** One of the shown place's chats, from its history. */
     data class OpenAssistantSession(val id: String) : AssistantIntent
     data class DeleteAssistantSession(val id: String) : AssistantIntent

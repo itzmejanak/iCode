@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue #72 · Floating Chats Workspace Place Picker (Options A, B, C)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f4f3ee;
+    --page-surface: #ffffff;
+    --page-ink: #1b1b19;
+    --page-sub: #64635f;
+    --page-line: rgba(27, 27, 25, 0.10);
+
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --bg: #0A0D0B;
+    --surface: #131812;
+    --surface-elevated: #1C231B;
+    --panel-bg: rgba(28, 35, 27, 0.96);
+    --tint-subtle: rgba(233, 239, 231, 0.05);
+    --tint-pill: rgba(233, 239, 231, 0.10);
+    --hairline: rgba(233, 239, 231, 0.13);
+    --text-primary: #E9EFE7;
+    --text-secondary: #9AA69A;
+    --text-muted: #5F6C60;
+    --green: #43D9A3;
+  }
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --surface: #0B0B0B;
+    --surface-elevated: #151915;
+    --panel-bg: rgba(18, 22, 18, 0.98);
+    --tint-subtle: rgba(242, 246, 240, 0.06);
+    --tint-pill: rgba(242, 246, 240, 0.11);
+    --hairline: rgba(242, 246, 240, 0.16);
+    --text-primary: #F2F6F0;
+    --text-secondary: #AAB5A8;
+    --text-muted: #768476;
+  }
+  [data-theme="light"] {
+    --bg: #F5F7F3;
+    --surface: #FFFFFF;
+    --surface-elevated: #EDF1EB;
+    --panel-bg: rgba(255, 255, 255, 0.97);
+    --tint-subtle: rgba(23, 32, 24, 0.045);
+    --tint-pill: rgba(23, 32, 24, 0.09);
+    --hairline: rgba(23, 32, 24, 0.13);
+    --text-primary: #172018;
+    --text-secondary: #425247;
+    --text-muted: #647467;
+    --green: #106B4B;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--page-bg); color: var(--page-ink); line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1260px; margin: 0 auto; padding: 34px 24px 80px; }
+
+  header.hero { padding-bottom: 20px; border-bottom: 1px solid var(--page-line); margin-bottom: 22px; }
+  .eyebrow {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: #c84b18; font-weight: 600; margin-bottom: 8px;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .tag-pill {
+    background: rgba(16, 107, 75, 0.12); color: #106B4B; padding: 2px 9px; border-radius: 99px;
+    font-size: 10px; letter-spacing: 0.08em;
+  }
+  h1 { font-family: 'Chakra Petch', sans-serif; font-size: 29px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .subtitle { color: var(--page-sub); font-size: 14px; max-width: 840px; margin-top: 8px; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    background: var(--page-surface); border: 1px solid var(--page-line);
+    border-radius: 16px; padding: 12px 16px; margin-bottom: 26px;
+    position: sticky; top: 12px; z-index: 60; box-shadow: 0 8px 28px rgba(0,0,0,0.06);
+  }
+  .tb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tb-label {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--page-sub); margin-right: 4px;
+  }
+  .tb-sep { width: 1px; height: 22px; background: var(--page-line); margin: 0 4px; }
+  .chip {
+    border: 1px solid var(--page-line); background: transparent; color: var(--page-ink);
+    font-size: 12px; font-weight: 500; padding: 5.5px 11px; border-radius: 999px;
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .chip:hover { background: rgba(27,27,25,0.05); }
+  .chip.active { background: #1b1b19; color: #fff; border-color: #1b1b19; }
+  .chip.count-btn.active { background: #c84b18; border-color: #c84b18; color: #fff; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: start; }
+  @media (max-width: 1120px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--page-surface); border: 1px solid var(--page-line);
+    border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.04);
+  }
+  .card.rec { border-color: rgba(255, 107, 44, 0.42); box-shadow: 0 12px 34px rgba(255, 107, 44, 0.07); }
+  .c-head { display: flex; flex-direction: column; gap: 6px; min-height: 112px; }
+  .c-badges { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .badge {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600;
+    padding: 2.5px 9px; border-radius: 99px; background: rgba(27,27,25,0.07); color: var(--page-ink);
+  }
+  .badge.accent { background: rgba(255,107,44,0.13); color: #c84b18; }
+  .badge.green { background: rgba(16,107,75,0.12); color: #106B4B; }
+  .c-title { font-family: 'Chakra Petch', sans-serif; font-size: 19px; font-weight: 700; }
+  .c-desc { font-size: 12.5px; color: var(--page-sub); line-height: 1.46; }
+
+  .phone-wrap { display: flex; justify-content: center; }
+  .phone {
+    width: 306px; height: 600px; border-radius: 36px;
+    background: linear-gradient(155deg, #273244 0%, #19202b 45%, #11151d 100%);
+    color: var(--text-primary); border: 6px solid #1e201e;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.22);
+    position: relative; overflow: hidden; user-select: none;
+    display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  .host-hint {
+    position: absolute; top: 38px; left: 16px; right: 16px;
+    display: flex; flex-direction: column; gap: 8px; opacity: 0.45; pointer-events: none;
+  }
+  .host-bar { height: 28px; border-radius: 99px; background: rgba(255,255,255,0.10); }
+  .host-block { height: 64px; border-radius: 14px; background: rgba(255,255,255,0.08); }
+
+  /* Floating bottom sheet matching PhonePanel */
+  .panel {
+    background: var(--panel-bg); color: var(--text-primary);
+    border-top: 1px solid var(--hairline);
+    border-radius: 24px 24px 0 0;
+    padding: 8px 12px 18px;
+    display: flex; flex-direction: column; gap: 10px;
+    max-height: 492px; position: relative; z-index: 5;
+  }
+  .handle { width: 34px; height: 4px; border-radius: 99px; background: var(--text-primary); opacity: 0.22; align-self: center; }
+  .sub-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; }
+  .sub-left { display: flex; align-items: center; gap: 8px; }
+  .sub-title { font-size: 16px; font-weight: 600; }
+  .ico-btn {
+    width: 34px; height: 34px; border-radius: 50%; border: none; background: transparent;
+    color: var(--text-secondary); display: grid; place-items: center; cursor: pointer;
+  }
+  .ico-btn:hover { background: var(--tint-subtle); color: var(--text-primary); }
+
+  svg { stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Place pill */
+  .place-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+  .place-pill {
+    display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px;
+    border-radius: 17px; border: 1px solid var(--hairline); background: transparent;
+    color: var(--text-primary); font-size: 13px; font-weight: 500; cursor: pointer;
+  }
+  .place-pill.open { border-color: var(--accent); }
+  .place-pill.open svg:first-child { color: var(--accent); }
+  .count-lbl { font-size: 11.5px; color: var(--text-muted); padding-right: 4px; }
+
+  /* Dropdown box (Option A) */
+  .dd-box {
+    margin: 0 4px; padding: 5px; border-radius: 14px;
+    background: var(--tint-subtle); border: 1px solid var(--hairline);
+    display: flex; flex-direction: column; gap: 2px;
+    max-height: 222px; overflow-y: auto;
+  }
+  .dd-search {
+    display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px;
+    border-radius: 10px; background: var(--tint-subtle); border: 1px solid var(--hairline);
+    margin-bottom: 4px; color: var(--text-muted); font-size: 12.5px;
+  }
+  .dd-search input {
+    border: none; background: transparent; color: var(--text-primary); font-size: 12.5px;
+    outline: none; width: 100%; font-family: inherit;
+  }
+  .dd-div { height: 1px; background: var(--hairline); margin: 3px 8px; }
+  .place-row {
+    display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 5px 10px;
+    border-radius: 10px; cursor: pointer; transition: background 0.12s ease;
+  }
+  .place-row:hover { background: var(--tint-subtle); }
+  .place-row.sel { background: var(--tint-pill); }
+  .pr-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pr-name { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .pr-sub { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text-muted); }
+  .open-tag {
+    font-family: 'IBM Plex Mono', monospace; font-size: 9px; font-weight: 600;
+    padding: 1px 5.5px; border-radius: 99px;
+    background: rgba(var(--accent-rgb), 0.16); color: var(--accent);
+  }
+
+  /* Horizontal quick chips (Option C) */
+  .chip-rail {
+    display: flex; gap: 6px; overflow-x: auto; padding: 0 4px 2px; scrollbar-width: none;
+  }
+  .chip-rail::-webkit-scrollbar { display: none; }
+  .p-chip {
+    flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+    height: 32px; padding: 0 11px; border-radius: 99px;
+    background: var(--tint-subtle); border: 1px solid var(--hairline);
+    color: var(--text-secondary); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
+  .p-chip.sel {
+    background: rgba(var(--accent-rgb), 0.16); border-color: var(--accent); color: var(--text-primary);
+  }
+
+  /* Chat list preview */
+  .search-bar {
+    margin: 0 4px; height: 36px; border-radius: 99px;
+    background: var(--tint-subtle); border: 1px solid var(--hairline);
+    display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    font-size: 13px; color: var(--text-muted);
+  }
+  .sec-cap { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--text-secondary); padding: 4px 10px 0; }
+  .chat-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 10px; border-radius: 12px;
+  }
+  .chat-row.sel { background: var(--tint-pill); }
+  .cr-t { font-size: 13.5px; font-weight: 500; }
+  .cr-s { font-size: 11px; color: var(--text-muted); }
+  .new-btn {
+    margin: 2px 4px 0; height: 42px; border-radius: 21px;
+    background: var(--tint-pill); color: var(--text-primary);
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    font-size: 14px; font-weight: 600; border: none; cursor: pointer;
+  }
+  .pros-cons {
+    background: rgba(27,27,25,0.03); border-radius: 12px; padding: 10px 12px;
+    font-size: 12px; color: var(--page-sub); line-height: 1.48;
+  }
+  .pros-cons strong { color: var(--page-ink); }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow">Issue #72 · Final Implemented Design <span class="tag-pill">OPTION C · IMPLEMENTED</span></div>
+    <h1>Floating Chats Workspace Place Picker (Option C)</h1>
+    <p class="subtitle">
+      Currently the Chats place picker only shows the active workspace + <code>Home (~)</code> (and is disabled when no workspace is open). All 3 options expose the full shared <code>snapshot.workspaces</code> list plus <code>Home (~)</code> so you can browse or start chats in any workspace directly from the floating panel.
+    </p>
+  </header>
+
+  <div class="toolbar">
+    <div class="tb-group">
+      <span class="tb-label">Workspaces</span>
+      <button class="chip count-btn" data-count="3">3 Workspaces</button>
+      <button class="chip count-btn active" data-count="8">8 Workspaces (Scroll + Filter)</button>
+      <button class="chip count-btn" data-count="none-open">No Active Workspace</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <span class="tb-label">Theme</span>
+      <button class="chip theme-btn active" data-theme="dark">Dark</button>
+      <button class="chip theme-btn" data-theme="amoled">AMOLED</button>
+      <button class="chip theme-btn" data-theme="light">Light</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- ==================== OPTION A ==================== -->
+    <section class="card rec">
+      <div class="c-head">
+        <div class="c-badges">
+          <span class="badge accent">Option A · Recommended</span>
+          <span class="badge green">Direct Upgrade</span>
+        </div>
+        <div class="c-title">Scrollable Inline Dropdown + Auto-Filter</div>
+        <p class="c-desc">Upgrades the existing place pill dropdown cleanly: active workspace first (with <code>OPEN</code> tag), all other workspaces by recency, hairline divider + <code>Home (~)</code>, bounded scrollable container (<code>220 dp</code>), and inline filter when <code>6+</code> workspaces exist.</p>
+      </div>
+      <div class="phone-wrap"><div class="phone"><div class="host-hint"><div class="host-bar"></div><div class="host-block"></div><div class="host-block"></div></div><div class="panel" id="opt-a"></div></div></div>
+      <div class="pros-cons">
+        <strong>Why it fits best:</strong> Preserves the exact Chats layout muscle memory, stays 1 tap open / 1 tap select without adding another navigation depth, scales smoothly from 1 to 20+ workspaces, and works even when no workspace is open in iCode.
+      </div>
+    </section>
+
+    <!-- ==================== OPTION B ==================== -->
+    <section class="card">
+      <div class="c-head">
+        <div class="c-badges">
+          <span class="badge">Option B</span>
+          <span class="badge">Matches Model Picker</span>
+        </div>
+        <div class="c-title">Inline Sub-Page Place Picker</div>
+        <p class="c-desc">Tapping the place pill swaps to a full-height <code>Places</code> inline route (exact pattern of the floating <code>Models</code> picker), with a dedicated search bar, full vertical space, and Back arrow to return to Chats.</p>
+      </div>
+      <div class="phone-wrap"><div class="phone"><div class="host-hint"><div class="host-bar"></div><div class="host-block"></div><div class="host-block"></div></div><div class="panel" id="opt-b"></div></div></div>
+      <div class="pros-cons">
+        <strong>Trade-off:</strong> Maximum room when you have 15+ workspaces and zero nested scroll, but adds one extra inline route/transition step and hides the chats list while choosing.
+      </div>
+    </section>
+
+    <!-- ==================== OPTION C ==================== -->
+    <section class="card rec">
+      <div class="c-head">
+        <div class="c-badges">
+          <span class="badge accent">Option C · Final Implemented</span>
+          <span class="badge green">1-Tap Rail</span>
+        </div>
+        <div class="c-title">Horizontal Scrollable Place Chips</div>
+        <p class="c-desc">Replaces the dropdown with a horizontal scrollable chip rail (<code>iCode</code>, <code>icode-web</code>, <code>api-sandbox</code>, …, <code>Home (~)</code>) right under the Chats header for immediate 1-tap switching.</p>
+      </div>
+      <div class="phone-wrap"><div class="phone"><div class="host-hint"><div class="host-bar"></div><div class="host-block"></div><div class="host-block"></div></div><div class="panel" id="opt-c"></div></div></div>
+      <div class="pros-cons">
+        <strong>Trade-off:</strong> Instant 1-tap switching for 2–4 workspaces, but becomes tedious to scan horizontally once a user has 8–12+ workspaces.
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  const ALL_WS = [
+    { id: '/ws/iCode', name: 'iCode', branch: 'main', chats: 4 },
+    { id: '/ws/icode-web', name: 'icode-web', branch: 'main', chats: 2 },
+    { id: '/ws/api-sandbox', name: 'api-sandbox', branch: 'feat/auth', chats: 3 },
+    { id: '/ws/dotfiles', name: 'dotfiles', branch: 'main', chats: 1 },
+    { id: '/ws/rust-cli', name: 'rust-cli', branch: 'dev', chats: 0 },
+    { id: '/ws/design-tokens', name: 'design-tokens', branch: 'main', chats: 2 },
+    { id: '/ws/notes', name: 'notes', branch: '', chats: 5 },
+    { id: '/ws/android-bench', name: 'android-bench', branch: 'perf', chats: 1 },
+  ];
+
+  let mode = '8';
+  let selectedA = '/ws/iCode';
+  let selectedB = '/ws/iCode';
+  let selectedC = '/ws/iCode';
+  let filterA = '';
+  let filterB = '';
+
+  const ICO = {
+    back: '<svg style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6 6m-6-6 6-6"/></svg>',
+    gear: '<svg style="width:18px;height:18px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>',
+    folder: '<svg style="width:15px;height:15px" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    home: '<svg style="width:15px;height:15px" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    up: '<svg style="width:14px;height:14px" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>',
+    check: '<svg style="width:16px;height:16px;color:var(--accent)" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+    search: '<svg style="width:15px;height:15px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    plus: '<svg style="width:16px;height:16px" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>'
+  };
+
+  function currentList() {
+    if (mode === '3') return { list: ALL_WS.slice(0, 3), active: '/ws/iCode' };
+    if (mode === 'none-open') return { list: ALL_WS.slice(0, 5), active: null };
+    return { list: ALL_WS, active: '/ws/iCode' };
+  }
+
+  function placeRowHtml(item, active, selected, handler) {
+    const isHome = item.id === null;
+    const isSel = selected === item.id;
+    const isOpen = active && item.id === active;
+    return `
+      <div class="place-row ${isSel ? 'sel' : ''}" onclick="${handler}(${item.id === null ? 'null' : `'${item.id}'`})">
+        <span style="color:${isSel ? 'var(--accent)' : 'var(--text-secondary)'}">${isHome ? ICO.home : ICO.folder}</span>
+        <div class="pr-txt">
+          <div class="pr-name">${item.name}${isOpen ? '<span class="open-tag">OPEN</span>' : ''}</div>
+          ${item.branch ? `<div class="pr-sub">${item.branch}</div>` : (isHome ? '<div class="pr-sub">Outside any workspace</div>' : '')}
+        </div>
+        ${isSel ? ICO.check : ''}
+      </div>`;
+  }
+
+  function renderA() {
+    const { list, active } = currentList();
+    const cur = list.find(w => w.id === selectedA) || { id: null, name: 'Home (~)', chats: 2 };
+    const q = filterA.trim().toLowerCase();
+    const filtered = list.filter(w => !q || w.name.toLowerCase().includes(q));
+    const showHome = !q || 'home'.includes(q);
+    document.getElementById('opt-a').innerHTML = `
+      <div class="handle"></div>
+      <div class="sub-head">
+        <div class="sub-left"><button class="ico-btn">${ICO.back}</button><span class="sub-title">Chats</span></div>
+        <button class="ico-btn">${ICO.gear}</button>
+      </div>
+      <div class="place-bar">
+        <button class="place-pill open">${cur.id ? ICO.folder : ICO.home}<span>${cur.name}</span>${ICO.up}</button>
+        <span class="count-lbl">${cur.chats} chats</span>
+      </div>
+      <div class="dd-box">
+        ${list.length >= 6 ? `<div class="dd-search">${ICO.search}<input placeholder="Filter workspaces…" value="${filterA}" oninput="setFilterA(this.value)"></div>` : ''}
+        ${filtered.map(w => placeRowHtml(w, active, selectedA, 'pickA')).join('')}
+        ${showHome ? `<div class="dd-div"></div>${placeRowHtml({ id: null, name: 'Home (~)', branch: '' }, active, selectedA, 'pickA')}` : ''}
+      </div>
+      <div class="sec-cap">TODAY</div>
+      <div class="chat-row sel"><div><div class="cr-t">Fix release workflow 429</div><div class="cr-s">12m ago</div></div>${ICO.check}</div>
+      <button class="new-btn">${ICO.plus} New chat</button>`;
+  }
+
+  function renderB() {
+    const { list, active } = currentList();
+    const q = filterB.trim().toLowerCase();
+    const filtered = list.filter(w => !q || w.name.toLowerCase().includes(q));
+    const showHome = !q || 'home'.includes(q);
+    document.getElementById('opt-b').innerHTML = `
+      <div class="handle"></div>
+      <div class="sub-head">
+        <div class="sub-left"><button class="ico-btn">${ICO.back}</button><span class="sub-title">Chat place</span></div>
+      </div>
+      ${list.length >= 6 ? `<div class="search-bar">${ICO.search}<input style="border:none;background:transparent;color:var(--text-primary);outline:none;width:100%;font-size:13px" placeholder="Search workspaces…" value="${filterB}" oninput="setFilterB(this.value)"></div>` : ''}
+      <div style="overflow-y:auto;display:flex;flex-direction:column;gap:2px;max-height:360px;padding:0 2px">
+        <div class="sec-cap" style="padding-bottom:4px">WORKSPACES (${filtered.length})</div>
+        ${filtered.map(w => placeRowHtml(w, active, selectedB, 'pickB')).join('')}
+        ${showHome ? `<div class="sec-cap" style="padding:8px 10px 4px">GENERAL</div>${placeRowHtml({ id: null, name: 'Home (~)', branch: '' }, active, selectedB, 'pickB')}` : ''}
+      </div>`;
+  }
+
+  function renderC() {
+    const { list } = currentList();
+    const cur = list.find(w => w.id === selectedC) || { id: null, name: 'Home (~)', chats: 2 };
+    const chips = [
+      ...list.map(w => `<button class="p-chip ${selectedC === w.id ? 'sel' : ''}" onclick="pickC('${w.id}')">${ICO.folder}${w.name}</button>`),
+      `<button class="p-chip ${selectedC === null ? 'sel' : ''}" onclick="pickC(null)">${ICO.home}Home (~)</button>`
+    ].join('');
+    document.getElementById('opt-c').innerHTML = `
+      <div class="handle"></div>
+      <div class="sub-head">
+        <div class="sub-left"><button class="ico-btn">${ICO.back}</button><span class="sub-title">Chats</span></div>
+        <button class="ico-btn">${ICO.gear}</button>
+      </div>
+      <div class="chip-rail">${chips}</div>
+      <div class="search-bar">${ICO.search}<span>Search chats…</span></div>
+      <div class="sec-cap">TODAY · ${cur.name.toUpperCase()}</div>
+      <div class="chat-row sel"><div><div class="cr-t">Fix release workflow 429</div><div class="cr-s">12m ago</div></div>${ICO.check}</div>
+      <div class="chat-row"><div><div class="cr-t">Refactor voice coordinator</div><div class="cr-s">2h ago</div></div></div>
+      <div class="sec-cap">EARLIER</div>
+      <div class="chat-row"><div><div class="cr-t">Check Android 14 AEC logs</div><div class="cr-s">Yesterday</div></div></div>
+      <button class="new-btn">${ICO.plus} New chat</button>`;
+  }
+
+  function renderAll() { renderA(); renderB(); renderC(); }
+
+  window.pickA = (id) => { selectedA = id; renderA(); };
+  window.pickB = (id) => { selectedB = id; renderB(); };
+  window.pickC = (id) => { selectedC = id; renderC(); };
+  window.setFilterA = (v) => { filterA = v; renderA(); };
+  window.setFilterB = (v) => { filterB = v; renderB(); };
+
+  document.querySelectorAll('.count-btn').forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.count;
+    if (mode === 'none-open') { selectedA = null; selectedB = null; selectedC = null; }
+    else { selectedA = '/ws/iCode'; selectedB = '/ws/iCode'; selectedC = '/ws/iCode'; }
+    document.querySelectorAll('.count-btn').forEach(x => x.classList.toggle('active', x === b));
+    renderAll();
+  }));
+  document.querySelectorAll('.theme-btn').forEach(b => b.addEventListener('click', () => {
+    document.body.dataset.theme = b.dataset.theme;
+    document.querySelectorAll('.theme-btn').forEach(x => x.classList.toggle('active', x === b));
+  }));
+
+  renderAll();
+</script>
+</body>
+</html>

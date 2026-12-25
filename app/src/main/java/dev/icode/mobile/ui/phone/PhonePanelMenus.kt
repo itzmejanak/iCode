@@ -49,7 +49,7 @@ internal fun InlineSubRouteContent(
     val back = { presence.dismissSubView(); Unit }
     when (route) {
         FloatingPanelRoute.Model -> InlineModelPicker(state, actions, back)
-        FloatingPanelRoute.Chats -> InlineChatsPicker(state, view.snapshot.activeWorkspaceLocation, presence, actions, maxListHeight, modifier, back)
+        FloatingPanelRoute.Chats -> InlineChatsPicker(state, view.snapshot.workspaces, view.snapshot.activeWorkspaceLocation, presence, actions, maxListHeight, modifier, back)
         is FloatingPanelRoute.StepsRun -> {
             val steps = rows.firstOrNull { it.key == route.entryKey } as? AssistantEntry.Steps
             if (steps != null) InlineStepsRunView(steps, state, view.snapshot, presence, maxListHeight, back)

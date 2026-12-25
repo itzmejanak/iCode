@@ -101,6 +101,10 @@ internal class AssistantCoordinator(
                 page.show(if (intent.inWorkspace) activeRoot() ?: page.current.workspace else null, turns.running)
                 mcp?.handle(McpIntent.Connect)
             }
+            is ICodeIntent.OpenAssistantPlace -> {
+                page.show(intent.workspace, turns.running)
+                mcp?.handle(McpIntent.Connect)
+            }
             is ICodeIntent.OpenAssistantSession -> if (page.current.opened) page.display(page.current.workspace, intent.id)
             is ICodeIntent.DeleteAssistantSession -> delete(intent.id)
             is ICodeIntent.RenameAssistantSession -> rename(intent.id, intent.title)

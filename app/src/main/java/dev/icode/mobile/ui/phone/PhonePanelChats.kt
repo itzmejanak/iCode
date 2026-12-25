@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -26,8 +29,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -35,10 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +44,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -61,15 +58,18 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.ChatPlace
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.RelativeTime
+import dev.icode.mobile.domain.WorkspaceSummary
 import dev.icode.mobile.domain.phone.PanelMenuTarget
 import java.util.Calendar
 
-/** Inline Chats view: search filter, workspace switcher, relative timestamps, inline rename, and `⋯`/long-press menus. */
+/** Inline Chats view: Option C horizontal workspace chip rail (#72), search filter, timestamps, inline rename, and `⋯`/long-press menus. */
 @Composable
 internal fun InlineChatsPicker(
     state: AssistantState,
+    workspaces: List<WorkspaceSummary>,
     activeWorkspaceLocation: String?,
     presence: PhonePresence,
     actions: PanelActions,
@@ -82,22 +82,23 @@ internal fun InlineChatsPicker(
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
+    val places = remember(workspaces, activeWorkspaceLocation, state.workspace) {
+        AssistantPlace.places(workspaces, activeWorkspaceLocation, state.workspace)
+    }
     val query = presence.chatsQuery.trim()
     val filtered = remember(state.sessions, query) {
         if (query.isEmpty()) state.sessions else state.sessions.filter { it.title.contains(query, ignoreCase = true) }
     }
     val (today, earlier) = remember(filtered, todayStart) { filtered.partition { it.updatedAt >= todayStart } }
-    var pickingPlace by remember { mutableStateOf(false) }
-    val placeLabel = state.workspace?.let(AssistantPlace::name) ?: HOME_LABEL
+    val placeLabel = state.workspace?.let(AssistantPlace::name) ?: AssistantPlace.HOME_LABEL
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         InlineSubHeader("Chats", onBack = onBack, trailing = {
             FloatingIconButton(Icons.Outlined.Settings, "Assistant settings", iconSize = 21.dp) { onBack(); actions.settings() }
         })
 
-        InlinePlaceRow(placeLabel, state.workspace != null, activeWorkspaceLocation, state.sessions.size, pickingPlace, { pickingPlace = !pickingPlace }) {
-            actions.dispatch(ICodeIntent.OpenAssistant(it))
-            pickingPlace = false
+        PlaceChipRail(places, selectedLocation = state.workspace) { place ->
+            actions.dispatch(ICodeIntent.OpenAssistantPlace(place.location))
         }
         if (state.sessions.isNotEmpty()) ChatsSearchBar(presence.chatsQuery) { presence.chatsQuery = it }
 
@@ -122,6 +123,55 @@ internal fun InlineChatsPicker(
         ) {
             Icon(Icons.Outlined.Add, contentDescription = null, tint = IcodeColors.TextPrimary, modifier = Modifier.size(IcodeSizes.IconMd))
             Text("New chat", style = floatingText(15f, FontWeight.SemiBold))
+        }
+    }
+}
+
+/** Option C (#72): 1-tap horizontal scrollable place chips covering every workspace + Home (~). */
+@Composable
+private fun PlaceChipRail(places: List<ChatPlace>, selectedLocation: String?, onSelect: (ChatPlace) -> Unit) {
+    val listState = rememberLazyListState()
+    val selectedIndex = places.indexOfFirst { it.location == selectedLocation }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex >= 0) listState.animateScrollToItem(selectedIndex)
+    }
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(places, key = { it.location ?: "__home__" }) { place ->
+            val selected = place.location == selectedLocation
+            val fill = if (selected) IcodeColors.Accent.copy(alpha = 0.16f) else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE)
+            val border = if (selected) IcodeColors.Accent else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE)
+            Row(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(IcodeShapes.Pill)
+                    .background(fill)
+                    .border(1.dp, border, IcodeShapes.Pill)
+                    .clickable(role = Role.Button, onClickLabel = "Show chats in ${place.label}") { onSelect(place) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    if (place.isHome) Icons.Outlined.Home else Icons.Outlined.FolderOpen,
+                    contentDescription = null,
+                    tint = if (selected) IcodeColors.Accent else IcodeColors.TextSecondary,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = place.label,
+                    style = floatingText(13f, if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) IcodeColors.TextPrimary else IcodeColors.TextSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (place.active) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(if (selected) IcodeColors.Accent else IcodeColors.Green))
+                }
+            }
         }
     }
 }
@@ -153,55 +203,6 @@ private fun ChatsSearchBar(query: String, onQuery: (String) -> Unit) {
                 Icon(Icons.Outlined.Close, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(16.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun InlinePlaceRow(placeLabel: String, inWorkspace: Boolean, activeWorkspaceLocation: String?, chatCount: Int, expanded: Boolean, onToggle: () -> Unit, onChoose: (Boolean) -> Unit) {
-    val canSwitch = activeWorkspaceLocation != null
-    val softIcon = iconButtonTint()
-    val borderColor = if (canSwitch && expanded) IcodeColors.Accent else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_SUBTLE)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                Row(
-                    modifier = Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, borderColor, RoundedCornerShape(17.dp))
-                        .then(if (canSwitch) Modifier.clickable(role = Role.Button, onClick = onToggle) else Modifier).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(if (inWorkspace) Icons.Outlined.FolderOpen else Icons.Outlined.Home, null, tint = if (canSwitch && expanded) IcodeColors.Accent else softIcon, modifier = Modifier.size(IcodeSizes.IconSm))
-                    Text(placeLabel, style = floatingText(13.5f, FontWeight.Medium, color = if (canSwitch && expanded) IcodeColors.TextPrimary else softIcon), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (canSwitch) Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(14.dp))
-                }
-            }
-            if (chatCount > 0) Text(if (chatCount == 1) "1 chat" else "$chatCount chats", style = floatingText(12f, color = IcodeColors.TextMuted), modifier = Modifier.padding(end = 6.dp))
-        }
-        if (canSwitch && expanded) {
-            Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
-                    .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), RoundedCornerShape(14.dp)).padding(4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                PlaceOptionRow(Icons.Outlined.FolderOpen, AssistantPlace.name(activeWorkspaceLocation), selected = inWorkspace) { onChoose(true) }
-                PlaceOptionRow(Icons.Outlined.Home, HOME_LABEL, selected = !inWorkspace) { onChoose(false) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaceOptionRow(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (selected) IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_PILL) else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconSm))
-        Text(label, style = floatingText(14f, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (selected) Icon(Icons.Outlined.Check, contentDescription = "Chosen", tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconMd))
     }
 }
 
@@ -284,5 +285,3 @@ private fun InlineRenameChatRow(draft: String, onChange: (String) -> Unit, onSav
         FloatingIconButton(Icons.Outlined.Close, "Cancel rename", iconSize = 18.dp, onClick = onCancel)
     }
 }
-
-private const val HOME_LABEL = "Home (~)"
