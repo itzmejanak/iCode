@@ -22,4 +22,7 @@ sealed interface PhoneIntent : ICodeIntent {
 
     /** The bubble out again, or put away with the glow, in the owner's words. */
     data class ShowBubble(val shown: Boolean) : PhoneIntent
+
+    /** Brings the app the assistant was last working in back to the foreground (#75). */
+    data object ShowLastApp : PhoneIntent
 }

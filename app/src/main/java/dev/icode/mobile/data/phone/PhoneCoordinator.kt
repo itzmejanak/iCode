@@ -75,6 +75,16 @@ internal class PhoneCoordinator(
                 preferences.edit { putBoolean(BUBBLE, intent.shown) }
                 refresh()
             }
+            PhoneIntent.ShowLastApp -> showLastApp()
+        }
+    }
+
+    private fun showLastApp() {
+        val pkg = control.lastApp ?: return
+        val front = PhoneService.current.value?.rootInActiveWindow?.packageName?.toString()
+        if (front == pkg) return
+        if (!control.openPackage(pkg)) {
+            scope.launch { stateHolder.tell(PhoneNotices.appNotOpened(control.label(pkg))) }
         }
     }
 

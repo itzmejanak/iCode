@@ -23,6 +23,15 @@ internal interface PhoneControl {
     /** The latest screen read; null before the first. */
     val latest: PhoneScreen?
 
+    /** Package name of the last external app operated during the current/latest turn (#75). */
+    val lastApp: String? get() = null
+
+    /** Clears [lastApp] when a new assistant turn begins so unrelated prior turns do not bleed across. */
+    fun resetTurnApp() = Unit
+
+    /** Brings [packageName] back to the foreground so recovery actions can show the app (#75). */
+    fun openPackage(packageName: String): Boolean = false
+
     /** An app's name as the user sees it, by its package. */
     fun label(packageName: String): String
 

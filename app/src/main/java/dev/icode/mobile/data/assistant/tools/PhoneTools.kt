@@ -31,6 +31,7 @@ import org.json.JSONObject
  * Set-of-Mark picture whenever visual grounding is requested or needed for recovery.
  */
 internal class PhoneTools(private val phone: PhoneControl, private val step: AssistantStep) {
+    init { phone.resetTurnApp() }
     fun all(includeVision: Boolean = true): List<AssistantTool> = buildList {
         add(Read("phone_screen", "Reads the phone's screen now: its app, loading state, and each visible element numbered. Numbers are good for this screen only.", picture = false))
         if (includeVision) add(Read("phone_look", "Reads the screen with a Set-of-Mark picture (numbered boxes matching element numbers) for icons, custom JS controls, canvas, maps, or layout.", picture = true))

@@ -34,12 +34,14 @@ class PhoneToolsTest {
     private inner class FakePhone : PhoneControl {
         val done = mutableListOf<String>()
         var reads = 0
+        var resetCount = 0
         var finished: PhoneFinish? = null
         var markedPictureRequested = false
         var highDetailPictureRequested = false
         var screenNow = PhoneScreen(1, "com.whatsapp", "WhatsApp", listOf(element(1, "Alex"), element(2, "Send")), keyboard = false)
         override var on = true
         override var latest: PhoneScreen? = null
+        override fun resetTurnApp() { resetCount++ }
         override fun label(packageName: String) = mapOf("com.whatsapp" to "WhatsApp", "com.android.settings" to "Settings", "com.android.chrome" to "Chrome")[packageName] ?: packageName
         override fun appNamed(name: String) = if (name.equals("whatsapp", true)) "WhatsApp" to "com.whatsapp" else null
         override suspend fun screen(settle: Boolean): PhoneScreen {
@@ -270,5 +272,11 @@ class PhoneToolsTest {
         val result = tool("phone_tap").run(args("element" to 1))
         assertTrue("Expected opaque popup hint, got: $result", result.contains("dropdown expanded without exposing options"))
         assertTrue(step.take() != null)
+    }
+
+    @Test fun `new PhoneTools session resets prior turn target app`() {
+        assertEquals(1, phone.resetCount)
+        PhoneTools(phone, step)
+        assertEquals(2, phone.resetCount)
     }
 }

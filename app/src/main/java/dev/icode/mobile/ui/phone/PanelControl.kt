@@ -12,6 +12,7 @@ import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LiveVoiceIntent
+import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
@@ -57,6 +58,7 @@ internal class PanelControl(
         talk = ::talk,
         stop = ::stop,
         close = ::close,
+        showApp = ::showApp,
         open = ::open,
         toggleAdd = ::toggleAdd,
         openModel = ::openModel,
@@ -104,6 +106,11 @@ internal class PanelControl(
         host.persistState()
         presence.closed()
         show()
+    }
+
+    private fun showApp() {
+        close()
+        gateway.dispatch(PhoneIntent.ShowLastApp)
     }
 
     fun stop() { presence.stopping(); gateway.dispatch(ICodeIntent.StopAssistant) }

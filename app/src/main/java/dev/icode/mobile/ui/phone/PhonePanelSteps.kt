@@ -211,7 +211,7 @@ internal fun CouldntFinishBlock(message: String, actions: PanelActions) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text = humanizePhoneText(message), style = floatingText(16f, lineHeightRatio = 1.5f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedPillButton("Show me the app", Modifier.weight(1f), height = 46.dp, fontSizeSp = 15f, onClick = actions.close)
+            OutlinedPillButton("Show me the app", Modifier.weight(1f), height = 46.dp, fontSizeSp = 15f, onClick = actions.showApp)
             Box(
                 modifier = Modifier
                     .weight(1f)

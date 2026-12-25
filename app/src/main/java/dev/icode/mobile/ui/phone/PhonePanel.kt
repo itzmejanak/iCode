@@ -75,6 +75,7 @@ internal class PanelActions(
     val talk: () -> Unit,
     val stop: () -> Unit,
     val close: () -> Unit,
+    val showApp: () -> Unit,
     val open: () -> Unit,
     val toggleAdd: () -> Unit,
     val openModel: () -> Unit,

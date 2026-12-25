@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.Settings
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhonePlaces
 import java.util.concurrent.ConcurrentHashMap
@@ -52,7 +53,10 @@ internal class PhoneLauncher(private val context: Context) {
         context.packageManager.run { getApplicationLabel(getApplicationInfo(packageName, 0)).toString() }
     }.getOrDefault(packageName).also { labels[packageName] = it }
 
-    fun openApp(name: String): String {
+    fun openApp(name: String): String = openAppWithPackage(name).first
+
+    /** Opens [name] by its launch intent, returning its user-facing status and Android package name. */
+    fun openAppWithPackage(name: String): Pair<String, String> {
         val found = PhonePlaces.app(name, apps()).let { first ->
             if (first is PhonePlaces.Found.None) PhonePlaces.app(name, apps(forceRefresh = true)) else first
         }
@@ -60,11 +64,20 @@ internal class PhoneLauncher(private val context: Context) {
             is PhonePlaces.Found.One -> {
                 val app = found.value
                 start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.packageName, app.activity))
-                "Opened ${app.label}"
+                "Opened ${app.label}" to app.packageName
             }
             is PhonePlaces.Found.Several -> throw PhoneException("Several apps match “$name”: ${found.names.joinToString()}. Name one.")
             PhonePlaces.Found.None -> throw PhoneException("No app called “$name” is installed")
         }
+    }
+
+    /** Brings [packageName]'s running task to the foreground (or launches it) without resetting its back stack. */
+    fun openPackage(packageName: String): Boolean {
+        val launch = context.packageManager.getLaunchIntentForPackage(packageName)
+            ?: if (packageName == SETTINGS_PACKAGE) Intent(Settings.ACTION_SETTINGS) else return false
+        return runCatching {
+            context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+        }.isSuccess
     }
 
     fun openLink(link: String): String {
@@ -101,5 +114,6 @@ internal class PhoneLauncher(private val context: Context) {
 
     private companion object {
         const val CACHE_TTL_MILLIS = 30_000L
+        const val SETTINGS_PACKAGE = "com.android.settings"
     }
 }

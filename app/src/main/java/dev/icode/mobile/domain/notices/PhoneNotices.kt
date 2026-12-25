@@ -12,4 +12,10 @@ object PhoneNotices {
         NoticeTone.HeadsUp, NoticeSource.Phone, "Couldn't take a picture of this screen",
         detail = "Android gives none of a secure window, such as a bank's or a password's.",
     )
+
+    /** Floating error recovery "Show me the app": Android could not foreground the target app (#75). */
+    fun appNotOpened(appName: String) = Notice(
+        NoticeTone.HeadsUp, NoticeSource.Phone, "Couldn't open $appName",
+        detail = "Switch to it from Android's app switcher.",
+    )
 }

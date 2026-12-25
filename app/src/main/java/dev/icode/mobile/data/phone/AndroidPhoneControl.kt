@@ -46,12 +46,17 @@ internal class AndroidPhoneControl(
 
     /** The latest screen as read, with its elements' nodes. */
     @Volatile private var lastRead: PhoneTree.Read? = null
+    @Volatile private var turnApp: String? = null
     /** Uptime when the previous action finished settling: skips duplicate settles when nothing changed since. */
     @Volatile private var lastSettledAt: Long = 0L
     private var reads = 0
 
     override val on: Boolean get() = PhoneService.current.value != null
     override val latest: PhoneScreen? get() = lastRead?.screen
+    override val lastApp: String? get() = turnApp
+    override fun resetTurnApp() { turnApp = null }
+    override fun openPackage(packageName: String): Boolean = launcher.openPackage(packageName)
+    private fun recordApp(pkg: String?) { pkg?.takeIf { it.isNotBlank() && it != own && it != SYSTEM_UI }?.let { turnApp = it } }
     override fun label(packageName: String): String = launcher.label(packageName)
     override fun appNamed(name: String): Pair<String, String>? =
         (PhonePlaces.app(name, launcher.apps()) as? PhonePlaces.Found.One)?.value?.let { it.label to it.packageName }
@@ -68,6 +73,7 @@ internal class AndroidPhoneControl(
             withContext(Dispatchers.Default) { PhoneTree.read(service(), ++reads, own) }
         }
         lastRead = read
+        recordApp(read.screen.app)
         read.screen
     }
 
@@ -76,6 +82,7 @@ internal class AndroidPhoneControl(
         val read = runCatching { withContext(Dispatchers.Default) { PhoneTree.read(svc, ++reads, own) } }.getOrNull() ?: return@withLock null
         if (read.screen.app.isEmpty() || read.screen.elements.isEmpty()) return@withLock null
         lastRead = read
+        recordApp(read.screen.app)
         read.screen
     }
 
@@ -259,9 +266,9 @@ internal class AndroidPhoneControl(
         return done
     }
 
-    override suspend fun openApp(name: String): String = opened { launcher.openApp(name) }
-    override suspend fun openLink(link: String): String = opened { launcher.openLink(link) }
-    override suspend fun openSettings(name: String, app: String?): String = opened { launcher.openSettings(name, app) }
+    override suspend fun openApp(name: String): String = opened { launcher.openAppWithPackage(name).also { recordApp(it.second) }.first }
+    override suspend fun openLink(link: String): String = opened { launcher.openLink(link) }.also { recordApp(PhoneService.current.value?.rootInActiveWindow?.packageName?.toString()) }
+    override suspend fun openSettings(name: String, app: String?): String = opened { recordApp(SETTINGS_PKG); launcher.openSettings(name, app) }
     override suspend fun clear() { service().overlays?.clearScreen() }
     override fun finish(what: PhoneFinish) { PhoneService.current.value?.overlays?.finish(what) }
 
@@ -284,6 +291,8 @@ internal class AndroidPhoneControl(
     companion object {
         private const val MAX_WAIT_SECONDS = 10
         private const val FRESH_SETTLE_MILLIS = 300L
+        private const val SYSTEM_UI = "com.android.systemui"
+        private const val SETTINGS_PKG = "com.android.settings"
         private const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"
         private const val REFUSED = "Android refused that action: hand this step to the user with phone_hand_over"
     }
