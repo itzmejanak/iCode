@@ -40,6 +40,7 @@ internal class WebCoordinator(
                     consent = prefs.consent,
                     links = prefs.cachedLinks,
                     supportText = prefs.cachedSupportText,
+                    dismissedUpdateVersion = prefs.dismissedUpdateVersion,
                     report = ReportState(draft = prefs.reportDraft),
                     manifest = ManifestSource.origin(context.applicationContext),
                 ),
@@ -48,7 +49,7 @@ internal class WebCoordinator(
         scope.launch(Dispatchers.IO) {
             refreshConfig()
             refreshFromWebsite()
-            if (updateCheckDue()) checkForUpdates()
+            if (updateCheckDue()) checkForUpdates(manual = false)
             reporter.schedule()
         }
     }
@@ -58,6 +59,7 @@ internal class WebCoordinator(
         scope.launch(Dispatchers.IO) {
             reporter.report()
             if (System.currentTimeMillis() - prefs.lastRefreshAt >= WebPreferences.REFRESH_MILLIS) refreshFromWebsite()
+            if (updateCheckDue()) checkForUpdates(manual = false)
         }
     }
 
@@ -79,6 +81,10 @@ internal class WebCoordinator(
             WebIntent.DownloadUpdate -> updateDownloader.start()
             WebIntent.CancelUpdateDownload -> updateDownloader.cancel()
             WebIntent.InstallDownloadedUpdate -> updateDownloader.install()
+            is WebIntent.DismissUpdate -> {
+                prefs.dismissedUpdateVersion = intent.versionName
+                stateHolder.update { it.copy(web = it.web.copy(dismissedUpdateVersion = intent.versionName)) }
+            }
         }
     }
 
@@ -157,7 +163,9 @@ internal class WebCoordinator(
     private fun updateCheckDue(): Boolean =
         client.updates && System.currentTimeMillis() - prefs.lastUpdateCheckAt >= prefs.checkIntervalHours * 3_600_000L
 
-    private fun checkForUpdates() {
+    private fun checkForUpdates(manual: Boolean = true) {
+        val current = stateHolder.current.web.update
+        if (!manual && (current is UpdateCheck.Downloading || current is UpdateCheck.ReadyToInstall)) return
         if (!checkingUpdate.compareAndSet(false, true)) return
         try {
             stateHolder.update { it.copy(web = it.web.copy(update = UpdateCheck.Checking)) }

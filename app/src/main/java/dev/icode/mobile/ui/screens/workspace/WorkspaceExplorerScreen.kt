@@ -42,6 +42,7 @@ import dev.icode.mobile.domain.FileKind
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ToolBadges
+import dev.icode.mobile.domain.UpdateSurfaceRules
 import dev.icode.mobile.domain.WorkspaceTool
 import dev.icode.mobile.domain.files.FileSelection
 import dev.icode.mobile.domain.isBusy
@@ -62,6 +63,7 @@ import dev.icode.mobile.ui.icon
 import dev.icode.mobile.ui.rememberSelection
 import dev.icode.mobile.ui.selectionActions
 import dev.icode.mobile.ui.tint
+import dev.icode.mobile.ui.updateOfferColor
 
 /**
  * File tree with the workspace activity rail. Select in a row's sheet starts a selection
@@ -124,7 +126,11 @@ fun WorkspaceExplorerScreen(actions: NavigationActions) {
                         railEntry(WorkspaceTool.Assistant) { actions.navigate(Route.Assistant) },
                     ),
                     bottomEntries = listOf(
-                        ActivityRailEntry(Icons.Outlined.Settings, "Workspace settings") {
+                        ActivityRailEntry(
+                            Icons.Outlined.Settings,
+                            UpdateSurfaceRules.visible(state.web)?.let { "Settings, ${it.title}" } ?: "Workspace settings",
+                            dot = UpdateSurfaceRules.visible(state.web)?.let { updateOfferColor(it.tone) },
+                        ) {
                             actions.navigate(Route.WorkspaceSettings)
                         },
                     ),

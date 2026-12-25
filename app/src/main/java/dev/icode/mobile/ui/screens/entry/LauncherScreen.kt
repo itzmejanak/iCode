@@ -53,6 +53,8 @@ import dev.icode.mobile.domain.DownloadsRules
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.ToolBadges
+import dev.icode.mobile.domain.UpdateOffer
+import dev.icode.mobile.domain.UpdateSurfaceRules
 import dev.icode.mobile.domain.WorkspaceListRules
 import dev.icode.mobile.domain.WorkspaceTool
 import dev.icode.mobile.domain.files.StoragePlace
@@ -61,6 +63,9 @@ import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.navigation.ToolPanelTab
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.UpdateIndicatorDot
+import dev.icode.mobile.ui.UpdateOfferSheet
+import dev.icode.mobile.ui.UpdateStatusChip
 import dev.icode.mobile.ui.WorkspaceRow
 import dev.icode.mobile.ui.WorkspaceSheet
 import dev.icode.mobile.ui.dot
@@ -93,13 +98,19 @@ fun LauncherScreen(actions: NavigationActions, empty: Boolean) {
     // The workspace whose sheet is shown; gone with the workspace.
     var actionsFor by rememberSaveable { mutableStateOf<String?>(null) }
     val sheetFor = workspaces.firstOrNull { it.location == actionsFor }
+    val updateOffer = UpdateSurfaceRules.visible(state.web)
+    var showingUpdate by rememberSaveable { mutableStateOf(false) }
+    val activeUpdateSheet = updateOffer?.takeIf { showingUpdate }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().behindSheet(sheetFor != null)) {
+        Column(Modifier.fillMaxSize().behindSheet(sheetFor != null || activeUpdateSheet != null)) {
             IcodeTopBar(
                 title = "iCode",
                 actions = {
                     IconButton(onClick = { actions.navigate(Route.SettingsRoot) }) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = IcodeColors.TextPrimary)
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Settings, contentDescription = if (updateOffer != null) "Settings, ${updateOffer.title}" else "Settings", tint = IcodeColors.TextPrimary)
+                            updateOffer?.let { UpdateIndicatorDot(it.tone, Modifier.align(Alignment.TopEnd)) }
+                        }
                     }
                 },
             )
@@ -132,7 +143,7 @@ fun LauncherScreen(actions: NavigationActions, empty: Boolean) {
                     }
                 }
             }
-            HomeStatusBar(state, actions)
+            HomeStatusBar(state, actions, updateOffer) { showingUpdate = true }
         }
         sheetFor?.let { workspace ->
             val close = { actionsFor = null }
@@ -142,6 +153,17 @@ fun LauncherScreen(actions: NavigationActions, empty: Boolean) {
                     // Shown where it is listed: the top of iCode's storage, the folder holding it.
                     onShowInList = { showIn(workspace.location.substringBeforeLast('/')) },
                     onClose = close,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
+        activeUpdateSheet?.let { offer ->
+            val close = { showingUpdate = false }
+            IcodeSheetOverlay(onClose = close) {
+                UpdateOfferSheet(
+                    offer = offer,
+                    onClose = close,
+                    onOpenDownloads = { actions.navigate(Route.Downloads) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -173,7 +195,7 @@ private fun StartLink(icon: ImageVector, label: String, onClick: () -> Unit) {
  * badged as the dock draws them, opening their own pages as the Explorer's rail does; the bell on the right.
  */
 @Composable
-private fun HomeStatusBar(state: ICodeSnapshot, actions: NavigationActions) {
+private fun HomeStatusBar(state: ICodeSnapshot, actions: NavigationActions, updateOffer: UpdateOffer?, onOpenUpdate: () -> Unit) {
     Row(
         Modifier.floor().fillMaxWidth().height(IcodeSizes.BottomBar).background(IcodeColors.Surface),
         verticalAlignment = Alignment.CenterVertically,
@@ -206,6 +228,7 @@ private fun HomeStatusBar(state: ICodeSnapshot, actions: NavigationActions) {
             badge = activeDownloads.takeIf { it > 0 },
         )
         Spacer(Modifier.weight(1f))
+        updateOffer?.let { UpdateStatusChip(it, onClick = onOpenUpdate) }
         // Unsaved work waiting in Document Recovery keeps the dot until it is resolved.
         val unread = state.notices.any { !it.read } || state.recoverableDrafts.isNotEmpty()
         IcodeDockedAction(

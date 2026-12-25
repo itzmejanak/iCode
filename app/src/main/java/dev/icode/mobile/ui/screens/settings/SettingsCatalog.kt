@@ -53,7 +53,7 @@ internal val settingsCategories = listOf(
     SettingsCategory("Storage", "Disk usage, workspaces, cleanup", Icons.Outlined.Folder, Route.StorageSettings,
         "disk space usage files paths workspace workspaces folders size cache cleanup manage storage space uninstall keep data trash hidden dot files categories largest duplicates"),
     SettingsCategory("Application", "Version, build, and runtime", Icons.Outlined.Info, Route.About,
-        "about version build editor engine android licenses source documentation"),
+        "about version build editor engine android licenses source documentation update updates"),
 )
 
 /** Every theme variant's name, as typed with or without its accents ("rose pine" finds Rosé Pine). */

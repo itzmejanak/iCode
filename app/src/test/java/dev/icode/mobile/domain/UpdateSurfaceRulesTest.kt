@@ -1,0 +1,65 @@
+package dev.icode.mobile.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpdateSurfaceRulesTest {
+    @Test
+    fun `idle checking up to date and failed produce no standing offer`() {
+        assertNull(UpdateSurfaceRules.standing(UpdateCheck.Idle))
+        assertNull(UpdateSurfaceRules.standing(UpdateCheck.Checking))
+        assertNull(UpdateSurfaceRules.standing(UpdateCheck.UpToDate))
+        assertNull(UpdateSurfaceRules.standing(UpdateCheck.Failed("offline")))
+    }
+
+    @Test
+    fun `optional update is dismissible per version and re-surfaces for newer release`() {
+        val available = UpdateCheck.Available("0.8.1", "https://example.invalid/0.8.1.apk", "abc", required = false)
+        val initial = UpdateSurfaceRules.visible(WebState(update = available))
+        assertNotNull(initial)
+        assertEquals(UpdateOfferTone.Optional, initial!!.tone)
+        assertEquals("↑ 0.8.1", initial.chipLabel)
+        assertTrue(initial.dismissible)
+
+        val dismissed = WebState(update = available, dismissedUpdateVersion = "0.8.1")
+        assertNull("Dismissed optional version hides ambient chip", UpdateSurfaceRules.visible(dismissed))
+        assertNotNull("Dismissed optional version stays visible in Settings", UpdateSurfaceRules.standing(dismissed.update))
+
+        val newer = UpdateCheck.Available("0.8.2", "https://example.invalid/0.8.2.apk", "def", required = false)
+        val surfaced = UpdateSurfaceRules.visible(WebState(update = newer, dismissedUpdateVersion = "0.8.1"))
+        assertNotNull("Newer version re-surfaces even after earlier dismissal", surfaced)
+        assertEquals("0.8.2", surfaced!!.versionName)
+    }
+
+    @Test
+    fun `required update stays non-dismissible with required tone and label`() {
+        val required = UpdateCheck.Available("0.9.0", "https://example.invalid/0.9.0.apk", "abc", required = true)
+        val offer = UpdateSurfaceRules.visible(WebState(update = required, dismissedUpdateVersion = "0.9.0"))
+        assertNotNull(offer)
+        assertEquals(UpdateOfferTone.Required, offer!!.tone)
+        assertEquals("REQUIRED", offer.badgeLabel)
+        assertEquals("Update · 0.9.0", offer.chipLabel)
+        assertFalse(offer.dismissible)
+    }
+
+    @Test
+    fun `downloading and ready states always surface with progress and install actions`() {
+        val downloading = UpdateCheck.Downloading("0.8.1", 62L, 100L, "https://example.invalid/a.apk", "abc", required = false)
+        val dlOffer = UpdateSurfaceRules.visible(WebState(update = downloading, dismissedUpdateVersion = "0.8.1"))
+        assertNotNull(dlOffer)
+        assertEquals(UpdateOfferTone.Downloading, dlOffer!!.tone)
+        assertEquals("62%", dlOffer.chipLabel)
+        assertEquals("Open Downloads", dlOffer.primaryLabel)
+
+        val ready = UpdateCheck.ReadyToInstall("0.8.1", "/tmp/0.8.1.apk", "https://example.invalid/a.apk", "abc", required = false)
+        val readyOffer = UpdateSurfaceRules.visible(WebState(update = ready, dismissedUpdateVersion = "0.8.1"))
+        assertNotNull(readyOffer)
+        assertEquals(UpdateOfferTone.Ready, readyOffer!!.tone)
+        assertEquals("Install", readyOffer.chipLabel)
+        assertEquals("Install update", readyOffer.primaryLabel)
+    }
+}

@@ -95,6 +95,8 @@ data class WebState(
     val links: AppLinks? = null,
     val supportText: String = "",
     val update: UpdateCheck = UpdateCheck.Idle,
+    /** Optional update version dismissed from standing status surfaces until a newer version arrives. */
+    val dismissedUpdateVersion: String? = null,
     /** The runtime manifest in use: the website's override, or the built-in one. */
     val manifest: ManifestOrigin = ManifestOrigin(),
     val report: ReportState = ReportState(),
@@ -122,4 +124,6 @@ sealed interface WebIntent : ICodeIntent {
     data object CancelUpdateDownload : WebIntent
     /** Prompts Android's installer for the verified downloaded APK. */
     data object InstallDownloadedUpdate : WebIntent
+    /** Dismisses an optional update offer for [versionName] from standing status surfaces. */
+    data class DismissUpdate(val versionName: String) : WebIntent
 }
