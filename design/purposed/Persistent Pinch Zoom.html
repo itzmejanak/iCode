@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issue #74 · Persistent Pinch Zoom & Floating Panel Pinch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f4f3ee;
+    --page-surface: #ffffff;
+    --page-ink: #1b1b19;
+    --page-sub: #64635f;
+    --page-line: rgba(27, 27, 25, 0.10);
+
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --green: #3CD084;
+    --bg: #0A0D0B;
+    --surface: #131812;
+    --panel-bg: rgba(24, 30, 23, 0.96);
+    --tint-subtle: rgba(233, 239, 231, 0.05);
+    --tint-pill: rgba(233, 239, 231, 0.10);
+    --hairline: rgba(233, 239, 231, 0.13);
+    --text-primary: #E9EFE7;
+    --text-secondary: #9AA69A;
+    --text-muted: #5F6C60;
+    --on-accent: #0A0D0B;
+  }
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --surface: #0B0B0B;
+    --panel-bg: rgba(16, 20, 16, 0.98);
+    --tint-subtle: rgba(242, 246, 240, 0.06);
+    --tint-pill: rgba(242, 246, 240, 0.11);
+    --hairline: rgba(242, 246, 240, 0.16);
+    --text-primary: #F2F6F0;
+    --text-secondary: #AAB5A8;
+    --text-muted: #768476;
+  }
+  [data-theme="light"] {
+    --bg: #F5F7F3;
+    --surface: #FFFFFF;
+    --panel-bg: rgba(255, 255, 255, 0.97);
+    --tint-subtle: rgba(23, 32, 24, 0.045);
+    --tint-pill: rgba(23, 32, 24, 0.09);
+    --hairline: rgba(23, 32, 24, 0.13);
+    --text-primary: #172018;
+    --text-secondary: #425247;
+    --text-muted: #647467;
+    --green: #147D4E;
+    --on-accent: #FFFFFF;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--page-bg); color: var(--page-ink); line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1260px; margin: 0 auto; padding: 34px 24px 80px; }
+
+  header.hero { padding-bottom: 20px; border-bottom: 1px solid var(--page-line); margin-bottom: 22px; }
+  .eyebrow {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: #c84b18; font-weight: 600; margin-bottom: 8px;
+    display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .tag-pill {
+    background: rgba(16, 107, 75, 0.12); color: #106B4B; padding: 2px 9px; border-radius: 99px;
+    font-size: 10px; letter-spacing: 0.08em;
+  }
+  h1 { font-family: 'Chakra Petch', sans-serif; font-size: 29px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .subtitle { color: var(--page-sub); font-size: 14px; max-width: 900px; margin-top: 8px; }
+
+  .matrix {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px;
+  }
+  @media (max-width: 860px) { .matrix { grid-template-columns: 1fr; } }
+  .mx-item {
+    background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 12px;
+    padding: 10px 12px; font-size: 12px; color: var(--page-sub);
+  }
+  .mx-item strong { display: block; color: var(--page-ink); font-size: 12.5px; margin-bottom: 2px; }
+  .mx-item code { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #c84b18; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+    background: var(--page-surface); border: 1px solid var(--page-line);
+    border-radius: 16px; padding: 12px 16px; margin-bottom: 24px;
+    position: sticky; top: 12px; z-index: 60; box-shadow: 0 8px 28px rgba(0,0,0,0.06);
+  }
+  .tb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tb-label {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--page-sub); margin-right: 4px;
+  }
+  .tb-sep { width: 1px; height: 22px; background: var(--page-line); margin: 0 2px; }
+  .chip {
+    border: 1px solid var(--page-line); background: transparent; color: var(--page-ink);
+    font-size: 12px; font-weight: 500; padding: 5.5px 11px; border-radius: 999px;
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .chip:hover { background: rgba(27,27,25,0.05); }
+  .chip.active { background: #1b1b19; color: #fff; border-color: #1b1b19; }
+  .chip.surf-btn.active { background: #c84b18; border-color: #c84b18; color: #fff; }
+  .slider-wrap { display: flex; align-items: center; gap: 8px; }
+  .slider-wrap input[type="range"] { width: 140px; accent-color: #c84b18; cursor: pointer; }
+  .slider-val { font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600; min-width: 48px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: start; }
+  @media (max-width: 1120px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--page-surface); border: 1px solid var(--page-line);
+    border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.04);
+  }
+  .card.rec { border-color: rgba(255, 107, 44, 0.42); box-shadow: 0 12px 34px rgba(255, 107, 44, 0.07); }
+  .c-head { display: flex; flex-direction: column; gap: 6px; min-height: 112px; }
+  .c-badges { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .badge {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600;
+    padding: 2.5px 9px; border-radius: 99px; background: rgba(27,27,25,0.07); color: var(--page-ink);
+  }
+  .badge.accent { background: rgba(255,107,44,0.13); color: #c84b18; }
+  .badge.green { background: rgba(16,107,75,0.12); color: #106B4B; }
+  .c-title { font-family: 'Chakra Petch', sans-serif; font-size: 19px; font-weight: 700; }
+  .c-desc { font-size: 12.5px; color: var(--page-sub); line-height: 1.46; }
+
+  .phone-wrap { display: flex; justify-content: center; }
+  .phone {
+    width: 320px; height: 486px; border-radius: 34px; padding: 14px 12px 12px;
+    background: var(--bg); color: var(--text-primary);
+    border: 5px solid #1b1e1b; box-shadow: 0 18px 44px rgba(0,0,0,0.22);
+    display: flex; flex-direction: column; position: relative; overflow: hidden;
+  }
+  .host-hint {
+    flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 8px 6px; opacity: 0.20;
+  }
+  .host-bar { height: 12px; width: 46%; border-radius: 6px; background: var(--text-secondary); }
+  .host-block { height: 44px; border-radius: 12px; background: var(--text-secondary); }
+
+  .panel {
+    background: var(--panel-bg); border: 1px solid var(--hairline);
+    border-radius: 24px 24px 18px 18px; padding: 8px 14px 14px;
+    display: flex; flex-direction: column; gap: 10px; position: relative;
+    height: 365px;
+  }
+  .full-screen {
+    flex: 1; display: flex; flex-direction: column; background: var(--bg);
+    border-radius: 20px; overflow: hidden; position: relative;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 12px; border-bottom: 1px solid var(--hairline);
+    font-size: 12.5px; font-weight: 600;
+  }
+  .topbar span.sub { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+  .handle { width: 36px; height: 4px; border-radius: 99px; background: var(--text-muted); opacity: 0.45; margin: 0 auto 2px; }
+  .p-head { display: flex; align-items: center; justify-content: space-between; }
+  .model-pill {
+    padding: 5px 11px; border-radius: 99px; background: var(--tint-pill);
+    font-size: 12px; font-weight: 500;
+  }
+  .content-area {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+    padding: 4px 2px; position: relative;
+  }
+  .full-screen .content-area { padding: 12px; }
+
+  .msg-user {
+    align-self: flex-end; max-width: 84%; padding: 8px 12px;
+    background: var(--tint-pill); border-radius: 16px 16px 4px 16px;
+    line-height: 1.42; transition: font-size 0.08s ease;
+  }
+  .msg-ans {
+    color: var(--text-primary); line-height: 1.48; transition: font-size 0.08s ease;
+  }
+  .msg-ans code {
+    font-family: 'IBM Plex Mono', monospace; background: var(--tint-subtle);
+    padding: 1px 5px; border-radius: 5px; font-size: 0.9em; color: var(--accent);
+  }
+  .term-box {
+    font-family: 'IBM Plex Mono', monospace; line-height: 1.45; white-space: pre-wrap;
+    color: var(--text-primary); transition: font-size 0.08s ease;
+  }
+  .term-ok { color: var(--green); }
+  .term-dim { color: var(--text-secondary); }
+  .diff-add { background: rgba(60, 208, 132, 0.14); color: var(--green); padding: 1px 4px; border-radius: 3px; display: block; }
+  .diff-del { background: rgba(255, 107, 44, 0.14); color: var(--accent); padding: 1px 4px; border-radius: 3px; display: block; }
+
+  .composer {
+    height: 44px; border-radius: 22px; background: var(--tint-pill);
+    display: flex; align-items: center; padding: 0 14px;
+    color: var(--text-muted); font-size: 13px; justify-content: space-between;
+  }
+
+  /* Zoom HUD styles */
+  .hud-ephemeral {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 10px 5px 12px; border-radius: 99px;
+    background: var(--surface); border: 1px solid var(--hairline);
+    box-shadow: 0 8px 22px rgba(0,0,0,0.34);
+    font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; font-weight: 600;
+    color: var(--text-primary); transition: opacity 0.25s ease;
+  }
+  .hud-ephemeral.hidden { opacity: 0; pointer-events: none; }
+  .hud-reset {
+    border: none; background: rgba(var(--accent-rgb), 0.18); color: var(--accent);
+    font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 600;
+    padding: 2.5px 8px; border-radius: 99px; cursor: pointer;
+  }
+
+  .hud-corner {
+    position: absolute; top: 8px; right: 8px; z-index: 15;
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3.5px 9px; border-radius: 99px;
+    background: var(--surface); border: 1px solid var(--hairline);
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 600;
+    color: var(--text-secondary); cursor: pointer;
+  }
+  .hud-corner span.r { color: var(--accent); }
+
+  .saved-foot {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text-muted);
+    display: flex; justify-content: space-between; padding-top: 4px; border-top: 1px solid var(--hairline);
+  }
+  .saved-foot .ok { color: var(--green); }
+
+  .pros-cons {
+    background: rgba(27,27,25,0.03); border-radius: 12px; padding: 10px 12px;
+    font-size: 12px; color: var(--page-sub); line-height: 1.48;
+  }
+  .pros-cons strong { color: var(--page-ink); }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow">Issue #74 · Persistent Pinch Zoom <span class="tag-pill">ALL 6 CONTENT SURFACES + FLOATING PANEL</span></div>
+    <h1>Pinch Once, Keep Your Reading Size Everywhere</h1>
+    <p class="subtitle">
+      Every content surface persists its pinched zoom in <code>workspace_settings</code> DataStore on gesture end and restores it across navigation, process death, and restarts. The floating panel now supports two-finger pinch on chat messages, answers, and step output too. Choose the live zoom feedback &amp; reset behavior below.
+    </p>
+    <div class="matrix">
+      <div class="mx-item"><strong>Editor &amp; Terminal (Unified with Settings)</strong>Code Editor saves directly to <code>editor_font_size_sp</code> (9–30 sp). Terminal tab, Output Sheet &amp; Step Output all share <code>terminal_font_size_sp</code> (9–30 sp).</div>
+      <div class="mx-item"><strong>In-App Chat, Diff &amp; Markdown</strong>Each persists its own zoom scale in DataStore (<code>chat_zoom</code>, <code>diff_zoom</code>, <code>markdown_zoom</code>) across sessions and restarts.</div>
+      <div class="mx-item"><strong>Floating Panel Chat (New!)</strong>Two-finger pinch scales floating bubbles, replies, steps, and code blocks smoothly and saves to <code>floating_chat_zoom</code> while still honoring UI text scale.</div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="tb-group">
+      <span class="tb-label">Surface</span>
+      <button class="chip surf-btn active" data-surf="floating">Floating Panel</button>
+      <button class="chip surf-btn" data-surf="chat">In-App Chat</button>
+      <button class="chip surf-btn" data-surf="terminal">Terminal &amp; Sheet</button>
+      <button class="chip surf-btn" data-surf="diff">Diff / Editor</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group slider-wrap">
+      <span class="tb-label">Simulate Pinch</span>
+      <input id="zoomSlider" type="range" min="75" max="175" step="5" value="125">
+      <span class="slider-val" id="zoomReadout">125%</span>
+      <button class="chip" id="resetBtn">Reset</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <span class="tb-label">Theme</span>
+      <button class="chip theme-btn active" data-theme="dark">Dark</button>
+      <button class="chip theme-btn" data-theme="amoled">AMOLED</button>
+      <button class="chip theme-btn" data-theme="light">Light</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- ==================== OPTION A ==================== -->
+    <section class="card">
+      <div class="c-head">
+        <div class="c-badges">
+          <span class="badge">Option A</span>
+          <span class="badge">Auto-Fading HUD</span>
+        </div>
+        <div class="c-title">Ephemeral Scale Pill + 1-Tap Reset</div>
+        <p class="c-desc">While pinching (and for ~1.5 s after releasing), a compact floating pill appears at top-center showing the live scale (<code>125%</code> or <code>16 sp</code>) with a 1-tap <code>Reset</code> button when not at default — then fades out cleanly so reading stays 100% uncluttered.</p>
+      </div>
+      <div class="phone-wrap"><div class="phone" id="ph-a"></div></div>
+      <div class="pros-cons">
+        <strong>Alternative:</strong> Shows an auto-fading pill with live scale and reset button while pinching.
+      </div>
+    </section>
+
+    <!-- ==================== OPTION B ==================== -->
+    <section class="card rec">
+      <div class="c-head">
+        <div class="c-badges">
+          <span class="badge accent">Option B · Final Selected</span>
+          <span class="badge green">Implemented</span>
+        </div>
+        <div class="c-title">Silent Pinch Only (No HUD)</div>
+        <p class="c-desc">Two-finger pinch scales and persists silently in DataStore with zero visual chrome, zero HUD overlays, and zero status footers. Every content surface (Editor, Terminal &amp; Output, In-App Chat, Diff/Conflict, Markdown, and Floating Panel) restores the size you left it at.</p>
+      </div>
+      <div class="phone-wrap"><div class="phone" id="ph-b"></div></div>
+      <div class="pros-cons">
+        <strong>Selected design:</strong> Completely clean, silent pinch across every surface with zero extra UI text or overlays.
+      </div>
+    </section>
+
+    <!-- ==================== OPTION C ==================== -->
+    <section class="card">
+      <div class="c-head">
+        <div class="c-badges">
+          <span class="badge">Option C</span>
+          <span class="badge">Always Reachable</span>
+        </div>
+        <div class="c-title">Persistent Corner Chip While Zoomed</div>
+        <p class="c-desc">Whenever a surface is zoomed away from default (≠ 100%), a tiny translucent <code>125% ↺</code> pill stays tucked in the top-right corner of the content viewport for instant 1-tap reset anytime.</p>
+      </div>
+      <div class="phone-wrap"><div class="phone" id="ph-c"></div></div>
+      <div class="pros-cons">
+        <strong>Trade-off:</strong> Reset is always one tap away even days later, though the corner badge stays visible over content whenever you prefer a permanent larger reading size.
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  let surf = 'floating';
+  let pct = 125;
+  let hudVisible = true;
+  let fadeTimer = null;
+
+  function sizeLabel() {
+    if (surf === 'terminal') return Math.round(13 * pct / 100) + ' sp';
+    if (surf === 'diff') return Math.round(14 * pct / 100) + ' sp';
+    return pct + '%';
+  }
+
+  function storeKey() {
+    if (surf === 'floating') return 'floating_chat_zoom';
+    if (surf === 'chat') return 'chat_zoom';
+    if (surf === 'terminal') return 'terminal_font_size_sp';
+    return 'diff_zoom / editor_font_size_sp';
+  }
+
+  function bodyContent() {
+    const scale = pct / 100;
+    if (surf === 'floating' || surf === 'chat') {
+      const f = (13.5 * scale).toFixed(1);
+      return `
+        <div class="msg-user" style="font-size:${f}px">Why did the release build fail on CI?</div>
+        <div class="msg-ans" style="font-size:${f}px">
+          Gradle got <code>HTTP 429</code> from Maven Central while resolving <code>compose-group-mapping</code>. Re-running the release workflow clears it with no code changes.
+        </div>`;
+    }
+    if (surf === 'terminal') {
+      const f = Math.max(9, Math.min(30, Math.round(12.5 * scale)));
+      return `<div class="term-box" style="font-size:${f}px"><span class="term-dim">~/iCode $</span> ./gradlew :app:testDebugUnitTest
+<span class="term-ok">&gt; Task :app:testDebugUnitTest</span>
+BUILD SUCCESSFUL in 14s
+<span class="term-dim">47 actionable tasks: 12 executed</span></div>`;
+    }
+    const f = Math.max(9, Math.min(30, Math.round(12 * scale)));
+    return `<div class="term-box" style="font-size:${f}px"><span class="term-dim">@@ -34,6 +34,8 @@</span>
+ fun PinchToScaleText(
+<span class="diff-del">-  var scale by rememberSaveable { 1f }</span>
+<span class="diff-add">+  scale: Float,</span>
+<span class="diff-add">+  onScaleCommit: (Float) -&gt; Unit,</span>
+ ) {</div>`;
+  }
+
+  function frameHtml(hud) {
+    const body = bodyContent();
+    if (surf === 'floating') {
+      return `
+        <div class="host-hint"><div class="host-bar"></div><div class="host-block"></div></div>
+        <div class="panel">
+          ${hud}
+          <div class="handle"></div>
+          <div class="p-head"><span style="font-size:12px;color:var(--text-secondary)">☰</span><div class="model-pill">claude-sonnet-4</div><span style="font-size:12px;color:var(--text-secondary)">✎</span></div>
+          <div class="content-area">${body}</div>
+          <div class="composer"><span>Ask iCode anything…</span><span>🎤</span></div>
+        </div>`;
+    }
+    const title = surf === 'chat' ? 'Assistant' : surf === 'terminal' ? 'Terminal · Output' : 'Diff · IcodeZoom.kt';
+    return `
+      <div class="full-screen">
+        <div class="topbar"><span>${title}</span></div>
+        <div class="content-area">${hud}${body}</div>
+      </div>`;
+  }
+
+  function render() {
+    const lbl = sizeLabel();
+    const isDefault = pct === 100;
+    document.getElementById('zoomReadout').textContent = lbl;
+
+    const hudA = `<div class="hud-ephemeral ${hudVisible ? '' : 'hidden'}">
+      <span>${lbl}</span>
+      ${isDefault ? '' : '<button class="hud-reset" onclick="resetZoom()">Reset</button>'}
+    </div>`;
+    const hudB = '';
+    const hudC = isDefault ? '' : `<button class="hud-corner" onclick="resetZoom()"><span>${lbl}</span><span class="r">↺</span></button>`;
+
+    document.getElementById('ph-a').innerHTML = frameHtml(hudA);
+    document.getElementById('ph-b').innerHTML = frameHtml(hudB);
+    document.getElementById('ph-c').innerHTML = frameHtml(hudC);
+  }
+
+  function bumpHud() {
+    hudVisible = true;
+    clearTimeout(fadeTimer);
+    render();
+    fadeTimer = setTimeout(() => { hudVisible = false; render(); }, 1800);
+  }
+
+  window.resetZoom = () => {
+    pct = 100;
+    document.getElementById('zoomSlider').value = 100;
+    bumpHud();
+  };
+
+  document.getElementById('zoomSlider').addEventListener('input', (e) => {
+    pct = Number(e.target.value);
+    bumpHud();
+  });
+  document.getElementById('resetBtn').addEventListener('click', window.resetZoom);
+
+  document.querySelectorAll('.surf-btn').forEach(b => b.addEventListener('click', () => {
+    surf = b.dataset.surf;
+    document.querySelectorAll('.surf-btn').forEach(x => x.classList.toggle('active', x === b));
+    bumpHud();
+  }));
+  document.querySelectorAll('.theme-btn').forEach(b => b.addEventListener('click', () => {
+    document.body.dataset.theme = b.dataset.theme;
+    document.querySelectorAll('.theme-btn').forEach(x => x.classList.toggle('active', x === b));
+  }));
+
+  render();
+</script>
+</body>
+</html>

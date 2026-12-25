@@ -28,6 +28,8 @@ import dev.icode.mobile.domain.TerminalSettingRules
 import dev.icode.mobile.domain.ThemeVariantRules
 import dev.icode.mobile.domain.WorkspacePreferences
 import dev.icode.mobile.domain.WorkspacePreferencesRepository
+import dev.icode.mobile.domain.ZoomSettings
+import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.domain.files.ExplorerSettings
 import dev.icode.mobile.domain.files.ExplorerView
 import dev.icode.mobile.domain.files.FilesLook
@@ -113,6 +115,7 @@ class AndroidWorkspacePreferencesRepository internal constructor(
                     (value as? String)?.let(FilesLook::decode)?.let { view to it }
                 }.toMap(),
             ),
+            zoom = ZoomStore.read(prefs),
             globalIndentSize = prefs[globalIndentKey]?.takeIf { it in SettingLimits.indentSizes } ?: preferenceDefaults.globalIndentSize,
             indentSizeOverride = indent,
             indentTypeOverride = type,
@@ -229,11 +232,10 @@ class AndroidWorkspacePreferencesRepository internal constructor(
     }
 
     override suspend fun setShowHidden(shown: Boolean) { store.edit { it[showHiddenKey] = shown } }
-
     override suspend fun setFilesLook(view: ExplorerView?, look: FilesLook) {
         store.edit { it[if (view == null) foldersLookKey else stringPreferencesKey(VIEW_LOOK_PREFIX + view.key)] = look.encoded }
     }
-
+    override suspend fun setContentZoom(surface: ZoomSurface, scale: Float) { store.edit { it[ZoomStore.key(surface)] = ZoomSettings.snapped(surface, scale) } }
     override suspend fun setGlobalIndentSize(size: Int) {
         require(size in SettingLimits.indentSizes)
         store.edit { it[globalIndentKey] = size }

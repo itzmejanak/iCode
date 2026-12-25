@@ -29,12 +29,16 @@ import dev.icode.mobile.ui.syntax.SyntaxTheme
 import io.github.rosemoe.sora.event.ClickEvent
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.event.EditorMotionEvent
+import io.github.rosemoe.sora.event.TextSizeChangeEvent
 import io.github.rosemoe.sora.lang.EmptyLanguage
 import io.github.rosemoe.sora.langs.textmate.TextMateLanguage
 import io.github.rosemoe.sora.text.LineSeparator
 import io.github.rosemoe.sora.widget.SelectionMovement
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** One view/content/undo history shared by the Editor and Find routes. */
 class CodeEditorSession(
@@ -42,6 +46,8 @@ class CodeEditorSession(
     initialPalette: IcodePalette = IcodePalette.Dark,
     /** The language servers' semantic tokens, drawn over the grammar's colours. */
     highlights: LanguageHighlights = LanguageHighlights.None,
+    /** Persists pinched font size back to `editor_font_size_sp` once the gesture settles (#74). */
+    private val onFontSizePinched: (Int) -> Unit = {},
 ) {
     internal val editor = IcodeCodeEditor(context)
     /** Why the document is not coloured, said under the editor (EditorSyntax). */
@@ -60,6 +66,8 @@ class CodeEditorSession(
     }.apply { source = highlights }
     /** Text the backend already holds — the disk's, the assistant's, a restored draft — is going in: not the user's typing. */
     private var applyingOutside = false
+    private var applyingFontSize = false
+    private var pendingFontSizeSave: Job? = null
     /** A tap on a changed line's gutter: which change; null leaves the gutter to Sora. */
     var onChangeTapped: ((Int) -> Unit)? = null
     private var preferences = WorkspacePreferences()
@@ -100,6 +108,15 @@ class CodeEditorSession(
             // The sheet opens instead of the caret moving and the keyboard rising.
             event.intercept()
             tapped(index)
+        }
+        editor.subscribeEvent(TextSizeChangeEvent::class.java) { event, _ ->
+            if (applyingFontSize) return@subscribeEvent
+            val sp = editor.pxToSp(event.newTextSize)
+            pendingFontSizeSave?.cancel()
+            pendingFontSizeSave = scope.launch {
+                delay(PINCH_SAVE_DEBOUNCE_MS)
+                if (appliedEditorSettings?.fontSizeSp != sp) onFontSizePinched(sp)
+            }
         }
     }
 
@@ -206,7 +223,10 @@ class CodeEditorSession(
     fun applyPreferences(next: WorkspacePreferences) {
         val previous = appliedEditorSettings
         val settings = next.editor
-        if (previous?.fontSizeSp != settings.fontSizeSp) editor.setTextSize(settings.fontSizeSp.toFloat())
+        if (previous?.fontSizeSp != settings.fontSizeSp && editor.pxToSp(editor.textSizePx) != settings.fontSizeSp) {
+            applyingFontSize = true
+            try { editor.setTextSize(settings.fontSizeSp.toFloat()) } finally { applyingFontSize = false }
+        }
         if (previous?.fontFamily != settings.fontFamily) {
             editor.typefaceText = when (settings.fontFamily) {
                 EditorFontFamily.PlexMono -> plexTypeface
@@ -261,11 +281,10 @@ class CodeEditorSession(
     fun languageServersChanged() = semantic.refresh()
 
     fun release() {
-        semantic.release()
-        scope.cancel()
-        syntax.release()
-        editor.release()
+        pendingFontSizeSave?.cancel()
+        semantic.release(); scope.cancel(); syntax.release(); editor.release()
     }
+    private companion object { const val PINCH_SAVE_DEBOUNCE_MS = 220L }
 }
 
 private class ConfigurablePlainTextLanguage : EmptyLanguage() {

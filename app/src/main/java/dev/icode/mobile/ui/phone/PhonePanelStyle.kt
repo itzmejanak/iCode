@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,10 +38,16 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.PinchToScaleText
 import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantToolName
+import dev.icode.mobile.domain.ZoomSettings
+import dev.icode.mobile.domain.ZoomSurface
+import dev.icode.mobile.ui.LocalWorkspacePreferences
+import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
+import kotlinx.coroutines.launch
 
 /**
  * Shared geometry, alpha tokens, and lightweight helpers for the 15-state floating assistant UI.
@@ -80,6 +87,22 @@ internal object PhonePanelTokens {
     val ChipHeight = 44.dp
     val HandleWidth = 40.dp
     val HandleHeight = 4.dp
+}
+
+/** Silent two-finger pinch surface persisted to [ZoomSurface.FloatingChat] (#74). */
+@Composable
+internal fun FloatingPinchSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scale = LocalWorkspacePreferences.current.zoom.floatingChat
+    val repo = LocalWorkspacePreferencesRepository.current
+    val scope = rememberCoroutineScope()
+    PinchToScaleText(
+        modifier = modifier,
+        scale = scale,
+        minScale = ZoomSettings.FLOATING_MIN_SCALE,
+        maxScale = ZoomSettings.FLOATING_MAX_SCALE,
+        onScaleCommit = { committed -> scope.launch { repo.setContentZoom(ZoomSurface.FloatingChat, committed) } },
+        content = content,
+    )
 }
 
 /** Scales from [IcodeType.Body] (14 sp at 100%) so the floating UI honors the user's UI text scale. */

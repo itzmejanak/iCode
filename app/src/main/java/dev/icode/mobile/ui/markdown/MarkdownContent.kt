@@ -31,12 +31,15 @@ import dev.icode.mobile.designsystem.LocalCodeTextScale
 import dev.icode.mobile.designsystem.PinchToScaleText
 import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.domain.markdown.MarkdownDocument
 import dev.icode.mobile.domain.markdown.MarkdownParser
 import dev.icode.mobile.domain.markdown.MarkdownPlace
 import dev.icode.mobile.domain.markdown.MarkdownStream
 import dev.icode.mobile.domain.markdown.MarkdownTarget
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.LocalWorkspacePreferences
+import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -85,10 +88,16 @@ fun MarkdownPreview(text: String, place: MarkdownPlace?, fontSizeSp: Int, modifi
         if (value !== MarkdownDocument.Empty) delay(PREVIEW_DEBOUNCE_MILLIS)
         value = withContext(Dispatchers.Default) { MarkdownParser.file(text) { ensureActive() }.also(::layOutMath) }
     }
-    PinchToScaleText(modifier.fillMaxSize().background(IcodeColors.BackgroundDeep)) {
+    val markdownZoom = LocalWorkspacePreferences.current.zoom.markdown
+    val prefsRepo = LocalWorkspacePreferencesRepository.current
+    val scope = rememberCoroutineScope()
+    PinchToScaleText(
+        modifier = modifier.fillMaxSize().background(IcodeColors.BackgroundDeep),
+        scale = markdownZoom,
+        onScaleCommit = { scale -> scope.launch { prefsRepo.setContentZoom(ZoomSurface.Markdown, scale) } },
+    ) {
         val type = markdownType(IcodeType.Body.copy(fontSize = fontSizeSp.sp).scaledBy(LocalCodeTextScale.current))
         val list = rememberLazyListState()
-        val scope = rememberCoroutineScope()
         val context = rememberContext(place, remoteImages = true) { index -> scope.launch { list.animateScrollToItem(index) } }
         SideEffect { context.document = document }
         SelectionContainer {

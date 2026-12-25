@@ -49,6 +49,8 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSpinner
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.LocalCodeTextScale
+import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
@@ -126,46 +128,50 @@ internal fun InlineStepDetailView(
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         InlineSubHeader(title, step.status.word, onBack = onBack)
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(humanizePhoneText(step.call.summary), style = floatingText(15f, lineHeightRatio = 1.45f))
+        FloatingPinchSurface(Modifier.fillMaxWidth()) {
+            val scale = LocalCodeTextScale.current
+            val mono = IcodeType.MonoSmall.scaledBy(scale)
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(humanizePhoneText(step.call.summary), style = floatingText(15f * scale, lineHeightRatio = 1.45f))
 
-            step.call.command?.takeIf { it.isNotBlank() }?.let { command ->
-                DetailSectionCard("COMMAND", actionLabel = "Copy", onAction = { copyText(context, "Command", command, "Command copied", actions.dispatch) }) {
-                    SelectionContainer { Text(command, style = IcodeType.MonoSmall.copy(color = IcodeColors.TextPrimary)) }
-                }
-            }
-
-            if (relFile != null && fileLocation != null && workspace != null) {
-                val runtimePath = WorkspaceRuntimePath.within(workspace, WorkspaceRuntimePath.of(AssistantPlace.name(workspace)), fileLocation)
-                DetailSectionCard("FILE", badge = changes, actionLabel = "Copy path", onAction = { copyText(context, "Path", runtimePath, "Path copied", actions.dispatch) }) {
-                    Text(relFile, style = IcodeType.MonoSmall.copy(color = IcodeColors.TextPrimary))
-                    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DetailPillChip(Icons.Outlined.Description, "Open in Editor") { actions.openFileInEditor(fileLocation) }
-                        if (gitChange != null) DetailPillChip(Icons.Outlined.Difference, "Show Changes") { actions.openDiffInICode(gitChange) }
+                step.call.command?.takeIf { it.isNotBlank() }?.let { command ->
+                    DetailSectionCard("COMMAND", actionLabel = "Copy", onAction = { copyText(context, "Command", command, "Command copied", actions.dispatch) }) {
+                        SelectionContainer { Text(command, style = mono.copy(color = IcodeColors.TextPrimary)) }
                     }
                 }
-            }
 
-            if (liveSessionId != null) {
-                LiveTerminalLinkCard(liveTitle) { actions.openTerminalSession(liveSessionId) }
-            }
+                if (relFile != null && fileLocation != null && workspace != null) {
+                    val runtimePath = WorkspaceRuntimePath.within(workspace, WorkspaceRuntimePath.of(AssistantPlace.name(workspace)), fileLocation)
+                    DetailSectionCard("FILE", badge = changes, actionLabel = "Copy path", onAction = { copyText(context, "Path", runtimePath, "Path copied", actions.dispatch) }) {
+                        Text(relFile, style = mono.copy(color = IcodeColors.TextPrimary))
+                        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DetailPillChip(Icons.Outlined.Description, "Open in Editor") { actions.openFileInEditor(fileLocation) }
+                            if (gitChange != null) DetailPillChip(Icons.Outlined.Difference, "Show Changes") { actions.openDiffInICode(gitChange) }
+                        }
+                    }
+                }
 
-            val output = step.output?.takeIf { it.isNotBlank() } ?: step.printed?.takeIf { it.isNotBlank() }
-            if (output != null) {
-                val shown = if (output.length > MAX_INLINE_OUTPUT) output.take(MAX_INLINE_OUTPUT) + "\n… (use Copy for full output)" else output
-                DetailSectionCard("OUTPUT", actionLabel = "Copy", onAction = { copyText(context, "Output", output, "Output copied", actions.dispatch) }) {
-                    SelectionContainer { Text(shown, style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary)) }
+                if (liveSessionId != null) {
+                    LiveTerminalLinkCard(liveTitle) { actions.openTerminalSession(liveSessionId) }
                 }
-            } else if (liveSessionId == null) {
-                val hint = when (step.status) {
-                    AssistantStepStatus.Running -> "Running…"
-                    AssistantStepStatus.Queued, AssistantStepStatus.Asking -> "Not run yet"
-                    AssistantStepStatus.Done, AssistantStepStatus.Failed -> "No output"
+
+                val output = step.output?.takeIf { it.isNotBlank() } ?: step.printed?.takeIf { it.isNotBlank() }
+                if (output != null) {
+                    val shown = if (output.length > MAX_INLINE_OUTPUT) output.take(MAX_INLINE_OUTPUT) + "\n… (use Copy for full output)" else output
+                    DetailSectionCard("OUTPUT", actionLabel = "Copy", onAction = { copyText(context, "Output", output, "Output copied", actions.dispatch) }) {
+                        SelectionContainer { Text(shown, style = mono.copy(color = IcodeColors.TextSecondary)) }
+                    }
+                } else if (liveSessionId == null) {
+                    val hint = when (step.status) {
+                        AssistantStepStatus.Running -> "Running…"
+                        AssistantStepStatus.Queued, AssistantStepStatus.Asking -> "Not run yet"
+                        AssistantStepStatus.Done, AssistantStepStatus.Failed -> "No output"
+                    }
+                    Text(hint, style = floatingText(13f * scale, color = IcodeColors.TextMuted), modifier = Modifier.padding(vertical = 4.dp))
                 }
-                Text(hint, style = floatingText(13f, color = IcodeColors.TextMuted), modifier = Modifier.padding(vertical = 4.dp))
             }
         }
     }

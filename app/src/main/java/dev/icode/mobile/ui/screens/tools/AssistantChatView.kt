@@ -45,7 +45,10 @@ import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.LocalWorkspacePreferences
+import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
 import kotlinx.coroutines.launch
 
 /**
@@ -116,8 +119,14 @@ internal fun AssistantChatView(
                 if (isImeVisible && following) list.scrollToEnd()
             }
             val scope = rememberCoroutineScope()
+            val chatZoom = LocalWorkspacePreferences.current.zoom.chat
+            val prefsRepo = LocalWorkspacePreferencesRepository.current
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                PinchToScaleText(Modifier.fillMaxSize()) {
+                PinchToScaleText(
+                    modifier = Modifier.fillMaxSize(),
+                    scale = chatZoom,
+                    onScaleCommit = { scale -> scope.launch { prefsRepo.setContentZoom(ZoomSurface.Chat, scale) } },
+                ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = list,

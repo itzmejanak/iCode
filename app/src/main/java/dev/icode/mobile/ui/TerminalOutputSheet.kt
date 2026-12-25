@@ -24,10 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,9 +37,9 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.ICodeIntent
-import dev.icode.mobile.domain.SettingLimits
 import dev.icode.mobile.ui.terminal.TerminalReplay
 import dev.icode.mobile.ui.terminal.TerminalSessionSource
+import dev.icode.mobile.ui.terminal.rememberTerminalZoom
 
 /**
  * Compact edge-to-edge bottom trigger bar styled like iCode's terminal (`BackgroundDeep`).
@@ -113,7 +109,7 @@ fun TerminalOutputSheet(
     val gateway = LocalICodeGateway.current
     val settings = LocalWorkspacePreferences.current.terminal
     val sessions = LocalTerminalSessions.current
-    var fontScale by rememberSaveable { mutableFloatStateOf(1f) }
+    val terminalZoom = rememberTerminalZoom()
     val printed = lines.ifEmpty { listOf("Waiting for output…") }.joinToString("\r\n")
 
     IcodeModalSheet(onClose = onClose) {
@@ -201,8 +197,8 @@ fun TerminalOutputSheet(
                     TerminalReplay(
                         printed = printed,
                         settings = settings,
-                        fontScale = SettingLimits.zoomScale(fontScale, settings.fontSizeSp),
-                        onScale = { fontScale = SettingLimits.zoomScale(fontScale * it, settings.fontSizeSp) },
+                        fontScale = terminalZoom.fontScale,
+                        onScale = terminalZoom.onScale,
                         onUrl = { gateway.dispatch(ICodeIntent.OpenExternalUrl(it)) },
                         onFits = { _, _ -> },
                         modifier = Modifier.fillMaxSize().padding(vertical = IcodeSpacing.Space2),

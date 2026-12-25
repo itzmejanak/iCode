@@ -21,6 +21,7 @@ class CodeEditorSessions(
     /** The language servers' semantic tokens, for every editor (docs/editor-and-language-services.md). */
     private val highlights: LanguageHighlights = LanguageHighlights.None,
     private val maxSessions: Int = MAX_LIVE_SESSIONS,
+    private val onFontSizePinched: (Int) -> Unit = {},
 ) {
     private val sessions = LinkedHashMap<String, CodeEditorSession>(maxSessions + 1, 0.75f, true)
     private var preferences = WorkspacePreferences()
@@ -28,7 +29,7 @@ class CodeEditorSessions(
 
     fun get(location: String): CodeEditorSession {
         val session = sessions.getOrPut(location) {
-            CodeEditorSession(context, palette, highlights).also {
+            CodeEditorSession(context, palette, highlights, onFontSizePinched).also {
                 it.applyPreferences(preferences)
                 it.applyPalette(palette)
             }

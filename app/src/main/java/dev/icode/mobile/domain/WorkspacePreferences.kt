@@ -14,6 +14,7 @@ data class WorkspacePreferences(
     val editor: EditorSettings = EditorSettings(),
     val terminal: TerminalSettings = TerminalSettings(),
     val explorer: ExplorerSettings = ExplorerSettings(),
+    val zoom: ZoomSettings = ZoomSettings(),
     val globalIndentSize: Int = 4,
     val indentSizeOverride: Int? = null,
     val indentTypeOverride: IndentType? = null,
@@ -69,6 +70,8 @@ interface WorkspacePreferencesRepository {
     suspend fun setShowHidden(shown: Boolean)
     /** The panel's choices, for folders ([view] null) or for one view of its own. */
     suspend fun setFilesLook(view: ExplorerView?, look: FilesLook)
+    /** Persists the user's pinched reading scale for [surface] (#74). */
+    suspend fun setContentZoom(surface: ZoomSurface, scale: Float)
     suspend fun setGlobalIndentSize(size: Int)
     suspend fun setIndentSizeOverride(workspaceLocation: String, size: Int?)
     suspend fun setIndentTypeOverride(workspaceLocation: String, type: IndentType?)

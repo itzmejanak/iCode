@@ -60,7 +60,7 @@ internal fun FloatingUserBubble(text: String, attachments: List<AssistantAttachm
                     attachments.forEach { file -> AssistantThumbnail(file.file.orEmpty(), file.kind, Modifier.size(IcodeSizes.TabTile)) }
                 }
             }
-            if (text.isNotBlank()) Text(text, style = floatingText(16f))
+            if (text.isNotBlank()) Text(text, style = floatingText(16f * LocalCodeTextScale.current))
             if (unanswered) Text("Unanswered · Hold for options", style = floatingText(11.5f, FontWeight.Medium, color = IcodeColors.Amber))
         }
     }
@@ -84,7 +84,7 @@ internal fun FloatingAnswerBlock(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .floatingRowGesture(enabled = onHold != null, onHold = onHold, holdLabel = "Answer options"),
         ) {
-            CompositionLocalProvider(LocalCodeTextScale provides ANSWER_SCALE) {
+            CompositionLocalProvider(LocalCodeTextScale provides ANSWER_SCALE * LocalCodeTextScale.current) {
                 MarkdownAnswer(text = text, streaming = streaming, place = MarkdownPlace.ofAnswer(workspace), selectable = false)
             }
         }

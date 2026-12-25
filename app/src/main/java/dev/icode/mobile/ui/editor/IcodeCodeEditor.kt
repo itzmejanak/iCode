@@ -4,11 +4,15 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.os.Build
+import android.util.TypedValue
 import dev.icode.mobile.domain.Diagnostic
 import dev.icode.mobile.domain.EditorTextRules
 import dev.icode.mobile.domain.GitDiffHunk
 import dev.icode.mobile.domain.LineChangeKind
+import dev.icode.mobile.domain.SettingLimits
 import dev.icode.mobile.domain.kind
+import kotlin.math.roundToInt
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.lang.Language
 import io.github.rosemoe.sora.lang.analysis.StyleUpdateRange
@@ -136,6 +140,17 @@ internal class IcodeCodeEditor(context: Context) : CodeEditor(context) {
 
     /** Where the markers are drawn, from the gutter's divider: [MARKER_GAP_DP] past the line numbers. */
     internal fun markerLeft(dividerRight: Float): Float = dividerRight - dividerWidth - dividerMarginLeft + dpUnit * MARKER_GAP_DP
+
+    /** Converts [px] (from Sora's text size) to clamped integer sp for persisted Editor Settings (#74). */
+    internal fun pxToSp(px: Float): Int {
+        val sp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            TypedValue.deriveDimension(TypedValue.COMPLEX_UNIT_SP, px, resources.displayMetrics)
+        } else {
+            @Suppress("DEPRECATION")
+            px / resources.displayMetrics.scaledDensity
+        }
+        return sp.roundToInt().coerceIn(SettingLimits.fontSizesSp)
+    }
 
     private companion object {
         /** Sora's own 2 dp gap, the 3 dp bar of VS Code's `scm.diffDecorationsGutterWidth`, and 1 dp before the divider. */

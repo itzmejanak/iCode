@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,7 +43,6 @@ import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.RuntimeState
-import dev.icode.mobile.domain.SettingLimits
 import dev.icode.mobile.domain.Severity
 import dev.icode.mobile.domain.TerminalStatus
 import dev.icode.mobile.domain.busySubjects
@@ -57,6 +55,7 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalWorkspacePreferences
 import dev.icode.mobile.ui.terminal.TerminalHost
 import dev.icode.mobile.ui.terminal.TerminalKeys
+import dev.icode.mobile.ui.terminal.rememberTerminalZoom
 
 /** One tools panel: terminal, run, problems and output share a tab header and back-stack entry. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -95,7 +94,7 @@ fun TerminalScreen(actions: NavigationActions) {
         }
     }
 
-    var fontScale by rememberSaveable { mutableFloatStateOf(1f) }
+    val terminalZoom = rememberTerminalZoom()
     var problemsFilter by rememberSaveable { mutableStateOf(Severity.Error) }
     var commandAsk by rememberSaveable(stateSaver = RunCommandAsk.Saver) { mutableStateOf<RunCommandAsk?>(null) }
     val keys = remember { TerminalKeys() }
@@ -207,10 +206,10 @@ fun TerminalScreen(actions: NavigationActions) {
                             else -> TerminalHost(
                                 sessionId = session.id,
                                 settings = terminalSettings,
-                                fontScale = SettingLimits.zoomScale(fontScale, terminalSettings.fontSizeSp),
+                                fontScale = terminalZoom.fontScale,
                                 keys = keys,
-                                // Pinch zoom stays within the sizes the Font Size setting offers, as the editor's does.
-                                onScale = { fontScale = SettingLimits.zoomScale(fontScale * it, terminalSettings.fontSizeSp) },
+                                // Pinch zoom persists straight to terminal_font_size_sp (#74).
+                                onScale = terminalZoom.onScale,
                                 onUrl = { gateway.dispatch(ICodeIntent.OpenExternalUrl(it)) },
                                 onEndedEnter = { gateway.dispatch(ICodeIntent.CloseTerminalSession(session.id)) },
                                 modifier = Modifier.fillMaxSize(),

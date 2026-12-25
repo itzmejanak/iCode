@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
@@ -35,11 +36,15 @@ import dev.icode.mobile.domain.GitConflictChoice
 import dev.icode.mobile.domain.GitConflictFile
 import dev.icode.mobile.domain.GitConflictSection
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.domain.countOf
 import dev.icode.mobile.domain.isBusy
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.LocalWorkspacePreferences
+import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
+import kotlinx.coroutines.launch
 import dev.icode.mobile.ui.syntax.SyntaxColouring
 import dev.icode.mobile.ui.syntax.SyntaxPlace
 import dev.icode.mobile.ui.syntax.conflictSources
@@ -83,7 +88,14 @@ fun ConflictResolutionScreen(actions: NavigationActions) {
                 )
             },
         )
-        PinchToScaleText(Modifier.weight(1f)) {
+        val diffZoom = LocalWorkspacePreferences.current.zoom.diff
+        val prefsRepo = LocalWorkspacePreferencesRepository.current
+        val scope = rememberCoroutineScope()
+        PinchToScaleText(
+            modifier = Modifier.weight(1f),
+            scale = diffZoom,
+            onScaleCommit = { scale -> scope.launch { prefsRepo.setContentZoom(ZoomSurface.Diff, scale) } },
+        ) {
             // Scrolls: a long file, or one zoomed in, runs past the screen.
             CodeSurface(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),

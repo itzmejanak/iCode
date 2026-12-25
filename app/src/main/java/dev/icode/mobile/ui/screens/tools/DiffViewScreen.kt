@@ -32,11 +32,14 @@ import dev.icode.mobile.designsystem.PinchToScaleText
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.GitFileDiff
+import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.domain.countOf
 import dev.icode.mobile.domain.isBusy
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.ui.GitDiffLineRow
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.LocalWorkspacePreferences
+import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
 import dev.icode.mobile.ui.syntax.diffSources
 import dev.icode.mobile.ui.syntax.languageOf
 import dev.icode.mobile.ui.syntax.rememberSyntaxLines
@@ -99,7 +102,13 @@ fun DiffViewScreen(actions: NavigationActions) {
                 modifier = Modifier.padding(IcodeSpacing.Space6),
             )
             else -> {
-                PinchToScaleText(Modifier.weight(1f)) {
+                val diffZoom = LocalWorkspacePreferences.current.zoom.diff
+                val prefsRepo = LocalWorkspacePreferencesRepository.current
+                PinchToScaleText(
+                    modifier = Modifier.weight(1f),
+                    scale = diffZoom,
+                    onScaleCommit = { scale -> scope.launch { prefsRepo.setContentZoom(ZoomSurface.Diff, scale) } },
+                ) {
                     LazyColumn(state = listState) {
                         diff.hunks.forEachIndexed { hunkAt, hunk ->
                             item(key = "header-$hunkAt-${hunk.header}-${hunk.newStart}") {

@@ -86,8 +86,9 @@ internal fun FloatingChatBody(
     val scope = rememberCoroutineScope()
 
     Box(modifier = modifier.fillMaxWidth()) {
-        key(state.workspace, state.session) {
-            LazyColumn(
+        FloatingPinchSurface(Modifier.fillMaxWidth()) {
+            key(state.workspace, state.session) {
+                LazyColumn(
                 state = listState,
                 reverseLayout = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -213,6 +214,7 @@ internal fun FloatingChatBody(
                     }
                 }
             }
+        }
         }
 
         JumpToLatestButton(

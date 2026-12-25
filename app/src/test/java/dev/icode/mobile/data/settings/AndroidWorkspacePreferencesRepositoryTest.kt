@@ -2,6 +2,7 @@ package dev.icode.mobile.data.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.icode.mobile.domain.AppTheme
@@ -11,6 +12,8 @@ import dev.icode.mobile.domain.IndentType
 import dev.icode.mobile.domain.PillPlace
 import dev.icode.mobile.domain.ScreenEdge
 import dev.icode.mobile.domain.ThemeVariantRules
+import dev.icode.mobile.domain.ZoomSettings
+import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.domain.files.ExplorerSettings
 import dev.icode.mobile.domain.files.ExplorerView
 import dev.icode.mobile.domain.files.FilesLook
@@ -347,6 +350,40 @@ class AndroidWorkspacePreferencesRepositoryTest {
             assertEquals(FilesLook(FilesView.Compact, FilesSort.Name, descending = false), explorer.look(null))
             assertEquals(FilesLook(FilesView.Grid), explorer.look(ExplorerView.Trash))
             assertEquals(ExplorerView.Recent.opensWith, explorer.look(ExplorerView.Recent))
+        } finally {
+            secondScope.cancel()
+        }
+    }
+
+    @Test fun `content pinch zoom persists across restarts per surface and clamps invalid stored values`() = runBlocking {
+        val file = File(temporaryFolder.root, "zoom.preferences_pb")
+        val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val repository = AndroidWorkspacePreferencesRepository(PreferenceDataStoreFactory.create(scope = firstScope, produceFile = { file }))
+            assertEquals(ZoomSettings(), repository.values(null).first().zoom)
+            repository.setContentZoom(ZoomSurface.Chat, 1.35f)
+            repository.setContentZoom(ZoomSurface.Diff, 0.85f)
+            repository.setContentZoom(ZoomSurface.Markdown, 1.6f)
+            repository.setContentZoom(ZoomSurface.FloatingChat, 1.25f)
+        } finally {
+            firstScope.coroutineContext.job.cancelAndJoin()
+        }
+        val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = secondScope, produceFile = { file })
+            val restored = AndroidWorkspacePreferencesRepository(store).values(null).first().zoom
+            assertEquals(1.35f, restored.chat, 0.0001f)
+            assertEquals(0.85f, restored.diff, 0.0001f)
+            assertEquals(1.6f, restored.markdown, 0.0001f)
+            assertEquals(1.25f, restored.floatingChat, 0.0001f)
+
+            store.edit {
+                it[floatPreferencesKey(ZoomSurface.FloatingChat.key)] = 9.0f
+                it[floatPreferencesKey(ZoomSurface.Chat.key)] = Float.NaN
+            }
+            val clamped = AndroidWorkspacePreferencesRepository(store).values(null).first().zoom
+            assertEquals(ZoomSettings.FLOATING_MAX_SCALE, clamped.floatingChat, 0.0001f)
+            assertEquals(1f, clamped.chat, 0.0001f)
         } finally {
             secondScope.cancel()
         }

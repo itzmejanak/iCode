@@ -43,6 +43,8 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpinner
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.LocalCodeTextScale
+import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantStepRules
 import dev.icode.mobile.domain.AssistantStepStatus
@@ -99,9 +101,10 @@ internal fun FloatingStepRow(
             }
             AssistantStepStatus.Done -> Icon(Icons.Outlined.Check, null, tint = IcodeColors.Green, modifier = Modifier.size(16.dp))
         }
+        val textScale = LocalCodeTextScale.current
         Text(
             text = label,
-            style = if (mono) IcodeType.MonoSmall.copy(color = textColor) else floatingText(14.5f, color = textColor),
+            style = if (mono) IcodeType.MonoSmall.scaledBy(textScale).copy(color = textColor) else floatingText(14.5f * textScale, color = textColor),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

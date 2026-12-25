@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
+import dev.icode.mobile.designsystem.LocalCodeTextScale
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantState
@@ -158,17 +159,19 @@ internal fun InlineSelectTextView(
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         InlineSubHeader(title, subtitle, onBack = onBack)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxListHeight)
-                .clip(RoundedCornerShape(16.dp))
-                .background(IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
-                .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), RoundedCornerShape(16.dp))
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-        ) {
-            SelectionContainer { Text(text, style = floatingText(15.5f, lineHeightRatio = 1.55f)) }
+        FloatingPinchSurface(Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxListHeight)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
+                    .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), RoundedCornerShape(16.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp),
+            ) {
+                SelectionContainer { Text(text, style = floatingText(15.5f * LocalCodeTextScale.current, lineHeightRatio = 1.55f)) }
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedPillButton("Copy all", Modifier.weight(1f), height = 44.dp) {

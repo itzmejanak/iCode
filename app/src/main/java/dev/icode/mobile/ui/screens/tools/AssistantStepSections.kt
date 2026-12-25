@@ -30,10 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +51,6 @@ import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SectionLabel
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.RuntimeState
-import dev.icode.mobile.domain.SettingLimits
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalWorkspacePreferences
@@ -61,6 +58,7 @@ import dev.icode.mobile.ui.copyText
 import dev.icode.mobile.ui.terminal.TerminalHost
 import dev.icode.mobile.ui.terminal.TerminalKeys
 import dev.icode.mobile.ui.terminal.TerminalReplay
+import dev.icode.mobile.ui.terminal.rememberTerminalZoom
 
 // A step's page, part by part (docs/assistant-and-mcp.md): its texts under their names, and a
 // command's terminal (docs/assistant-and-mcp.md) — the tab it ran in, live while open, else what it
@@ -190,7 +188,7 @@ internal fun ChatTerminal(
     val tab = LocalICodeSnapshot.current.terminal.sessions.firstOrNull { it.id == session }
     val keys = remember { TerminalKeys() }
     LaunchedEffect(settings.extraKeys) { keys.keepOnly(settings.extraKeys) }
-    var fontScale by rememberSaveable { mutableFloatStateOf(1f) }
+    val terminalZoom = rememberTerminalZoom()
     val open: @Composable RowScope.() -> Unit = {
         CornerChip("Open in Terminal", Icons.Outlined.Terminal) {
             onClose()
@@ -209,9 +207,9 @@ internal fun ChatTerminal(
             TerminalHost(
                 sessionId = session,
                 settings = settings,
-                fontScale = SettingLimits.zoomScale(fontScale, settings.fontSizeSp),
+                fontScale = terminalZoom.fontScale,
                 keys = keys,
-                onScale = { fontScale = SettingLimits.zoomScale(fontScale * it, settings.fontSizeSp) },
+                onScale = terminalZoom.onScale,
                 onUrl = { gateway.dispatch(ICodeIntent.OpenExternalUrl(it)) },
                 // The tab is the chat's; it closes from the Terminal panel.
                 onEndedEnter = {},
@@ -268,15 +266,15 @@ internal fun StepReplay(printed: String, output: String) {
     val gateway = LocalICodeGateway.current
     val settings = LocalWorkspacePreferences.current.terminal
     val density = LocalDensity.current
-    var fontScale by rememberSaveable { mutableFloatStateOf(1f) }
+    val terminalZoom = rememberTerminalZoom()
     var fits by remember(printed) { mutableStateOf<Dp?>(null) }
     StepSection("Output", trailing = { CopyChip { copyText(context, "Output", output, "Output copied", gateway::dispatch) } }) {
         TerminalFrame(fits?.coerceAtMost(IcodeSizes.StepTerminal) ?: IcodeSizes.StepTerminal) {
             TerminalReplay(
                 printed = printed,
                 settings = settings,
-                fontScale = SettingLimits.zoomScale(fontScale, settings.fontSizeSp),
-                onScale = { fontScale = SettingLimits.zoomScale(fontScale * it, settings.fontSizeSp) },
+                fontScale = terminalZoom.fontScale,
+                onScale = terminalZoom.onScale,
                 onUrl = { gateway.dispatch(ICodeIntent.OpenExternalUrl(it)) },
                 onFits = { rows, rowPx -> fits = with(density) { ((rows + 1) * rowPx).toDp() } },
                 modifier = Modifier.fillMaxSize(),

@@ -41,6 +41,8 @@ import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.LocalWorkspacePreferences
+import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
 import dev.icode.mobile.ui.appearancePalette
 import dev.icode.mobile.ui.systemDark
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,7 @@ import kotlinx.coroutines.withContext
  */
 internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHost {
     private val gateway = ICodeProcess.attach(service)
+    private val preferencesRepo = AndroidWorkspacePreferencesRepository(service)
     private val windows = OverlayWindows(service.getSystemService(WindowManager::class.java)) { putAway() }
     private val scope = MainScope()
     private val glow = PhoneGlow(service, windows)
@@ -120,7 +123,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         panel.setContent { Themed { snapshot?.let { PanelContent(it) } } }
         target.setContent { Themed { PhoneBubbleTarget(overlay.working, overTarget) } }
         val visible = TerminalSessionManager.get(service).screenVisible
-        val appearance = AndroidWorkspacePreferencesRepository(service).values(null)
+        val appearance = preferencesRepo.values(null)
         scope.launch {
             combine(gateway.snapshot, visible, appearance) { snapshot, front, prefs -> Triple(snapshot, front, prefs) }.collect { (next, front, prefs) ->
                 if (snapshot == null) control.began(next)
@@ -202,7 +205,13 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     private fun PanelContent(now: ICodeSnapshot) {
         val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice)
         val view = PanelView(surface, overlay, now, presence)
-        CompositionLocalProvider(LocalICodeSnapshot provides now, LocalICodeGateway provides gateway, LocalOnBackPressedDispatcherOwner provides owner) {
+        CompositionLocalProvider(
+            LocalICodeSnapshot provides now,
+            LocalICodeGateway provides gateway,
+            LocalWorkspacePreferences provides preferences,
+            LocalWorkspacePreferencesRepository provides preferencesRepo,
+            LocalOnBackPressedDispatcherOwner provides owner,
+        ) {
             if (surface == PanelSurface.Done || surface == PanelSurface.LiveVoice) {
                 PhonePanelWindow(view, control.actions, onDismissDone = { presence.noted(); show() }, onToggleAskingEdge = { presence.askingAtTop = !presence.askingAtTop; show() })
             } else {

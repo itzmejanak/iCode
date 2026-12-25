@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +57,7 @@ import dev.icode.mobile.ui.screens.workspace.WorkspaceScreenHost
 import dev.icode.mobile.ui.terminal.TerminalSessionSource
 import java.io.File
 import dev.icode.mobile.domain.notices.WebNotices
+import kotlinx.coroutines.launch
 
 @Composable
 fun IcodeApp(
@@ -110,7 +112,12 @@ fun IcodeApp(
             }
         }
         val questions = rememberICodeQuestions()
-        val editorSessions = remember(context, gateway) { CodeEditorSessions(context, gateway.languageHighlights) }
+        val appScope = rememberCoroutineScope()
+        val editorSessions = remember(context, gateway, preferencesRepository) {
+            CodeEditorSessions(context, gateway.languageHighlights) { sp ->
+                appScope.launch { preferencesRepository.setEditorFontSize(sp) }
+            }
+        }
         // What the running servers offer, not each progress message: their semantic tokens are asked again.
         val servers = remember(snapshot.languageServices) {
             snapshot.languageServices.filter { it.status == LanguageServiceStatus.Running }.map { it.id to it.capabilities }
