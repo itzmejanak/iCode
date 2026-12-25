@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/itzmejanak/iCode/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/itzmejanak/iCode/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/itzmejanak/iCode/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/itzmejanak/iCode/compare/v0.6.0...v0.7.0
@@ -14,6 +15,20 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [0.9.0] - 2026-12-25
+
+### Added
+
+- Shared Assistant **Rules** (`Settings › Assistant › Rules`) and **Smart Batching** (`Settings › Assistant › Phone Control`), backed by one policy capability readable and updatable from both Settings and the assistant — covering custom instructions, locked security hand-overs, optional pause boundaries, and configurable check-in pace (#69, #70, #71).
+- App-level update availability surfaces with a unified top-bar Upgrade Ring icon across all states, a non-blocking update sheet, a Workspace rail indicator, and a Settings badge (#76).
+- On-demand Android permission requests from any surface — including microphone, storage, and install prompts from the floating panel and background agent turns — with automatic App Info fallback and seamless resume (#73).
+- Persistent silent pinch-to-zoom across the code editor, terminal, assistant chats, diffs, Markdown previews, and the floating panel (#74).
+- Horizontal workspace and Home chip rail inside floating Chats so switching chat places stays one tap away (#72).
+
+### Fixed
+
+- Fixed the floating error state's recovery button to foreground the target app being operated (or open the chat in iCode when no external app is involved) and reliably launch activities before dismissing the overlay (#75).
 
 ## [0.8.0] - 2026-12-19
 
