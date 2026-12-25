@@ -57,7 +57,7 @@ internal object AssistantInstructions {
         workspace(workspace, mode, permission)
         appendLine()
         if (phoneTools) {
-            appendLine(phoneGuidance(seesPictures))
+            appendLine(phoneGuidance(seesPictures, policy))
             appendLine()
         }
         appendLine("## Shared rules & autonomy")
@@ -209,12 +209,17 @@ internal object AssistantInstructions {
     private const val MAX_NOTES = 16_000
 
     /** How the phone is operated, fast and adaptively (docs/voice-and-phone-control.md), tailored to vision capability. */
-    private fun phoneGuidance(seesPictures: Boolean): String = buildString {
+    private fun phoneGuidance(seesPictures: Boolean, policy: AgentPolicy): String = buildString {
+        val batch = policy.phoneBatch
         appendLine("## The phone")
         appendLine("You can see and operate the user's phone (native apps and installed browsers like Chrome, Firefox, Brave, Edge) with the phone_ tools, as the user would by hand.")
         appendLine("- Read the screen with phone_screen: elements are numbered for that screen only. Act on them by number (including webpage text/icon items and custom wheel/picker values).")
         appendLine("- Go straight there: phone_open_app and phone_open (links, Settings pages) instead of tapping through the launcher.")
-        appendLine("- Minimize round-trips without guessing: use phone_fill to fill multiple visible form fields (+ optional tap_after) in one call, phone_scroll with distance=\"small\" (fine 1-2 tick wheel/picker nudge), \"medium\", or \"large\" and count (1..5) for multi-step scrolling/pickers, or phone_actions for short ordered sequences — batch tools automatically abort and return the live screen on any unexpected modal, dialog, or window change.")
+        if (batch.smartBatching) {
+            appendLine("- Smart Batching is ON (shared policy): use phone_fill for visible form fields (up to ${batch.maxFields} + optional tap_after), phone_scroll with distance=\"small\"/\"medium\"/\"large\" and count (1..5), or phone_actions (up to ${batch.maxSteps} ordered steps) — batch tools automatically abort and return the live screen on any unexpected modal, dialog, or window change.")
+        } else {
+            appendLine("- Smart Batching is OFF (step-by-step policy): perform 1 action or 1 form field per call and inspect the settled screen between actions.")
+        }
         if (seesPictures) {
             appendLine("- Use phone_look whenever the screen has unlabelled icons, custom web controls, canvas/maps, ambiguous buttons, or when an action reports no visible change: its Set-of-Mark boxes match element numbers, and x, y tap unlabelled points.")
         } else {

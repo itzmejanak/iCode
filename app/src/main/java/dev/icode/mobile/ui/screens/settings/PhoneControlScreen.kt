@@ -22,6 +22,7 @@ import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SettingRow
+import dev.icode.mobile.domain.AgentPolicyIntent
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.phone.PhoneSetup
 import dev.icode.mobile.domain.phone.PhoneSetupStep
@@ -38,7 +39,9 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 @Composable
 fun PhoneControlScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
-    val access = LocalICodeSnapshot.current.phone
+    val snapshot = LocalICodeSnapshot.current
+    val access = snapshot.phone
+    val smartBatching = snapshot.agentPolicy.smartBatching
     val context = LocalContext.current
     RefreshOnResume { gateway.dispatch(PhoneIntent.Refresh) }
     Column(Modifier.fillMaxSize()) {
@@ -48,6 +51,14 @@ fun PhoneControlScreen(actions: NavigationActions) {
                 IcodeSection("Phone Control") {
                     SettingRow("Bubble", Modifier.fillMaxWidth(), subtitle = "Over other apps, with the edge glow", leadingIcon = Icons.Outlined.BubbleChart) {
                         IcodeToggle(access.bubble) { gateway.dispatch(PhoneIntent.ShowBubble(it)) }
+                    }
+                    SettingRow(
+                        "Smart Batching",
+                        Modifier.fillMaxWidth(),
+                        subtitle = if (smartBatching) "Auto-batches visible forms & taps; aborts on surprises" else "Step-by-step: re-reads screen after every action",
+                        leadingIcon = Icons.Outlined.Bolt,
+                    ) {
+                        IcodeToggle(smartBatching) { gateway.dispatch(AgentPolicyIntent.SetSmartBatching(it)) }
                     }
                     // A second icon from an earlier build: Android's button, whose tap turns phone control off.
                     if (access.systemButton) {

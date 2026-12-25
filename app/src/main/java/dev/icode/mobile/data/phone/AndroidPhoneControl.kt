@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
+import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneBatchReport
 import dev.icode.mobile.domain.phone.PhoneDirection
@@ -34,14 +35,14 @@ import kotlinx.coroutines.withContext
 internal class AndroidPhoneControl(
     private val launcher: PhoneLauncher,
     private val shizuku: ShizukuShell,
-    /** iCode's own package: its overlays and approval prompts are guarded while normal UI is operable (#59). */
     private val own: String,
     private val stage: PhoneActionStage = PhoneActionStage(),
+    batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
 ) : PhoneControl {
     private val gestures = PhoneGestures(shizuku)
     private val nodeActions = PhoneNodeActions(gestures)
     private val input = PhoneInput(gestures, shizuku)
-    private val batch = PhoneActionBatch(own, gestures, nodeActions, input, stage)
+    private val batch = PhoneActionBatch(own, gestures, nodeActions, input, stage, batchCapacity)
     private val lock = Mutex()
 
     /** The latest screen as read, with its elements' nodes. */

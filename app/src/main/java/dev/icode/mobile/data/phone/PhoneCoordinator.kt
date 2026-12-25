@@ -9,6 +9,7 @@ import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.notices.PhoneNotices
+import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.phone.PhoneAccess
 import kotlinx.coroutines.CoroutineScope
@@ -28,11 +29,12 @@ internal class PhoneCoordinator(
     context: Context,
     private val stateHolder: ICodeStateHolder,
     private val scope: CoroutineScope,
+    batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
 ) {
     private val app = context.applicationContext
     private val shizuku = ShizukuShell(app)
     private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-    val control: PhoneControl = AndroidPhoneControl(PhoneLauncher(app), shizuku, app.packageName)
+    val control: PhoneControl = AndroidPhoneControl(PhoneLauncher(app), shizuku, app.packageName, batchCapacity = batchCapacity)
 
     /** iCode's service as Android's list of enabled services names it. */
     private val component = ComponentName(app, PhoneService::class.java).flattenToString()

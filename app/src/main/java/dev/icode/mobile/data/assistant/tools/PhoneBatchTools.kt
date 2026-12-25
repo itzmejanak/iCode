@@ -4,6 +4,7 @@ import dev.icode.mobile.data.assistant.AssistantParameter
 import dev.icode.mobile.data.assistant.AssistantParameterType
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.phone.PhoneControl
+import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneFieldEntry
 import dev.icode.mobile.domain.phone.PhoneFinish
@@ -53,10 +54,10 @@ internal object PhoneBatchTools {
         "\n(Note: the screen did not visibly change after that action — if the target is a scroll wheel/picker, use phone_scroll with element and distance=\"small\"; otherwise verify it isn't disabled, scroll to reveal it, or try another control.)"
     }
 
-    val fillParams: List<AssistantParameter> = listOf(
+    fun fillParams(capacity: PhoneBatchCapacity = PhoneBatchCapacity.Auto): List<AssistantParameter> = listOf(
         AssistantParameter(
             name = "fields",
-            description = "Visible fields to fill in order (at most 12)",
+            description = if (capacity.smartBatching) "Visible fields to fill in order (at most ${capacity.maxFields})" else "Step-by-step mode active: at most 1 field per call",
             type = AssistantParameterType.Items(
                 AssistantParameterType.Fields(
                     listOf(
@@ -72,10 +73,14 @@ internal object PhoneBatchTools {
         finishParam,
     )
 
-    val actionsParams: List<AssistantParameter> = listOf(
+    fun actionsParams(capacity: PhoneBatchCapacity = PhoneBatchCapacity.Auto): List<AssistantParameter> = listOf(
         AssistantParameter(
             name = "steps",
-            description = "Short ordered sequence of predictable steps (at most 8). Automatically aborts and returns the live screen if any modal, dialog, error, or unexpected screen change appears.",
+            description = if (capacity.smartBatching) {
+                "Ordered sequence of predictable steps (at most ${capacity.maxSteps}). Automatically aborts and returns the live screen if any modal, dialog, error, or unexpected screen change appears."
+            } else {
+                "Step-by-step mode active (at most 1 step per call; re-reads screen after each action)."
+            },
             type = AssistantParameterType.Items(
                 AssistantParameterType.Fields(
                     listOf(

@@ -33,6 +33,7 @@ internal class AgentPolicyCoordinator(
     fun handle(intent: AgentPolicyIntent) {
         when (intent) {
             is AgentPolicyIntent.SetCheckInSteps -> setCheckInSteps(intent.steps)
+            is AgentPolicyIntent.SetSmartBatching -> setSmartBatching(intent.enabled)
         }
     }
 
@@ -42,10 +43,16 @@ internal class AgentPolicyCoordinator(
         publish(current.copy(checkInSteps = clamped))
     }
 
+    fun setSmartBatching(enabled: Boolean): AgentPolicy = synchronized(lock) {
+        preferences.edit { putBoolean(KEY_SMART_BATCHING, enabled) }
+        publish(current.copy(smartBatching = enabled))
+    }
+
     private fun read(): AgentPolicy = AgentPolicy(
         checkInSteps = AgentPolicy.clampCheckInSteps(
             preferences.getInt(KEY_CHECK_IN_STEPS, AgentPolicy.DEFAULT_CHECK_IN_STEPS),
         ),
+        smartBatching = preferences.getBoolean(KEY_SMART_BATCHING, true),
     )
 
     private fun publish(next: AgentPolicy): AgentPolicy {
@@ -57,5 +64,6 @@ internal class AgentPolicyCoordinator(
     private companion object {
         const val PREFERENCES_NAME = "agent_policy"
         const val KEY_CHECK_IN_STEPS = "check_in_steps"
+        const val KEY_SMART_BATCHING = "smart_batching"
     }
 }

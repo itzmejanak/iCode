@@ -93,17 +93,21 @@ fun AssistantSettingsScreen(actions: NavigationActions) {
                     leadingIcon = Icons.Outlined.Mic,
                     onClick = { actions.navigate(Route.VoiceSettings) },
                 ) { Chevron() }
+                val policy = snapshot.agentPolicy
                 SettingRow(
                     "Phone Control",
                     Modifier.fillMaxWidth(),
-                    subtitle = "Read and act in other apps",
+                    subtitle = when {
+                        !snapshot.phone.service -> "Read and act in other apps"
+                        policy.smartBatching -> "Smart Batching on"
+                        else -> "Step-by-step mode"
+                    },
                     leadingIcon = Icons.Outlined.PhoneAndroid,
                     onClick = { actions.navigate(Route.PhoneControl) },
                 ) {
                     AccessState(if (snapshot.phone.service) "ON" else "OFF", allowed = snapshot.phone.service)
                     Chevron()
                 }
-                val policy = snapshot.agentPolicy
                 SettingRow(
                     "Rules",
                     Modifier.fillMaxWidth(),

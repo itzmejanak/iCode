@@ -3,6 +3,7 @@ package dev.icode.mobile.data.phone
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
+import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneBatchReport
 import dev.icode.mobile.domain.phone.PhoneException
@@ -26,6 +27,7 @@ internal class PhoneActionBatch(
     private val nodeActions: PhoneNodeActions,
     private val input: PhoneInput,
     private val stage: PhoneActionStage,
+    private val batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
 ) {
     suspend fun fillFields(
         service: PhoneService,
@@ -34,7 +36,10 @@ internal class PhoneActionBatch(
         tapAfter: Int?,
     ): Pair<PhoneBatchReport, Long> {
         if (fields.isEmpty()) throw PhoneException("Give at least one field to fill")
-        if (fields.size > MAX_FIELDS) throw PhoneException("Fill at most $MAX_FIELDS fields at once")
+        val capacity = batchCapacity()
+        if (fields.size > capacity.maxFields) {
+            throw PhoneException(if (!capacity.smartBatching) "Smart Batching is off (step-by-step): fill 1 field at a time" else "Fill at most ${capacity.maxFields} fields at once")
+        }
         // Pre-validate every target element against PhoneRefusals before touching the screen.
         fields.forEach { entry ->
             val el = read.screen.elements.firstOrNull { it.number == entry.element }
@@ -127,7 +132,10 @@ internal class PhoneActionBatch(
         onGlobalKey: suspend (PhoneKey) -> String,
     ): Pair<PhoneBatchReport, Long> {
         if (steps.isEmpty()) throw PhoneException("Give at least one step to run")
-        if (steps.size > MAX_STEPS) throw PhoneException("Run at most $MAX_STEPS steps per phone_actions call")
+        val capacity = batchCapacity()
+        if (steps.size > capacity.maxSteps) {
+            throw PhoneException(if (!capacity.smartBatching) "Smart Batching is off (step-by-step): run 1 step per call" else "Run at most ${capacity.maxSteps} steps per phone_actions call")
+        }
         PhoneRefusals.refusalForScreen(read.screen, own)?.let { throw PhoneException(it) }
         steps.forEach { step ->
             val num = when (step) {
@@ -283,10 +291,7 @@ internal class PhoneActionBatch(
 
     private fun stepTargetsElement(step: PhoneStep): Boolean =
         step is PhoneStep.Tap || step is PhoneStep.Type || (step is PhoneStep.Scroll && step.element != null)
-
     private companion object {
-        const val MAX_FIELDS = 12
-        const val MAX_STEPS = 8
         const val DIALOG_SCAN_DEPTH = 28
         const val EXTRA_CHROME_ROLE = "AccessibilityNodeInfo.chromeRole"
         const val EXTRA_ROLE_DESCRIPTION = "AccessibilityNodeInfo.roleDescription"

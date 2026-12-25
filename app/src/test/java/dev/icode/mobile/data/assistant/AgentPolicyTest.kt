@@ -1,11 +1,13 @@
 package dev.icode.mobile.data.assistant
 
+import dev.icode.mobile.data.assistant.tools.PhoneBatchTools
 import dev.icode.mobile.data.assistant.tools.TestRuntime
 import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.data.workspace.WorkspaceRoot
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AgentPolicyIntent
+import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantModel
 import dev.icode.mobile.domain.AssistantModelSpec
@@ -23,6 +25,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +79,32 @@ class AgentPolicyTest {
         assertEquals(75, coordinator.current.checkInSteps)
         assertEquals(75, stateHolder.current.agentPolicy.checkInSteps)
         assertTrue(updatedText.contains("check_in_steps: 75"))
+    }
+
+    @Test
+    fun `smart batching policy persists, updates tool schemas, and toggles cleanly via UI or agent tool`() = runBlocking {
+        val prefs = InMemoryPreferences()
+        val stateHolder = ICodeStateHolder()
+        val policy = AgentPolicyCoordinator(prefs, stateHolder).also { it.start() }
+
+        assertTrue(policy.current.smartBatching)
+        assertEquals(PhoneBatchCapacity.AUTO_MAX_FIELDS, policy.current.phoneBatch.maxFields)
+        assertEquals(PhoneBatchCapacity.AUTO_MAX_STEPS, policy.current.phoneBatch.maxSteps)
+        assertTrue(PhoneBatchTools.fillParams(policy.current.phoneBatch).first().description.contains("${PhoneBatchCapacity.AUTO_MAX_FIELDS}"))
+
+        val setTool = SetAgentPolicyTool(policy)
+        val out = setTool.run(JSONObject().put("smart_batching", false))
+        assertFalse(policy.current.smartBatching)
+        assertEquals(1, policy.current.phoneBatch.maxFields)
+        assertEquals(1, policy.current.phoneBatch.maxSteps)
+        assertTrue(out.contains("step-by-step"))
+        assertTrue(PhoneBatchTools.actionsParams(policy.current.phoneBatch).first().description.contains("1 step"))
+
+        val reopened = AgentPolicyCoordinator(prefs, ICodeStateHolder()).also { it.start() }
+        assertFalse(reopened.current.smartBatching)
+
+        reopened.handle(AgentPolicyIntent.SetSmartBatching(true))
+        assertTrue(reopened.current.smartBatching)
     }
 
     @Test

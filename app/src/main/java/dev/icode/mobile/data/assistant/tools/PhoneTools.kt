@@ -12,6 +12,7 @@ import dev.icode.mobile.data.phone.PhoneGestures
 import dev.icode.mobile.domain.AssistantElsewhere
 import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneDiff
 import dev.icode.mobile.domain.phone.PhoneDirection
@@ -30,7 +31,7 @@ import org.json.JSONObject
  * a reply reads the settled screen into its own result, verifies whether the UI changed, and attaches a
  * Set-of-Mark picture whenever visual grounding is requested or needed for recovery.
  */
-internal class PhoneTools(private val phone: PhoneControl, private val step: AssistantStep) {
+internal class PhoneTools(private val phone: PhoneControl, private val step: AssistantStep, private val batchCapacity: PhoneBatchCapacity = PhoneBatchCapacity.Auto) {
     init { phone.resetTurnApp() }
     fun all(includeVision: Boolean = true): List<AssistantTool> = buildList {
         add(Read("phone_screen", "Reads the phone's screen now: its app, loading state, and each visible element numbered. Numbers are good for this screen only.", picture = false))
@@ -55,8 +56,8 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
             add(flag("replace", "Replace existing text (default true)")); add(flag("submit", "Then press the keyboard's action or Enter")); add(PhoneBatchTools.finishParam)
         }
         add(Act("phone_type", "Types text into a field or terminal by its number or into whichever input is already focused; submit presses the keyboard's action or Enter.", typeParams) { a -> type(a) })
-        add(Act("phone_fill", "Fills multiple visible form fields in one fast local pass (optional tap_after on a checkbox or Submit button), aborting immediately on any unexpected dialog or refusal, then returns the settled screen.", PhoneBatchTools.fillParams) { a -> PhoneBatchTools.runFill(phone, a) })
-        add(Act("phone_actions", "Runs a short ordered sequence of predictable steps (tap, type, scroll, key, wait) locally with automatic surprise guards: aborts immediately and returns the live screen if an unexpected dialog, modal, error, or window switch appears.", PhoneBatchTools.actionsParams) { a -> PhoneBatchTools.runActions(phone, a) })
+        add(Act("phone_fill", "Fills visible form fields locally (active capacity: up to ${batchCapacity.maxFields}; optional tap_after), aborting immediately on any unexpected dialog or refusal, then returns the settled screen.", PhoneBatchTools.fillParams(batchCapacity)) { a -> PhoneBatchTools.runFill(phone, a) })
+        add(Act("phone_actions", "Runs an ordered sequence of predictable steps locally (active capacity: up to ${batchCapacity.maxSteps}) with automatic surprise guards: aborts immediately and returns the live screen if any unexpected dialog, modal, error, or window switch appears.", PhoneBatchTools.actionsParams(batchCapacity)) { a -> PhoneBatchTools.runActions(phone, a) })
         add(
             Act(
                 "phone_scroll",

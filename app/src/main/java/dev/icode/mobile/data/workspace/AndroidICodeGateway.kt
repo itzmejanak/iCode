@@ -173,8 +173,8 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     /** The Terminal panel's Run tab (docs/runtime-and-terminal.md): Android apps and saved commands, for the tab and the assistant. */
     private val runs = RunCoordinator(stateHolder, scope, runtimeLayout, execution, appContext)
     /** Phone control and voice (docs/voice-and-phone-control.md): the accessibility service, Shizuku, the bubble; the microphone, spoken answers. */
-    private val phone = PhoneCoordinator(appContext, stateHolder, scope)
     private val policy = AgentPolicyCoordinator(appContext, stateHolder)
+    private val phone = PhoneCoordinator(appContext, stateHolder, scope) { policy.current.phoneBatch }
     private val voice = VoiceCoordinator(appContext, stateHolder, scope, LiveAssistantBridge(::sendLiveVoice, ::stopLiveVoice, ::recordLiveVoice))
     /** iCode's assistant (docs/assistant-and-mcp.md): its turns are its own jobs, its tools iCode's owners. */
     private val assistant: AssistantCoordinator = AssistantCoordinator.create(
