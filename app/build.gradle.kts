@@ -158,7 +158,7 @@ kotlin {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.04.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     val soraBom = platform("io.github.rosemoe:editor-bom:$soraEditorVersion")
 
     implementation(composeBom)
