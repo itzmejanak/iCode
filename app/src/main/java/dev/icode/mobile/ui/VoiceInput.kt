@@ -36,9 +36,9 @@ import dev.icode.mobile.domain.voice.VoiceState
  * granted the microphone and the screen can ask for it; elsewhere the hearing says what to do.
  */
 @Composable
-internal fun MicButton(voice: VoiceState, from: VoiceFrom, dispatch: (ICodeIntent) -> Unit, size: Dp = IcodeSizes.IconMd, askMicrophone: (() -> Unit)? = null) {
+internal fun MicButton(voice: VoiceState, from: VoiceFrom, dispatch: (ICodeIntent) -> Unit, size: Dp = IcodeSizes.IconMd, modifier: Modifier = Modifier, askMicrophone: (() -> Unit)? = null) {
     val listening = voice.listening(from)
-    IconButton(onClick = {
+    IconButton(modifier = modifier, onClick = {
         when {
             listening -> dispatch(VoiceIntent.FinishListening)
             !voice.microphone && askMicrophone != null -> askMicrophone()

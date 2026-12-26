@@ -35,6 +35,9 @@ sealed interface BackgroundPlace {
     /** The assistant's settings: gear action in the floating panel's Chats drawer. */
     data object AssistantSettings : BackgroundPlace
 
+    /** Coding agents management page: active CLI installs/updates open here. */
+    data object CodingAgents : BackgroundPlace
+
     /** The editor, showing a file opened from the floating panel's step details. */
     data object Editor : BackgroundPlace
 
@@ -56,6 +59,7 @@ sealed interface BackgroundPlace {
         Processes -> "processes"
         AssistantProviders -> "providers"
         AssistantSettings -> "assistant-settings"
+        CodingAgents -> "coding-agents"
         Editor -> "editor"
         DiffView -> "diff"
         Gpg -> "gpg"
@@ -77,6 +81,7 @@ sealed interface BackgroundPlace {
             value == "processes" -> Processes
             value == "providers" -> AssistantProviders
             value == "assistant-settings" -> AssistantSettings
+            value == "coding-agents" -> CodingAgents
             value == "editor" -> Editor
             value == "diff" -> DiffView
             value == "gpg" -> Gpg
@@ -127,6 +132,7 @@ object BackgroundWorkRules {
         git(snapshot)?.let(::add)
         runtime(snapshot)?.let(::add)
         snapshot.runtimeTools.work?.takeIf { it.failure == null }?.let { add(runtimeTools(it)) }
+        codingAgents(snapshot.codingAgents).forEach(::add)
         appUpdate(snapshot)?.let(::add)
         snapshot.assistant.turn?.let { add(assistant(it, snapshot.assistant, snapshot.mcp.question)) }
         processes(snapshot.processes.filter { it.running })?.let(::add)
@@ -193,6 +199,23 @@ object BackgroundWorkRules {
         cancel = ICodeIntent.CancelRuntimeTools.takeIf { work.cancellable },
         place = BackgroundPlace.RuntimeTools,
     )
+
+    private fun codingAgents(state: CodingAgentsState): List<BackgroundItem> =
+        state.statuses.values.mapNotNull { status ->
+            val job = status.installJob?.takeIf { it.running } ?: return@mapNotNull null
+            val verb = when (job.kind) {
+                "update" -> "Updating"
+                "uninstall", "remove" -> "Removing"
+                else -> "Installing"
+            }
+            BackgroundItem(
+                key = "coding-agent:${status.kind.id}",
+                title = "$verb ${status.kind.displayName}",
+                detail = job.phase.ifBlank { job.logLines.lastOrNull().orEmpty() }.ifBlank { "Working…" },
+                fraction = job.fraction,
+                place = BackgroundPlace.CodingAgents,
+            )
+        }
 
     private fun appUpdate(snapshot: ICodeSnapshot): BackgroundItem? {
         val dl = snapshot.web.update as? UpdateCheck.Downloading ?: return null

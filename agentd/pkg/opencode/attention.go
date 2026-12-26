@@ -19,6 +19,17 @@ import (
 // the step a session is on, and how its runs end. The bridge follows OpenCode's event stream (one for every session)
 // only while the OpenCode server it started runs: nothing when OpenCode is not used.
 
+type pendingFormField struct {
+	Key     string
+	Type    string
+	Options map[string]string // option label → value
+}
+
+type pendingForm struct {
+	SessionID string
+	Fields    []pendingFormField
+}
+
 // watchEvents follows the original server until it exits, even across a restart.
 func (m *Manager) watchEvents(address, password string, exited <-chan struct{}) {
 	defer attention.Default().AgentGone(attention.OpenCode, "")
@@ -29,6 +40,7 @@ func (m *Manager) watchEvents(address, password string, exited <-chan struct{}) 
 		m.mu.Lock()
 		if m.exited == exited {
 			m.toolNames = nil
+			m.pendingForms = nil
 			m.commands.Disconnect(false)
 		}
 		m.mu.Unlock()
@@ -232,18 +244,53 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 		if form == nil {
 			return
 		}
-		it := attention.Item{ID: str(form, "id"), Kind: attention.Question}
-		// the first field's prompt, read the way the chat screen reads it: a question-tool form keeps the question in
-		// "description" ("title" is its short header, and the form's own title is just "Questions")
+		fid := str(form, "id")
+		it := attention.Item{ID: fid, Kind: attention.Question}
 		meta, _ := form["metadata"].(map[string]interface{})
-		if fs, ok := form["fields"].([]interface{}); ok && len(fs) > 0 {
-			if f, ok := fs[0].(map[string]interface{}); ok {
-				if str(meta, "kind") == "question" {
-					it.Text = str(f, "description", "title", "key")
-				} else {
-					it.Text = str(f, "title", "description", "key")
+		pf := pendingForm{SessionID: sid}
+		if fs, ok := form["fields"].([]interface{}); ok {
+			for i, fEl := range fs {
+				f, ok := fEl.(map[string]interface{})
+				if !ok {
+					continue
+				}
+				field := pendingFormField{Key: str(f, "key"), Type: str(f, "type"), Options: map[string]string{}}
+				if opts, ok := f["options"].([]interface{}); ok {
+					for _, oEl := range opts {
+						o, ok := oEl.(map[string]interface{})
+						if !ok {
+							continue
+						}
+						lbl, val := str(o, "label"), str(o, "value")
+						if lbl != "" && val != "" {
+							field.Options[lbl] = val
+						}
+						if i == 0 && len(fs) == 1 && lbl != "" {
+							it.Options = append(it.Options, lbl)
+						}
+					}
+				}
+				if field.Key != "" {
+					pf.Fields = append(pf.Fields, field)
+				}
+				if i == 0 {
+					if str(meta, "kind") == "question" {
+						it.Text = str(f, "description", "title", "key")
+					} else {
+						it.Text = str(f, "title", "description", "key")
+					}
 				}
 			}
+		}
+		if fid != "" && len(pf.Fields) > 0 {
+			m.mu.Lock()
+			if m.exited == exited {
+				if m.pendingForms == nil {
+					m.pendingForms = map[string]pendingForm{}
+				}
+				m.pendingForms[fid] = pf
+			}
+			m.mu.Unlock()
 		}
 		if it.Text == "" {
 			it.Text = str(form, "title")
@@ -253,6 +300,11 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 		id := str(d, "formID", "id")
 		if id == "" && form != nil {
 			id = str(form, "id")
+		}
+		if id != "" {
+			m.mu.Lock()
+			delete(m.pendingForms, id)
+			m.mu.Unlock()
 		}
 		a.RemoveWaiting(attention.OpenCode, "", id)
 	}
@@ -265,17 +317,84 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 	}
 }
 
-// AnswerAttention allows (once) or rejects a permission from outside the chat (a notification, the floating pet), the
-// way the chat screen does. Questions (forms) are answered in the chat.
+// AnswerAttention allows (once or always), rejects a permission, or answers/cancels a pending form.
 func (m *Manager) AnswerAttention(a attention.Answer) error {
-	if a.Action == "answer" {
-		return errors.New("open the chat to answer this question")
-	}
 	if !m.Running() {
 		return errors.New("OpenCode is not running")
 	}
+	m.mu.Lock()
+	form, isForm := m.pendingForms[a.ItemID]
+	m.mu.Unlock()
+	if isForm {
+		sid := form.SessionID
+		if sid == "" {
+			sid = a.ChatID
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		base := "/api/session/" + url.PathEscape(sid) + "/form/" + url.PathEscape(a.ItemID)
+		if a.Action == "deny" {
+			p := base
+			if msg := strings.TrimSpace(a.Message); msg != "" {
+				p += "?message=" + url.QueryEscape(msg)
+			}
+			if err := m.Call(ctx, http.MethodDelete, p, nil, nil); err != nil {
+				return err
+			}
+			m.mu.Lock()
+			delete(m.pendingForms, a.ItemID)
+			m.mu.Unlock()
+			attention.Default().RemoveWaiting(attention.OpenCode, sid, a.ItemID)
+			return nil
+		}
+		if a.Action != "answer" {
+			return errors.New("open the chat to answer this question")
+		}
+		answerObj := map[string]interface{}{}
+		single := len(form.Fields) == 1
+		for _, f := range form.Fields {
+			rawVals := a.Values(f.Key, single)
+			if len(rawVals) == 0 {
+				continue
+			}
+			mappedVals := make([]string, 0, len(rawVals))
+			for _, v := range rawVals {
+				if mapped, ok := f.Options[v]; ok {
+					v = mapped
+				}
+				mappedVals = append(mappedVals, v)
+			}
+			switch f.Type {
+			case "multiselect":
+				answerObj[f.Key] = mappedVals
+			case "boolean":
+				answerObj[f.Key] = strings.EqualFold(mappedVals[0], "true") || strings.EqualFold(mappedVals[0], "yes")
+			default:
+				answerObj[f.Key] = strings.Join(mappedVals, ", ")
+			}
+		}
+		if len(answerObj) == 0 {
+			return errors.New("open the chat to answer this question")
+		}
+		if err := m.Call(ctx, http.MethodPost, base+"/reply", map[string]interface{}{"answer": answerObj}, nil); err != nil {
+			return err
+		}
+		m.mu.Lock()
+		delete(m.pendingForms, a.ItemID)
+		m.mu.Unlock()
+		attention.Default().RemoveWaiting(attention.OpenCode, sid, a.ItemID)
+		return nil
+	}
+	if a.Action == "answer" {
+		return errors.New("open the chat to answer this question")
+	}
 	body := map[string]string{"decision": "once"}
-	if a.Action != "approve" {
+	switch a.Action {
+	case "approve":
+		body["decision"] = "once"
+	case "approve_session":
+		body["decision"] = "always"
+	default:
 		body["decision"] = "reject"
 		if msg := strings.TrimSpace(a.Message); msg != "" {
 			body["message"] = msg

@@ -31,6 +31,8 @@ func (l layout) stageDir(v string) string   { return filepath.Join(l.root, "vers
 func (l layout) current() string            { return filepath.Join(l.root, "current") }
 func (l layout) rtDir() string              { return filepath.Join(l.root, "antigem") }
 func (l layout) npmCache() string           { return filepath.Join(l.root, "npm-cache") }
+func (l layout) nodeDir() string            { return filepath.Join(l.root, "node") }
+func (l layout) pnpmDir() string            { return filepath.Join(l.root, "pnpm") }
 func (l layout) pnpmStore() string          { return filepath.Join(l.root, "pnpm-store") }
 func (l layout) pnpmCache() string          { return filepath.Join(l.root, "pnpm-cache") }
 func (l layout) preload() string            { return filepath.Join(l.rtDir(), "preload.cjs") }

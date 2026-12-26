@@ -83,7 +83,7 @@ fun CloneProgressScreen(actions: NavigationActions) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(state.cloneName.ifBlank { "Repository" }, style = IcodeType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

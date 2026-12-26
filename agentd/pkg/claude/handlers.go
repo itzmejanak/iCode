@@ -506,10 +506,24 @@ func (m *Manager) runCLI(timeout time.Duration, args ...string) ([]byte, error) 
 	return cmd.Output()
 }
 
+func (m *Manager) jobSnapshot() interface{} {
+	m.jobMu.Lock()
+	job := m.job
+	m.jobMu.Unlock()
+	if job == nil {
+		return nil
+	}
+	return job.snapshot()
+}
+
 func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 	bin, err := m.ResolveBinary()
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "installed": false, "error": err.Error()})
+		resp := map[string]interface{}{"success": true, "installed": false, "error": err.Error()}
+		if snap := m.jobSnapshot(); snap != nil {
+			resp["job"] = snap
+		}
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	resp := map[string]interface{}{"success": true, "installed": true, "bin_path": bin}
@@ -528,7 +542,11 @@ func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 		resp["version"] = v
 	} else if runtime.GOOS == "android" && !m.hasNativeVersion() {
 		// the app's wrapper is always there; Claude itself is not installed yet
-		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "installed": false, "error": "Claude Code is not installed"})
+		missing := map[string]interface{}{"success": true, "installed": false, "error": "Claude Code is not installed"}
+		if snap := m.jobSnapshot(); snap != nil {
+			missing["job"] = snap
+		}
+		writeJSON(w, http.StatusOK, missing)
 		return
 	}
 	var auth map[string]interface{}
@@ -536,6 +554,9 @@ func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 		resp["auth"] = auth
 	} else if err != nil {
 		resp["auth_error"] = err.Error()
+	}
+	if snap := m.jobSnapshot(); snap != nil {
+		resp["job"] = snap
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

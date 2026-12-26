@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · Answerer &amp; Coding Agent Sheets (iCode UI/UX)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f5f4ef;
+    --page-ink: #1f1e1d;
+    --page-sub: #6b6a68;
+
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --surface: #121712;
+    --surface-elevated: #1A211A;
+    --text-primary: #E9EFE7;
+    --text-soft: #C7D1C5;
+    --text-secondary: #8F9B8F;
+    --text-muted: #5D6A5E;
+    --green: #43D9A3;
+    --green-rgb: 67, 217, 163;
+    --amber: #FFC24B;
+    --amber-rgb: 255, 194, 75;
+    --error: #FF5449;
+    --error-rgb: 255, 84, 73;
+    --hairline: rgba(233, 239, 231, 0.08);
+    --border-subtle: rgba(233, 239, 231, 0.14);
+    --outline: rgba(233, 239, 231, 0.22);
+    --scrim: rgba(0, 0, 0, 0.62);
+  }
+  [data-theme="amoled"] {
+    --bg: #000000; --surface: #0A0C0A; --surface-elevated: #141914;
+    --text-primary: #F2F6F0; --text-soft: #CFD8CC; --text-secondary: #98A597; --text-muted: #667367;
+    --hairline: rgba(242, 246, 240, 0.09); --border-subtle: rgba(242, 246, 240, 0.15); --outline: rgba(242, 246, 240, 0.24);
+  }
+  [data-theme="light"] {
+    --bg: #F6F8F4; --surface: #FFFFFF; --surface-elevated: #EAEFE8;
+    --text-primary: #151E16; --text-soft: #2D3B30; --text-secondary: #536357; --text-muted: #7A897D;
+    --green: #106B4B; --green-rgb: 16, 107, 75; --amber: #8A5A00; --amber-rgb: 138, 90, 0;
+    --error: #B42318; --error-rgb: 180, 35, 24; --on-accent: #FFFFFF;
+    --hairline: rgba(21, 30, 22, 0.09); --border-subtle: rgba(21, 30, 22, 0.15); --outline: rgba(21, 30, 22, 0.22);
+    --scrim: rgba(15, 22, 16, 0.42);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--page-bg); color: var(--page-ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 26px 28px 80px; }
+  .wrap { max-width: 1460px; margin: 0 auto; }
+
+  .doc-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 18px; margin-bottom: 24px; border-bottom: 1px solid rgba(31,30,29,0.12); }
+  .doc-head h1 { font: 700 23px/1.2 "Chakra Petch", sans-serif; margin-bottom: 6px; }
+  .doc-head p { color: var(--page-sub); max-width: 780px; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill-group { display: inline-flex; background: rgba(31,30,29,0.08); border-radius: 999px; padding: 3px; gap: 2px; }
+  .pill-btn { border: 0; background: transparent; color: var(--page-sub); font: 600 11.5px system-ui, sans-serif; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+  .pill-btn.active { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .swatches { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .swatch.active { border-color: #1f1e1d; transform: scale(1.12); }
+
+  .section-bar { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 34px 0 14px; padding-bottom: 8px; border-bottom: 1px solid rgba(31,30,29,0.10); }
+  .section-bar h2 { font: 700 18px/1.2 "Chakra Petch", sans-serif; }
+  .section-bar span { font: 500 11.5px "IBM Plex Mono", monospace; color: var(--page-sub); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(365px, 1fr)); gap: 26px 22px; align-items: start; }
+  .frame-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .frame-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+  .frame-meta h3 { font: 700 14.5px "Chakra Petch", sans-serif; display: flex; align-items: center; gap: 7px; }
+  .rec-tag { font: 600 9.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: .04em; background: #1f1e1d; color: #f5f4ef; padding: 2px 7px; border-radius: 999px; }
+  .frame-note { font-size: 12px; color: var(--page-sub); padding: 0 4px; line-height: 1.4; }
+
+  /* Phone Shell */
+  .phone { width: 100%; max-width: 392px; height: 742px; margin: 0 auto; border-radius: 34px; padding: 8px; background: #1b1c1b; box-shadow: 0 18px 40px rgba(0,0,0,0.18), inset 0 0 0 1px rgba(255,255,255,0.08); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 26px; overflow: hidden; background: var(--bg); color: var(--text-primary); display: flex; flex-direction: column; }
+  .status-bar { height: 24px; padding: 5px 18px 0; display: flex; justify-content: space-between; font: 500 10px "IBM Plex Mono", monospace; color: var(--text-muted); flex-shrink: 0; }
+
+  /* Blurred chat background behind sheet */
+  .chat-bg { flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; opacity: 0.42; filter: blur(2.5px); pointer-events: none; }
+  .bg-msg { align-self: flex-end; background: var(--surface-elevated); border: 1px solid var(--hairline); border-radius: 4px; padding: 8px 12px; font-size: 12.5px; }
+  .bg-ans { align-self: flex-start; color: var(--text-soft); font-size: 12.5px; line-height: 1.45; }
+
+  /* Sheet surface */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); display: flex; flex-direction: column; justify-content: flex-end; }
+  .sheet { background: var(--surface); border-top: 1px solid var(--border-subtle); border-radius: 14px 14px 0 0; max-height: 92%; display: flex; flex-direction: column; overflow: hidden; }
+  .handle { width: 36px; height: 4px; border-radius: 2px; background: var(--outline); margin: 10px auto 6px; flex-shrink: 0; }
+  .sheet-head { display: flex; align-items: center; gap: 10px; padding: 6px 14px 10px; flex-shrink: 0; }
+  .sheet-title-wrap { flex: 1; min-width: 0; }
+  .sheet-title { font: 700 17px/1.2 "Chakra Petch", sans-serif; color: var(--text-primary); }
+  .sheet-sub { font: 400 11px "IBM Plex Mono", monospace; color: var(--text-secondary); margin-top: 2px; }
+  .x-btn { width: 32px; height: 32px; border: 0; border-radius: 4px; background: transparent; color: var(--text-secondary); font-size: 18px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .x-btn:hover { background: var(--surface-elevated); color: var(--text-primary); }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 0 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .sheet-foot { padding: 10px 14px 14px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; background: var(--surface); }
+
+  /* Reusable iCode atoms */
+  .lbl { font: 600 10.5px "IBM Plex Mono", monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); margin-top: 4px; }
+  .badge { width: 34px; height: 34px; border-radius: 6px; background: var(--surface-elevated); border: 1px solid var(--hairline); display: inline-flex; align-items: center; justify-content: center; font: 700 12px "IBM Plex Mono", monospace; color: var(--text-primary); flex-shrink: 0; }
+  .badge.accent { border-color: rgba(var(--accent-rgb), 0.45); color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
+  .badge.green { border-color: rgba(var(--green-rgb), 0.45); color: var(--green); background: rgba(var(--green-rgb), 0.12); }
+  .badge.amber { border-color: rgba(var(--amber-rgb), 0.45); color: var(--amber); background: rgba(var(--amber-rgb), 0.12); }
+
+  .status-pill { display: inline-flex; align-items: center; gap: 5px; font: 600 10.5px "IBM Plex Mono", monospace; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+  .status-pill.green { color: var(--green); background: rgba(var(--green-rgb), 0.13); }
+  .status-pill.amber { color: var(--amber); background: rgba(var(--amber-rgb), 0.13); }
+  .status-pill.muted { color: var(--text-secondary); background: var(--surface-elevated); }
+  .status-pill.error { color: var(--error); background: rgba(var(--error-rgb), 0.13); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .search { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 8px 10px; font: 400 12.5px "IBM Plex Mono", monospace; color: var(--text-secondary); }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: inherit; }
+
+  .rail { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .rail-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 6px; border: 1px solid var(--hairline); background: var(--bg); color: var(--text-secondary); font: 600 12px system-ui, sans-serif; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .rail-pill.active { border-color: rgba(var(--accent-rgb), 0.65); background: rgba(var(--accent-rgb), 0.12); color: var(--text-primary); }
+  .rail-pill .warn-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+
+  .inline-ctrl { display: flex; gap: 8px; align-items: stretch; }
+  .ctrl-box { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--hairline); border-radius: 6px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4px; }
+  .ctrl-cap { font: 600 9.5px "IBM Plex Mono", monospace; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+  .mini-seg { display: flex; gap: 3px; flex-wrap: nowrap; }
+  .mini-seg button { flex: 1; border: 0; border-radius: 3px; background: transparent; color: var(--text-secondary); font: 600 11px system-ui, sans-serif; padding: 4px 4px; cursor: pointer; white-space: nowrap; }
+  .mini-seg button.active { background: var(--surface-elevated); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45); }
+
+  .row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 5px; cursor: pointer; border: 1px solid transparent; }
+  .row:hover { background: var(--surface-elevated); }
+  .row.selected { background: rgba(var(--accent-rgb), 0.10); border-color: rgba(var(--accent-rgb), 0.35); }
+  .row.bordered { background: var(--bg); border-color: var(--hairline); }
+  .row.bordered.selected { border-color: rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.10); }
+  .row-main { flex: 1; min-width: 0; }
+  .row-title { font: 600 12.5px "IBM Plex Mono", monospace; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-title.sans { font-family: system-ui, sans-serif; font-size: 13.5px; }
+  .row.selected .row-title { color: var(--accent); }
+  .row-sub { font: 400 11px system-ui, sans-serif; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .check { color: var(--accent); font: 700 14px system-ui, sans-serif; }
+  .chev { color: var(--text-muted); font-size: 16px; }
+
+  .btn { width: 100%; border-radius: 4px; border: 1px solid var(--border-subtle); background: var(--surface-elevated); color: var(--text-primary); font: 600 12.5px system-ui, sans-serif; padding: 9px 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.danger { background: rgba(var(--error-rgb), 0.14); border-color: rgba(var(--error-rgb), 0.5); color: var(--error); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--text-secondary); padding: 7px; }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { flex: 1; }
+
+  .card { background: var(--bg); border: 1px solid var(--hairline); border-radius: 6px; padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .card.amber { border-color: rgba(var(--amber-rgb), 0.42); background: rgba(var(--amber-rgb), 0.06); }
+  .card.green { border-color: rgba(var(--green-rgb), 0.42); background: rgba(var(--green-rgb), 0.06); }
+  .card.error { border-color: rgba(var(--error-rgb), 0.45); background: rgba(var(--error-rgb), 0.07); }
+  .card-top { display: flex; align-items: center; gap: 10px; }
+
+  .state-bar { display: flex; gap: 4px; padding: 6px 12px; background: var(--bg); border-bottom: 1px solid var(--hairline); flex-shrink: 0; overflow-x: auto; }
+  .state-tab { border: 1px solid transparent; background: transparent; color: var(--text-secondary); font: 600 10.5px "IBM Plex Mono", monospace; padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+  .state-tab.active { background: var(--surface-elevated); border-color: var(--border-subtle); color: var(--accent); }
+
+  .code-box { background: var(--surface-elevated); border: 1px dashed rgba(var(--accent-rgb), 0.65); border-radius: 6px; padding: 12px; text-align: center; }
+  .device-code { font: 700 22px/1.2 "IBM Plex Mono", monospace; letter-spacing: .16em; color: var(--text-primary); }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite ease-in-out; flex-shrink: 0; }
+  @keyframes pulse { 0%,100% { opacity: 0.3; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.15); } }
+
+  .radio-card { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg); cursor: pointer; }
+  .radio-card.selected { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.08); }
+  .radio-card.selected.destr { border-color: var(--error); background: rgba(var(--error-rgb), 0.09); }
+  .radio-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--outline); margin-top: 2px; flex-shrink: 0; position: relative; }
+  .radio-card.selected .radio-dot { border-color: var(--accent); }
+  .radio-card.selected.destr .radio-dot { border-color: var(--error); }
+  .radio-card.selected .radio-dot::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent); }
+  .radio-card.selected.destr .radio-dot::after { background: var(--error); }
+
+  .inline-page { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .topbar { height: 50px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--hairline); flex-shrink: 0; }
+  .topbar h4 { font: 700 16px "Chakra Petch", sans-serif; flex: 1; }
+  .toggle-pill { width: 40px; height: 22px; border-radius: 999px; background: var(--surface-elevated); border: 1px solid var(--border-subtle); position: relative; cursor: pointer; flex-shrink: 0; }
+  .toggle-pill.on { background: var(--accent); border-color: var(--accent); }
+  .toggle-pill::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #fff; top: 2px; left: 2px; transition: transform .16s; }
+  .toggle-pill.on::after { transform: translateX(18px); background: var(--on-accent); }
+  .hidden { display: none !important; }
+  .divider { height: 1px; background: var(--hairline); margin: 2px 0; flex-shrink: 0; }
+  .tiny-note { font-size: 11px; color: var(--text-secondary); line-height: 1.4; }
+  .mono { font-family: "IBM Plex Mono", monospace; }
+  .summary-strip { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: rgba(var(--green-rgb), 0.10); border: 1px solid rgba(var(--green-rgb), 0.35); border-radius: 6px; font-size: 12px; color: var(--green); font-weight: 600; }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+  <div class="doc-head">
+    <div>
+      <h1>Answerer &amp; Coding Agent Sheets — UI/UX Redesign</h1>
+      <p>Two focused proposals to eliminate clutter in the <strong>Choose Answerer</strong> sheet and add complete, reassuring <strong>Sign-In, Account Status, and Confirmation</strong> flows to Coding Agents. Every control below is clickable.</p>
+    </div>
+    <div class="controls">
+      <div class="pill-group" role="group" aria-label="Theme">
+        <button class="pill-btn active" onclick="setTheme('dark', this)">Dark</button>
+        <button class="pill-btn" onclick="setTheme('amoled', this)">AMOLED</button>
+        <button class="pill-btn" onclick="setTheme('light', this)">Light</button>
+      </div>
+      <div class="swatches" aria-label="Accent">
+        <button class="swatch active" style="background:#FF6B2C" onclick="setAccent('#FF6B2C','255,107,44',this)"></button>
+        <button class="swatch" style="background:#43D9A3" onclick="setAccent('#43D9A3','67,217,163',this)"></button>
+        <button class="swatch" style="background:#6AA9FF" onclick="setAccent('#6AA9FF','106,169,255',this)"></button>
+        <button class="swatch" style="background:#FFC24B" onclick="setAccent('#FFC24B','255,194,75',this)"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════ PART 1: CHOOSE ANSWERER ════════════ -->
+  <div class="section-bar">
+    <h2>Part 1 · De-Cluttered Choose Answerer (Models &amp; Agents)</h2>
+    <span>3 interactive variants · pick A, B, or C</span>
+  </div>
+
+  <div class="grid">
+    <!-- Variant A -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>Variant A · Pill Rail + Focused List <span class="rec-tag">Recommended</span></h3>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>8:05</span><span>5G · 99%</span></div>
+        <div class="chat-bg"><div class="bg-msg">Refactor AgentSessionLedger</div><div class="bg-ans">I updated the ledger persistence and verified all unit tests.</div></div>
+        <div class="scrim"><div class="sheet">
+          <div class="handle"></div>
+          <div class="sheet-head">
+            <div class="sheet-title-wrap"><div class="sheet-title">Choose Answerer</div><div class="sheet-sub" id="va-sub">OpenCode · Build · Max</div></div>
+            <button class="x-btn" aria-label="Close">×</button>
+          </div>
+          <div class="sheet-body">
+            <div class="rail" id="va-rail">
+              <button class="rail-pill" data-a="icode" onclick="vaSelect('icode')"><span>iCode</span></button>
+              <button class="rail-pill active" data-a="opencode" onclick="vaSelect('opencode')"><span>OpenCode</span></button>
+              <button class="rail-pill" data-a="codex" onclick="vaSelect('codex')"><span class="warn-dot" title="Sign in recommended"></span><span>Codex</span></button>
+              <button class="rail-pill" style="color:var(--text-muted)">+ Add</button>
+            </div>
+            <div class="inline-ctrl" id="va-ctrls"></div>
+            <div class="search"><span>⌕</span><input placeholder="Search models" oninput="vaFilter(this.value)"></div>
+            <div id="va-list" style="display:flex;flex-direction:column;gap:4px"></div>
+          </div>
+          <div class="sheet-foot">
+            <div class="btn-row"><button class="btn" id="va-foot-btn">Manage Coding Agents</button></div>
+          </div>
+        </div></div>
+      </div></div>
+      <p class="frame-note">Hides uninstalled agents behind <strong>+ Add</strong> so daily switching stays effortless. Dynamic Mode &amp; Reasoning appear inline only when supported.</p>
+    </div>
+
+    <!-- Variant B -->
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>Variant B · Two-Page Drill-Down</h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>8:05</span><span>5G · 99%</span></div>
+        <div class="chat-bg"><div class="bg-msg">Explain this crash</div><div class="bg-ans">The envelope wrapper hid the payload fields…</div></div>
+        <div class="scrim"><div class="sheet">
+          <div class="handle"></div>
+          <div class="sheet-head">
+            <button class="x-btn hidden" id="vb-back" onclick="vbPage(1)">←</button>
+            <div class="sheet-title-wrap"><div class="sheet-title" id="vb-title">Choose Answerer</div><div class="sheet-sub" id="vb-sub">Tap an answerer to switch or browse models</div></div>
+            <button class="x-btn">×</button>
+          </div>
+          <div class="sheet-body" id="vb-p1">
+            <div class="lbl">Installed</div>
+            <div class="row bordered" onclick="vbPage(2,'iCode Built-in')">
+              <div class="badge">iC</div>
+              <div class="row-main"><div class="row-title sans">iCode Built-in</div><div class="row-sub">claude-sonnet-4 · 1 provider</div></div>
+              <span class="chev">›</span>
+            </div>
+            <div class="row bordered selected" onclick="vbPage(2,'OpenCode')">
+              <div class="badge accent">OC</div>
+              <div class="row-main"><div class="row-title sans">OpenCode</div><div class="row-sub">DeepSeek V4.1 Flash · Build · Max</div></div>
+              <span class="check">✓</span>
+            </div>
+            <div class="row bordered" onclick="vbPage(2,'Codex')">
+              <div class="badge amber">CX</div>
+              <div class="row-main"><div class="row-title sans">Codex</div><div class="row-sub">GPT-6-Luna · Sign in required</div></div>
+              <span class="status-pill amber">Sign in</span>
+            </div>
+            <div class="divider" style="margin:6px 0"></div>
+            <div class="row" style="padding:8px 6px">
+              <div class="row-main"><div class="row-title sans" style="font-size:12.5px;color:var(--text-secondary)">2 more agents available to install</div><div class="row-sub">Claude Code · DeepSeek Harness</div></div>
+              <span class="chev">›</span>
+            </div>
+          </div>
+          <div class="sheet-body hidden" id="vb-p2">
+            <div class="ctrl-box">
+              <div class="ctrl-cap">Reasoning</div>
+              <div class="mini-seg"><button>Auto</button><button>Low</button><button>High</button><button class="active">Max</button></div>
+            </div>
+            <div class="search"><span>⌕</span><input placeholder="Search models"></div>
+            <div class="lbl">OpenCode Free</div>
+            <div class="row selected"><div class="row-main"><div class="row-title">DeepSeek V4.1 Flash 1214 Free</div><div class="row-sub">200K · Reasoning · Images</div></div><span class="check">✓</span></div>
+            <div class="row"><div class="row-main"><div class="row-title">MiMo-V2.6-Flash Free</div><div class="row-sub">200K · Reasoning · Images</div></div></div>
+            <div class="row"><div class="row-main"><div class="row-title">Big Pickle</div><div class="row-sub">200K · Reasoning</div></div></div>
+            <div class="lbl">APMIX (Synced)</div>
+            <div class="row"><div class="row-main"><div class="row-title">hy4.1-flash-free</div><div class="row-sub">200K · Reasoning</div></div></div>
+          </div>
+          <div class="sheet-foot"><button class="btn">Manage Coding Agents</button></div>
+        </div></div>
+      </div></div>
+      <p class="frame-note">Zero clutter per page — Page 1 shows clean account &amp; active status (with inline amber <strong>Sign in</strong> badge), Page 2 gives full height to models.</p>
+    </div>
+
+    <!-- Variant C -->
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>Variant C · Search-First Command Sheet</h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>8:05</span><span>5G · 99%</span></div>
+        <div class="chat-bg"><div class="bg-msg">Add retry button</div><div class="bg-ans">Done! Check AssistantChatView.kt.</div></div>
+        <div class="scrim"><div class="sheet">
+          <div class="handle"></div>
+          <div class="sheet-head">
+            <div class="sheet-title-wrap"><div class="sheet-title">Switch Model</div></div>
+            <button class="x-btn">×</button>
+          </div>
+          <div class="sheet-body">
+            <div class="search"><span>⌕</span><input placeholder="Search any model or agent…"></div>
+            <div class="rail">
+              <button class="rail-pill active">All</button>
+              <button class="rail-pill">iCode</button>
+              <button class="rail-pill">OpenCode</button>
+              <button class="rail-pill">Codex</button>
+            </div>
+            <div class="row selected"><div class="badge accent">OC</div><div class="row-main"><div class="row-title">DeepSeek V4.1 Flash Free</div><div class="row-sub">OpenCode · 200K · Reasoning</div></div><span class="check">✓</span></div>
+            <div class="row"><div class="badge accent">OC</div><div class="row-main"><div class="row-title">hy4.1-flash-free</div><div class="row-sub">OpenCode · APMIX · 200K</div></div></div>
+            <div class="row"><div class="badge amber">CX</div><div class="row-main"><div class="row-title">gpt-6-luna</div><div class="row-sub">Codex · Sign in to use</div></div><span class="status-pill amber">Auth</span></div>
+            <div class="row"><div class="badge">iC</div><div class="row-main"><div class="row-title">claude-sonnet-4</div><div class="row-sub">iCode · Anthropic</div></div></div>
+            <div class="row"><div class="badge accent">OC</div><div class="row-main"><div class="row-title">Muse Ember 1.1 Free</div><div class="row-sub">OpenCode · 1M · Images</div></div></div>
+          </div>
+          <div class="sheet-foot">
+            <div class="inline-ctrl">
+              <div class="ctrl-box"><div class="ctrl-cap">Mode</div><div class="mini-seg"><button class="active">Build</button><button>Plan</button></div></div>
+              <div class="ctrl-box"><div class="ctrl-cap">Reasoning</div><div class="mini-seg"><button>Auto</button><button>Low</button><button class="active">Max</button></div></div>
+            </div>
+          </div>
+        </div></div>
+      </div></div>
+      <p class="frame-note">Fastest when jumping across dozens of models by name — single flat search index with a compact Mode/Reasoning bar pinned at the foot.</p>
+    </div>
+  </div>
+
+  <!-- ════════════ PART 2: CODING AGENT SHEET, SIGN-IN & CONFIRMATIONS ════════════ -->
+  <div class="section-bar">
+    <h2>Part 2 · Coding Agent Sheet, Sign-In &amp; Safe Confirmations</h2>
+    <span>3 interactive variants · click state tabs inside Variant 1 &amp; 2</span>
+  </div>
+
+  <div class="grid">
+    <!-- Variant 1 -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>Variant 1 · Agent Hub Sheet <span class="rec-tag">Recommended</span></h3>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>8:05</span><span>5G · 99%</span></div>
+        <div class="chat-bg"><div class="bg-msg">Coding Agents</div><div class="bg-ans">OpenCode v2.6.7 · Codex v0.45.1</div></div>
+        <div class="scrim"><div class="sheet">
+          <div class="handle"></div>
+          <div class="state-bar" id="v1-tabs">
+            <button class="state-tab active" onclick="v1State('out',this)">Not Signed In</button>
+            <button class="state-tab" onclick="v1State('auth',this)">Signing In</button>
+            <button class="state-tab" onclick="v1State('in',this)">Signed In</button>
+            <button class="state-tab" onclick="v1State('signout',this)">Sign Out?</button>
+            <button class="state-tab" onclick="v1State('remove',this)">Remove?</button>
+          </div>
+
+          <!-- State: Not Signed In -->
+          <div class="sheet-body" id="v1-out" style="padding-top:10px">
+            <div class="card-top">
+              <div class="badge accent" style="width:42px;height:42px;font-size:14px">CX</div>
+              <div class="row-main"><div class="sheet-title">Codex</div><div class="sheet-sub">v0.45.1 · Installed</div></div>
+              <div class="toggle-pill on" title="Active in Assistant" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="card amber">
+              <div class="card-top"><span class="status-pill amber"><span class="dot"></span>Not signed in</span><span class="tiny-note" style="margin-left:auto">Required to chat</span></div>
+              <div class="tiny-note">Connect your OpenAI account or share an existing iCode provider key.</div>
+              <button class="btn primary" onclick="v1Goto('auth')">Sign in with ChatGPT (Browser)</button>
+              <div class="btn-row">
+                <button class="btn" onclick="v1Goto('auth')">Device Code</button>
+                <button class="btn">Use iCode Providers</button>
+              </div>
+            </div>
+            <div class="lbl">Agent Controls</div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">iCode Tools Access</div><div class="row-sub">Editor, LSP, Terminal &amp; Phone</div></div><span class="status-pill green">On</span></div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">Update &amp; Restart</div><div class="row-sub">Latest release check · reload config</div></div><span class="chev">›</span></div>
+            <div class="divider"></div>
+            <button class="btn danger" onclick="v1Goto('remove')">Remove Codex…</button>
+          </div>
+
+          <!-- State: Signing In (Live) -->
+          <div class="sheet-body hidden" id="v1-auth" style="padding-top:10px">
+            <div class="card-top">
+              <button class="x-btn" onclick="v1Goto('out')">←</button>
+              <div class="row-main"><div class="sheet-title">Sign in to Codex</div><div class="sheet-sub">One-time device verification</div></div>
+            </div>
+            <div class="card">
+              <div class="tiny-note">1. Open the verification page and enter this code:</div>
+              <div class="code-box">
+                <div class="device-code">WDJ4-9KQ2</div>
+                <div class="tiny-note" style="margin-top:4px;color:var(--text-muted)">auth.openai.com/activate</div>
+              </div>
+              <div class="btn-row">
+                <button class="btn" onclick="this.textContent='Copied ✓'">Copy Code</button>
+                <button class="btn primary">Open Browser</button>
+              </div>
+            </div>
+            <div class="card" style="flex-direction:row;align-items:center;gap:10px">
+              <div class="pulse"></div>
+              <div class="row-main"><div class="row-title sans" style="font-size:12.5px">Waiting for confirmation…</div><div class="row-sub">This updates automatically once you approve.</div></div>
+            </div>
+            <button class="btn ghost" onclick="v1Goto('out')">Cancel sign-in</button>
+          </div>
+
+          <!-- State: Signed In -->
+          <div class="sheet-body hidden" id="v1-in" style="padding-top:10px">
+            <div class="card-top">
+              <div class="badge green" style="width:42px;height:42px;font-size:14px">CX</div>
+              <div class="row-main"><div class="sheet-title">Codex</div><div class="sheet-sub">v0.45.1 · Active in Assistant</div></div>
+              <div class="toggle-pill on" onclick="this.classList.toggle('on')"></div>
+            </div>
+            <div class="card green">
+              <div class="card-top">
+                <div class="row-main"><div class="row-title sans">janak@example.com</div><div class="row-sub">ChatGPT Plus · Verified account</div></div>
+                <span class="status-pill green"><span class="dot"></span>Connected</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn">Sync Providers</button>
+                <button class="btn" onclick="v1Goto('signout')">Sign out</button>
+              </div>
+            </div>
+            <div class="lbl">Agent Controls</div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">iCode Tools Access</div><div class="row-sub">MCP bridge healthy</div></div><span class="status-pill green">On</span></div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">Restart Codex</div><div class="row-sub">Reload providers and tools</div></div><span class="chev">›</span></div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">Check for Updates</div><div class="row-sub">Up to date (v0.45.1)</div></div><span class="chev">›</span></div>
+            <div class="divider"></div>
+            <button class="btn danger" onclick="v1Goto('remove')">Remove Codex…</button>
+          </div>
+
+          <!-- State: Sign Out Confirmation -->
+          <div class="sheet-body hidden" id="v1-signout" style="padding-top:14px">
+            <div class="card-top">
+              <button class="x-btn" onclick="v1Goto('in')">←</button>
+              <div class="sheet-title">Sign out of Codex?</div>
+            </div>
+            <div class="card amber">
+              <div class="tiny-note">You’ll need to sign in again or use an iCode provider key to start new Codex turns. <strong>All existing chats and workspace files stay on this phone.</strong></div>
+            </div>
+            <button class="btn danger" onclick="v1Goto('out')">Yes, sign out</button>
+            <button class="btn" onclick="v1Goto('in')">Keep signed in</button>
+          </div>
+
+          <!-- State: Remove Confirmation -->
+          <div class="sheet-body hidden" id="v1-remove" style="padding-top:12px">
+            <div class="card-top">
+              <button class="x-btn" onclick="v1Goto('in')">←</button>
+              <div class="sheet-title">Remove Codex?</div>
+            </div>
+            <div class="tiny-note">Choose how much data to delete from this device:</div>
+            <div class="radio-card selected" onclick="pickRemove(this,false)">
+              <div class="radio-dot"></div>
+              <div class="row-main"><div class="row-title sans">Keep account &amp; settings</div><div class="row-sub">Removes the CLI binary only. Reinstalling restores your login immediately.</div></div>
+            </div>
+            <div class="radio-card destr" onclick="pickRemove(this,true)">
+              <div class="radio-dot"></div>
+              <div class="row-main"><div class="row-title sans" style="color:var(--error)">Delete everything</div><div class="row-sub">Removes binary, saved sign-in, config, and agent session cache.</div></div>
+            </div>
+            <button class="btn danger" id="v1-rem-btn">Remove binary</button>
+            <button class="btn ghost" onclick="v1Goto('in')">Cancel</button>
+          </div>
+        </div></div>
+      </div></div>
+      <p class="frame-note">Every account state, live sign-in code, and destructive confirmation lives cleanly inside one cohesive Hub sheet with zero buried menus.</p>
+    </div>
+
+    <!-- Variant 2 -->
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>Variant 2 · Action Sheet + 2-Step Wizard</h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>8:05</span><span>5G · 99%</span></div>
+        <div class="chat-bg"><div class="bg-msg">Coding Agents</div><div class="bg-ans">Tap an agent row for quick actions.</div></div>
+        <div class="scrim"><div class="sheet">
+          <div class="handle"></div>
+          <div class="state-bar" id="v2-tabs">
+            <button class="state-tab active" onclick="v2State('menu',this)">Action Sheet</button>
+            <button class="state-tab" onclick="v2State('wiz',this)">Wizard Step 2</button>
+            <button class="state-tab" onclick="v2State('done',this)">Connected ✓</button>
+          </div>
+          <div class="sheet-body" id="v2-menu" style="padding-top:8px">
+            <div class="card-top">
+              <div class="badge amber">CX</div>
+              <div class="row-main"><div class="sheet-title">Codex</div><div class="sheet-sub">v0.45.1 · Sign in required</div></div>
+            </div>
+            <div class="card amber" style="flex-direction:row;align-items:center;justify-content:space-between;gap:10px">
+              <div class="tiny-note"><strong>Not connected.</strong> Sign in to send turns.</div>
+              <button class="btn primary" style="width:auto;padding:7px 12px" onclick="v2Goto('wiz')">Sign in ›</button>
+            </div>
+            <div class="row"><div class="row-main"><div class="row-title sans">Use in Assistant</div><div class="row-sub">Route new turns to Codex</div></div><span class="check">✓</span></div>
+            <div class="row"><div class="row-main"><div class="row-title sans">Use iCode Providers</div><div class="row-sub">Share APMIX and other saved keys</div></div><span class="chev">›</span></div>
+            <div class="row"><div class="row-main"><div class="row-title sans">Update CLI</div><div class="row-sub">Check for latest release</div></div></div>
+            <div class="row"><div class="row-main"><div class="row-title sans">Restart Service</div><div class="row-sub">Reload config &amp; tools</div></div></div>
+            <div class="divider"></div>
+            <div class="row"><div class="row-main"><div class="row-title sans" style="color:var(--error)">Remove Codex…</div><div class="row-sub">Choose whether to keep account data</div></div></div>
+          </div>
+          <div class="sheet-body hidden" id="v2-wiz" style="padding-top:12px">
+            <div class="sheet-sub">STEP 2 OF 2 · AUTHORIZE</div>
+            <div class="sheet-title">Finish connecting Codex</div>
+            <div class="tiny-note">Approve in your browser, or paste the callback / code below if redirecting back to the phone didn’t trigger.</div>
+            <div class="search"><input placeholder="Paste authorization code…"></div>
+            <button class="btn primary" onclick="v2Goto('done')">Verify &amp; Connect</button>
+            <button class="btn">Re-open Browser</button>
+            <button class="btn ghost" onclick="v2Goto('menu')">Back</button>
+          </div>
+          <div class="sheet-body hidden" id="v2-done" style="padding-top:20px;align-items:center;text-align:center;gap:12px">
+            <div class="badge green" style="width:52px;height:52px;font-size:22px;border-radius:50%">✓</div>
+            <div class="sheet-title">Codex is connected</div>
+            <div class="tiny-note" style="max-width:250px">Signed in as <strong>janak@example.com</strong>. Models and skills are synced and ready to use.</div>
+            <button class="btn primary">Start Chatting</button>
+            <button class="btn ghost" onclick="v2Goto('menu')">Back to Agent</button>
+          </div>
+        </div></div>
+      </div></div>
+      <p class="frame-note">Keeps iCode’s ultra-familiar <strong>IcodeActionSheet</strong> list rhythm, elevated with a prominent status banner and a crisp 2-step confirmation wizard.</p>
+    </div>
+
+    <!-- Variant 3 -->
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>Variant 3 · Inline Expandable Cards</h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>8:05</span><span>5G · 99%</span></div>
+        <div class="topbar"><span>←</span><h4>Coding Agents</h4><span class="mono" style="font-size:11px;color:var(--text-secondary)">2 ready</span></div>
+        <div class="inline-page">
+          <div class="card" style="padding:10px 12px">
+            <div class="card-top">
+              <div class="badge green">OC</div>
+              <div class="row-main"><div class="row-title sans">OpenCode</div><div class="row-sub">v2.6.7 · 1 provider synced</div></div>
+              <span class="status-pill green">Active</span>
+            </div>
+          </div>
+          <div class="card amber" style="gap:10px">
+            <div class="card-top">
+              <div class="badge amber">CX</div>
+              <div class="row-main"><div class="row-title sans">Codex</div><div class="row-sub">v0.45.1 · Sign in needed</div></div>
+              <span class="status-pill amber">Auth</span>
+            </div>
+            <div class="tiny-note">Connect ChatGPT or share iCode providers before sending turns to Codex.</div>
+            <div class="btn-row">
+              <button class="btn primary">Sign in</button>
+              <button class="btn">Sync Keys</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn">Update</button>
+              <button class="btn">Restart</button>
+              <button class="btn danger">Remove…</button>
+            </div>
+          </div>
+          <div class="card" style="padding:10px 12px">
+            <div class="card-top">
+              <div class="badge">CL</div>
+              <div class="row-main"><div class="row-title sans">Claude Code</div><div class="row-sub">Anthropic CLI with rewind</div></div>
+              <button class="btn" style="width:auto;padding:5px 10px">Install</button>
+            </div>
+          </div>
+          <div class="card" style="padding:10px 12px">
+            <div class="card-top">
+              <div class="badge">DS</div>
+              <div class="row-main"><div class="row-title sans">DeepSeek Harness</div><div class="row-sub">DeepSeek coding agent</div></div>
+              <button class="btn" style="width:auto;padding:5px 10px">Install</button>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <p class="frame-note">Minimizes sheet hops on the Coding Agents page — cards expand inline for quick sign-in/sync/update, reserving sheets strictly for Sign-In, Sign-Out, and Remove confirmations.</p>
+    </div>
+  </div>
+
+  <div class="section-bar">
+    <h2>3 · OpenCode Accounts &amp; Subscriptions</h2>
+    <span>Native /api/integration &amp; /api/credential · Variant 1 Hub Extension</span>
+  </div>
+  <div class="grid">
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>OpenCode Auth Flow <span class="rec-tag">Proposed</span></h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>11:45</span><span>5G · 96%</span></div>
+        <div class="chat-bg"><div class="bg-msg">Coding Agents</div><div class="bg-ans">Tap OpenCode to manage free models, subscriptions, and synced keys.</div></div>
+        <div class="scrim"><div class="sheet">
+          <div class="handle"></div>
+          <div class="state-bar" id="oc-tabs">
+            <button class="state-tab active" onclick="ocState('free',this)">Hub · Free</button>
+            <button class="state-tab" onclick="ocState('conn',this)">Hub · Connected</button>
+            <button class="state-tab" onclick="ocState('list',this)">Accounts</button>
+            <button class="state-tab" onclick="ocState('sign',this)">Sign-In Step</button>
+          </div>
+
+          <div class="sheet-body" id="oc-free" style="padding-top:8px">
+            <div class="card-top">
+              <div class="badge green">OC</div>
+              <div class="row-main"><div class="sheet-title">OpenCode</div><div class="sheet-sub">v2.6.7 · Active in Assistant</div></div>
+              <div class="toggle-pill on"></div>
+            </div>
+            <div class="card green">
+              <div class="card-top">
+                <div class="row-main"><div class="row-title sans">Ready · Free models</div><div class="row-sub">Free models active. Sign in for OpenCode Go or subscriptions.</div></div>
+                <span class="status-pill green"><span class="dot"></span>Ready</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn">Sync Providers</button>
+                <button class="btn primary" onclick="ocGoto('list')">Connect Account</button>
+              </div>
+            </div>
+            <div class="lbl">Agent Controls</div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">iCode Tools Access</div><div class="row-sub">Editor, LSP, Terminal &amp; Phone connected</div></div><span class="status-pill green">On</span></div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">Open in Browser</div><div class="row-sub">Operate OpenCode from its local web UI</div></div><span class="chev">›</span></div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">Restart OpenCode</div><div class="row-sub">Reload providers, config &amp; tools</div></div><span class="chev">›</span></div>
+          </div>
+
+          <div class="sheet-body hidden" id="oc-conn" style="padding-top:8px">
+            <div class="card-top">
+              <div class="badge green">OC</div>
+              <div class="row-main"><div class="sheet-title">OpenCode</div><div class="sheet-sub">v2.6.7 · Active in Assistant</div></div>
+              <div class="toggle-pill on"></div>
+            </div>
+            <div class="card green">
+              <div class="card-top">
+                <div class="row-main"><div class="row-title sans">OpenCode · Personal</div><div class="row-sub">Verified account · 1 iCode provider synced</div></div>
+                <span class="status-pill green"><span class="dot"></span>Connected</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn">Sync Providers</button>
+                <button class="btn" onclick="ocGoto('list')">Accounts</button>
+              </div>
+            </div>
+            <div class="lbl">Agent Controls</div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">iCode Tools Access</div><div class="row-sub">Editor, LSP, Terminal &amp; Phone connected</div></div><span class="status-pill green">On</span></div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">Open in Browser</div><div class="row-sub">Operate OpenCode from its local web UI</div></div><span class="chev">›</span></div>
+            <div class="row bordered"><div class="row-main"><div class="row-title sans">Check for Updates</div><div class="row-sub">Installed v2.6.7 · fetch latest release</div></div><span class="chev">›</span></div>
+          </div>
+
+          <div class="sheet-body hidden" id="oc-list" style="padding-top:8px">
+            <div class="card-top">
+              <button class="x-btn" onclick="ocGoto('free')">←</button>
+              <div class="row-main"><div class="sheet-title">OpenCode Accounts</div><div class="sheet-sub">Subscriptions &amp; built-in providers</div></div>
+            </div>
+            <div class="lbl">Connected Accounts</div>
+            <div class="card green">
+              <div class="card-top">
+                <div class="row-main"><div class="row-title sans">OpenCode · Personal</div><div class="row-sub">OAuth · OpenCode Go &amp; Console</div></div>
+                <span class="status-pill green"><span class="dot"></span>Active</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn danger">Disconnect</button>
+              </div>
+            </div>
+            <div class="lbl">Connect Subscription or Provider</div>
+            <div class="search"><span>⌕</span><input placeholder="Search OpenCode, ChatGPT, Claude…" oninput="ocFilter(this.value)"></div>
+            <div id="oc-int-list" style="display:flex;flex-direction:column;gap:6px"></div>
+          </div>
+
+          <div class="sheet-body hidden" id="oc-sign" style="padding-top:8px">
+            <div class="card-top">
+              <button class="x-btn" onclick="ocGoto('list')">←</button>
+              <div class="row-main"><div class="sheet-title">Sign in to OpenCode</div><div class="sheet-sub">One-time device verification</div></div>
+            </div>
+            <div class="row-sub">1. Copy this one-time code, then open the verification page:</div>
+            <div class="code-box">
+              <div class="device-code">K7P4-9M2Q</div>
+              <div class="sheet-sub" style="margin-top:4px">opencode.ai/console</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn">Copy Code</button>
+              <button class="btn primary">Open Browser</button>
+            </div>
+            <div class="search"><input placeholder="Paste code or callback URL if needed…"></div>
+            <button class="btn primary" onclick="ocGoto('conn')">Verify &amp; Connect</button>
+            <div class="card">
+              <div class="card-top"><span class="pulse"></span><div class="row-main"><div class="row-title sans">Waiting for confirmation…</div><div class="row-sub">Updates automatically once you approve.</div></div></div>
+            </div>
+            <button class="btn ghost" onclick="ocGoto('list')">Cancel sign-in</button>
+          </div>
+        </div></div>
+      </div></div>
+      <p class="frame-note">Replaces the local Web UI pairing button with OpenCode v2's real Integrations &amp; Credentials API: free models stay ready with zero auth warning, while subscribers connect OpenCode Go/Console, ChatGPT, Claude, Copilot, or API keys directly inside the same sheet.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const VA_DATA = {
+  icode: {
+    sub: 'iCode Built-in · Auto',
+    btn: 'Manage Providers',
+    modes: ['Code', 'Plan', 'Ask'],
+    efforts: ['Auto', 'Low', 'High'],
+    models: [
+      { g: 'Anthropic', id: 'claude-sonnet-4', desc: '200K · Vision · Tools', sel: true },
+      { g: 'OpenRouter', id: 'deepseek/deepseek-r1', desc: '128K · Reasoning' },
+    ],
+  },
+  opencode: {
+    sub: 'OpenCode · Build · Max',
+    btn: 'Manage Coding Agents',
+    modes: ['Build', 'Plan'],
+    efforts: ['Auto', 'Low', 'High', 'Max'],
+    models: [
+      { g: 'OpenCode', id: 'DeepSeek V4.1 Flash Free', desc: '200K · Reasoning · Images', sel: true },
+      { g: 'OpenCode', id: 'MiMo-V2.6-Flash Free', desc: '200K · Reasoning · Images' },
+      { g: 'APMIX', id: 'hy4.1-flash-free', desc: '200K · Reasoning' },
+    ],
+  },
+  codex: {
+    sub: 'Codex · Sign in recommended',
+    btn: 'Sign in to Codex',
+    modes: ['Build', 'Plan'],
+    efforts: ['Low', 'Med', 'High'],
+    models: [
+      { g: 'Codex', id: 'gpt-6-luna', desc: 'Default · Reasoning', sel: true },
+      { g: 'Codex', id: 'o4-mini', desc: '200K · Fast reasoning' },
+    ],
+  },
+};
+let vaActive = 'opencode', vaQuery = '';
+function vaSelect(a) {
+  vaActive = a;
+  document.querySelectorAll('#va-rail .rail-pill').forEach(p => p.classList.toggle('active', p.dataset.a === a));
+  vaRender();
+}
+function vaFilter(q) { vaQuery = q.toLowerCase(); vaRender(); }
+function vaRender() {
+  const d = VA_DATA[vaActive];
+  document.getElementById('va-sub').textContent = d.sub;
+  document.getElementById('va-foot-btn').textContent = d.btn;
+  document.getElementById('va-ctrls').innerHTML =
+    `<div class="ctrl-box"><div class="ctrl-cap">Mode</div><div class="mini-seg">${d.modes.map((m,i)=>`<button class="${i===0?'active':''}" onclick="segClick(this)">${m}</button>`).join('')}</div></div>` +
+    `<div class="ctrl-box"><div class="ctrl-cap">Reasoning</div><div class="mini-seg">${d.efforts.map((e,i)=>`<button class="${i===d.efforts.length-1?'active':''}" onclick="segClick(this)">${e}</button>`).join('')}</div></div>`;
+  const filtered = d.models.filter(m => !vaQuery || m.id.toLowerCase().includes(vaQuery) || m.g.toLowerCase().includes(vaQuery));
+  const groups = {};
+  filtered.forEach(m => (groups[m.g] ||= []).push(m));
+  document.getElementById('va-list').innerHTML = Object.entries(groups).map(([g, items]) =>
+    `<div class="lbl">${g}</div>` + items.map(m =>
+      `<div class="row ${m.sel?'selected':''}" onclick="rowSel(this)"><div class="row-main"><div class="row-title">${m.id}</div><div class="row-sub">${m.desc}</div></div>${m.sel?'<span class="check">✓</span>':''}</div>`
+    ).join('')
+  ).join('') || `<div class="tiny-note" style="padding:10px 4px">No model matches "${vaQuery}".</div>`;
+}
+function segClick(btn) { btn.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+function rowSel(el) { el.parentElement.querySelectorAll('.row').forEach(r=>{r.classList.remove('selected'); r.querySelector('.check')?.remove();}); el.classList.add('selected'); el.insertAdjacentHTML('beforeend','<span class="check">✓</span>'); }
+
+function vbPage(n, name) {
+  document.getElementById('vb-p1').classList.toggle('hidden', n !== 1);
+  document.getElementById('vb-p2').classList.toggle('hidden', n !== 2);
+  document.getElementById('vb-back').classList.toggle('hidden', n !== 2);
+  document.getElementById('vb-title').textContent = n === 1 ? 'Choose Answerer' : name;
+  document.getElementById('vb-sub').textContent = n === 1 ? 'Tap an answerer to switch or browse models' : 'Models & reasoning';
+}
+
+function v1State(id, btn) {
+  ['out','auth','in','signout','remove'].forEach(k => document.getElementById('v1-'+k).classList.toggle('hidden', k !== id));
+  document.querySelectorAll('#v1-tabs .state-tab').forEach(t => t.classList.toggle('active', t === btn));
+}
+function v1Goto(id) {
+  const idx = ['out','auth','in','signout','remove'].indexOf(id);
+  const tab = document.querySelectorAll('#v1-tabs .state-tab')[idx];
+  v1State(id, tab);
+}
+function pickRemove(el, isAll) {
+  el.parentElement.querySelectorAll('.radio-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('v1-rem-btn').textContent = isAll ? 'Delete everything' : 'Remove binary';
+}
+
+function v2State(id, btn) {
+  ['menu','wiz','done'].forEach(k => document.getElementById('v2-'+k).classList.toggle('hidden', k !== id));
+  document.querySelectorAll('#v2-tabs .state-tab').forEach(t => t.classList.toggle('active', t === btn));
+}
+function v2Goto(id) {
+  const idx = ['menu','wiz','done'].indexOf(id);
+  v2State(id, document.querySelectorAll('#v2-tabs .state-tab')[idx]);
+}
+
+function setTheme(t, btn) {
+  document.body.setAttribute('data-theme', t);
+  btn.parentElement.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+}
+function setAccent(hex, rgb, btn) {
+  document.documentElement.style.setProperty('--accent', hex);
+  document.documentElement.style.setProperty('--accent-rgb', rgb);
+  document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s === btn));
+}
+function ocState(id, btn) {
+  ['free','conn','list','sign'].forEach(k => document.getElementById('oc-'+k).classList.toggle('hidden', k !== id));
+  document.querySelectorAll('#oc-tabs .state-tab').forEach(t => t.classList.toggle('active', t === btn));
+}
+function ocGoto(id) {
+  const idx = ['free','conn','list','sign'].indexOf(id);
+  ocState(id, document.querySelectorAll('#oc-tabs .state-tab')[idx]);
+}
+const OC_INTEGRATIONS = [
+  { id: 'opencode', name: 'OpenCode', sub: 'OpenCode Go & Console · OAuth · API key', connected: true },
+  { id: 'openai', name: 'OpenAI', sub: 'OAuth · API key', connected: false },
+  { id: 'anthropic', name: 'Anthropic', sub: 'OAuth · API key', connected: false },
+  { id: 'github-copilot', name: 'GitHub Copilot', sub: 'OAuth', connected: false },
+  { id: 'google', name: 'Google', sub: 'OAuth · API key', connected: false },
+  { id: 'openrouter', name: 'OpenRouter', sub: 'API key', connected: false },
+];
+function ocFilter(q) {
+  const needle = (q || '').toLowerCase();
+  const list = OC_INTEGRATIONS.filter(i => !needle || i.name.toLowerCase().includes(needle) || i.sub.toLowerCase().includes(needle));
+  document.getElementById('oc-int-list').innerHTML = list.map(i =>
+    `<div class="row bordered" onclick="ocGoto('sign')"><div class="row-main"><div class="row-title sans">${i.name}</div><div class="row-sub">${i.sub}</div></div>${i.connected ? '<span class="status-pill green">Connected</span>' : ''}<span class="chev">›</span></div>`
+  ).join('') || `<div class="row-sub" style="padding:6px">No integration matches "${q}".</div>`;
+}
+ocFilter('');
+vaRender();
+</script>
+</body>
+</html>

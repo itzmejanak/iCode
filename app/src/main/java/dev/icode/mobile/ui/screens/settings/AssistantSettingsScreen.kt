@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,6 +79,20 @@ fun AssistantSettingsScreen(actions: NavigationActions) {
                     if (settings.providers.isEmpty()) AccessState("NONE", allowed = false)
                     Chevron()
                 }
+                val agents = snapshot.codingAgents
+                val updatingCount = agents.statuses.values.count { it.installJob?.running == true }
+                SettingRow(
+                    "Coding Agents",
+                    Modifier.fillMaxWidth(),
+                    subtitle = when {
+                        updatingCount > 0 -> "$updatingCount updating"
+                        agents.activeAgent != null -> "${agents.installedCount} installed · ${agents.activeAgent.displayName} active"
+                        agents.installedCount > 0 -> "${agents.installedCount} installed"
+                        else -> "OpenCode, Codex, Claude Code, DeepSeek, Antigravity"
+                    },
+                    leadingIcon = Icons.Outlined.SmartToy,
+                    onClick = { actions.navigate(Route.CodingAgents) },
+                ) { Chevron() }
                 SettingRow(
                     "MCP Servers",
                     Modifier.fillMaxWidth(),
@@ -213,10 +228,7 @@ private fun ProviderRow(provider: AssistantProvider, inUse: Boolean, onClick: ()
             }
         },
         trailing = {
-            when {
-                provider.kind.needsKey && !provider.hasKey -> StatusLabel("No key", IcodeColors.Amber)
-                inUse -> StatusLabel("In use", IcodeColors.Green)
-            }
+            if (provider.kind.needsKey && !provider.hasKey) StatusLabel("No key", IcodeColors.Amber)
             Chevron()
         },
     )

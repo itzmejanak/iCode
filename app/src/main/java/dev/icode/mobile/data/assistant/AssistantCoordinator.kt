@@ -2,9 +2,11 @@ package dev.icode.mobile.data.assistant
 
 import android.content.Context
 import android.os.Environment
-import dev.icode.mobile.data.agents.CodingAgentsCoordinator
+import dev.icode.mobile.data.agents.AgentSessionLedger
 import dev.icode.mobile.data.assistant.koog.KoogAssistantEngine
 import dev.icode.mobile.data.assistant.mcp.McpServers
+import dev.icode.mobile.data.assistant.mcp.mcpServerCapability
+import dev.icode.mobile.data.agents.CodingAgentsCoordinator
 import dev.icode.mobile.data.assistant.tools.AssistantToolbox
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.capabilities.BackendCapabilities
@@ -17,6 +19,7 @@ import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantChoice
 import dev.icode.mobile.domain.AssistantExports
 import dev.icode.mobile.domain.AssistantMessage
+import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSession
@@ -44,38 +47,28 @@ internal class AssistantCoordinator(
     private val engine: AssistantEngine,
     private val providers: AssistantProviderStore,
     private val chats: AssistantChats,
-    /** The tools a turn may use, made for the place it works in and the step it is on ([AssistantToolbox.forWorkspace]). */
     tools: (AssistantWorkspace, chat: String, step: AssistantStep) -> List<AssistantTool>,
-    /** The open workspace's location; null on the home screen. */
     private val activeRoot: () -> String?,
-    /** A workspace by its location: its name and runtime path. Throws when it is gone. */
     describe: (String) -> WorkspaceRoot,
-    /** The runtime's paths, as the tools follow them. */
     paths: GuestPaths,
-    /** The files of a message: the workspace's and the phone's ([AssistantAttachments]). */
     attachments: (openText: (String) -> String?) -> AssistantAttachments,
-    /** Git, for a workspace, in the repository it works in: what a commit message is written from. */
     git: suspend (workspace: String, arguments: List<String>) -> CliGitService.CommandResult,
-    /** All Files Access, as Android answers it now: phone storage is read with it (docs/voice-and-phone-control.md). */
     storageAccess: () -> Boolean,
-    /** The MCP servers, whose tools join a turn's after iCode's own (docs/assistant-and-mcp.md); none in tests that need none. */
     private val mcp: McpServers? = null,
-    /** A chat deleted: what it left in the runtime goes, its terminal tabs ([AssistantToolbox.forget]). */
     private val forget: suspend (workspace: String?, chat: String) -> Unit = { _, _ -> },
-    /** A chat's own terminal tab, opened if it has none ([AssistantToolbox.openTab]); throws with why it cannot be. */
     private val openTab: suspend (workspace: String?, chat: String) -> String = { _, _ -> error("No terminal") },
     private val phoneSnapshot: suspend () -> String = { "" },
     capabilities: (AssistantProviders) -> BackendCapabilities = { BackendCapabilities.Empty },
     policy: () -> AgentPolicy = { AgentPolicy() },
     private val codingAgents: CodingAgentsCoordinator? = null,
+    private val page: AssistantPage = AssistantPage(stateHolder, scope, chats),
+    private val questions: AssistantQuestions = AssistantQuestions(page),
+    private val settings: AssistantProviders = AssistantProviders(stateHolder, scope, engine, providers, page),
+    private val sharedTools: AssistantTools = AssistantTools.of(tools, mcp, phoneSnapshot, capabilities(settings)),
 ) {
-    private val page = AssistantPage(stateHolder, scope, chats)
-    private val settings = AssistantProviders(stateHolder, scope, engine, providers, page)
     private val commitMessages = AssistantCommitMessages(scope, engine, providers, settings::settings, page, git)
-    private val questions = AssistantQuestions(page)
     private val turns = AssistantTurns(
-        page, scope, engine, providers, settings::settings, chats,
-        AssistantTools.of(tools, mcp, phoneSnapshot, capabilities(settings)), describe, paths,
+        page, scope, engine, providers, settings::settings, chats, sharedTools, describe, paths,
         attachments { location -> stateHolder.current.openDocuments.firstOrNull { it.location == location }?.text },
         storageAccess, questions, policy,
     )
@@ -102,16 +95,8 @@ internal class AssistantCoordinator(
 
     private suspend fun apply(intent: ICodeIntent.AssistantIntent) {
         when (intent) {
-            is ICodeIntent.OpenAssistant -> {
-                // Inside the workspace its chats — with none open, those shown, so the page and the bubble stay
-                // in the chat the user was in; outside it, the chats in no workspace (docs/design-and-navigation.md).
-                page.show(if (intent.inWorkspace) activeRoot() ?: page.current.workspace else null, turns.running)
-                mcp?.handle(McpIntent.Connect)
-            }
-            is ICodeIntent.OpenAssistantPlace -> {
-                page.show(intent.workspace, turns.running)
-                mcp?.handle(McpIntent.Connect)
-            }
+            is ICodeIntent.OpenAssistant -> { page.show(if (intent.inWorkspace) activeRoot() ?: page.current.workspace else null, turns.running); codingAgents?.onWorkspaceOpened(page.current.workspace); mcp?.handle(McpIntent.Connect) }
+            is ICodeIntent.OpenAssistantPlace -> { page.show(intent.workspace, turns.running); codingAgents?.onWorkspaceOpened(page.current.workspace); mcp?.handle(McpIntent.Connect) }
             is ICodeIntent.OpenAssistantSession -> if (page.current.opened) page.display(page.current.workspace, intent.id)
             is ICodeIntent.DeleteAssistantSession -> delete(intent.id)
             is ICodeIntent.RenameAssistantSession -> rename(intent.id, intent.title)
@@ -151,15 +136,13 @@ internal class AssistantCoordinator(
      * turn started since that check is stopped, and its chat saved, before the chats move.
      */
     suspend fun workspaceMoved(from: String, to: String) {
-        turns.stopIn(from)
-        chats.moved(from, to)
+        turns.stopIn(from); codingAgents?.stopIn(from)
+        chats.moved(from, to); codingAgents?.workspaceMoved(from, to)
         if (page.current.workspace == from) page.display(to, page.current.session)
     }
-
-    /** A workspace was deleted: its chats go with it, after any turn started there since the lifecycle's check. */
     suspend fun workspaceForgotten(location: String) {
-        turns.stopIn(location)
-        chats.forgotten(location)
+        turns.stopIn(location); codingAgents?.stopIn(location)
+        chats.forgotten(location); codingAgents?.workspaceForgotten(location)
         page.forgotten(location)
     }
 
@@ -173,7 +156,7 @@ internal class AssistantCoordinator(
         // Sent while the turn there asks its questions: the reply, not a new turn refused as working.
         if (attachments.isEmpty() && questions.replyWith(workspace, session, input)) return
         val aloudTurn = stateHolder.current.voice.live.active || stateHolder.current.voice.spoken.speaks(aloud)
-        if (codingAgents?.sendTurn(workspace, session, input, aloud = aloudTurn) == true) return
+        if (codingAgents?.sendTurn(workspace, session, input, attachments, aloudTurn) == true) return
         turns.send(workspace, session, input, attachments, aloudTurn)
     }
 
@@ -185,14 +168,7 @@ internal class AssistantCoordinator(
         page.display(ws, s)
     } }
 
-    /**
-     * The workspace whose chats a message goes to, null for the chats in none: the page's, so the
-     * bubble and "Open in iCode" stay in the chat the user was in; before the page has opened, the open
-     * workspace's, else the chats in no workspace (docs/design-and-navigation.md).
-     */
     private fun here(): String? = if (page.current.opened) page.current.workspace else activeRoot()
-
-    /** The shown chat's own tab — a new chat given its ID, as sending would — for the menu's Terminal sheet. */
     private fun openTerminal() {
         val workspace = here()
         val session = page.current.session?.takeIf { page.current.opened && page.current.workspace == workspace } ?: chats.newSession().also { page.display(workspace, it) }
@@ -220,6 +196,7 @@ internal class AssistantCoordinator(
         if (!page.current.opened) return
         val ws = page.current.workspace; val s = page.current.session ?: return
         if (chats.of(ws, s).messages.lastOrNull() !is AssistantMessage.User) return page.tell(AssistantNotices.nothingToSendAgain())
+        if (codingAgents?.retry(ws, s) == true) return
         turns.retry(ws, s)
     }
     private fun takeBack() {
@@ -241,7 +218,7 @@ internal class AssistantCoordinator(
         if (!page.current.opened) return
         val workspace = page.current.workspace
         if (turns.running == (workspace to session)) return page.tell(AssistantNotices.stopFirst(NoticePlace(AssistantPlace.name(workspace), workspace)))
-        chats.delete(workspace, session)
+        chats.delete(workspace, session); codingAgents?.sessionDeleted(workspace, session)
         scope.launch { forget(workspace, session) }
         if (page.current.session == session) page.display(workspace, null) else page.listed(workspace)
     }
@@ -281,19 +258,36 @@ internal class AssistantCoordinator(
             paths: GuestPaths,
             git: CliGitService,
         ): AssistantCoordinator {
-            val chats = AssistantChats(AssistantChatStore(File(context.applicationContext.filesDir, "assistant/chats")))
+            val dir = File(context.applicationContext.filesDir, "assistant")
+            val chats = AssistantChats(AssistantChatStore(File(dir, "chats")))
             val page = AssistantPage(icode, scope, chats)
-            val agents = CodingAgentsCoordinator(toolbox.execution.agentd, icode, scope, chats, page, paths)
+            val providerStore = SharedPreferencesAssistantProviderStore(context)
+            val attach = { openText: (String) -> String? ->
+                AssistantAttachments(ContentResolverPhoneFiles(context.applicationContext.contentResolver), AssistantImages::prepare, openText) { source.readDocument(it).text }
+            }
+            val openText: (String) -> String? = { loc -> icode.current.openDocuments.firstOrNull { it.location == loc }?.text }
+            val questions = AssistantQuestions(page)
+            val engine = KoogAssistantEngine.create()
+            var agentsRef: CodingAgentsCoordinator? = null
+            val settings = AssistantProviders(icode, scope, engine, providerStore, page) { saved, removed -> agentsRef?.onIcodeProvidersChanged(saved, removed) }
+            val mcp = McpServers.create(context, icode, scope, toolbox.execution, toolbox.runtimeInstalled, activeRoot)
+            val baseCaps = toolbox.capabilities + assistantProviderCapability(settings)
+            val allCaps = baseCaps + mcpServerCapability(mcp)
+            val assistantTools = AssistantTools.of(toolbox::forWorkspace, mcp, toolbox::initialPhoneContext, baseCaps)
+            val turnTools: (String?, String, AssistantStep) -> List<AssistantTool> = { ws, s, st ->
+                val w = AssistantWorkspace(ws?.let(::File), paths); toolbox.forWorkspace(w, s, st) + allCaps.toolsFor(w, s, st)
+            }
+            val agents = CodingAgentsCoordinator(
+                toolbox.execution.agentd, icode, scope, chats, page, paths, AgentSessionLedger(File(dir, "agent-sessions.json")),
+                providerStore, attach(openText), turnTools, { why -> questions.pause(AssistantPause(AssistantPause.Kind.HandOver, why), "Working…") },
+                toolbox.policy::current, assistantTools = assistantTools, questions = questions,
+            ).also { agentsRef = it }
             return AssistantCoordinator(
-                icode, scope, KoogAssistantEngine.create(), SharedPreferencesAssistantProviderStore(context), chats,
-                toolbox::forWorkspace, activeRoot, source::describeRoot, paths,
-                attachments = { openText ->
-                    AssistantAttachments(ContentResolverPhoneFiles(context.applicationContext.contentResolver), AssistantImages::prepare, openText) { source.readDocument(it).text }
-                },
-                git = { workspace, arguments -> git.run(workspace, arguments) }, storageAccess = Environment::isExternalStorageManager,
-                mcp = McpServers.create(context, icode, scope, toolbox.execution, toolbox.runtimeInstalled, activeRoot),
-                forget = toolbox::forget, openTab = toolbox::openTab, phoneSnapshot = toolbox::initialPhoneContext,
-                capabilities = { providers -> toolbox.capabilities + assistantProviderCapability(providers) }, policy = toolbox.policy::current, codingAgents = agents,
+                icode, scope, engine, providerStore, chats, toolbox::forWorkspace, activeRoot, source::describeRoot, paths,
+                attachments = attach, git = { ws, args -> git.run(ws, args) }, storageAccess = Environment::isExternalStorageManager,
+                mcp = mcp, forget = toolbox::forget, openTab = toolbox::openTab, phoneSnapshot = toolbox::initialPhoneContext,
+                capabilities = { baseCaps }, policy = toolbox.policy::current, codingAgents = agents, page = page, questions = questions,
+                settings = settings, sharedTools = assistantTools,
             )
         }
     }

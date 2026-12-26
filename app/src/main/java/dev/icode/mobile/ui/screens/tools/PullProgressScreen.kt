@@ -86,7 +86,7 @@ fun PullProgressScreen(actions: NavigationActions) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(

@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Visibility
@@ -52,13 +51,13 @@ import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ChatFeedRules
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
-import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.LiveVoiceArcDome
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import dev.icode.mobile.ui.screens.tools.AttachedFile
@@ -166,7 +165,7 @@ private fun Panel(view: PanelView, actions: PanelActions) {
             if (inSubRoute) {
                 InlineSubRouteContent(route, view, rows, maxChatHeight, actions, Modifier.weight(1f, fill = false))
             } else {
-                Header(state, canNewChat = (state.session != null || hasChat) && !view.overlay.working, actions.openChats, actions.openModel) {
+                Header(state, view.snapshot.codingAgents, canNewChat = (state.session != null || hasChat) && !view.overlay.working, actions.openChats, actions.openModel) {
                     presence.addOpen = false
                     actions.dispatch(ICodeIntent.NewAssistantChat)
                 }
@@ -174,6 +173,7 @@ private fun Panel(view: PanelView, actions: PanelActions) {
                 if (hasChat) {
                     FloatingChatBody(
                         state = state, voice = voice, mcpQuestion = view.snapshot.mcp.question,
+                        agents = view.snapshot.codingAgents,
                         lastAppLabel = view.snapshot.phone.lastAppLabel, rows = rows,
                         lookingWhileWorking = lookingWhileWorking, presence = presence, actions = actions,
                         modifier = Modifier.weight(1f, fill = false).heightIn(max = maxChatHeight),
@@ -236,27 +236,10 @@ private fun Handle(expandable: Boolean, onToggle: () -> Unit, onUp: () -> Unit, 
 }
 
 @Composable
-private fun Header(state: AssistantState, canNewChat: Boolean, onChats: () -> Unit, onModels: () -> Unit, onNewChat: () -> Unit) {
-    val modelName = state.settings.model?.id ?: "Choose model"
-    val iconId = AiIconResolver.resolveModel(state.settings.model?.id, state.settings.provider)
+private fun Header(state: AssistantState, agents: CodingAgentsState, canNewChat: Boolean, onChats: () -> Unit, onModels: () -> Unit, onNewChat: () -> Unit) {
     Box(Modifier.fillMaxWidth()) {
         FloatingIconButton(Icons.Outlined.Menu, "Chats", Modifier.align(Alignment.CenterStart), onClick = onChats)
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .widthIn(max = MODEL_WIDTH)
-                .height(36.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_PILL))
-                .clickable(role = Role.Button, onClickLabel = "Model: $modelName, change", onClick = onModels)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AiIcon(iconId, size = IcodeSizes.IconSm)
-            Text(modelName, style = floatingText(14f, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconSm))
-        }
+        FloatingHeaderModelPill(state, agents, Modifier.align(Alignment.Center), onModels)
         FloatingIconButton(Icons.Outlined.EditNote, "New chat", Modifier.align(Alignment.CenterEnd), enabled = canNewChat, onClick = onNewChat)
     }
 }
@@ -295,4 +278,3 @@ private const val TALL = 0.72f
 private const val RECENT_CHATS = 2
 private const val DRAG_THRESHOLD = 16f
 private const val SCREEN_PROMPT = "What's on this screen?"
-private val MODEL_WIDTH = 220.dp

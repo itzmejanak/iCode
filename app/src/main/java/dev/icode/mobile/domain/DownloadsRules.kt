@@ -1,7 +1,7 @@
 package dev.icode.mobile.domain
 
 /** Category of an entry shown on iCode's unified Downloads page. */
-enum class DownloadKind { Runtime, Tools, AppUpdate, Git, Transfer }
+enum class DownloadKind { Runtime, Tools, CodingAgent, AppUpdate, Git, Transfer }
 
 /** Lifecycle status of an entry on the Downloads page. */
 enum class DownloadStatus { Active, Ready, Failed }
@@ -35,6 +35,7 @@ object DownloadsRules {
     fun of(snapshot: ICodeSnapshot): List<DownloadEntry> = buildList {
         runtimeEntry(snapshot)?.let(::add)
         runtimeToolsEntry(snapshot.runtimeTools.work)?.let(::add)
+        codingAgentEntries(snapshot.codingAgents).forEach(::add)
         appUpdateEntry(snapshot.web.update)?.let(::add)
         gitEntry(snapshot)?.let(::add)
         snapshot.tasks.filterNot { it.quiet }.forEach { add(taskEntry(it)) }
@@ -113,6 +114,41 @@ object DownloadsRules {
             terminalSubtitle = "Ubuntu 24.04 · Package Installer",
         )
     }
+
+    private fun codingAgentEntries(state: CodingAgentsState): List<DownloadEntry> =
+        state.statuses.values.mapNotNull { status ->
+            val job = status.installJob ?: return@mapNotNull null
+            val failed = !job.running && job.exitCode != null && job.exitCode != 0
+            if (!job.running && !failed) return@mapNotNull null
+            val verb = when (job.kind) {
+                "update" -> "Updating"
+                "uninstall", "remove" -> "Removing"
+                else -> "Installing"
+            }
+            val detail = job.phase.ifBlank { job.logLines.lastOrNull().orEmpty() }.ifBlank { "Working…" }
+            DownloadEntry(
+                id = "coding-agent:${status.kind.id}",
+                kind = DownloadKind.CodingAgent,
+                status = if (failed) DownloadStatus.Failed else DownloadStatus.Active,
+                title = if (failed) "${status.kind.displayName} ${job.kind} failed" else "$verb ${status.kind.displayName}",
+                subtitle = detail,
+                fraction = if (failed) 1f else job.fraction,
+                readout = when {
+                    failed -> "Failed"
+                    job.fraction != null -> percentOf(job.fraction)
+                    else -> "…"
+                },
+                actionLabel = if (failed && job.kind != "uninstall" && job.kind != "remove") "Retry" else null,
+                actionIntent = if (failed && job.kind != "uninstall" && job.kind != "remove") {
+                    CodingAgentIntent.InstallAgent(status.kind, update = job.kind == "update")
+                } else {
+                    null
+                },
+                openPlace = BackgroundPlace.CodingAgents,
+                terminalLog = job.logLines.ifEmpty { listOf(detail) },
+                terminalSubtitle = "${status.kind.displayName} · Agent Installer",
+            )
+        }
 
     private fun appUpdateEntry(update: UpdateCheck): DownloadEntry? = when (update) {
         is UpdateCheck.Downloading -> DownloadEntry(

@@ -122,6 +122,7 @@ private fun ServerRow(server: McpServer, state: McpServerState, onOpen: () -> Un
     val (words, color) = mcpStatus(server, state)
     IcodeListRow(
         card = true,
+        selected = server.enabled && state.status == McpStatus.Ready,
         onClick = onOpen,
         content = {
             Column(Modifier.weight(1f)) {

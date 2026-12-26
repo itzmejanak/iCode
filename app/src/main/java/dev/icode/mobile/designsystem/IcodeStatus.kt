@@ -96,17 +96,14 @@ internal fun BoxScope.UnderLine(color: Color, lift: Dp = 0.dp) {
     Box(Modifier.align(Alignment.BottomCenter).padding(bottom = lift).height(2.dp).width(20.dp).background(color, IcodeShapes.Track))
 }
 
-/** Dot plus label, used in headers, rows and panels. */
+/** Tinted status text used in headers, rows and panels. */
 @Composable
 fun StatusLabel(text: String, color: Color, modifier: Modifier = Modifier) {
-    Row(
+    Text(
+        text = text,
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro + IcodeSpacing.Space1),
-    ) {
-        StatusDot(color)
-        Text(text, style = IcodeType.Label.copy(color = color, fontSize = 11.sp))
-    }
+        style = IcodeType.Label.copy(color = color, fontSize = 11.sp),
+    )
 }
 
 /**

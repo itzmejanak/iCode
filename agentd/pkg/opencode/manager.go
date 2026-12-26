@@ -51,9 +51,10 @@ type Manager struct {
 	recentExits [64]string
 	exitIndex   int
 
-	mu        sync.Mutex
-	toolNames map[string]map[toolInputKey]string // session → pending input names, guarded by mu
-	cmd       *exec.Cmd
+	mu           sync.Mutex
+	toolNames    map[string]map[toolInputKey]string // session → pending input names, guarded by mu
+	pendingForms map[string]pendingForm             // formID → schema metadata, guarded by mu
+	cmd          *exec.Cmd
 	exited    chan struct{}
 	address   string
 	password  string
@@ -407,6 +408,7 @@ func (m *Manager) start() error {
 
 	m.mu.Lock()
 	m.toolNames = nil
+	m.pendingForms = nil
 	m.recentExits = [64]string{}
 	m.commands.Disconnect(true)
 	m.cmd, m.exited, m.address, m.password, m.startedAt = cmd, exited, addr.String(), password, time.Now()
@@ -563,8 +565,21 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (m *Manager) jobSnapshot() interface{} {
+	m.jobMu.Lock()
+	job := m.job
+	m.jobMu.Unlock()
+	if job == nil {
+		return nil
+	}
+	return job.snapshot()
+}
+
 func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]interface{}{"success": true}
+	if snap := m.jobSnapshot(); snap != nil {
+		resp["job"] = snap
+	}
 	bin, err := m.ResolveBinary()
 	if err != nil {
 		resp["installed"] = false

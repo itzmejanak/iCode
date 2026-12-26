@@ -1,6 +1,9 @@
 package claude
 
 import (
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"icode-agentd/pkg/attention"
@@ -55,5 +58,72 @@ func TestAttentionSimpleQuestionAndStop(t *testing.T) {
 	c = attnChat(t, "attn-2")
 	if c.State != attention.Stopped || len(c.Waiting) != 0 {
 		t.Fatalf("stopped: %+v", c)
+	}
+}
+
+func TestAnswerAttentionApproveSessionAddsRule(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	m := NewManager(t.TempDir(), t.TempDir(), "")
+	s := &Session{ID: "attn-sess", mgr: m, stdin: w, cmd: &exec.Cmd{}}
+	s.attn.pending = map[string]attnRequest{
+		"req-1": {toolUseID: "tu-1", toolName: "mcp__icode__phone_screen", input: []byte(`{}`)},
+	}
+	m.sessions["attn-sess"] = s
+	if err := m.AnswerAttention(attention.Answer{Agent: attention.Claude, ChatID: "attn-sess", ItemID: "req-1", Action: "approve_session"}); err != nil {
+		t.Fatalf("answer: %v", err)
+	}
+	buf := make([]byte, 4096)
+	n, err := r.Read(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := string(buf[:n])
+	if !strings.Contains(line, `"behavior":"allow"`) || !strings.Contains(line, `"destination":"session"`) || !strings.Contains(line, `"mcp__icode__phone_screen"`) {
+		t.Fatalf("unexpected control_response: %s", line)
+	}
+}
+
+func TestAnswerAttentionMultiQuestionWithCustom(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	m := NewManager(t.TempDir(), t.TempDir(), "")
+	s := &Session{ID: "attn-mq", mgr: m, stdin: w, cmd: &exec.Cmd{}}
+	s.attn.pending = map[string]attnRequest{
+		"req-mq": {
+			toolUseID: "tu-mq",
+			toolName:  "AskUserQuestion",
+			input:     []byte(`{"questions":[{"header":"Lang","question":"Which language?","multiSelect":true,"options":[{"label":"Kotlin"},{"label":"Go"}]},{"header":"Style","question":"Which style?","options":[{"label":"Lean"}]}]}`),
+		},
+	}
+	m.sessions["attn-mq"] = s
+	if err := m.AnswerAttention(attention.Answer{
+		Agent:   attention.Claude,
+		ChatID:  "attn-mq",
+		ItemID:  "req-mq",
+		Action:  "answer",
+		Answers: map[string][]string{"Which language?": {"Kotlin", "Go"}},
+		Custom:  map[string]string{"Style": "Minimal"},
+	}); err != nil {
+		t.Fatalf("multi answer: %v", err)
+	}
+	buf := make([]byte, 4096)
+	n, err := r.Read(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := string(buf[:n])
+	for _, want := range []string{`"Which language?":"Kotlin, Go"`, `"Which style?":"Minimal"`} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("missing %s in: %s", want, line)
+		}
 	}
 }

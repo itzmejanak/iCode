@@ -38,9 +38,9 @@ class SettingsCatalogTest {
         assertEquals(Route.WorkspaceSettings, searchSettingsCategories("auto fetch").single().destination)
         assertEquals(Route.AssistantSettings, searchSettingsCategories("api key").single().destination)
         assertEquals(Route.AssistantSettings, searchSettingsCategories("ollama").single().destination)
-        assertEquals("Providers, voice, phone control, rules", settingsSubtitle(Route.AssistantSettings))
+        assertEquals("Providers, coding agents, voice, phone control, rules", settingsSubtitle(Route.AssistantSettings))
         assertEquals(Route.AssistantSettings, searchSettingsCategories("microphone").single().destination)
-        listOf("rules", "autonomy", "handover", "batching", "instructions").forEach { term ->
+        listOf("rules", "autonomy", "handover", "batching", "instructions", "coding agents").forEach { term ->
             assertEquals(term, Route.AssistantSettings, searchSettingsCategories(term).single().destination)
         }
         assertEquals(

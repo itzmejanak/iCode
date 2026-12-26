@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -101,7 +102,17 @@ internal fun RuntimeGate(
         verticalArrangement = Arrangement.spacedBy(IcodeSpacing.SectionGap),
     ) {
         when (runtime) {
-            is RuntimeState.Downloading -> IcodeLiquidCard(progress = runtime.fraction, modifier = Modifier.fillMaxWidth()) {
+            is RuntimeState.Downloading -> IcodeLiquidCard(
+                progress = runtime.fraction,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenDownloads,
+                footer = onOpenDownloads?.let { open ->
+                    {
+                        Spacer(Modifier.weight(1f))
+                        IcodeTextButton("Open Downloads", open, compact = true)
+                    }
+                },
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -109,20 +120,25 @@ internal fun RuntimeGate(
                 ) {
                     IcodeSpinner(size = IcodeSizes.IconSm)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2), verticalAlignment = Alignment.CenterVertically) {
                             Text(runtime.label, style = IcodeType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(runtime.fraction?.let(::percentOf) ?: "…", style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent))
                         }
                         MonoLine(runtime.transferred, color = IcodeColors.TextSecondary, style = IcodeType.MonoSmall)
                     }
                 }
-                if (onOpenDownloads != null) {
-                    Row(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), horizontalArrangement = Arrangement.End) {
-                        IcodeTextButton("Open Downloads", onOpenDownloads)
-                    }
-                }
             }
-            is RuntimeState.Installing -> IcodeLiquidCard(progress = runtime.fraction, modifier = Modifier.fillMaxWidth()) {
+            is RuntimeState.Installing -> IcodeLiquidCard(
+                progress = runtime.fraction,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenDownloads,
+                footer = onOpenDownloads?.let { open ->
+                    {
+                        Spacer(Modifier.weight(1f))
+                        IcodeTextButton("Open Downloads", open, compact = true)
+                    }
+                },
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -130,16 +146,11 @@ internal fun RuntimeGate(
                 ) {
                     IcodeSpinner(size = IcodeSizes.IconSm)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2), verticalAlignment = Alignment.CenterVertically) {
                             Text(runtime.label, style = IcodeType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(runtime.fraction?.let(::percentOf) ?: "…", style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent))
                         }
                         runtime.counts?.let { MonoLine("$it files", color = IcodeColors.TextSecondary, style = IcodeType.MonoSmall) }
-                    }
-                }
-                if (onOpenDownloads != null) {
-                    Row(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), horizontalArrangement = Arrangement.End) {
-                        IcodeTextButton("Open Downloads", onOpenDownloads)
                     }
                 }
             }

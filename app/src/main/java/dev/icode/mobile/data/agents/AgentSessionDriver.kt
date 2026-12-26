@@ -1,16 +1,36 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.data.assistant.AssistantTool
+import dev.icode.mobile.domain.AgentModeOption
 import dev.icode.mobile.domain.AgentModelOption
 import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AgentRunningCommand
+import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AssistantAttachment
 import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantCall
+import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantResult
-import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.CodingAgentKind
 import java.io.File
 import java.util.Base64
+
+/** Parameters for one native coding-agent turn. */
+internal data class TurnRequest(
+    val sessionId: String,
+    val cwd: String,
+    val prompt: String,
+    val modelId: String? = null,
+    val mode: String? = null,
+    val effort: String? = null,
+    val lastSeq: Long = 0L,
+    val attachments: List<AssistantAttachment> = emptyList(),
+    val slashCommand: AgentSlashCommand? = null,
+    val slashArgs: String = "",
+    val permission: AssistantPermission = AssistantPermission.AskFirst,
+    val onSeq: (Long) -> Unit = {},
+    val toolLookup: (String) -> AssistantTool? = { null },
+)
 
 /** Streaming callbacks emitted by any native coding-agent driver during a turn. */
 internal interface AgentTurnListener {
@@ -20,6 +40,9 @@ internal interface AgentTurnListener {
     fun onToolCall(call: AssistantCall)
     fun onToolResult(result: AssistantResult)
     fun onApprovalNeeded(action: AgentPendingAction)
+    fun onQuestionNeeded(request: AgentQuestionRequest) = onApprovalNeeded(request.action)
+    fun onApprovalResolved(actionId: String) = Unit
+    fun onUsage(contextTokens: Long) = Unit
     fun onRunningCommands(commands: List<AgentRunningCommand>)
     fun onComplete(finalText: String, reasoning: String)
     fun onError(message: String)
@@ -36,17 +59,15 @@ internal interface AgentSessionDriver {
 
     suspend fun listModels(endpoint: AgentdEndpoint, cwd: String): List<AgentModelOption>
 
+    suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> =
+        emptyList()
+
+    suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> =
+        emptyList()
+
     suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String
 
-    suspend fun runTurn(
-        endpoint: AgentdEndpoint,
-        sessionId: String,
-        cwd: String,
-        prompt: String,
-        modelId: String?,
-        attachments: List<AssistantAttachment>,
-        listener: AgentTurnListener,
-    )
+    suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener)
 
     suspend fun abortTurn(endpoint: AgentdEndpoint, sessionId: String)
 
@@ -70,23 +91,3 @@ internal object AgentAttachmentEncoder {
         return runCatching { Base64.getEncoder().encodeToString(file.readBytes()) }.getOrNull()
     }
 }
-
-/** Classifies an external coding agent's tool call into iCode's [AssistantCall] model. */
-internal fun externalToolCall(
-    id: String,
-    tool: String,
-    arguments: String,
-    summary: String = tool,
-    command: String? = null,
-): AssistantCall {
-    val lowered = tool.lowercase()
-    val kind = when {
-        command != null || lowered in COMMAND_TOOLS || "bash" in lowered || "shell" in lowered || "exec" in lowered -> AssistantToolKind.Command
-        lowered in CHANGE_TOOLS || "edit" in lowered || "write" in lowered || "patch" in lowered || "delete" in lowered -> AssistantToolKind.Change
-        else -> AssistantToolKind.Read
-    }
-    return AssistantCall(id = id, tool = tool, arguments = arguments, summary = summary, kind = kind, command = command)
-}
-
-private val COMMAND_TOOLS = setOf("bash", "shell", "commandexecution", "run_command", "exec", "terminal")
-private val CHANGE_TOOLS = setOf("edit", "write", "multiedit", "apply_patch", "filechange", "create_file", "delete_file")

@@ -1,122 +1,180 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.data.assistant.AssistantAttachments
 import dev.icode.mobile.data.assistant.AssistantChats
 import dev.icode.mobile.data.assistant.AssistantPage
+import dev.icode.mobile.data.assistant.AssistantProviderStore
+import dev.icode.mobile.data.assistant.AssistantQuestions
+import dev.icode.mobile.data.assistant.AssistantStep
+import dev.icode.mobile.data.assistant.AssistantTool
+import dev.icode.mobile.data.assistant.AssistantTools
 import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.data.runtime.GuestPaths
 import dev.icode.mobile.data.runtime.RuntimeLayout
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AgentInstallJob
-import dev.icode.mobile.domain.AgentPendingAction
-import dev.icode.mobile.domain.AgentRunningCommand
-import dev.icode.mobile.domain.AssistantAttachment
-import dev.icode.mobile.domain.AssistantCall
-import dev.icode.mobile.domain.AssistantMessage
-import dev.icode.mobile.domain.AssistantPlace
-import dev.icode.mobile.domain.AssistantResult
-import dev.icode.mobile.domain.AssistantTurn
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.CodingAgentsState
-import java.io.File
+import dev.icode.mobile.domain.ICodeEffect
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * Coordinates the persistent `icode-agentd` supervisor, all four first-party coding-agent drivers
- * (OpenCode, Codex, Claude Code, DeepSeek Harness), install polling, checkpoints, and the live
- * attention socket while reusing iCode's existing [AssistantChats] and Phase 1 [AssistantPage.live].
+ * Facade coordinating `icode-agentd`, native drivers, [AgentSessionLedger], [AgentTurnRunner],
+ * [AgentCatalogLoader], [AgentAuthAndProviders], and [AgentMcpBridge].
  */
 internal class CodingAgentsCoordinator(
     private val host: AgentdHost,
     private val stateHolder: ICodeStateHolder,
     private val scope: CoroutineScope,
-    private val chats: AssistantChats,
+    chats: AssistantChats,
     private val page: AssistantPage,
     private val paths: GuestPaths,
+    private val ledger: AgentSessionLedger,
+    providerStore: AssistantProviderStore? = null,
+    attachments: AssistantAttachments? = null,
+    toolsForTurn: (workspace: String?, session: String, step: AssistantStep) -> List<AssistantTool> = { _, _, _ -> emptyList() },
+    handOver: suspend (String) -> Unit = {},
+    policy: () -> AgentPolicy = { AgentPolicy() },
     private val client: AgentdClient = AgentdClient(),
+    assistantTools: AssistantTools? = null,
+    questions: AssistantQuestions? = null,
 ) {
     private val management = AgentdManagement(client)
+    private val attention = AgentAttentionHub(host.state, client, management, ledger, scope, { stateHolder.current.codingAgents }, ::update)
+    private val auth = providerStore?.let { AgentAuthAndProviders(client, it) }
+    private val mcpBridge = AgentMcpBridge(client, { toolsForTurn(page.current.workspace, page.current.session.orEmpty(), AssistantStep()) })
     private val drivers: Map<CodingAgentKind, AgentSessionDriver> = listOf(
-        OpenCodeDriver(client),
-        CodexDriver(client),
-        ClaudeDriver(client),
-        DshDriver(client),
+        OpenCodeDriver(client), CodexDriver(client), ClaudeDriver(client), DshDriver(client), AntigravityDriver(client),
     ).associateBy { it.kind }
-
-    /** Maps `(agent, iCodeSessionId)` to the remote daemon's session/thread id. */
-    private val remoteSessions = ConcurrentHashMap<Pair<CodingAgentKind, String>, String>()
     private val pollJobs = ConcurrentHashMap<CodingAgentKind, Job>()
-    private val turnLock = Any()
-    private var activeTurnJob: Job? = null
-    private var activeTurnTarget: Pair<CodingAgentKind, String>? = null
-    private var attentionJob: Job? = null
+    private val runner = AgentTurnRunner(
+        host, stateHolder, scope, chats, page, paths, management, ledger, mcpBridge,
+        attachments, toolsForTurn, handOver, policy, drivers, attention, ::update, assistantTools, questions,
+    )
+    private val catalog = AgentCatalogLoader(drivers, ledger, { stateHolder.current.codingAgents }, ::update)
+    private val authCoord = AgentAuthCoordinator(
+        auth, catalog, scope, ::ensureReady, { (host.state.value as? AgentdState.Running)?.endpoint },
+        ::cwdNow, { stateHolder.current.codingAgents }, ::update, ::refreshOne,
+        openExternalUrl = { url -> stateHolder.emit(ICodeEffect.OpenExternalUrl(url)) },
+    )
+
+    init {
+        val s = ledger.snapshot()
+        val initialStatuses = CodingAgentKind.entries.associateWith { CodingAgentStatus(it, mcpEnabled = !ledger.isMcpDisabled(it)) }
+        update { it.copy(activeAgent = s.activeAgent, selectedModel = s.selectedModel, selectedMode = s.selectedMode, selectedEffort = s.selectedEffort, queued = s.queued, statuses = initialStatuses) }
+        attention.start()
+        if (s.activeAgent != null) scope.launch { runCatching { refreshAll() }.onFailure { if (it is CancellationException) throw it } }
+    }
 
     val isExternalSelected: Boolean
         get() = stateHolder.current.codingAgents.activeAgent != null
 
-    fun handle(intent: CodingAgentIntent) {
-        scope.launch {
-            runCatching { apply(intent) }
-                .onFailure { failed ->
-                    if (failed is CancellationException) throw failed
-                    BackendLog.w(TAG, "Coding agent action failed (${failed.javaClass.simpleName})")
-                    update { it.copy(hostError = failed.message ?: "Coding agent action failed") }
-                }
+    fun onWorkspaceOpened(workspace: String?) {
+        val kind = stateHolder.current.codingAgents.activeAgent ?: return
+        val cwd = guestDirOf(workspace)
+        if (catalog.needsWorkspaceReload(kind, cwd)) {
+            scope.launch { catalog.ensureLoaded(kind, cwd, false, ::ensureReady, ::refreshOne) }
         }
     }
+
+    fun handle(intent: CodingAgentIntent) {
+        scope.launch {
+            runCatching { apply(intent) }.onFailure { failed ->
+                if (failed is CancellationException) throw failed
+                BackendLog.w(TAG, "Coding agent action failed (${failed.javaClass.simpleName})")
+                update { it.copy(hostError = failed.message ?: "Coding agent action failed") }
+            }
+        }
+    }
+
+    fun onIcodeProvidersChanged(savedId: String?, removedId: String?) {
+        scope.launch { runCatching { authCoord.onIcodeProvidersChanged(savedId, removedId) }.onFailure { if (it is CancellationException) throw it } }
+    }
+
+    fun sendTurn(workspace: String?, session: String, input: String, attachments: List<String>, aloud: Boolean): Boolean =
+        runner.send(workspace, session, input, attachments, aloud)
+
+    fun retry(workspace: String?, session: String): Boolean = runner.retry(workspace, session)
+    fun stopActiveTurn() = runner.stop()
+    suspend fun stopIn(workspace: String) = runner.stopIn(workspace)
+    fun workspaceMoved(from: String, to: String) = ledger.workspaceMoved(from, to)
+    fun workspaceForgotten(location: String) = ledger.workspaceForgotten(location)
+    fun sessionDeleted(workspace: String?, session: String) = ledger.deleteSession(workspace, session)
 
     private suspend fun apply(intent: CodingAgentIntent) {
         when (intent) {
             CodingAgentIntent.RefreshAgents -> refreshAll()
-            is CodingAgentIntent.InstallAgent -> runInstallAction(intent.kind) { ep ->
-                management.startInstall(ep, intent.kind, intent.update)
+            CodingAgentIntent.RestartSupervisor -> {
+                val ep = host.restart()
+                update { it.copy(hostRunning = true, hostError = null) }
+                refreshAll(ep)
             }
-            is CodingAgentIntent.UninstallAgent -> runInstallAction(intent.kind) { ep ->
-                management.uninstall(ep, intent.kind, intent.purgeData)
-            }
-            is CodingAgentIntent.StartAgent -> {
-                val ep = ensureReady()
-                management.startOrRestart(ep, intent.kind, restart = false)
-                refreshOne(ep, intent.kind)
-            }
-            is CodingAgentIntent.RestartAgent -> {
-                val ep = ensureReady()
-                management.startOrRestart(ep, intent.kind, restart = true)
-                refreshOne(ep, intent.kind)
-            }
+            is CodingAgentIntent.InstallAgent -> runInstallAction(intent.kind, if (intent.update) "update" else "install") { management.startInstall(it, intent.kind, intent.update) }
+            is CodingAgentIntent.UninstallAgent -> runInstallAction(intent.kind, "uninstall") { management.uninstall(it, intent.kind, intent.purgeData) }
+            is CodingAgentIntent.StartAgent -> { val ep = ensureReady(); management.startOrRestart(ep, intent.kind, false); refreshOne(ep, intent.kind) }
+            is CodingAgentIntent.RestartAgent -> { val ep = ensureReady(); management.startOrRestart(ep, intent.kind, true); refreshOne(ep, intent.kind) }
             is CodingAgentIntent.ChooseAgent -> {
+                ledger.setActiveAgent(intent.kind)
                 update { it.copy(activeAgent = intent.kind) }
-                intent.kind?.let { kind ->
-                    val status = stateHolder.current.codingAgents.statusOf(kind)
-                    if (status.installed && stateHolder.current.codingAgents.models[kind].isNullOrEmpty()) {
-                        runCatching { refreshModels(ensureReady(), kind) }
-                    }
+                intent.kind?.let { catalog.ensureLoaded(it, cwdNow(), false, ::ensureReady, ::refreshOne, ::maybeProbeStatus) }
+            }
+            is CodingAgentIntent.ChooseAgentAndModel -> {
+                catalog.chooseAgentAndModel(intent.kind, intent.modelId)
+                catalog.ensureLoaded(intent.kind, cwdNow(), false, ::ensureReady, ::refreshOne, ::maybeProbeStatus)
+            }
+            is CodingAgentIntent.RefreshAgentStatus -> refreshOne(ensureReady(), intent.kind, intent.probeAccount)
+            is CodingAgentIntent.RefreshAgentCatalog ->
+                catalog.ensureLoaded(intent.kind, cwdNow(), intent.force, ::ensureReady, ::refreshOne, ::maybeProbeStatus)
+            is CodingAgentIntent.ChooseAgentModel -> catalog.chooseModel(intent.kind, intent.modelId)
+            is CodingAgentIntent.ChooseAgentMode -> { ledger.setMode(intent.kind, intent.mode); update { it.copy(selectedMode = it.selectedMode + (intent.kind to intent.mode)) } }
+            is CodingAgentIntent.ChooseAgentEffort -> { ledger.setEffort(intent.kind, intent.effort); update { it.copy(selectedEffort = it.selectedEffort + (intent.kind to intent.effort)) } }
+            is CodingAgentIntent.SteerQueuedMessage -> runner.steer(intent.workspace, intent.session, intent.queuedId)
+            is CodingAgentIntent.CancelQueuedMessage -> runner.cancelQueued(intent.session, intent.queuedId)
+            is CodingAgentIntent.FetchToolDetail -> {
+                val ep = ensureReady()
+                val remoteId = ledger.sessionOf(intent.kind, page.current.workspace, intent.sessionId)?.remoteSessionId ?: intent.sessionId
+                drivers[intent.kind]?.fetchToolDetail(ep, remoteId, intent.callId)?.let { detail ->
+                    update { it.copy(toolDetails = it.toolDetails + (intent.callId to detail)) }
                 }
             }
-            is CodingAgentIntent.ChooseAgentModel -> update {
-                it.copy(selectedModel = it.selectedModel + (intent.kind to intent.modelId))
-            }
+            is CodingAgentIntent.SyncIcodeProviders -> authCoord.syncProviders(intent.kind)
+            is CodingAgentIntent.LoadAgentProviderSync -> authCoord.loadProviderSync(intent.kind)
+            is CodingAgentIntent.SyncAgentProvider -> authCoord.syncProvider(intent.kind, intent.providerId)
+            is CodingAgentIntent.UnsyncAgentProvider -> authCoord.unsyncProvider(intent.kind, intent.slug)
+            is CodingAgentIntent.ReconcileAgentProviders -> authCoord.reconcileProviders(intent.kind, intent.includeAvailable)
+            is CodingAgentIntent.SetAgentMcpEnabled -> setMcpEnabled(intent.kind, intent.enabled)
+            is CodingAgentIntent.StartAgentLogin -> authCoord.startLogin(intent)
+            is CodingAgentIntent.SubmitAgentLoginCode -> authCoord.submitLoginCode(intent)
+            is CodingAgentIntent.CancelAgentLogin -> authCoord.cancelLogin(intent)
+            CodingAgentIntent.ClearAgentLoginFlow -> authCoord.clearLoginFlow()
+            is CodingAgentIntent.LogoutAgent -> authCoord.logout(intent.kind)
+            is CodingAgentIntent.SetDshApiKey -> authCoord.setDshApiKey(intent.envVar, intent.apiKey)
+            CodingAgentIntent.LoadOpenCodeIntegrations -> authCoord.loadOpenCodeIntegrations()
+            is CodingAgentIntent.StartOpenCodeOAuth -> authCoord.startOpenCodeOAuth(intent)
+            is CodingAgentIntent.ConnectOpenCodeKey -> authCoord.connectOpenCodeKey(intent)
+            is CodingAgentIntent.ConnectOpenCodeExternal -> authCoord.connectOpenCodeExternal(intent)
+            is CodingAgentIntent.DisconnectOpenCodeCredential -> authCoord.disconnectOpenCodeCredential(intent.credentialId)
+            is CodingAgentIntent.ActivateOpenCodeCredential -> authCoord.activateOpenCodeCredential(intent.credentialId)
+            is CodingAgentIntent.OpenAgentWeb -> authCoord.openAgentWeb(intent.kind)
+            is CodingAgentIntent.SyncAgentMcp -> syncMcp(intent.kind)
             is CodingAgentIntent.AnswerAgentAction -> {
-                val ep = ensureReady()
-                management.answerAttention(ep, intent.action, intent.decision, intent.message)
-                val waiting = management.fetchAttention(ep)
-                update { it.copy(pendingActions = waiting) }
+                attention.answer(ensureReady(), intent.action, intent.decision, intent.message, intent.answer)
             }
             is CodingAgentIntent.KillAgentCommand -> {
                 val ep = ensureReady()
-                val remoteId = remoteSessions[intent.kind to intent.sessionId] ?: intent.sessionId
+                val remoteId = ledger.sessionOf(intent.kind, page.current.workspace, intent.sessionId)?.remoteSessionId ?: intent.sessionId
                 drivers[intent.kind]?.killCommand(ep, remoteId, intent.commandId)
             }
             is CodingAgentIntent.LoadCheckpoints -> {
-                val ep = ensureReady()
-                val list = management.fetchCheckpoints(ep, guestDirOf(intent.workspace))
+                val list = management.fetchCheckpoints(ensureReady(), guestDirOf(intent.workspace))
                 update { it.copy(checkpoints = list) }
             }
             is CodingAgentIntent.RewindCheckpoint -> {
@@ -128,134 +186,75 @@ internal class CodingAgentsCoordinator(
         }
     }
 
-    /**
-     * Dispatches [input] to the selected external coding agent, streaming deltas into
-     * [AssistantPage.live]. Returns false when iCode's built-in Koog assistant is selected.
-     */
-    fun sendTurn(
-        workspace: String?,
-        session: String,
-        input: String,
-        attachments: List<AssistantAttachment> = emptyList(),
-        aloud: Boolean = false,
-    ): Boolean {
-        val kind = stateHolder.current.codingAgents.activeAgent ?: return false
-        val driver = drivers[kind] ?: return false
-        synchronized(turnLock) {
-            if (activeTurnJob?.isActive == true) return true
-            activeTurnJob = scope.launch { executeTurn(kind, driver, workspace, session, input, attachments, aloud) }
-        }
-        return true
-    }
-
-    fun stopActiveTurn() {
-        val (job, target) = synchronized(turnLock) { activeTurnJob to activeTurnTarget }
-        if (target != null) {
-            scope.launch {
-                val ep = (host.state.value as? AgentdState.Running)?.endpoint ?: return@launch
-                drivers[target.first]?.abortTurn(ep, target.second)
-            }
-        }
-        job?.cancel()
-    }
-
-    private suspend fun executeTurn(
-        kind: CodingAgentKind,
-        driver: AgentSessionDriver,
-        workspace: String?,
-        session: String,
-        input: String,
-        attachments: List<AssistantAttachment>,
-        aloud: Boolean,
-    ) {
-        val began = System.currentTimeMillis()
-        val workspaceName = workspace?.let { File(it).name } ?: AssistantPlace.name(workspace)
-        val cwd = guestDirOf(workspace)
-        var failure: String? = null
-        var stopped = false
-        var latestText = ""
-        var latestReasoning = ""
-
-        try {
-            chats.append(workspace, session, AssistantMessage.User(input, attachments))
-            page.listed(workspace)
-            page.refresh(workspace, session)
-            page.state {
-                val shown = if (it.opened && it.workspace == workspace && it.session == null) session else it.session
-                it.copy(turn = AssistantTurn(workspace, workspaceName, session, "Starting ${kind.displayName}…", aloud = aloud), session = shown, failure = null)
-            }
+    private suspend fun setMcpEnabled(kind: CodingAgentKind, enabled: Boolean) {
+        ledger.setMcpEnabled(kind, enabled)
+        update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(mcpEnabled = enabled, mcpConnected = if (enabled) it.statusOf(kind).mcpConnected else false))) }
+        val home = paths.hostOf(RuntimeLayout.GUEST_HOME)
+        if (enabled) {
             val ep = ensureReady()
-            runCatching { management.createTurnCheckpoint(ep, cwd, "$session-$began", input) }
-            val existingRemote = remoteSessions[kind to session]
-            val remoteId = driver.ensureSession(ep, cwd, existingRemote)
-            remoteSessions[kind to session] = remoteId
-            synchronized(turnLock) { activeTurnTarget = kind to remoteId }
-            val modelId = stateHolder.current.codingAgents.selectedModel[kind]
-            page.state { it.copy(turn = it.turn?.copy(step = "${kind.displayName} is thinking…")) }
+            val ok = mcpBridge.ensureRegistered(ep, kind, home, force = true)
+            update { it.copy(mcpBridgeActive = mcpBridge.isRunning, statuses = it.statuses + (kind to it.statusOf(kind).copy(mcpConnected = ok, mcpEnabled = true))) }
+        } else {
+            val ep = (host.state.value as? AgentdState.Running)?.endpoint ?: return
+            mcpBridge.unregister(ep, kind, home)
+        }
+    }
 
-            driver.runTurn(ep, remoteId, cwd, input, modelId, attachments, object : AgentTurnListener {
-                override fun onReasoningDelta(full: String) { latestReasoning = full; page.live(workspace, session, latestReasoning, latestText) }
-                override fun onTextDelta(full: String) { latestText = full; page.live(workspace, session, latestReasoning, latestText) }
-                override fun onStep(summary: String) = page.state { it.copy(turn = it.turn?.copy(step = summary)) }
-                override fun onToolCall(call: AssistantCall) {
-                    chats.append(workspace, session, AssistantMessage.Reply(latestText, listOf(call), latestReasoning))
-                    latestText = ""; latestReasoning = ""
-                    page.refresh(workspace, session, recorded = true)
-                }
-                override fun onToolResult(result: AssistantResult) { chats.answer(workspace, session, result); page.refresh(workspace, session) }
-                override fun onApprovalNeeded(action: AgentPendingAction) = update { it.copy(pendingActions = it.pendingActions.filterNot { a -> a.id == action.id } + action) }
-                override fun onRunningCommands(commands: List<AgentRunningCommand>) = update { it.copy(runningCommands = commands) }
-                override fun onComplete(finalText: String, reasoning: String) {
-                    val replyText = finalText.ifBlank { latestText }
-                    val replyReasoning = reasoning.ifBlank { latestReasoning }
-                    if (replyText.isNotBlank() || replyReasoning.isNotBlank()) {
-                        chats.append(workspace, session, AssistantMessage.Reply(replyText, emptyList(), replyReasoning))
-                        page.refresh(workspace, session, recorded = true)
-                    }
-                }
-                override fun onError(message: String) { failure = message }
-            })
-        } catch (_: CancellationException) {
-            stopped = true
-        } catch (failed: Throwable) {
-            failure = failed.message ?: "${kind.displayName} stopped unexpectedly"
-        } finally {
-            withContext(NonCancellable) {
-                chats.close(workspace, session)
-                page.clearLive()
-                synchronized(turnLock) { activeTurnJob = null; activeTurnTarget = null }
-                update { it.copy(runningCommands = emptyList()) }
-                page.listed(workspace)
-                page.refresh(workspace, session)
-                val shown = page.current.let { it.opened && it.workspace == workspace && it.session == session }
-                page.state { it.turnEnded().copy(failure = if (shown) failure else it.failure) }
-                page.ended(workspace, session, failure, stopped, began, shown)
+    private suspend fun syncMcp(target: CodingAgentKind?) {
+        val ep = ensureReady()
+        val home = paths.hostOf(RuntimeLayout.GUEST_HOME)
+        val kinds = target?.let(::listOf) ?: CodingAgentKind.entries.filter { stateHolder.current.codingAgents.statusOf(it).installed && !ledger.isMcpDisabled(it) }
+        kinds.forEach { kind ->
+            if (ledger.isMcpDisabled(kind)) {
+                mcpBridge.unregister(ep, kind, home)
+                update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(mcpConnected = false, mcpEnabled = false))) }
+            } else {
+                val ok = mcpBridge.ensureRegistered(ep, kind, home, force = true)
+                update { it.copy(mcpBridgeActive = mcpBridge.isRunning, statuses = it.statuses + (kind to it.statusOf(kind).copy(mcpConnected = ok, mcpEnabled = true))) }
             }
         }
     }
 
-    private suspend fun refreshAll() {
+    private suspend fun refreshAll(existing: AgentdEndpoint? = null) {
         update { it.copy(checking = true, hostError = null) }
-        val ep = ensureReady()
+        val ep = existing ?: ensureReady()
         val statuses = management.fetchAllStatuses(ep)
-        val attention = runCatching { management.fetchAttention(ep) }.getOrDefault(emptyList())
-        update { it.copy(hostRunning = true, checking = false, statuses = statuses, pendingActions = attention) }
-        ensureAttentionSocket(ep)
+        val merged = statuses.mapValues { (k, fresh) ->
+            val prev = stateHolder.current.codingAgents.statusOf(k)
+            fresh.copy(
+                mcpConnected = prev.mcpConnected && !ledger.isMcpDisabled(k),
+                mcpEnabled = !ledger.isMcpDisabled(k),
+                providerCount = if (fresh.providerCount == 0 && k == CodingAgentKind.DeepSeekHarness) prev.providerCount else fresh.providerCount,
+            )
+        }
+        update { it.copy(hostRunning = true, checking = false, statuses = merged) }
+        attention.sync(ep)
+        val active = stateHolder.current.codingAgents.activeAgent
+        if (active != null && statuses[active]?.installed == true) {
+            scope.launch { runCatching { catalog.load(ep, active, guestDirOf(page.current.workspace), false) }.onFailure { if (it is CancellationException) throw it } }
+        }
     }
 
-    private suspend fun refreshOne(ep: AgentdEndpoint, kind: CodingAgentKind) {
-        val status = management.fetchStatus(ep, kind)
-        update { it.copy(statuses = it.statuses + (kind to status)) }
+    private suspend fun maybeProbeStatus(ep: AgentdEndpoint, kind: CodingAgentKind) {
+        if (stateHolder.current.codingAgents.statusOf(kind).signedIn == null) {
+            refreshOne(ep, kind, probeAccount = kind.capabilities.probeAccountOnOpen)
+        }
+    }
+    private suspend fun refreshOne(ep: AgentdEndpoint, kind: CodingAgentKind, probeAccount: Boolean = false) {
+        val prev = stateHolder.current.codingAgents.statusOf(kind)
+        val enabled = !ledger.isMcpDisabled(kind)
+        val fresh = management.fetchStatus(ep, kind, probeAccount, prev.providerCount).copy(mcpConnected = prev.mcpConnected && enabled, mcpEnabled = enabled)
+        update { it.copy(statuses = it.statuses + (kind to fresh)) }
     }
 
-    private suspend fun refreshModels(ep: AgentdEndpoint, kind: CodingAgentKind) {
-        val list = drivers[kind]?.listModels(ep, guestDirOf(page.current.workspace)).orEmpty()
-        update { it.copy(models = it.models + (kind to list)) }
-    }
-
-    private suspend fun runInstallAction(kind: CodingAgentKind, block: suspend (AgentdEndpoint) -> AgentInstallJob) {
-        val ep = ensureReady()
-        val job = block(ep)
+    private suspend fun runInstallAction(kind: CodingAgentKind, action: String, block: suspend (AgentdEndpoint) -> AgentInstallJob) {
+        update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(installJob = AgentInstallJob(kind = action, running = true, phase = "Starting…")))) }
+        val (ep, job) = runCatching { ensureReady().let { it to block(it) } }.getOrElse { failed ->
+            if (failed is CancellationException) throw failed
+            val msg = failed.message?.takeIf { it.isNotBlank() } ?: "Could not start $action"
+            update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(installJob = AgentInstallJob(kind = action, running = false, exitCode = 1, logLines = listOf(msg), phase = msg)))) }
+            return
+        }
         update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(installJob = job))) }
         pollJobs.remove(kind)?.cancel()
         pollJobs[kind] = scope.launch {
@@ -269,29 +268,10 @@ internal class CodingAgentsCoordinator(
         }
     }
 
-    private fun ensureAttentionSocket(ep: AgentdEndpoint) {
-        if (attentionJob?.isActive == true) return
-        attentionJob = scope.launch {
-            runCatching {
-                client.collectWebSocket(ep, "/ws", onText = {
-                    val waiting = runCatching { management.fetchAttention(ep) }.getOrNull() ?: return@collectWebSocket
-                    update { it.copy(pendingActions = waiting) }
-                })
-            }
-        }
-    }
-
-    private suspend fun ensureReady(): AgentdEndpoint {
-        val ep = host.ensureRunning()
-        update { it.copy(hostRunning = true, hostError = null) }
-        return ep
-    }
-
-    private fun guestDirOf(workspace: String?): String =
-        workspace?.let { paths.guestOf(it) } ?: RuntimeLayout.GUEST_HOME
-
-    private fun update(change: (CodingAgentsState) -> CodingAgentsState) =
-        stateHolder.update { it.copy(codingAgents = change(it.codingAgents)) }
+    private suspend fun ensureReady(): AgentdEndpoint = host.ensureRunning().also { update { s -> s.copy(hostRunning = true, hostError = null) } }
+    private fun cwdNow(): String = guestDirOf(page.current.workspace)
+    private fun guestDirOf(workspace: String?): String = workspace?.let { paths.guestOf(it) } ?: RuntimeLayout.GUEST_HOME
+    private fun update(change: (CodingAgentsState) -> CodingAgentsState) = stateHolder.update { it.copy(codingAgents = change(it.codingAgents)) }
 
     private companion object {
         const val TAG = "CodingAgents"

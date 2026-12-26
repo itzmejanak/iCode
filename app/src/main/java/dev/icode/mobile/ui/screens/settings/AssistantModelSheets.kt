@@ -183,7 +183,7 @@ internal fun ModelOptionsSheet(
         },
     ) {
         if (inUse) {
-            StatusLabel("In use in chat", IcodeColors.Green)
+            StatusLabel("In use in chat", IcodeColors.Accent)
         } else if (onUse != null) {
             SecondaryButton(
                 "Use in Chat",

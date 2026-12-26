@@ -74,8 +74,21 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (m *Manager) jobSnapshot() interface{} {
+	m.jobMu.Lock()
+	job := m.job
+	m.jobMu.Unlock()
+	if job == nil {
+		return nil
+	}
+	return job.snapshot()
+}
+
 func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]interface{}{"success": true, "termux_package": m.termuxNative()}
+	if snap := m.jobSnapshot(); snap != nil {
+		resp["job"] = snap
+	}
 	bin, err := m.ResolveBinary()
 	if err != nil {
 		resp["installed"] = false

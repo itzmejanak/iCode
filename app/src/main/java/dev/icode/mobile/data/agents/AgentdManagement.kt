@@ -5,6 +5,7 @@ import dev.icode.mobile.domain.AgentInstallJob
 import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentStatus
+import dev.icode.mobile.domain.OpenCodeAuthRules
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -17,8 +18,13 @@ import kotlinx.serialization.json.put
  * pre-turn workspace checkpoints backed by `icode-agentd`.
  */
 internal class AgentdManagement(private val client: AgentdClient) {
-    /** Fetches installation, daemon, and authentication status for one coding agent. */
-    suspend fun fetchStatus(endpoint: AgentdEndpoint, kind: CodingAgentKind): CodingAgentStatus {
+    /** Fetches installation, daemon, authentication, and custom-provider count for one coding agent. */
+    suspend fun fetchStatus(
+        endpoint: AgentdEndpoint,
+        kind: CodingAgentKind,
+        probeAccount: Boolean = false,
+        fallbackProviderCount: Int = 0,
+    ): CodingAgentStatus {
         val raw = client.getJson(endpoint, "${kind.apiPrefix}/status")
         val auth = raw.obj("auth")
         val signedIn = when {
@@ -27,21 +33,70 @@ internal class AgentdManagement(private val client: AgentdClient) {
             raw.bool("logged_in") != null -> raw.bool("logged_in")
             else -> null
         }
-        val accountLabel = auth?.str("email")
-            ?: auth?.str("authMethod")
+        val authMethod = auth?.str("authMethod")?.takeIf { it.isNotBlank() && !it.equals("none", ignoreCase = true) }
+        val accountLabel = auth?.str("email")?.takeIf { it.isNotBlank() }
+            ?: authMethod.takeIf { signedIn != false }
             ?: raw.str("provider")?.takeIf { it.isNotBlank() }
+        val installed = raw.bool("installed") == true
+        val running = raw.bool("running") == true
+        var resolvedSignedIn = signedIn
+        var resolvedLabel = accountLabel
+        if (kind == CodingAgentKind.Codex && installed && (running || probeAccount) && resolvedSignedIn == null) {
+            runCatching {
+                client.postJson(
+                    endpoint,
+                    "/api/codex/rpc",
+                    buildJsonObject {
+                        put("method", "account/read")
+                        put("params", buildJsonObject {})
+                    },
+                )
+            }.getOrNull()?.let { rpc ->
+                val acct = rpc.obj("result")?.obj("account")
+                resolvedSignedIn = acct != null
+                resolvedLabel = acct?.str("email")?.ifBlank { null }
+                    ?: acct?.str("planType")?.ifBlank { null }
+                    ?: acct?.str("type")?.ifBlank { null }
+                    ?: resolvedLabel
+            }
+        }
+        if (kind == CodingAgentKind.OpenCode && installed && (running || probeAccount) && resolvedSignedIn == null) {
+            val creds = runCatching { OpenCodeAuthClient(client).listCredentials(endpoint) }.getOrNull()
+            if (!creds.isNullOrEmpty()) {
+                resolvedSignedIn = true
+                resolvedLabel = OpenCodeAuthRules.accountSummary(creds)
+            }
+        }
+        val providerCount = if (installed) fetchCustomProviderCount(endpoint, kind) ?: fallbackProviderCount else 0
         return CodingAgentStatus(
             kind = kind,
-            installed = raw.bool("installed") == true,
-            running = raw.bool("running") == true,
+            installed = installed,
+            running = running,
             starting = raw.bool("starting") == true,
             version = raw.str("version")?.takeIf { it.isNotBlank() },
             binary = raw.str("binary") ?: raw.str("bin_path"),
-            signedIn = signedIn,
-            accountLabel = accountLabel,
-            error = raw.str("error")?.takeIf { it.isNotBlank() },
+            signedIn = resolvedSignedIn,
+            accountLabel = resolvedLabel,
+            error = if (installed) raw.str("error")?.takeIf { it.isNotBlank() } else null,
             installJob = parseInstallJob(raw.obj("job")),
+            providerCount = providerCount,
         )
+    }
+
+    /** Reads how many managed `icode-*` providers are stored inside [kind] so status persists across restarts. */
+    private suspend fun fetchCustomProviderCount(endpoint: AgentdEndpoint, kind: CodingAgentKind): Int? {
+        if (!kind.capabilities.supportsProviderSync) return 0
+        if (kind == CodingAgentKind.DeepSeekHarness) {
+            return runCatching {
+                client.getJson(endpoint, "/api/dsh/config").obj("config")?.arr("custom_providers")
+                    ?.count { it.asObj()?.str("id")?.startsWith(AgentProviderSync.MANAGED_PREFIX) == true }
+            }.getOrNull()
+        }
+        val path = AgentProviderSync.restPath(kind)
+        return runCatching {
+            client.getJson(endpoint, path).arr("providers")
+                ?.count { it.asObj()?.str("id")?.startsWith(AgentProviderSync.MANAGED_PREFIX) == true }
+        }.getOrNull()
     }
 
     /** Queries all four coding-agent status endpoints concurrently. */
@@ -66,12 +121,15 @@ internal class AgentdManagement(private val client: AgentdClient) {
 
     /** Starts an uninstall job for [kind]; with [purgeData], deletes sign-in, settings, and chats. */
     suspend fun uninstall(endpoint: AgentdEndpoint, kind: CodingAgentKind, purgeData: Boolean): AgentInstallJob {
-        val body = buildJsonObject { put("delete_data", purgeData) }
+        val body = buildJsonObject {
+            put("delete_data", purgeData)
+            if (purgeData) put("delete_settings", true)
+        }
         val res = client.postJson(endpoint, "${kind.apiPrefix}/cli/uninstall", body)
         if (res.bool("success") == false) {
             error(res.str("error") ?: "Could not uninstall ${kind.displayName}")
         }
-        return parseInstallJob(res.obj("job")) ?: AgentInstallJob(kind = "uninstall", running = true)
+        return parseInstallJob(res.obj("job")) ?: AgentInstallJob(kind = "uninstall", running = true, phase = "Removing files…")
     }
 
     /** Reads the active or most recent CLI install/update/uninstall job for [kind]. */
@@ -82,7 +140,11 @@ internal class AgentdManagement(private val client: AgentdClient) {
     suspend fun startOrRestart(endpoint: AgentdEndpoint, kind: CodingAgentKind, restart: Boolean) {
         if (!kind.hasSharedDaemon) return
         val action = if (restart) "restart" else "start"
-        val res = client.postJson(endpoint, "${kind.apiPrefix}/$action")
+        val res = client.postJson(
+            endpoint,
+            "${kind.apiPrefix}/$action",
+            timeoutMs = kind.capabilities.startTimeoutMs,
+        )
         if (res.bool("success") == false) {
             error(res.str("error") ?: "Could not $action ${kind.displayName}")
         }
@@ -95,12 +157,15 @@ internal class AgentdManagement(private val client: AgentdClient) {
         return parseAttentionChats(chats)
     }
 
-    /** Delivers the user's decision (`approve`, `deny`, or `answer`) to the waiting agent chat. */
+    /** Delivers the user's decision (`approve`, `approve_session`, `deny`, or `answer`) to the waiting agent chat. */
     suspend fun answerAttention(
         endpoint: AgentdEndpoint,
         action: AgentPendingAction,
         decision: String,
         message: String = "",
+        answer: String = "",
+        answers: Map<String, List<String>> = emptyMap(),
+        custom: Map<String, String> = emptyMap(),
     ) {
         val body = buildJsonObject {
             put("agent", action.agent.id)
@@ -108,6 +173,17 @@ internal class AgentdManagement(private val client: AgentdClient) {
             put("item_id", action.id)
             put("action", decision)
             if (message.isNotBlank()) put("message", message)
+            if (answer.isNotBlank()) put("answer", answer)
+            if (answers.isNotEmpty()) {
+                put("answers", buildJsonObject {
+                    answers.forEach { (k, vals) ->
+                        put(k, kotlinx.serialization.json.buildJsonArray { vals.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
+                    }
+                })
+            }
+            if (custom.isNotEmpty()) {
+                put("custom", buildJsonObject { custom.forEach { (k, v) -> put(k, v) } })
+            }
         }
         val res = client.postJson(endpoint, "/api/attention/answer", body)
         if (res.bool("success") == false) {
@@ -164,30 +240,22 @@ internal class AgentdManagement(private val client: AgentdClient) {
     }
 
     companion object {
-        private const val MAX_LOG_LINES = 40
         private const val MAX_CHECKPOINT_PROMPT = 300
 
-        internal fun parseInstallJob(obj: JsonObject?): AgentInstallJob? {
-            if (obj == null) return null
-            val tail = obj.str("log").orEmpty().lineSequence().toList().takeLast(MAX_LOG_LINES).joinToString("\n")
-            return AgentInstallJob(
-                kind = obj.str("kind") ?: "install",
-                running = obj.bool("running") == true,
-                exitCode = obj.int("exit_code"),
-                logTail = tail,
-            )
-        }
+        internal fun parseInstallJob(obj: JsonObject?): AgentInstallJob? =
+            AgentEventParser.formatInstallJob(obj)
 
         internal fun parseAttentionChats(chats: kotlinx.serialization.json.JsonArray): List<AgentPendingAction> =
             buildList {
                 chats.forEach { element ->
                     val chat = element.asObj() ?: return@forEach
                     val agent = chat.str("agent")?.let(CodingAgentKind::of) ?: return@forEach
-                    val chatId = chat.str("chat_id") ?: return@forEach
+                    val chatId = chat.str("id")?.ifBlank { null } ?: chat.str("chat_id") ?: return@forEach
                     val waiting = chat.arr("waiting") ?: return@forEach
                     waiting.forEach { itemEl ->
                         val item = itemEl.asObj() ?: return@forEach
                         val id = item.str("id") ?: return@forEach
+                        val kind = item.str("kind") ?: "approval"
                         val options = item.arr("options")?.mapNotNull { opt ->
                             opt.asObj()?.str("label") ?: (opt as? kotlinx.serialization.json.JsonPrimitive)?.content
                         }.orEmpty()
@@ -196,9 +264,13 @@ internal class AgentdManagement(private val client: AgentdClient) {
                                 id = id,
                                 agent = agent,
                                 chatId = chatId,
-                                kind = item.str("kind") ?: "approval",
-                                title = item.str("title") ?: item.str("tool") ?: "Waiting for your answer",
-                                detail = item.str("full") ?: item.str("text").orEmpty(),
+                                kind = kind,
+                                title = item.str("title")?.ifBlank { null }
+                                    ?: item.str("tool")?.takeIf { it.isNotBlank() && '/' !in it }
+                                    ?: if (kind == "question") "Question" else "Approval needed",
+                                detail = item.str("full")?.ifBlank { null }
+                                    ?: item.str("text")?.ifBlank { null }
+                                    ?: item.str("detail").orEmpty(),
                                 options = options,
                             ),
                         )

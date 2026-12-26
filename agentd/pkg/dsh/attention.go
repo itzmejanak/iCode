@@ -235,8 +235,17 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 			return errors.New("approve or deny this request")
 		}
 		outcome := "rejected"
-		if a.Action == "approve" {
+		switch a.Action {
+		case "approve":
 			outcome = "allowed-once"
+		case "approve_session":
+			outcome = "allowed-once"
+			var p struct {
+				ToolName string `json:"toolName"`
+			}
+			if json.Unmarshal(req.Params, &p) == nil && strings.TrimSpace(p.ToolName) != "" && req.SessionID != "" {
+				_, _ = m.applyApprovalChange(approvalChange{SessionID: req.SessionID, AllowTool: p.ToolName})
+			}
 		}
 		result = map[string]string{"outcome": outcome}
 	case "user-question/ask":
@@ -245,8 +254,8 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 			return errors.New("open the chat to answer this question")
 		}
 		q := qs[0]
-		label := ""
 		if q.Intent.Kind == "plan-review" {
+			label := ""
 			switch a.Action {
 			case "approve":
 				label = firstNonEmpty(q.Intent.Approve, optionLabel(q, 0))
@@ -258,21 +267,68 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 					}
 				}
 			}
-		} else if a.Action == "answer" && len(qs) == 1 {
-			for _, o := range q.Options {
-				if o.Label == a.Answer {
-					label = o.Label
-				}
+			if label == "" {
+				return errors.New("open the chat to answer this question")
 			}
-		}
-		if label == "" {
+			answer := map[string]interface{}{"id": q.ID, "selected": []string{label}}
+			if note := strings.TrimSpace(a.Message); note != "" {
+				answer["custom"] = note
+			}
+			result = map[string]interface{}{"answers": []interface{}{answer}}
+		} else if a.Action == "deny" {
+			result = map[string]interface{}{"answers": []interface{}{}}
+		} else if a.Action == "answer" {
+			single := len(qs) == 1
+			out := make([]interface{}, 0, len(qs))
+			anyAnswer := false
+			for _, item := range qs {
+				optionSet := map[string]bool{}
+				for _, o := range item.Options {
+					optionSet[o.Label] = true
+				}
+				selected := []string{}
+				customParts := []string{}
+				if c := strings.TrimSpace(a.Custom[item.ID]); c != "" {
+					customParts = append(customParts, c)
+				}
+				rawVals := a.Answers[item.ID]
+				legacyOnly := false
+				if single && len(rawVals) == 0 && len(customParts) == 0 {
+					if s := strings.TrimSpace(a.Answer); s != "" {
+						rawVals = []string{s}
+						legacyOnly = true
+					}
+				}
+				for _, v := range rawVals {
+					if optionSet[v] {
+						selected = append(selected, v)
+					} else if !legacyOnly {
+						if t := strings.TrimSpace(v); t != "" {
+							customParts = append(customParts, t)
+						}
+					}
+				}
+				if single && len(customParts) == 0 && len(selected) == 0 {
+					if s := strings.TrimSpace(a.Message); s != "" {
+						customParts = append(customParts, s)
+					}
+				}
+				entry := map[string]interface{}{"id": item.ID, "selected": selected}
+				if len(customParts) > 0 {
+					entry["custom"] = strings.Join(customParts, "; ")
+				}
+				if len(selected) > 0 || len(customParts) > 0 {
+					anyAnswer = true
+				}
+				out = append(out, entry)
+			}
+			if !anyAnswer {
+				return errors.New("open the chat to answer this question")
+			}
+			result = map[string]interface{}{"answers": out}
+		} else {
 			return errors.New("open the chat to answer this question")
 		}
-		answer := map[string]interface{}{"id": q.ID, "selected": []string{label}}
-		if note := strings.TrimSpace(a.Message); note != "" {
-			answer["custom"] = note
-		}
-		result = map[string]interface{}{"answers": []interface{}{answer}}
 	default:
 		return errors.New("open the chat to answer this request")
 	}

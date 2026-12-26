@@ -13,15 +13,19 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -58,6 +62,7 @@ fun IcodeLiquidCard(
     elevated: Boolean = LocalIcodeCardRaised.current,
     padding: PaddingValues = PaddingValues(IcodeSpacing.CardPadding),
     onClick: (() -> Unit)? = null,
+    footer: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = LocalIcodePalette.current
@@ -196,10 +201,21 @@ fun IcodeLiquidCard(
                 )
             }
         }
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(padding),
-            content = content,
-        )
+        Column(Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(padding),
+                content = content,
+            )
+            if (footer != null) {
+                Divider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = IcodeSpacing.CardPadding - IcodeSpacing.Space2, vertical = IcodeSpacing.Space1),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
+                    content = footer,
+                )
+            }
+        }
     }
 }
 

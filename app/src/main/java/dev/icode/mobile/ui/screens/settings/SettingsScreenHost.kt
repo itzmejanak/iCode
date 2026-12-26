@@ -26,6 +26,7 @@ fun SettingsScreenHost(screen: Route, actions: NavigationActions) {
         Route.AssistantSettings -> AssistantSettingsScreen(actions)
         Route.AssistantProvider -> AssistantProviderScreen(actions)
         Route.AssistantProviders -> AssistantProvidersScreen(actions)
+        Route.CodingAgents -> CodingAgentsScreen(actions)
         Route.VoiceSettings -> VoiceSettingsScreen(actions)
         Route.SpeechProviders -> SpeechProvidersScreen(actions)
         Route.SpeechProvider -> SpeechProviderScreen(actions)

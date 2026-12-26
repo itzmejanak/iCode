@@ -1,6 +1,7 @@
 package dev.icode.mobile.ui.chat
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,9 +36,12 @@ import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ChatFeedRules
 import dev.icode.mobile.domain.ChatFeedWindow
 import dev.icode.mobile.domain.ChatRowCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /** Off-screen streaming pacing interval when the user scrolled up to read earlier messages. */
@@ -101,31 +104,70 @@ internal fun rememberChatFeed(
 }
 
 /**
- * Pins the end of a growing chat in the same composition/layout pass without spawning a scroll
- * coroutine per streaming token. Reads [shouldAutoScroll] and [isUserDragging] inside its own scope
- * so drag toggles never recompose the surrounding chat screen.
+ * Pins the end of a growing or newly laid-out chat whenever [shouldAutoScroll] is true and the user
+ * is not actively scrolling. Stays active after a turn finishes so late committed rows, action bars,
+ * and keyboard/viewport resizes still land cleanly at the bottom.
  */
 @Composable
 internal fun FollowTail(
     listState: LazyListState,
-    rows: List<*>,
-    extraTailItems: Int,
-    working: Boolean,
     shouldAutoScroll: () -> Boolean,
-    isUserDragging: () -> Boolean,
+    isUserScrolling: () -> Boolean,
 ) {
-    if (rows.isNotEmpty() && working && shouldAutoScroll() && !isUserDragging()) {
-        val end = (rows.size + extraTailItems - 1).coerceAtLeast(0)
-        SideEffect { listState.requestScrollToItem(end) }
-        LaunchedEffect(listState, end) {
-            snapshotFlow { listState.canScrollForward }.collect { more ->
-                if (more && shouldAutoScroll() && !isUserDragging()) {
-                    listState.requestScrollToItem(end)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            if (!shouldAutoScroll() || isUserScrolling()) {
+                0L
+            } else {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()
+                val below = ChatFeedRules.pixelsBelowViewport(
+                    totalItems = info.totalItemsCount,
+                    lastVisibleIndex = last?.index,
+                    lastVisibleBottom = if (last != null) last.offset + last.size else 0,
+                    viewportBottom = info.viewportEndOffset,
+                    afterContentPadding = info.afterContentPadding,
+                    canScrollForward = listState.canScrollForward,
+                )
+                if (below == 0) 0L else (info.totalItemsCount.toLong() shl 32) or (below.toLong() and 0xFFFF_FFFFL)
+            }
+        }.collect { packed ->
+            if (packed != 0L && shouldAutoScroll() && !isUserScrolling()) {
+                try {
+                    listState.scrollToEnd()
+                } catch (cancelled: CancellationException) {
+                    if (!currentCoroutineContext().isActive) throw cancelled
                 }
             }
         }
     }
 }
+
+/** Scrolls to the very bottom of the last item across up to [MAX_SCROLL_END_PASSES] layout passes. */
+internal suspend fun LazyListState.scrollToEnd() {
+    repeat(MAX_SCROLL_END_PASSES) {
+        val count = layoutInfo.totalItemsCount
+        if (count == 0 || !canScrollForward) return
+        val last = layoutInfo.visibleItemsInfo.lastOrNull()
+        if (last == null || last.index < count - 1) {
+            scrollToItem(count - 1)
+        } else {
+            val below = ChatFeedRules.pixelsBelowViewport(
+                totalItems = count,
+                lastVisibleIndex = last.index,
+                lastVisibleBottom = last.offset + last.size,
+                viewportBottom = layoutInfo.viewportEndOffset,
+                afterContentPadding = layoutInfo.afterContentPadding,
+                canScrollForward = true,
+            )
+            if (below <= 0) return
+            val consumed = scrollBy(below.toFloat())
+            if (consumed <= 0f) return
+        }
+    }
+}
+
+private const val MAX_SCROLL_END_PASSES = 3
 
 /** Compact pill at the top of a windowed chat revealing [hiddenCount] older rows on demand. */
 @Composable

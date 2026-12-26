@@ -57,7 +57,9 @@ internal fun AssistantQuestionsCard(clarification: AssistantClarification, modif
     val callId = clarification.call.id
     var at by remember(callId) { mutableIntStateOf(0) }
     // Never saveable: what is typed goes to the model, and only to it.
-    var answers by remember(callId) { mutableStateOf(List(questions.size) { AssistantQuestion.Answer() }) }
+    var answers by remember(callId) {
+        mutableStateOf(List(questions.size) { i -> AssistantQuestion.Answer(own = if (questions[i].options.isEmpty()) "" else null) })
+    }
     val question = questions[at.coerceIn(questions.indices)]
     val answer = answers[at.coerceIn(answers.indices)]
     val reply = { it: AssistantReply -> gateway.dispatch(ICodeIntent.ReplyAssistant(callId, it)) }

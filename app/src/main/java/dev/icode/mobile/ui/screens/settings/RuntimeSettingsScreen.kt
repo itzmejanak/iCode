@@ -3,6 +3,7 @@ package dev.icode.mobile.ui.screens.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -55,7 +56,7 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 private enum class RuntimeRebuild { Repair, Reset }
 
 /**
- * The runtime (docs/design-and-navigation.md): one card — the release, its state as a dot and a word,
+ * The runtime (docs/design-and-navigation.md): one card — the release, its state in a word,
  * and what can be measured of it — then its tools, and the way out of a broken one. An interrupted
  * package operation can leave a runtime that cannot repair itself from inside — measured on device —
  * so rebuilding it has to be reachable here rather than only by clearing the app's data. What each
@@ -140,7 +141,7 @@ fun RuntimeSettingsScreen(actions: NavigationActions) {
 
 /**
  * The runtime in one card: its release, by name, over its codename and the phone's architecture; its
- * state beside it, a dot and a word — healthy in the accent, as the Launcher says it. Ready, what can
+ * state beside it, its state in a word — healthy in the accent, as the Launcher says it. Ready, what can
  * be measured of it; otherwise what it is doing, or why it cannot run, and the way to set it up.
  */
 @Composable
@@ -167,18 +168,23 @@ private fun RuntimeCard(runtime: RuntimeState, details: RuntimeDetails, onSetUp:
             } else {
                 Text(summaryOf(runtime), style = IcodeType.Caption)
                 when (runtime) {
-                    is RuntimeState.NotInstalled, is RuntimeState.Failed -> IcodeTextButton("Set Up the Runtime", onSetUp)
-                    is RuntimeState.Downloading, is RuntimeState.Installing -> Row(horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3)) {
-                        IcodeTextButton("View Progress", onSetUp)
-                        IcodeTextButton("Downloads", onDownloads)
-                    }
+                    is RuntimeState.NotInstalled, is RuntimeState.Failed -> IcodeTextButton("Set Up the Runtime", onSetUp, compact = true)
                     else -> Unit
                 }
             }
         }
     }
     if (active) {
-        IcodeLiquidCard(progress = activeFraction, modifier = Modifier.fillMaxWidth()) { body() }
+        IcodeLiquidCard(
+            progress = activeFraction,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onSetUp,
+            footer = {
+                IcodeTextButton("View Progress", onSetUp, compact = true)
+                Spacer(Modifier.weight(1f))
+                IcodeTextButton("Downloads", onDownloads, compact = true)
+            },
+        ) { body() }
     } else {
         IcodeCard(Modifier.fillMaxWidth()) { body() }
     }

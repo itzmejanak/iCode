@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.DangerButton
-import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeLoadingLine
@@ -146,24 +145,25 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                     if (models.isEmpty()) {
                         Text("The models this provider offers the chat: add one or more.", style = IcodeType.Caption.copy(color = IcodeColors.TextMuted))
                     } else {
-                        IcodeCard(Modifier.fillMaxWidth()) {
-                            models.forEach { spec ->
-                                val known = knownOf(spec.id)
-                                IcodeListRow(
-                                    title = spec.id,
-                                    titleStyle = IcodeType.Mono,
-                                    subtitle = (known?.let(AssistantRules::modelSummary) ?: AssistantRules.modelSummary(spec)).ifEmpty { "Tap to say what it can do" },
-                                    subtitleStyle = IcodeType.Caption,
-                                    onClick = { options = spec.id },
-                                    leading = { AiIcon(AiIconResolver.resolveModel(spec.id, kind, named, baseUrl), size = IcodeSizes.IconMd) },
-                                    trailing = {
-                                        if (state.settings.choice == AssistantChoice(id, spec.id)) StatusLabel("In use", IcodeColors.Green)
-                                        IconButton(onClick = { models = models - spec }) {
-                                            Icon(Icons.Outlined.Close, contentDescription = "Remove ${spec.id}", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
-                                        }
-                                    },
-                                )
-                            }
+                        models.forEach { spec ->
+                            val known = knownOf(spec.id)
+                            val inUse = state.settings.choice == AssistantChoice(id, spec.id)
+                            IcodeListRow(
+                                card = true,
+                                selected = inUse,
+                                title = spec.id,
+                                titleStyle = IcodeType.Mono,
+                                titleColor = if (inUse) IcodeColors.Accent else IcodeColors.TextPrimary,
+                                subtitle = (known?.let(AssistantRules::modelSummary) ?: AssistantRules.modelSummary(spec)).ifEmpty { "Tap to say what it can do" },
+                                subtitleStyle = IcodeType.Caption,
+                                onClick = { options = spec.id },
+                                leading = { AiIcon(AiIconResolver.resolveModel(spec.id, kind, named, baseUrl), size = IcodeSizes.IconMd) },
+                                trailing = {
+                                    IconButton(onClick = { models = models - spec }) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Remove ${spec.id}", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
+                                    }
+                                },
+                            )
                         }
                     }
                     SecondaryButton("Add Models", { adding = true }, Modifier.fillMaxWidth())

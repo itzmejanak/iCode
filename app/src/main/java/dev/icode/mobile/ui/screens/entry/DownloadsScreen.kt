@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
@@ -82,6 +84,7 @@ fun DownloadsScreen(actions: NavigationActions) {
         when (place) {
             BackgroundPlace.Runtime -> actions.navigate(Route.RuntimeInstalling)
             BackgroundPlace.RuntimeTools -> actions.navigate(Route.RuntimeTools)
+            BackgroundPlace.CodingAgents -> actions.navigate(Route.CodingAgents)
             BackgroundPlace.Clone -> actions.navigate(Route.CloneProgress)
             BackgroundPlace.Sync -> actions.navigate(Route.PullFetchProgress)
             is BackgroundPlace.Task -> gateway.dispatch(ICodeIntent.ShowTask(place.id))
@@ -183,11 +186,31 @@ private fun DownloadEntryCard(
         DownloadStatus.Failed -> IcodeColors.Error
     }
 
+    val hasActions = entry.terminalLog.isNotEmpty() || entry.openPlace != null || entry.actionIntent != null || entry.cancelIntent != null
     IcodeLiquidCard(
         progress = entry.fraction,
         tone = tone,
         modifier = Modifier.fillMaxWidth(),
         onClick = entry.openPlace?.let { onOpen },
+        footer = if (hasActions) {
+            {
+                if (entry.terminalLog.isNotEmpty()) {
+                    IcodeTextButton("Output", onShowOutput, compact = true)
+                }
+                if (entry.openPlace != null) {
+                    IcodeTextButton(if (entry.kind == DownloadKind.Tools) "Queue" else "Open", onOpen, compact = true)
+                }
+                Spacer(Modifier.weight(1f))
+                if (entry.actionLabel != null && entry.actionIntent != null) {
+                    IcodeTextButton(entry.actionLabel, { onDispatch(entry.actionIntent) }, compact = true)
+                }
+                if (entry.cancelIntent != null) {
+                    IcodeTextButton("Cancel", { onDispatch(entry.cancelIntent) }, compact = true)
+                }
+            }
+        } else {
+            null
+        },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -206,10 +229,10 @@ private fun DownloadEntryCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(entry.title, style = IcodeType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(entry.title, style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(entry.readout, style = IcodeType.MonoSmall.copy(color = tint))
                 }
                 Text(
@@ -220,34 +243,13 @@ private fun DownloadEntryCard(
                 )
             }
         }
-        val hasActions = entry.terminalLog.isNotEmpty() || entry.openPlace != null || entry.actionIntent != null || entry.cancelIntent != null
-        if (hasActions) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space2),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
-            ) {
-                if (entry.terminalLog.isNotEmpty()) {
-                    IcodeTextButton("\$_ Output", onShowOutput)
-                }
-                if (entry.openPlace != null) {
-                    IcodeTextButton(if (entry.kind == DownloadKind.Tools) "Queue" else "Open", onOpen)
-                }
-                Spacer(Modifier.weight(1f))
-                if (entry.actionLabel != null && entry.actionIntent != null) {
-                    IcodeTextButton(entry.actionLabel, { onDispatch(entry.actionIntent) })
-                }
-                if (entry.cancelIntent != null) {
-                    IcodeTextButton("Cancel", { onDispatch(entry.cancelIntent) })
-                }
-            }
-        }
     }
 }
 
 private fun iconFor(kind: DownloadKind): ImageVector = when (kind) {
     DownloadKind.Runtime -> Icons.Outlined.Terminal
     DownloadKind.Tools -> Icons.Outlined.Extension
+    DownloadKind.CodingAgent -> Icons.Outlined.SmartToy
     DownloadKind.AppUpdate -> Icons.Outlined.SystemUpdate
     DownloadKind.Git -> Icons.Outlined.AccountTree
     DownloadKind.Transfer -> Icons.Outlined.FolderCopy

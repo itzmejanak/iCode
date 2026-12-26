@@ -71,4 +71,27 @@ class ChatFeedRulesTest {
         assertNull(state.forChat(null, "s"))
         assertEquals(1, state.length)
     }
+
+    @Test fun `nextFollowingState ignores programmatic scrolls and tracks user drags`() {
+        // Programmatic scroll while new content sits below must never disable following.
+        assertTrue(ChatFeedRules.nextFollowingState(following = true, userScrolling = false, inProgress = true, canScrollToEnd = true))
+        // New content arriving at rest keeps following enabled.
+        assertTrue(ChatFeedRules.nextFollowingState(following = true, userScrolling = false, inProgress = false, canScrollToEnd = true))
+        // User dragging or flinging away from the end pauses following.
+        assertFalse(ChatFeedRules.nextFollowingState(following = true, userScrolling = true, inProgress = true, canScrollToEnd = true))
+        // User dragging back to the very end resumes following.
+        assertTrue(ChatFeedRules.nextFollowingState(following = false, userScrolling = true, inProgress = true, canScrollToEnd = false))
+        // Resting mid-list stays paused; resting at the end resumes following.
+        assertFalse(ChatFeedRules.nextFollowingState(following = false, userScrolling = false, inProgress = false, canScrollToEnd = true))
+        assertTrue(ChatFeedRules.nextFollowingState(following = false, userScrolling = false, inProgress = false, canScrollToEnd = false))
+    }
+
+    @Test fun `pixelsBelowViewport handles empty, unmeasured, partial, and padding-only slack`() {
+        assertEquals(0, ChatFeedRules.pixelsBelowViewport(0, null, 0, 1000, 48, canScrollForward = true))
+        assertEquals(0, ChatFeedRules.pixelsBelowViewport(5, 4, 952, 1000, 48, canScrollForward = false))
+        assertEquals(Int.MAX_VALUE, ChatFeedRules.pixelsBelowViewport(5, null, 0, 1000, 48, canScrollForward = true))
+        assertEquals(Int.MAX_VALUE, ChatFeedRules.pixelsBelowViewport(5, 3, 950, 1000, 48, canScrollForward = true))
+        assertEquals(120, ChatFeedRules.pixelsBelowViewport(5, 4, 1072, 1000, 48, canScrollForward = true))
+        assertEquals(48, ChatFeedRules.pixelsBelowViewport(5, 4, 940, 1000, 48, canScrollForward = true))
+    }
 }

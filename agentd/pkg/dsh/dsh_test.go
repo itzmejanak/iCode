@@ -494,8 +494,24 @@ func TestProfilePatch(t *testing.T) {
 			t.Fatalf("patch has %s:\n%s", unwanted, patch)
 		}
 	}
-	if m.android() != strings.Contains(patch, "danger-full-access") {
-		t.Fatal("the sandbox settings belong to Android only")
+	if (m.android() || m.proot()) != strings.Contains(patch, "danger-full-access") {
+		t.Fatal("the sandbox settings belong to Android/PRoot only")
+	}
+	t.Setenv("ICODE_PROOT", "1")
+	if !strings.Contains(m.profilePatch(cfg), "danger-full-access") {
+		t.Fatal("PRoot patch must disable sandbox")
+	}
+	if got := m.l.nodeDir(); got != filepath.Join(home, ".local", "share", "dsh", "node") {
+		t.Fatalf("unexpected nodeDir: %s", got)
+	}
+	if got := m.l.pnpmDir(); got != filepath.Join(home, ".local", "share", "dsh", "pnpm") {
+		t.Fatalf("unexpected pnpmDir: %s", got)
+	}
+	if _, ok := cleanArchiveMember("node-v26.13.0-linux-arm64/bin/node"); !ok {
+		t.Fatal("expected valid archive member")
+	}
+	if _, ok := cleanArchiveMember("node-v26.13.0-linux-arm64/../../etc/passwd"); ok {
+		t.Fatal("traversal member must be rejected")
 	}
 	cfg.ModelTitles = &off
 	if strings.Contains(m.profilePatch(cfg), "session-title-llm") {

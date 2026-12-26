@@ -1,10 +1,11 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.domain.AgentModeOption
 import dev.icode.mobile.domain.AgentModelOption
 import dev.icode.mobile.domain.AgentPendingAction
+import dev.icode.mobile.domain.AgentSlashCommand
+import dev.icode.mobile.domain.AgentSlashKind
 import dev.icode.mobile.domain.AssistantAttachment
-import dev.icode.mobile.domain.AssistantCall
-import dev.icode.mobile.domain.AssistantResult
 import dev.icode.mobile.domain.CodingAgentKind
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -14,31 +15,76 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Native Claude Code driver speaking `stream-json` NDJSON over `/api/claude/session` WebSocket.
+ * Native Claude Code driver speaking `stream-json` NDJSON wrapped in `bridge_state` /
+ * `bridge_line` / `bridge_error` envelopes over `/api/claude/session`.
  */
 internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriver {
     override val kind: CodingAgentKind = CodingAgentKind.Claude
 
     override suspend fun listModels(endpoint: AgentdEndpoint, cwd: String): List<AgentModelOption> {
-        val raw = client.getJson(endpoint, "/api/claude/info")
-        val models = raw.obj("response")?.arr("models") ?: raw.arr("models") ?: return emptyList()
-        return models.mapNotNull { el ->
+        val raw = runCatching { client.getJson(endpoint, "/api/claude/info?cwd=${AgentdJson.encodeQuery(cwd)}", timeoutMs = INFO_TIMEOUT_MS) }.getOrNull()
+        val official = (raw?.obj("info")?.arr("models") ?: raw?.obj("response")?.arr("models") ?: raw?.arr("models")).orEmpty().mapNotNull { el ->
             val obj = el.asObj() ?: return@mapNotNull null
             val id = obj.str("value") ?: obj.str("id") ?: return@mapNotNull null
-            val efforts = obj.arr("supportedEffortLevels")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+            val efforts = obj.arr("supportedEffortLevels")?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
             AgentModelOption(
                 id = id,
                 name = obj.str("displayName") ?: obj.str("name") ?: id,
-                provider = "anthropic",
+                provider = "Anthropic",
                 variants = efforts,
                 images = true,
                 reasoning = efforts.isNotEmpty(),
                 contextWindow = obj.long("contextWindow"),
+                isDefault = id == "default",
+            )
+        }
+        val custom = runCatching {
+            client.getJson(endpoint, "/api/claude/providers").arr("providers").orEmpty().flatMap { pEl ->
+                val p = pEl.asObj() ?: return@flatMap emptyList()
+                val pid = p.str("id") ?: return@flatMap emptyList()
+                val pname = p.str("name") ?: pid
+                p.arr("models").orEmpty().mapNotNull { mEl ->
+                    val m = mEl.asObj() ?: return@mapNotNull null
+                    val mid = m.str("id") ?: return@mapNotNull null
+                    AgentModelOption(
+                        id = "@$pid/$mid",
+                        name = m.str("name")?.takeIf { it.isNotBlank() } ?: mid,
+                        provider = pname,
+                        images = true,
+                        reasoning = m.bool("can_think") == true,
+                        contextWindow = m.long("context_length"),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+        return official + custom
+    }
+
+    override suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> = listOf(
+        AgentModeOption("build", "Build", "Edit files and run workspace commands"),
+        AgentModeOption("plan", "Plan", "Read-only planning before changing files"),
+    )
+
+    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> {
+        val raw = runCatching { client.getJson(endpoint, "/api/claude/info?cwd=${AgentdJson.encodeQuery(cwd)}", timeoutMs = INFO_TIMEOUT_MS) }.getOrNull() ?: return emptyList()
+        val cmds = raw.obj("info")?.arr("commands") ?: raw.obj("response")?.arr("commands") ?: raw.arr("commands") ?: return emptyList()
+        return cmds.mapNotNull { el ->
+            val obj = el.asObj()
+            val name = obj?.str("name") ?: (el as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val desc = obj?.str("description").orEmpty()
+            if (desc.startsWith("(removed)")) return@mapNotNull null
+            val builtin = obj?.bool("builtin") ?: true
+            AgentSlashCommand(
+                name = name,
+                description = desc,
+                argumentHint = obj?.str("argumentHint").orEmpty(),
+                kind = if (builtin && !name.contains(':')) AgentSlashKind.Command else AgentSlashKind.Skill,
             )
         }
     }
@@ -46,103 +92,115 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String =
         existingId?.takeIf { UUID_RE.matches(it) } ?: UUID.randomUUID().toString()
 
-    override suspend fun runTurn(
-        endpoint: AgentdEndpoint,
-        sessionId: String,
-        cwd: String,
-        prompt: String,
-        modelId: String?,
-        attachments: List<AssistantAttachment>,
-        listener: AgentTurnListener,
-    ) {
+    override suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener) {
+        val sessionId = request.sessionId
         val outgoing = MutableSharedFlow<String>(replay = 8, extraBufferCapacity = 8)
         val finished = CompletableDeferred<String?>()
-        val text = StringBuilder()
-        val reasoning = StringBuilder()
-        val toolNames = HashMap<String, String>()
+        val acc = AgentTurnAccumulator(request.cwd, listener, request.toolLookup)
+        var promptSent = false
+        var apiError: String? = null
 
-        val query = buildString {
-            append("/api/claude/session?id=").append(AgentdJson.encodeQuery(sessionId))
-            append("&preview=1&cwd=").append(AgentdJson.encodeQuery(cwd))
-            if (!modelId.isNullOrBlank()) append("&model=").append(AgentdJson.encodeQuery(modelId))
-        }
+        val permissionMode = AgentExecutionPolicy.claudePermissionMode(request.mode, request.permission, request.slashCommand?.name)
 
         coroutineScope {
             val wsJob = launch {
                 try {
-                    client.collectWebSocket(
+                    client.collectSequencedWebSocket(
                         endpoint = endpoint,
-                        path = query,
+                        pathBuilder = { since -> buildSessionQuery(sessionId, request, permissionMode, since) },
+                        isDone = { finished.isCompleted },
+                        onSeq = request.onSeq,
                         outgoing = outgoing,
                         onText = { frame ->
-                            val msg = runCatching { AgentdJson.parseObject(frame) }.getOrNull() ?: return@collectWebSocket
-                            when (msg.str("type")) {
-                                "state" -> {
-                                    if (msg.str("event") == "attached") {
-                                        outgoing.tryEmit(buildPromptFrame(prompt, attachments))
+                            val msg = runCatching { AgentdJson.parseObject(frame) }.getOrNull() ?: return@collectSequencedWebSocket
+                            val data = when (msg.str("type")) {
+                                "bridge_state", "state" -> {
+                                    when (msg.str("event")) {
+                                        "attached" -> if (!promptSent) {
+                                            promptSent = true
+                                            outgoing.tryEmit(buildPromptFrame(request.prompt, request.attachments))
+                                        }
+                                        "exited" -> if (promptSent && !finished.isCompleted) {
+                                            finished.complete(msg.str("error")?.ifBlank { null })
+                                        }
                                     }
+                                    return@collectSequencedWebSocket
                                 }
+                                "bridge_error" -> {
+                                    if (!finished.isCompleted) finished.complete(msg.str("error") ?: "Claude session error")
+                                    return@collectSequencedWebSocket
+                                }
+                                "bridge_line" -> msg.obj("data") ?: return@collectSequencedWebSocket
+                                else -> msg
+                            }
+                            when (data.str("type")) {
                                 "stream_event" -> {
-                                    val event = msg.obj("event") ?: return@collectWebSocket
+                                    val event = data.obj("event") ?: return@collectSequencedWebSocket
                                     if (event.str("type") == "content_block_delta") {
-                                        val delta = event.obj("delta") ?: return@collectWebSocket
+                                        val delta = event.obj("delta") ?: return@collectSequencedWebSocket
                                         when (delta.str("type")) {
-                                            "text_delta" -> {
-                                                text.append(delta.str("text").orEmpty())
-                                                listener.onTextDelta(text.toString())
-                                            }
-                                            "thinking_delta" -> {
-                                                reasoning.append(delta.str("thinking").orEmpty())
-                                                listener.onReasoningDelta(reasoning.toString())
-                                            }
+                                            "text_delta" -> acc.appendText(delta.str("text").orEmpty())
+                                            "thinking_delta" -> acc.appendReasoning(delta.str("thinking").orEmpty())
                                         }
                                     }
                                 }
                                 "assistant" -> {
-                                    val content = msg.obj("message")?.arr("content") ?: return@collectWebSocket
+                                    val message = data.obj("message")
+                                    emitClaudeUsage(message?.obj("usage"), listener)
+                                    val content = message?.arr("content").orEmpty()
+                                    val isSynthetic = message?.str("model") == "<synthetic>"
+                                    val textParts = content.mapNotNull { it.asObj()?.takeIf { b -> b.str("type") == "text" }?.str("text") }
+                                    val joinedText = textParts.joinToString("\n").trim()
+                                    if (joinedText.isNotEmpty() && (isSynthetic || acc.currentText().isEmpty())) {
+                                        acc.finalizeStep(joinedText, acc.currentReasoning())
+                                    }
+                                    if (data.bool("isApiErrorMessage") == true && joinedText.isNotEmpty()) {
+                                        apiError = joinedText
+                                    }
                                     content.forEach { blockEl ->
                                         val block = blockEl.asObj() ?: return@forEach
                                         if (block.str("type") == "tool_use") {
                                             val id = block.str("id") ?: return@forEach
-                                            val name = block.str("name") ?: "tool"
-                                            toolNames[id] = name
-                                            listener.onStep("Running $name")
-                                            listener.onToolCall(externalToolCall(id, name, block.obj("input")?.toString().orEmpty(), name))
+                                            acc.recordToolCall(id, block.str("name") ?: "tool", block.obj("input"))
                                         }
                                     }
                                 }
-                                "user" -> {
-                                    val content = msg.obj("message")?.arr("content") ?: return@collectWebSocket
-                                    content.forEach { blockEl ->
-                                        val block = blockEl.asObj() ?: return@forEach
-                                        if (block.str("type") == "tool_result") {
-                                            val id = block.str("tool_use_id") ?: return@forEach
-                                            val name = toolNames[id] ?: "tool"
-                                            val out = resultText(block)
-                                            listener.onToolResult(AssistantResult(id, name, out, failed = block.bool("is_error") == true))
-                                        }
+                                "user" -> data.obj("message")?.arr("content")?.forEach { blockEl ->
+                                    val block = blockEl.asObj() ?: return@forEach
+                                    if (block.str("type") == "tool_result") {
+                                        val id = block.str("tool_use_id") ?: return@forEach
+                                        acc.recordToolResult(id, "tool", resultText(block), block.bool("is_error") == true, block.arr("structuredPatch"))
+                                    }
+                                }
+                                "system" -> if (data.str("subtype") == "local_command") {
+                                    val raw = data.str("content").orEmpty()
+                                    if ("<local-command-stdout>" in raw) {
+                                        val cleaned = raw.substringAfter("<local-command-stdout>").substringBefore("</local-command-stdout>").trim()
+                                        if (cleaned.isNotEmpty()) acc.appendText(cleaned)
                                     }
                                 }
                                 "control_request" -> {
-                                    val req = msg.obj("request") ?: return@collectWebSocket
-                                    val id = msg.str("request_id") ?: req.str("tool_use_id") ?: return@collectWebSocket
+                                    val req = data.obj("request") ?: return@collectSequencedWebSocket
+                                    val id = data.str("request_id") ?: req.str("tool_use_id") ?: return@collectSequencedWebSocket
                                     val tool = req.str("tool_name") ?: "permission"
-                                    listener.onApprovalNeeded(
-                                        AgentPendingAction(
-                                            id = id,
-                                            agent = kind,
-                                            chatId = sessionId,
-                                            kind = "approval",
-                                            title = "Allow $tool?",
-                                            detail = req.obj("input")?.toString().orEmpty(),
-                                        ),
-                                    )
+                                    val input = req.obj("input")
+                                    when (tool) {
+                                        "AskUserQuestion" -> {
+                                            val structured = AgentQuestionBridge.fromClaude(id, sessionId, input)
+                                            if (structured != null) listener.onQuestionNeeded(structured)
+                                            else listener.onApprovalNeeded(AgentPendingAction(id, kind, sessionId, "question", "Question needed", ""))
+                                        }
+                                        "ExitPlanMode" -> listener.onApprovalNeeded(AgentPendingAction(id, kind, sessionId, "plan", "Approve plan?", input?.str("plan").orEmpty()))
+                                        else -> listener.onApprovalNeeded(AgentPendingAction(id, kind, sessionId, "approval", "Allow ${AgentEventParser.humanToolStep(tool, input, request.toolLookup)}?", input?.toString().orEmpty()))
+                                    }
                                 }
-                                "result" -> {
-                                    val isErr = msg.bool("is_error") == true
-                                    finished.complete(if (isErr) msg.str("result") ?: "Claude turn failed" else null)
+                                "control_cancel_request" -> data.str("request_id")?.let(listener::onApprovalResolved)
+                                "result" -> if (promptSent) {
+                                    emitClaudeUsage(data.obj("usage"), listener)
+                                    val isErr = data.bool("is_error") == true
+                                    finished.complete(if (isErr) data.str("result") ?: apiError ?: "Claude turn failed" else null)
                                 }
-                                "error" -> finished.complete(msg.str("error") ?: "Claude session error")
+                                "error" -> finished.complete(data.str("error") ?: "Claude session error")
                             }
                         },
                     )
@@ -153,13 +211,9 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                 }
             }
 
-            val err = try {
-                finished.await()
-            } finally {
-                wsJob.cancel()
-            }
+            val err = try { finished.await() } finally { wsJob.cancel() }
             if (err != null) listener.onError(err)
-            else listener.onComplete(text.toString(), reasoning.toString())
+            else listener.onComplete(acc.currentText(), acc.currentReasoning())
         }
     }
 
@@ -167,12 +221,11 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
         runCatching { client.postJson(endpoint, "/api/claude/sessions/$sessionId/kill") }
     }
 
-    override suspend fun fetchToolDetail(endpoint: AgentdEndpoint, sessionId: String, callId: String): String? {
-        val encoded = AgentdJson.encodeQuery(callId)
-        return runCatching {
+    override suspend fun fetchToolDetail(endpoint: AgentdEndpoint, sessionId: String, callId: String): String? =
+        runCatching {
+            val encoded = AgentdJson.encodeQuery(callId)
             client.getJson(endpoint, "/api/claude/sessions/$sessionId/tool-result?media=refs&tool_use_id=$encoded").obj("entry")?.toString()
         }.getOrNull()
-    }
 
     private fun buildPromptFrame(prompt: String, attachments: List<AssistantAttachment>): String {
         val content = buildJsonArray {
@@ -180,28 +233,32 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                 val b64 = AgentAttachmentEncoder.readBase64Image(file) ?: return@forEach
                 add(buildJsonObject {
                     put("type", "image")
-                    put("source", buildJsonObject {
-                        put("type", "base64")
-                        put("media_type", file.mimeType)
-                        put("data", b64)
-                    })
+                    put("source", buildJsonObject { put("type", "base64"); put("media_type", file.mimeType); put("data", b64) })
                 })
             }
             if (prompt.isNotBlank() || attachments.isEmpty()) {
-                add(buildJsonObject {
-                    put("type", "text")
-                    put("text", prompt.ifBlank { "See the attached file." })
-                })
+                add(buildJsonObject { put("type", "text"); put("text", prompt.ifBlank { "See the attached file." }) })
             }
         }
         return buildJsonObject {
             put("type", "user")
             put("uuid", UUID.randomUUID().toString())
-            put("message", buildJsonObject {
-                put("role", "user")
-                put("content", content)
-            })
+            put("message", buildJsonObject { put("role", "user"); put("content", content) })
         }.toString()
+    }
+
+    private fun buildSessionQuery(sessionId: String, request: TurnRequest, permissionMode: String, since: Long): String = buildString {
+        append("/api/claude/session?id=").append(AgentdJson.encodeQuery(sessionId))
+        append("&preview=1&since=").append(since).append("&cwd=").append(AgentdJson.encodeQuery(request.cwd))
+        if (!request.modelId.isNullOrBlank()) append("&model=").append(AgentdJson.encodeQuery(request.modelId))
+        if (!request.effort.isNullOrBlank()) append("&effort=").append(AgentdJson.encodeQuery(request.effort.lowercase()))
+        append("&permission_mode=").append(AgentdJson.encodeQuery(permissionMode))
+    }
+
+    private fun emitClaudeUsage(usage: JsonObject?, listener: AgentTurnListener) {
+        val u = usage ?: return
+        val tokens = (u.long("input_tokens") ?: 0L) + (u.long("cache_read_input_tokens") ?: 0L) + (u.long("cache_creation_input_tokens") ?: 0L)
+        if (tokens > 0L) listener.onUsage(tokens)
     }
 
     private fun resultText(block: JsonObject): String {
@@ -212,6 +269,7 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
     }
 
     companion object {
+        private const val INFO_TIMEOUT_MS = 60_000L
         private val UUID_RE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
     }
 }

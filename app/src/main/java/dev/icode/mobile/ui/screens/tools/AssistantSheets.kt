@@ -47,10 +47,12 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.RelativeTime
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.LocalICodeSnapshot
 
 /**
  * The workspace's chats, newest first: open one, delete one, share one, or start another. Over other
@@ -154,7 +156,14 @@ internal fun AssistantModelsSheet(
     reset: String? = null,
     resetChosen: Boolean = false,
     onReset: (() -> Unit)? = null,
+    onAgents: (() -> Unit)? = null,
+    onOpenAgentHub: ((CodingAgentKind) -> Unit)? = null,
 ) {
+    val agents = LocalICodeSnapshot.current.codingAgents
+    if (onAgents != null) {
+        AssistantModelCommandSheet(state, agents, modifier, onClose, onProviders, onAgents, onOpenAgentHub)
+        return
+    }
     val gateway = LocalICodeGateway.current
     val settings = state.settings
     val pick: (AssistantChoice) -> Unit = onChoose
@@ -170,14 +179,7 @@ internal fun AssistantModelsSheet(
         onClose = onClose,
         modifier = modifier,
         footer = {
-            SecondaryButton(
-                "Manage Providers",
-                {
-                    onClose()
-                    onProviders()
-                },
-                Modifier.fillMaxWidth(),
-            )
+            SecondaryButton("Manage Providers", { onClose(); onProviders() }, Modifier.fillMaxWidth())
         },
     ) {
         if (showEffort) {

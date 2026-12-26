@@ -1,0 +1,276 @@
+package dev.icode.mobile.data.agents
+
+import dev.icode.mobile.domain.AgentModeOption
+import dev.icode.mobile.domain.AgentModelOption
+import dev.icode.mobile.domain.AgentPendingAction
+import dev.icode.mobile.domain.AgentSlashCommand
+import dev.icode.mobile.domain.AgentSlashKind
+import dev.icode.mobile.domain.CodingAgentKind
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.*
+
+/**
+ * Native Google Antigravity (`agy acp --stdio`) driver speaking ACP JSON-RPC over `/api/agy/rpc`
+ * and sequenced `bridge_state` / `bridge_line` events over `/api/agy/ws`.
+ */
+internal class AntigravityDriver(private val client: AgentdClient) : AgentSessionDriver {
+    override val kind: CodingAgentKind = CodingAgentKind.Antigravity
+    private val discoveredCommands = AtomicReference<List<AgentSlashCommand>>(emptyList())
+
+    override suspend fun listModels(endpoint: AgentdEndpoint, cwd: String): List<AgentModelOption> {
+        val res = rpc(endpoint, "session/new", buildJsonObject { put("cwd", cwd); put("mcpServers", buildJsonArray {}) })
+        if (res.bool("success") != true) return emptyList()
+        val result = res.obj("result") ?: return emptyList()
+        result.str("sessionId")?.takeIf { it.isNotBlank() }?.let { probeId ->
+            runCatching { rpc(endpoint, "session/close", buildJsonObject { put("sessionId", probeId) }) }
+        }
+        return parseModels(result)
+    }
+
+    override suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> = listOf(
+        AgentModeOption("build", "Build", "Edit files and run workspace commands"),
+        AgentModeOption("plan", "Plan", "Read-only planning before changing files"),
+    )
+
+    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> {
+        val builtins = listOf(
+            AgentSlashCommand("plan", "Plan before changing anything", argumentHint = "[task]", kind = AgentSlashKind.Command),
+            AgentSlashCommand("stop", "Stop the running turn", kind = AgentSlashKind.Command),
+        )
+        return (builtins + discoveredCommands.get()).distinctBy { it.name.lowercase() }
+    }
+
+    override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String {
+        if (!existingId.isNullOrBlank()) {
+            val resumed = runCatching {
+                rpc(endpoint, "session/resume", buildJsonObject { put("sessionId", existingId); put("cwd", cwd); put("mcpServers", buildJsonArray {}) })
+            }.getOrNull()
+            if (resumed?.bool("success") == true) return existingId
+        }
+        val res = rpc(endpoint, "session/new", buildJsonObject { put("cwd", cwd); put("mcpServers", buildJsonArray {}) })
+        if (res.bool("success") == false) error(res.str("error") ?: "Antigravity could not start a session")
+        return res.obj("result")?.str("sessionId")?.takeIf { it.isNotBlank() }
+            ?: error(res.str("error") ?: "Antigravity session/new did not return a sessionId")
+    }
+
+    override suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener) {
+        val sessionId = request.sessionId
+        val slash = request.slashCommand
+        if (slash?.kind == AgentSlashKind.Command && slash.name.equals("stop", true)) {
+            abortTurn(endpoint, sessionId)
+            listener.onComplete("", "")
+            return
+        }
+        val acc = AgentTurnAccumulator(request.cwd, listener, request.toolLookup)
+        val wsReady = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<String?>()
+
+        coroutineScope {
+            val wsJob = launch {
+                try {
+                    client.collectSequencedWebSocket(
+                        endpoint = endpoint,
+                        pathBuilder = { since -> "/api/agy/ws?since=$since" },
+                        isDone = { finished.isCompleted },
+                        onSeq = request.onSeq,
+                        onConnected = { wsReady.complete(Unit) },
+                        onText = { frame ->
+                            val msg = runCatching { AgentdJson.parseObject(frame) }.getOrNull() ?: return@collectSequencedWebSocket
+                            val (payload, reqKey) = when (msg.str("type")) {
+                                "bridge_state" -> {
+                                    if (msg.str("event") == "exited" && !finished.isCompleted) {
+                                        finished.complete(msg.str("error")?.ifBlank { null } ?: "Antigravity stopped unexpectedly")
+                                    }
+                                    return@collectSequencedWebSocket
+                                }
+                                "bridge_line" -> (msg.obj("data") ?: return@collectSequencedWebSocket) to msg.str("key")
+                                else -> msg to msg.str("key")
+                            }
+                            val method = payload.str("method") ?: return@collectSequencedWebSocket
+                            val params = payload.obj("params") ?: JsonObject(emptyMap())
+                            val targetSession = params.str("sessionId")
+                            if (targetSession != null && targetSession != sessionId) return@collectSequencedWebSocket
+
+                            when (method) {
+                                "session/update" -> handleUpdate(params.obj("update"), acc, listener)
+                                "session/request_permission" -> {
+                                    val key = reqKey ?: return@collectSequencedWebSocket
+                                    if (AgentExecutionPolicy.agyAutoApprove(request.mode, request.permission, slash?.name)) {
+                                        launch { replyAllow(endpoint, key, params.arr("options")) }
+                                    } else {
+                                        listener.onApprovalNeeded(parsePermissionAction(key, sessionId, params))
+                                    }
+                                }
+                                "serverRequest/resolved" -> {
+                                    val resolvedKey = params.str("key") ?: reqKey
+                                    if (!resolvedKey.isNullOrBlank()) listener.onApprovalResolved(resolvedKey)
+                                }
+                            }
+                        },
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failed: Throwable) {
+                    if (!finished.isCompleted) finished.complete(failed.message ?: "Antigravity stream failed")
+                }
+            }
+
+            try {
+                withTimeoutOrNull(WS_CONNECT_TIMEOUT_MS) { wsReady.await() }
+                configureSession(endpoint, sessionId, request)
+                val promptRes = rpc(endpoint, "session/prompt", buildPromptParams(sessionId, request), timeoutMs = TURN_TIMEOUT_MS)
+                if (promptRes.bool("success") == false) {
+                    if (!finished.isCompleted) finished.complete(promptRes.str("error") ?: "Antigravity turn failed")
+                } else {
+                    val result = promptRes.obj("result")
+                    val tokens = extractUsage(result?.obj("usage")) ?: extractUsage(result?.obj("_meta")?.obj("antigravity")?.obj("turnUsage"))
+                    if (tokens != null && tokens > 0L) listener.onUsage(tokens)
+                    if (!finished.isCompleted) finished.complete(null)
+                }
+                val err = finished.await()
+                if (err != null) listener.onError(err) else listener.onComplete(acc.currentText(), acc.currentReasoning())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failed: Throwable) {
+                listener.onError(failed.message ?: "Antigravity turn failed")
+            } finally {
+                wsJob.cancel()
+            }
+        }
+    }
+
+    override suspend fun abortTurn(endpoint: AgentdEndpoint, sessionId: String) {
+        runCatching {
+            client.postJson(
+                endpoint,
+                "/api/agy/rpc",
+                buildJsonObject {
+                    put("method", "session/cancel")
+                    put("params", buildJsonObject { put("sessionId", sessionId) })
+                    put("notify", true)
+                },
+            )
+        }
+    }
+
+    private fun handleUpdate(update: JsonObject?, acc: AgentTurnAccumulator, listener: AgentTurnListener) {
+        if (update == null) return
+        when (update.str("sessionUpdate")) {
+            "agent_thought_chunk" -> acc.appendReasoning(extractChunkText(update))
+            "agent_message_chunk" -> acc.appendText(extractChunkText(update))
+            "tool_call" -> {
+                val id = update.str("toolCallId") ?: return
+                val rawTool = update.obj("_meta")?.obj("antigravity")?.str("toolName")?.takeIf { it.isNotBlank() }
+                    ?: update.str("title")?.takeIf { it.isNotBlank() }
+                    ?: update.str("kind")?.takeIf { it.isNotBlank() }
+                    ?: "tool"
+                val rawInput = update.obj("rawInput")
+                val explicitCmd = rawInput?.str("command") ?: rawInput?.str("cmd")
+                acc.recordToolCall(id, rawTool, rawInput, explicitCmd)
+            }
+            "tool_call_update" -> {
+                val id = update.str("toolCallId") ?: return
+                val status = update.str("status") ?: return
+                if (status != "completed" && status != "failed" && status != "error") return
+                val fallback = update.str("title") ?: update.str("kind") ?: "tool"
+                acc.recordToolResult(id, fallback, extractToolOutput(update), failed = status != "completed")
+            }
+            "usage_update", "turn_usage" -> extractUsage(update)?.let { if (it > 0L) listener.onUsage(it) }
+            "available_commands_update" -> {
+                val cmds = update.arr("availableCommands")?.mapNotNull { el ->
+                    val obj = el.asObj() ?: return@mapNotNull null
+                    val name = obj.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    AgentSlashCommand(name, obj.str("description").orEmpty(), obj.obj("input")?.str("hint").orEmpty(), AgentSlashKind.Command)
+                }.orEmpty()
+                if (cmds.isNotEmpty()) discoveredCommands.set(cmds)
+            }
+        }
+    }
+
+    private suspend fun configureSession(endpoint: AgentdEndpoint, sessionId: String, request: TurnRequest) {
+        val modeId = AgentExecutionPolicy.agyMode(request.mode, request.permission, request.slashCommand?.name)
+        runCatching { rpc(endpoint, "session/set_mode", buildJsonObject { put("sessionId", sessionId); put("modeId", modeId) }) }
+        request.modelId?.takeIf { it.isNotBlank() }?.let { runCatching { setConfig(endpoint, sessionId, "model", it) } }
+        request.effort?.takeIf { it.isNotBlank() }?.let { runCatching { setConfig(endpoint, sessionId, "thought_level", it.lowercase()) } }
+    }
+
+    private suspend fun setConfig(endpoint: AgentdEndpoint, sessionId: String, configId: String, value: String) =
+        rpc(endpoint, "session/set_config_option", buildJsonObject { put("sessionId", sessionId); put("configId", configId); put("value", value) })
+
+    private fun buildPromptParams(sessionId: String, request: TurnRequest): JsonObject = buildJsonObject {
+        put("sessionId", sessionId)
+        put("prompt", buildJsonArray {
+            val text = if (request.slashCommand?.kind == AgentSlashKind.Command && request.slashCommand.name.equals("plan", true)) request.slashArgs.ifBlank { request.prompt } else request.prompt
+            if (text.isNotBlank()) add(buildJsonObject { put("type", "text"); put("text", text) })
+            request.attachments.forEach { file ->
+                AgentAttachmentEncoder.readBase64Image(file)?.let { add(buildJsonObject { put("type", "image"); put("data", it); put("mimeType", file.mimeType) }) }
+            }
+        })
+    }
+
+    private suspend fun replyAllow(endpoint: AgentdEndpoint, key: String, options: JsonArray?) {
+        val list = options?.mapNotNull { it.asObj() }.orEmpty()
+        val chosen = list.firstOrNull { it.str("kind") == "allow_always" } ?: list.firstOrNull { it.str("kind") == "allow_once" } ?: list.firstOrNull { it.str("kind")?.startsWith("allow_") == true }
+        val outcome = chosen?.str("optionId")?.takeIf { it.isNotBlank() }?.let { buildJsonObject { put("outcome", "selected"); put("optionId", it) } } ?: buildJsonObject { put("outcome", "cancelled") }
+        runCatching { client.postJson(endpoint, "/api/agy/requests/${AgentdJson.encodeQuery(key)}/reply", buildJsonObject { put("result", buildJsonObject { put("outcome", outcome) }) }) }
+    }
+
+    private fun parsePermissionAction(key: String, sessionId: String, params: JsonObject): AgentPendingAction {
+        val toolCall = params.obj("toolCall")
+        val title = toolCall?.str("title")?.ifBlank { null } ?: toolCall?.str("kind")?.ifBlank { null } ?: "Approval needed"
+        val detail = toolCall?.obj("rawInput")?.let { it.str("command") ?: it.toString() }.orEmpty()
+        return AgentPendingAction(key, kind, sessionId, "approval", title, detail, params.arr("options")?.mapNotNull { it.asObj()?.str("name") }.orEmpty())
+    }
+
+    private suspend fun rpc(endpoint: AgentdEndpoint, method: String, params: JsonElement, timeoutMs: Long? = null): JsonObject =
+        client.postJson(endpoint, "/api/agy/rpc", buildJsonObject { put("method", method); put("params", params); if (timeoutMs != null) put("timeout_ms", timeoutMs) }, timeoutMs)
+
+    companion object {
+        private const val WS_CONNECT_TIMEOUT_MS = 4_000L
+        private const val TURN_TIMEOUT_MS = 600_000L
+        private val TIER_ORDER = listOf("none", "low", "medium", "high", "xhigh", "max")
+
+        internal fun parseModels(result: JsonObject): List<AgentModelOption> {
+            val available = result.obj("models")?.arr("availableModels")?.mapNotNull { it.asObj() }.orEmpty()
+            val tiers = LinkedHashMap<String, MutableSet<String>>()
+            available.forEach { entry ->
+                val rawId = entry.str("modelId") ?: return@forEach
+                val matched = TIER_ORDER.firstOrNull { rawId.endsWith("-$it") } ?: return@forEach
+                tiers.getOrPut(rawId.removeSuffix("-$matched")) { LinkedHashSet() }.add(matched)
+            }
+            val cfg = result.arr("configOptions")?.mapNotNull { it.asObj() }.orEmpty()
+            val globalLevels = cfg.firstOrNull { it.str("id") == "thought_level" }?.arr("options")
+                ?.mapNotNull { it.asObj()?.str("value") }.orEmpty()
+            val modelCfg = cfg.firstOrNull { it.str("id") == "model" }
+            val currentModel = modelCfg?.str("currentValue")
+            val cfgOptions = modelCfg?.arr("options")?.mapNotNull { it.asObj() }.orEmpty()
+            if (cfgOptions.isNotEmpty()) {
+                return cfgOptions.mapNotNull { opt ->
+                    val id = opt.str("value")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val variants = tiers[id]?.let { set -> TIER_ORDER.filter { it in set } } ?: globalLevels
+                    AgentModelOption(id, opt.str("name")?.ifBlank { null } ?: id, "antigravity", variants, images = true, reasoning = variants.isNotEmpty(), isDefault = id == currentModel)
+                }
+            }
+            val fallbackCurrent = result.obj("models")?.str("currentModelId")
+            return available.mapNotNull { entry ->
+                val id = entry.str("modelId")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                AgentModelOption(id, entry.str("name")?.ifBlank { null } ?: id, "antigravity", images = true, isDefault = id == fallbackCurrent)
+            }
+        }
+
+        private fun extractChunkText(update: JsonObject): String = update.obj("content")?.str("text") ?: update.str("text").orEmpty()
+
+        private fun extractToolOutput(update: JsonObject): String =
+            update.arr("content")?.mapNotNull { it.asObj()?.let { o -> o.obj("content")?.str("text") ?: o.str("text") } }
+                ?.filter { it.isNotBlank() }?.joinToString("\n")?.takeIf { it.isNotBlank() }
+                ?: update.str("output") ?: update.str("rawOutput") ?: update.str("status").orEmpty()
+
+        private fun extractUsage(obj: JsonObject?): Long? =
+            obj?.let { listOf("inputTokens", "contextTokens", "used", "totalTokens").firstNotNullOfOrNull { k -> it.long(k)?.takeIf { v -> v > 0L } } }
+    }
+}

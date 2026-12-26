@@ -106,6 +106,7 @@ internal class WorkNotifications(private val shade: IcodeNotifications) {
         val DOWNLOAD_PLACES = setOf(
             BackgroundPlace.Runtime,
             BackgroundPlace.RuntimeTools,
+            BackgroundPlace.CodingAgents,
             BackgroundPlace.Clone,
             BackgroundPlace.Downloads,
         )

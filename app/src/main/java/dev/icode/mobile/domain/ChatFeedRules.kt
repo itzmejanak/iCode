@@ -57,6 +57,41 @@ object ChatFeedRules {
             totalCount = all.size,
         )
     }
+
+    /**
+     * Resolves whether the chat should keep following the newest message.
+     * Programmatic scrolls never pause following; only an active user drag/fling away from the end
+     * turns it off, and resting at the end turns it back on.
+     */
+    fun nextFollowingState(
+        following: Boolean,
+        userScrolling: Boolean,
+        inProgress: Boolean,
+        canScrollToEnd: Boolean,
+    ): Boolean = when {
+        userScrolling -> !canScrollToEnd
+        !inProgress && !canScrollToEnd -> true
+        else -> following
+    }
+
+    /**
+     * How many pixels remain below the visible viewport for a forward-laid-out chat list.
+     * Returns `0` when already at the end, `Int.MAX_VALUE` when the last item is not yet measured,
+     * and at least `afterContentPadding` (or `1`) when Compose still reports scrollable slack.
+     */
+    fun pixelsBelowViewport(
+        totalItems: Int,
+        lastVisibleIndex: Int?,
+        lastVisibleBottom: Int,
+        viewportBottom: Int,
+        afterContentPadding: Int,
+        canScrollForward: Boolean,
+    ): Int {
+        if (totalItems <= 0 || !canScrollForward) return 0
+        if (lastVisibleIndex == null || lastVisibleIndex < totalItems - 1) return Int.MAX_VALUE
+        val gap = lastVisibleBottom - (viewportBottom - afterContentPadding)
+        return if (gap > 0) gap else afterContentPadding.coerceAtLeast(1)
+    }
 }
 
 /** Trailing slice of feed rows rendered in a chat list, with [hiddenCount] older rows available on demand. */

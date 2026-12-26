@@ -1,18 +1,13 @@
 package dev.icode.mobile.ui.screens.tools
 
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,11 +47,16 @@ import dev.icode.mobile.domain.ChatFeedRules
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalWorkspacePreferences
 import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
 import dev.icode.mobile.ui.chat.FollowTail
 import dev.icode.mobile.ui.chat.LoadEarlierButton
 import dev.icode.mobile.ui.chat.rememberChatFeed
+import dev.icode.mobile.ui.chat.scrollToEnd
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -70,7 +70,6 @@ import kotlinx.coroutines.launch
  * reply being written comes from the gateway's own stream, so a streamed token redraws this list
  * alone, once per frame at most — never the screen around it.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AssistantChatView(
     state: AssistantState,
@@ -97,28 +96,20 @@ internal fun AssistantChatView(
             val list = rememberSaveable(state.workspace, state.session, saver = LazyListState.Saver) {
                 LazyListState((rows.size + failureItems + olderItem - 1).coerceAtLeast(0))
             }
-            // At the end, the list follows what comes; scrolled up to read, it stays, and ↓ brings it back.
-            // The list's own glide to the end is not the user scrolling away from it.
-            var gliding by remember(list) { mutableStateOf(false) }
+            // At the end, the list follows what comes; only a user drag/fling away from the end pauses it, and ↓ brings it back.
+            val isDragged by list.interactionSource.collectIsDraggedAsState()
+            val userScrolling = remember(list) { mutableStateOf(false) }
             LaunchedEffect(list) {
-                snapshotFlow { list.isScrollInProgress to list.canScrollForward }.collect { (moving, more) ->
-                    when {
-                        gliding -> Unit
-                        moving -> following.value = !more
-                        // At rest at the end: whatever brought it there, what comes next is followed.
-                        !more -> following.value = true
-                    }
+                snapshotFlow { Triple(isDragged, list.isScrollInProgress, list.canScrollForward) }.collect { (dragged, inProgress, canForward) ->
+                    if (dragged) userScrolling.value = true else if (!inProgress) userScrolling.value = false
+                    following.value = ChatFeedRules.nextFollowingState(following.value, userScrolling.value, inProgress, canForward)
                 }
             }
-            // While the turn works, the end stays in view as rows and the reply grow: one request per
-            // new layout, to a zero-height tail row, so a long last row shows its end too.
+            // Keeps the bottom pinned through streaming, committed replies, Copy/Play bars, and viewport resizes.
             FollowTail(
                 listState = list,
-                rows = rows,
-                extraTailItems = failureItems + olderItem + 1,
-                working = state.runningHere,
                 shouldAutoScroll = { following.value },
-                isUserDragging = { list.isScrollInProgress && !gliding },
+                isUserScrolling = { userScrolling.value },
             )
             // What the user just sent is shown, wherever they were, and what answers it followed — once:
             // coming back to the chat is not sending it again.
@@ -128,14 +119,11 @@ internal fun AssistantChatView(
                 if (sent == shownSent) return@LaunchedEffect
                 shownSent = sent
                 following.value = true
-                list.scrollToEnd()
-            }
-            // The keyboard's arrival shrinks the viewport; scroll to the end once, on each time it
-            // appears, so the latest stays visible. Its insets animate — only the on-going state
-            // is watched, or the list would be re-jumped to the end at every frame of the rise.
-            val isImeVisible = WindowInsets.isImeVisible
-            LaunchedEffect(isImeVisible) {
-                if (isImeVisible && following.value) list.scrollToEnd()
+                try {
+                    list.scrollToEnd()
+                } catch (cancelled: CancellationException) {
+                    if (!currentCoroutineContext().isActive) throw cancelled
+                }
             }
             val scope = rememberCoroutineScope()
             val chatZoom = LocalWorkspacePreferences.current.zoom.chat
@@ -183,8 +171,6 @@ internal fun AssistantChatView(
                                 }
                             }
                         }
-                        // Zero height, only while the turn works: the end FollowTail scrolls to, so a long last row shows its end.
-                        if (state.runningHere) item(key = "tail") { Spacer(Modifier.height(IcodeSpacing.None)) }
                     }
                 }
                 JumpToLatestButton(
@@ -193,11 +179,10 @@ internal fun AssistantChatView(
                     onClick = {
                         following.value = true
                         scope.launch {
-                            gliding = true
                             try {
                                 list.glideToEnd()
-                            } finally {
-                                gliding = false
+                            } catch (cancelled: CancellationException) {
+                                if (!currentCoroutineContext().isActive) throw cancelled
                             }
                         }
                     },
@@ -219,6 +204,9 @@ internal fun AssistantChatView(
             }
         }
         if (state.runningHere) AssistantAsking(state, rows, onOpen)
+        val agents = LocalICodeSnapshot.current.codingAgents
+        AgentRunningCommandsBar(agents, state.session, Modifier.padding(horizontal = IcodeSpacing.Space3, vertical = IcodeSpacing.Space1))
+        AgentPendingActionCards(agents.pendingActions, Modifier.padding(horizontal = IcodeSpacing.Space3, vertical = IcodeSpacing.Space1), state.session)
     }
 }
 
@@ -229,16 +217,13 @@ internal fun AssistantChatView(
 private suspend fun LazyListState.glideToEnd() {
     val last = layoutInfo.visibleItemsInfo.lastOrNull()
     if (last == null || last.index != layoutInfo.totalItemsCount - 1) return scrollToEnd()
-    val below = last.offset + last.size - (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
+    val below = ChatFeedRules.pixelsBelowViewport(
+        totalItems = layoutInfo.totalItemsCount,
+        lastVisibleIndex = last.index,
+        lastVisibleBottom = last.offset + last.size,
+        viewportBottom = layoutInfo.viewportEndOffset,
+        afterContentPadding = layoutInfo.afterContentPadding,
+        canScrollForward = canScrollForward,
+    )
     if (below > 0) animateScrollBy(below.toFloat())
-}
-
-/** To the end of the last item: a long one shows its end, not its start. Each step measures the list anew. */
-private suspend fun LazyListState.scrollToEnd() {
-    val count = layoutInfo.totalItemsCount
-    if (count == 0) return
-    scrollToItem(count - 1)
-    val last = layoutInfo.visibleItemsInfo.lastOrNull() ?: return
-    val below = last.offset + last.size - (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
-    if (below > 0) scrollBy(below.toFloat())
 }

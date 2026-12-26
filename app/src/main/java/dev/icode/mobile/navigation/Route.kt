@@ -94,6 +94,8 @@ enum class Route(
     AssistantProvider(null, "Assistant provider", RouteGroup.SETTINGS),
     // Owner's request (2026-11-03): Assistant settings lead to their own pages, providers among them.
     AssistantProviders(null, "Providers", RouteGroup.SETTINGS),
+    // First-party external coding agents (OpenCode, Codex, Claude Code, DeepSeek Harness).
+    CodingAgents(null, "Coding agents", RouteGroup.SETTINGS),
     // Owner's request (2026-11-03): speak to the assistant, hear its answers (docs/voice-and-phone-control.md).
     VoiceSettings(null, "Voice", RouteGroup.SETTINGS),
     // Owner's request (2026-11-06): speech recognition with any provider (docs/voice-and-phone-control.md).

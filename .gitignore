@@ -18,3 +18,5 @@ __pycache__/
 .freebuff/
 
 # Screenshots: only the canonical set that tools/capture-figma-screens.sh writes is versioned.
+
+.agent/

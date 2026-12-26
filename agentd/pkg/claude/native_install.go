@@ -77,6 +77,12 @@ func (m *Manager) nativeInstall(log io.Writer) error {
 	target := filepath.Join(dir, version)
 	if fi, err := os.Stat(target); err == nil && fi.Size() > 0 {
 		fmt.Fprintf(log, "Claude Code %s is already installed (latest).\n", version)
+		if runtime.GOOS == "linux" {
+			if err := m.linkLinuxBinary(target); err != nil {
+				return err
+			}
+			fmt.Fprintf(log, "Linked ~/.local/bin/claude -> %s.\n", version)
+		}
 		m.pruneNativeVersions(log)
 		return nil
 	}
@@ -115,8 +121,33 @@ func (m *Manager) nativeInstall(log io.Writer) error {
 	if err := os.Rename(tmp, target); err != nil {
 		return err
 	}
+	if runtime.GOOS == "linux" {
+		if err := m.linkLinuxBinary(target); err != nil {
+			return err
+		}
+		fmt.Fprintf(log, "Linked ~/.local/bin/claude -> %s.\n", version)
+	}
 	fmt.Fprintf(log, "Installed Claude Code %s (checksum verified).\n", version)
 	m.pruneNativeVersions(log)
+	return nil
+}
+
+// linkLinuxBinary atomically points ~/.local/bin/claude at the downloaded version binary.
+func (m *Manager) linkLinuxBinary(target string) error {
+	binDir := filepath.Join(m.HomeDir, ".local", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		return err
+	}
+	link := filepath.Join(binDir, "claude")
+	tmp := link + ".tmp"
+	_ = os.Remove(tmp)
+	if err := os.Symlink(target, tmp); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, link); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
 	return nil
 }
 

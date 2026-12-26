@@ -1,13 +1,18 @@
 package dsh
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +37,8 @@ const (
 	pinnedSharpVersion = "0.35.5"
 	// minNodeVersion is the pinned dsh's engines.node.
 	minNodeVersion = "24.9.0"
+	// bundledNodeVersion matches iCode's pinned Node.js LTS archive (manifest.json) for Linux PRoot installs.
+	bundledNodeVersion = "26.13.0"
 
 	// installSpaceNeeded: the packages (~0.7 GB) plus pnpm's store while installing (Android copies files out of the
 	// store: no hard links in app data).
@@ -82,9 +89,9 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 	if err := m.writeRuntimeFiles(); err != nil {
 		return err
 	}
-	pnpm := m.pnpmBin()
-	if pnpm == "" {
-		return errors.New("pnpm was not found: DeepSeek Harness is installed with pnpm (npm install -g pnpm)")
+	pnpm, err := m.ensurePnpm(ctx, j, node)
+	if err != nil {
+		return err
 	}
 	cur := m.l.installedVersion()
 	if cur == pinnedDshVersion && pnpmInstalled(m.l.versionDir(cur)) {
@@ -172,8 +179,9 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 	return nil
 }
 
-// ensureNode finds the Node.js dsh runs on and checks its version. On Android it installs Termux's nodejs (missing
-// or too old), ripgrep and pnpm first.
+// ensureNode finds the Node.js dsh runs on and checks its version. On Android (Termux) it installs Termux's
+// nodejs, ripgrep and pnpm; on Linux without a suitable Node.js it downloads the pinned LTS tarball in pure Go
+// and ensures libatomic1 is installed when the binary needs it.
 func (m *Manager) ensureNode(ctx context.Context, j *installJob) (string, error) {
 	if m.android() {
 		if err := m.ensureTermuxPackages(ctx, j); err != nil {
@@ -181,15 +189,345 @@ func (m *Manager) ensureNode(ctx context.Context, j *installJob) (string, error)
 		}
 	}
 	node := m.nodeBin()
+	if !m.android() && runtime.GOOS == "linux" {
+		if node != "" {
+			if err := m.ensureLinuxNodeDeps(ctx, j, node); err != nil {
+				return "", err
+			}
+			node = m.nodeBin()
+		}
+		if node == "" || !versionAtLeast(m.toolVersion(node), minNodeVersion) {
+			if err := m.installLinuxNode(ctx, j); err != nil {
+				return "", err
+			}
+			node = m.nodeBin()
+			if node != "" {
+				if err := m.ensureLinuxNodeDeps(ctx, j, node); err != nil {
+					return "", err
+				}
+			}
+		}
+	}
 	if node == "" {
 		return "", fmt.Errorf("Node.js was not found: DeepSeek Harness needs Node.js %s or newer", minNodeVersion)
 	}
 	v := m.toolVersion(node)
+	if v == "" {
+		cmd := exec.CommandContext(ctx, node, "--version")
+		cmd.Env = m.env()
+		out, _ := cmd.CombinedOutput()
+		return "", fmt.Errorf("Node.js (%s) failed to start: %s", node, truncate(strings.TrimSpace(string(out)), 300))
+	}
 	if !versionAtLeast(v, minNodeVersion) {
 		return "", fmt.Errorf("Node.js %s (%s) is too old: DeepSeek Harness %s needs %s or newer", v, node, pinnedDshVersion, minNodeVersion)
 	}
 	j.logf("Node.js %s (%s)", v, node)
 	return node, nil
+}
+
+// ensureLinuxNodeDeps installs libatomic1 via apt-get when a Linux Node.js binary fails to load libatomic.so.1.
+func (m *Manager) ensureLinuxNodeDeps(ctx context.Context, j *installJob, node string) error {
+	cmd := exec.CommandContext(ctx, node, "--version")
+	cmd.Env = m.env()
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "libatomic.so.1") {
+		return nil
+	}
+	aptGet, lookErr := exec.LookPath("apt-get")
+	if lookErr != nil {
+		return errors.New("Node.js requires libatomic.so.1 (install libatomic1)")
+	}
+	j.logf("Installing libatomic1 for Node.js…")
+	if err := m.runLogged(ctx, j, "", aptGet, "update"); err != nil {
+		return fmt.Errorf("apt-get update failed while installing libatomic1: %w", err)
+	}
+	if err := m.runLogged(ctx, j, "", aptGet, "install", "-y", "--no-install-recommends", "libatomic1"); err != nil {
+		return fmt.Errorf("installing libatomic1 failed: %w", err)
+	}
+	return nil
+}
+
+// ensurePnpm returns an installed pnpm binary, bootstrapping it into m.l.pnpmDir() via npm on Linux when missing.
+func (m *Manager) ensurePnpm(ctx context.Context, j *installJob, node string) (string, error) {
+	if pnpm := m.pnpmBin(); pnpm != "" {
+		return pnpm, nil
+	}
+	if !m.android() && runtime.GOOS == "linux" {
+		if err := os.MkdirAll(m.l.pnpmDir(), 0o755); err != nil {
+			return "", err
+		}
+		pkgJSON := filepath.Join(m.l.pnpmDir(), "package.json")
+		if _, statErr := os.Stat(pkgJSON); os.IsNotExist(statErr) {
+			if err := os.WriteFile(pkgJSON, []byte("{\"name\":\"icode-dsh-pnpm\",\"private\":true}\n"), 0o644); err != nil {
+				return "", err
+			}
+		}
+		j.logf("Installing pnpm for DeepSeek Harness…")
+		realNode, err := filepath.EvalSymlinks(node)
+		if err != nil {
+			realNode = node
+		}
+		npmCli := filepath.Join(filepath.Dir(realNode), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js")
+		npmBin := filepath.Join(filepath.Dir(node), "npm")
+		var cmd *exec.Cmd
+		args := []string{"install", "--prefix", m.l.pnpmDir(), "--no-save", "--no-audit", "--no-fund", "--cache=" + m.l.npmCache(), "pnpm@latest"}
+		if fi, statErr := os.Stat(npmCli); statErr == nil && !fi.IsDir() {
+			cmd = exec.CommandContext(ctx, node, append([]string{npmCli}, args...)...)
+		} else if fi, statErr := os.Stat(npmBin); statErr == nil && !fi.IsDir() {
+			cmd = exec.CommandContext(ctx, npmBin, args...)
+		} else if found, lookErr := exec.LookPath("npm"); lookErr == nil {
+			cmd = exec.CommandContext(ctx, found, args...)
+		} else {
+			return "", errors.New("npm was not found next to Node.js to install pnpm")
+		}
+		cmd.Env = m.env()
+		if err := m.runCmdLogged(j, cmd, m.l.pnpmDir()); err != nil {
+			return "", fmt.Errorf("installing pnpm failed: %w", err)
+		}
+		if pnpm := m.pnpmBin(); pnpm != "" {
+			return pnpm, nil
+		}
+	}
+	return "", errors.New("pnpm was not found: DeepSeek Harness is installed with pnpm (npm install -g pnpm)")
+}
+
+// installLinuxNode downloads and verifies the pinned Node.js LTS archive into m.l.nodeDir() without curl.
+func (m *Manager) installLinuxNode(ctx context.Context, j *installJob) error {
+	var arch string
+	switch runtime.GOARCH {
+	case "arm64":
+		arch = "arm64"
+	case "amd64":
+		arch = "x64"
+	default:
+		return fmt.Errorf("Node.js %s automatic install is not supported on linux/%s", bundledNodeVersion, runtime.GOARCH)
+	}
+	archiveName := fmt.Sprintf("node-v%s-linux-%s.tar.gz", bundledNodeVersion, arch)
+	baseURL := fmt.Sprintf("https://nodejs.org/dist/v%s", bundledNodeVersion)
+	if err := os.MkdirAll(m.l.root, 0o755); err != nil {
+		return err
+	}
+	j.logf("Downloading Node.js %s (%s)…", bundledNodeVersion, archiveName)
+	wantHash, err := fetchNodeSha256(ctx, baseURL+"/SHASUMS256.txt", archiveName)
+	if err != nil {
+		return fmt.Errorf("could not fetch Node.js checksums: %w", err)
+	}
+	tmpTar := filepath.Join(m.l.root, ".node.tar.gz")
+	defer os.Remove(tmpTar)
+	if err := downloadFileWithSha256(ctx, j, baseURL+"/"+archiveName, tmpTar, wantHash); err != nil {
+		return fmt.Errorf("could not download Node.js %s: %w", bundledNodeVersion, err)
+	}
+	stage := filepath.Join(m.l.root, ".node.partial")
+	_ = os.RemoveAll(stage)
+	defer os.RemoveAll(stage)
+	j.logf("Extracting Node.js %s…", bundledNodeVersion)
+	if err := extractTarGzStripTop(tmpTar, stage); err != nil {
+		return fmt.Errorf("could not extract Node.js %s: %w", bundledNodeVersion, err)
+	}
+	target := m.l.nodeDir()
+	_ = os.RemoveAll(target)
+	if err := os.Rename(stage, target); err != nil {
+		return err
+	}
+	j.logf("Installed Node.js %s into %s.", bundledNodeVersion, target)
+	return nil
+}
+
+func fetchNodeSha256(ctx context.Context, url, archiveName string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d from %s", resp.StatusCode, url)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == archiveName && len(fields[0]) == 64 {
+			return strings.ToLower(fields[0]), nil
+		}
+	}
+	return "", fmt.Errorf("checksum for %s not found in SHASUMS256.txt", archiveName)
+}
+
+func downloadFileWithSha256(ctx context.Context, j *installJob, url, dest, wantHex string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 20 * time.Minute}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d from %s", resp.StatusCode, url)
+	}
+	f, err := os.OpenFile(dest, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	var done int64
+	lastPct := int64(-10)
+	buf := make([]byte, 64<<10)
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, err := f.Write(buf[:n]); err != nil {
+				_ = f.Close()
+				return err
+			}
+			_, _ = h.Write(buf[:n])
+			done += int64(n)
+			if resp.ContentLength > 0 {
+				if pct := done * 100 / resp.ContentLength; pct >= lastPct+10 {
+					lastPct = pct - pct%10
+					j.logf("  %d%% (%d of %d MB)", lastPct, done>>20, resp.ContentLength>>20)
+				}
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			_ = f.Close()
+			return readErr
+		}
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	if got != wantHex {
+		return fmt.Errorf("SHA-256 mismatch (got %s, expected %s)", got, wantHex)
+	}
+	return nil
+}
+
+func cleanArchiveMember(name string) (string, bool) {
+	slash := strings.IndexByte(name, '/')
+	if slash < 0 || slash == len(name)-1 {
+		return "", false
+	}
+	rel := filepath.Clean(filepath.FromSlash(name[slash+1:]))
+	if rel == "." || rel == "" {
+		return "", false
+	}
+	if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
+}
+
+func extractTarGzStripTop(src, dest string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return err
+	}
+	defer gz.Close()
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return err
+	}
+	tr := tar.NewReader(gz)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		rel, ok := cleanArchiveMember(hdr.Name)
+		if !ok {
+			continue
+		}
+		target := filepath.Join(dest, rel)
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
+		case tar.TypeReg, tar.TypeRegA:
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return err
+			}
+			mode := os.FileMode(hdr.Mode) & 0o777
+			if mode == 0 {
+				mode = 0o644
+			}
+			out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+			if err != nil {
+				return err
+			}
+			_, copyErr := io.Copy(out, tr)
+			closeErr := out.Close()
+			if copyErr != nil {
+				return copyErr
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+		case tar.TypeSymlink:
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return err
+			}
+			_ = os.Remove(target)
+			if err := os.Symlink(hdr.Linkname, target); err != nil {
+				return err
+			}
+		case tar.TypeLink:
+			linkRel, linkOk := cleanArchiveMember(hdr.Linkname)
+			if !linkOk {
+				continue
+			}
+			srcPath := filepath.Join(dest, linkRel)
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return err
+			}
+			if err := copyFileRegular(srcPath, target); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func copyFileRegular(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	fi, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, fi.Mode()&0o777)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	return closeErr
 }
 
 // ensureTermuxPackages installs Termux's nodejs, ripgrep and pnpm when they are missing (or Node.js is too old).
@@ -231,7 +569,7 @@ func (m *Manager) pnpmAdd(ctx context.Context, j *installJob, pnpm, dir string, 
 		"--config.store-dir="+m.l.pnpmStore(), "--config.cache-dir="+m.l.pnpmCache(),
 		"--config.node-linker=isolated", "--config.hoist=true",
 		"--config.auto-install-peers=true", "--config.strict-peer-dependencies=false")
-	if m.android() {
+	if m.android() || m.proot() {
 		// Android refuses hard links in app data (SELinux); pnpm would find that out and copy anyway
 		args = append(args, "--config.package-import-method=copy")
 	}
@@ -332,6 +670,8 @@ func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []str
 		m.l.current(),
 		m.l.current() + ".new",
 		m.l.rtDir(),
+		m.l.nodeDir(),
+		m.l.pnpmDir(),
 		m.l.npmCache(),
 		m.l.pnpmStore(),
 		m.l.pnpmCache(),
@@ -373,7 +713,7 @@ func (m *Manager) remove(j *installJob, deleteData, deleteSettings bool) error {
 		freed += sz
 		j.logf("Removed %s (%s)", cliutil.DisplayPath(m.HomeDir, prefix, m.launcherPath()), cliutil.FormatBytes(sz))
 	}
-	paths := []string{m.l.current(), m.l.current() + ".new", m.l.versionsDir(), m.l.npmCache(), m.l.pnpmStore(), m.l.pnpmCache(), m.l.rtDir()}
+	paths := []string{m.l.current(), m.l.current() + ".new", m.l.versionsDir(), m.l.nodeDir(), m.l.pnpmDir(), m.l.npmCache(), m.l.pnpmStore(), m.l.pnpmCache(), m.l.rtDir()}
 	for _, p := range paths {
 		if !cliutil.Exists(p) {
 			continue

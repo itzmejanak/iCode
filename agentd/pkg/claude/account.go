@@ -141,6 +141,7 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request, rest strin
 			writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error()})
 			return
 		}
+		m.invalidateCaches()
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "login": m.loginSnapshot(ls)})
 	case action == "" && r.Method == http.MethodDelete:
 		m.logins.mu.Lock()

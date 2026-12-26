@@ -86,6 +86,27 @@ internal class AgentdHost(
         }
     }
 
+    /** Restarts the supervisor cleanly under [startLock], booting a fresh loopback endpoint. */
+    suspend fun restart(): AgentdEndpoint = startLock.withLock {
+        synchronized(stateLock) {
+            stopLocked()
+            _state.value = AgentdState.Stopped
+        }
+        check(layout.isInstalled) { "Install the Linux runtime before starting coding agents." }
+        check(layout.binariesPresent) { "PRoot runtime binaries are missing from this build." }
+        _state.value = AgentdState.Starting
+        try {
+            val endpoint = withContext(Dispatchers.IO) { launchSupervisor() }
+            _state.value = AgentdState.Running(endpoint)
+            endpoint
+        } catch (failed: Throwable) {
+            synchronized(stateLock) { stopLocked() }
+            val message = failed.message?.takeIf { it.isNotBlank() } ?: "Could not start coding-agent supervisor."
+            _state.value = AgentdState.Failed(message)
+            throw failed
+        }
+    }
+
     private fun stopLocked() {
         val running = process
         process = null
@@ -115,7 +136,10 @@ internal class AgentdHost(
             "--port", "0",
             "--workspace", WorkspacePaths.GUEST_ROOT,
         )
-        val variables = layout.environment.of(GuestContext.Command).variables + mapOf(TOKEN_ENV to token)
+        val variables = layout.environment.of(GuestContext.Command).variables + mapOf(
+            TOKEN_ENV to token,
+            PROOT_ENV to "1",
+        )
         val command = layout.prootCommand(
             guestCommand = guestCommand,
             variables = variables,
@@ -178,6 +202,7 @@ internal class AgentdHost(
     companion object {
         private const val TAG = "AgentdHost"
         private const val TOKEN_ENV = "ICODE_AGENTD_TOKEN"
+        private const val PROOT_ENV = "ICODE_PROOT"
         private const val ASSET_BINARY = "runtime/icode-agentd"
         private const val ASSET_SHA256 = "runtime/icode-agentd.sha256"
         private const val GUEST_BINARY_PATH = "/usr/local/bin/icode-agentd"

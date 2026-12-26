@@ -797,9 +797,9 @@ func (m *Manager) handleCLIJob(w http.ResponseWriter, r *http.Request, action st
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "job": nj.snapshot()})
 		return
 	}
-	if runtime.GOOS == "android" && (action == "install" || action == "update") {
-		// Termux: the official binary needs glibc, so it is downloaded like install.sh does and started by the
-		// app's wrapper (see native_install.go)
+	if (runtime.GOOS == "android" || runtime.GOOS == "linux") && (action == "install" || action == "update") {
+		// Termux / Linux PRoot: download the official glibc binary in pure Go with checksum verification
+		// and progress logging (no external curl dependency; see native_install.go).
 		nj, ok := m.tryStartCLIJob(action)
 		if !ok {
 			writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": "another install/update/uninstall is running"})

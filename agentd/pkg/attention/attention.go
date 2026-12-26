@@ -27,6 +27,7 @@ const (
 	OpenCode = "opencode"
 	Codex    = "codex"
 	DSH      = "dsh"
+	Agy      = "agy"
 )
 
 // Chat states.
@@ -98,10 +99,32 @@ type Answer struct {
 	Agent  string `json:"agent"`
 	ChatID string `json:"chat_id"`
 	ItemID string `json:"item_id"`
-	// Action: "approve", "deny" or "answer" (a question's option in Answer)
-	Action  string `json:"action"`
-	Answer  string `json:"answer,omitempty"`
-	Message string `json:"message,omitempty"`
+	// Action: "approve", "approve_session", "deny" or "answer" (a question's option in Answer)
+	Action string `json:"action"`
+	// Answer: the single answer of a one-question item (kept for notifications and the pet)
+	Answer string `json:"answer,omitempty"`
+	// Answers: every question's chosen option labels, keyed by the question's id (its key, or its text when it has none)
+	Answers map[string][]string `json:"answers,omitempty"`
+	// Custom: every question's free-text answer, keyed like Answers
+	Custom  map[string]string `json:"custom,omitempty"`
+	Message string            `json:"message,omitempty"`
+}
+
+// Values is every answer given for the question [key]: its chosen labels, then its own words. [single] is true when
+// the item asks only one question, so the plain Answer (and Message) count for it.
+func (a Answer) Values(key string, single bool) []string {
+	vals := append([]string(nil), a.Answers[key]...)
+	if c := strings.TrimSpace(a.Custom[key]); c != "" {
+		vals = append(vals, c)
+	}
+	if len(vals) == 0 && single {
+		if s := strings.TrimSpace(a.Answer); s != "" {
+			vals = append(vals, s)
+		} else if s := strings.TrimSpace(a.Message); s != "" && a.Action == "answer" {
+			vals = append(vals, s)
+		}
+	}
+	return vals
 }
 
 // Answerer delivers an answer to the agent that asked.
@@ -114,6 +137,7 @@ type Store struct {
 	seq       int64
 	dirty     map[string]struct{}
 	wake      chan struct{}
+	urgent    chan struct{}
 	sink      func(msg interface{})
 	answerers map[string]Answerer
 	loop      sync.Once
@@ -123,6 +147,7 @@ var std = &Store{
 	chats:     map[string]*Chat{},
 	dirty:     map[string]struct{}{},
 	wake:      make(chan struct{}, 1),
+	urgent:    make(chan struct{}, 1),
 	answerers: map[string]Answerer{},
 }
 
@@ -215,9 +240,26 @@ func (c *Chat) copy() Chat {
 	return out
 }
 
+func (s *Store) signalUrgent() {
+	if s.urgent == nil {
+		return
+	}
+	select {
+	case s.urgent <- struct{}{}:
+	default:
+	}
+}
+
 func (s *Store) flushLoop() {
 	for range s.wake {
-		time.Sleep(coalesce)
+		if s.urgent != nil {
+			select {
+			case <-s.urgent:
+			case <-time.After(coalesce):
+			}
+		} else {
+			time.Sleep(coalesce)
+		}
 		s.mu.Lock()
 		batch := make([]Chat, 0, len(s.dirty))
 		for k := range s.dirty {
@@ -295,6 +337,7 @@ func (s *Store) AddWaiting(agent, id string, it Item) {
 	for i := range c.Waiting {
 		if c.Waiting[i].ID == it.ID {
 			c.Waiting[i] = it
+			s.signalUrgent()
 			s.changedLocked(c)
 			return
 		}
@@ -303,6 +346,7 @@ func (s *Store) AddWaiting(agent, id string, it Item) {
 	if c.State != Working {
 		c.State, c.Started, c.Ended, c.Final, c.Error = Working, now(), 0, "", ""
 	}
+	s.signalUrgent()
 	s.changedLocked(c)
 }
 
@@ -320,6 +364,7 @@ func (s *Store) RemoveWaiting(agent, id, itemID string) {
 		for i := range c.Waiting {
 			if c.Waiting[i].ID == itemID {
 				c.Waiting = append(c.Waiting[:i:i], c.Waiting[i+1:]...)
+				s.signalUrgent()
 				s.changedLocked(c)
 				return
 			}
@@ -380,9 +425,9 @@ func (s *Store) Deliver(a Answer) error {
 		return errors.New("this agent is not running on the server")
 	}
 	switch a.Action {
-	case "approve", "deny", "answer":
+	case "approve", "approve_session", "deny", "answer":
 	default:
-		return errors.New("action must be approve, deny or answer")
+		return errors.New("action must be approve, approve_session, deny or answer")
 	}
 	return f(a)
 }

@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -126,7 +127,7 @@ fun IcodeIconButton(
 /** A busy filled button's container: its own colour, dimmed. */
 private const val BUSY_ALPHA = 0.6f
 
-/** A quiet action inside content — Show Details: the label, after its [icon] if any, in the accent, with a full touch target. [busy] as [PrimaryButton]'s. */
+/** A quiet action inside content — Show Details: the label, after its [icon] if any, in the accent, with a full touch target (or [compact] height inside cards/footers). [busy] as [PrimaryButton]'s. */
 @Composable
 fun IcodeTextButton(
     text: String,
@@ -135,8 +136,25 @@ fun IcodeTextButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     busy: Boolean = false,
+    compact: Boolean = false,
 ) {
     val color = if (enabled || busy) IcodeColors.Accent else IcodeColors.TextMuted
+    if (compact) {
+        Row(
+            modifier = modifier
+                .busySemantics(busy)
+                .heightIn(min = IcodeSizes.BarChoice)
+                .clip(IcodeShapes.Small)
+                .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+                .padding(horizontal = IcodeSpacing.Space2),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides color) { Leading(busy, icon) }
+            Text(text, style = IcodeType.Label.copy(color = color))
+        }
+        return
+    }
     TextButton(
         onClick = onClick,
         modifier = modifier.busySemantics(busy),

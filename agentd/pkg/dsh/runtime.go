@@ -25,11 +25,16 @@ func (m *Manager) termuxPrefix() string {
 // android: dsh runs on Termux's Node.js and needs the Android fixes. (The Ubuntu chroot runs a linux bridge.)
 func (m *Manager) android() bool { return m.termuxPrefix() != "" }
 
+// proot: true when running inside iCode's Ubuntu PRoot guest on Android.
+func (m *Manager) proot() bool { return os.Getenv("ICODE_PROOT") == "1" }
+
 // env is the environment dsh, Node and npm run with: the bridge's own, without NODE_OPTIONS (it would change how
-// dsh starts), with a TMPDIR (Android has no /tmp).
+// dsh starts), with bundled node/pnpm/local bin directories prepended to PATH, and a TMPDIR on Termux.
 func (m *Manager) env() []string {
-	env := make([]string, 0, len(os.Environ())+1)
+	env := make([]string, 0, len(os.Environ())+2)
 	hasTmp := false
+	pathVal := ""
+	pathIdx := -1
 	for _, e := range os.Environ() {
 		if strings.HasPrefix(e, "NODE_OPTIONS=") {
 			continue
@@ -37,7 +42,39 @@ func (m *Manager) env() []string {
 		if strings.HasPrefix(e, "TMPDIR=") && len(e) > len("TMPDIR=") {
 			hasTmp = true
 		}
+		if strings.HasPrefix(e, "PATH=") {
+			pathIdx = len(env)
+			pathVal = strings.TrimPrefix(e, "PATH=")
+		}
 		env = append(env, e)
+	}
+	extraDirs := []string{
+		filepath.Join(m.l.nodeDir(), "bin"),
+		filepath.Join(m.l.pnpmDir(), "node_modules", ".bin"),
+		filepath.Join(m.HomeDir, ".local", "bin"),
+	}
+	var prefix []string
+	parts := strings.Split(pathVal, string(os.PathListSeparator))
+	seen := map[string]bool{}
+	for _, part := range parts {
+		if part != "" {
+			seen[part] = true
+		}
+	}
+	for _, dir := range extraDirs {
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() && !seen[dir] {
+			prefix = append(prefix, dir)
+			seen[dir] = true
+		}
+	}
+	if len(prefix) > 0 {
+		merged := strings.Join(append(prefix, parts...), string(os.PathListSeparator))
+		merged = strings.Trim(merged, string(os.PathListSeparator))
+		if pathIdx >= 0 {
+			env[pathIdx] = "PATH=" + merged
+		} else {
+			env = append(env, "PATH="+merged)
+		}
 	}
 	if p := m.termuxPrefix(); p != "" && !hasTmp {
 		env = append(env, "TMPDIR="+filepath.Join(p, "tmp"))
@@ -45,7 +82,8 @@ func (m *Manager) env() []string {
 	return env
 }
 
-// nodeBin is the Node.js dsh runs on: Termux's package on Android, else `node` on PATH ("" when there is none).
+// nodeBin is the Node.js dsh runs on: Termux's package on Android, else the first candidate on PATH / ~/.local/bin /
+// the bridge-bundled Node.js directory that satisfies minNodeVersion (falling back to the first existing binary).
 func (m *Manager) nodeBin() string {
 	if p := m.termuxPrefix(); p != "" {
 		bin := filepath.Join(p, "bin", "node")
@@ -54,11 +92,32 @@ func (m *Manager) nodeBin() string {
 		}
 		return ""
 	}
-	bin, err := exec.LookPath("node")
-	if err != nil {
-		return ""
+	var candidates []string
+	if bin, err := exec.LookPath("node"); err == nil {
+		candidates = append(candidates, bin)
 	}
-	return bin
+	candidates = append(candidates,
+		filepath.Join(m.HomeDir, ".local", "bin", "node"),
+		filepath.Join(m.l.nodeDir(), "bin", "node"),
+	)
+	firstExisting := ""
+	seen := map[string]bool{}
+	for _, c := range candidates {
+		if seen[c] {
+			continue
+		}
+		seen[c] = true
+		if fi, err := os.Stat(c); err != nil || fi.IsDir() {
+			continue
+		}
+		if firstExisting == "" {
+			firstExisting = c
+		}
+		if versionAtLeast(m.toolVersion(c), minNodeVersion) {
+			return c
+		}
+	}
+	return firstExisting
 }
 
 // ripgrepBin is Termux's ripgrep, which dsh's grep and glob tools use on Android ("" when it is missing).
@@ -74,8 +133,8 @@ func (m *Manager) ripgrepBin() string {
 	return bin
 }
 
-// pnpmBin is the pnpm that installs dsh: Termux's package on Android (installed with nodejs), else `pnpm` on PATH
-// ("" when there is none). dsh's own plugin manager needs pnpm too.
+// pnpmBin is the pnpm that installs dsh: Termux's package on Android, else the first available pnpm on PATH,
+// ~/.local/bin, the bridge-managed pnpm prefix, or next to the bundled Node.js.
 func (m *Manager) pnpmBin() string {
 	if p := m.termuxPrefix(); p != "" {
 		bin := filepath.Join(p, "bin", "pnpm")
@@ -84,11 +143,21 @@ func (m *Manager) pnpmBin() string {
 		}
 		return ""
 	}
-	bin, err := exec.LookPath("pnpm")
-	if err != nil {
-		return ""
+	var candidates []string
+	if bin, err := exec.LookPath("pnpm"); err == nil {
+		candidates = append(candidates, bin)
 	}
-	return bin
+	candidates = append(candidates,
+		filepath.Join(m.HomeDir, ".local", "bin", "pnpm"),
+		filepath.Join(m.l.pnpmDir(), "node_modules", ".bin", "pnpm"),
+		filepath.Join(m.l.nodeDir(), "bin", "pnpm"),
+	)
+	for _, c := range candidates {
+		if fi, err := os.Stat(c); err == nil && !fi.IsDir() {
+			return c
+		}
+	}
+	return ""
 }
 
 // dshArgs is how Node starts dsh: internals exposed (the Android replacement of node-addon-require-builtin needs
@@ -183,9 +252,9 @@ func (m *Manager) profilePatch(cfg Config) string {
 	if routes := piAiRoutes(cfg); len(routes) > 0 {
 		fmt.Fprintf(&b, "- id: llm-pi-ai\n  config:\n    providers: %s\n\n", jsonText(routes))
 	}
-	if m.android() {
-		// Android has no sandbox backend (no bubblewrap, no Landlock): Termux itself is the sandbox. What dsh flags
-		// on its own still asks the app.
+	if m.android() || m.proot() {
+		// Android/PRoot has no sandbox backend (no bubblewrap, no Landlock): the guest itself is the sandbox. What
+		// dsh flags on its own still asks the app.
 		b.WriteString("- id: sandbox-policy\n  config:\n    mode: danger-full-access\n    workspaceRoot: !!js process.cwd()\n\n")
 		b.WriteString("- id: approval\n  config:\n    policy: ask\n\n")
 		b.WriteString("- id: permission\n  config:\n    presets:\n      full: {sandbox: danger-full-access, approval: ask}\n\n")

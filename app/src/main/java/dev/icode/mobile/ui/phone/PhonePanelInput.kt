@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.domain.AssistantRules
+import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.LiveVoicePanelStrip
 import dev.icode.mobile.ui.screens.tools.sendable
@@ -72,6 +73,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
     val presence = view.presence
     val listening = voice.listening(VoiceFrom.Bubble)
     val working = view.overlay.working
+    val externalAgent = view.snapshot.codingAgents.activeAgent != null
     val lookingWhileWorking = presence.looking && working
     val draft = presence.draft
     val hasInput = draft.isNotBlank() || presence.attached.isNotEmpty()
@@ -163,7 +165,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
                         maxLines = MAX_LINES,
                         cursorBrush = SolidColor(IcodeColors.Accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { actions.send(draft) }),
+                        keyboardActions = KeyboardActions(onSend = { submitFloatingDraft(draft, view, actions) }),
                     )
                 }
             }
@@ -177,22 +179,23 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
                         onClick = actions.toggleAdd,
                     )
                 }
-                working && !(state.replying && draft.isNotBlank()) -> {
+                working && !(state.replying && draft.isNotBlank()) && !(externalAgent && draft.isNotBlank()) -> {
                     if (state.replying) FloatingIconButton(Icons.Outlined.Mic, "Speak", onClick = actions.listen)
                     else FloatingIconButton(Icons.Outlined.Add, "Add", enabled = false, onClick = {})
                     FloatingIconButton(Icons.Outlined.StopCircle, "Stop", tint = IcodeColors.Accent, iconSize = 26.dp, onClick = actions.stop)
                 }
                 hasInput -> {
-                    val canSend = sendable(state, draft, presence.attached)
-                    FloatingIconButton(Icons.Outlined.Mic, "Speak", onClick = actions.listen)
+                    val canSend = sendable(state, draft, presence.attached, externalAgent)
+                    if (working && externalAgent) FloatingIconButton(Icons.Outlined.StopCircle, "Stop", tint = IcodeColors.Error, iconSize = 22.dp, onClick = actions.stop)
+                    else FloatingIconButton(Icons.Outlined.Mic, "Speak", onClick = actions.listen)
                     FloatingIconButton(
                         icon = Icons.Outlined.ArrowUpward,
-                        description = "Send",
+                        description = if (working) "Queue" else "Send",
                         enabled = canSend,
                         tint = if (canSend) IcodeColors.OnAccent else IcodeColors.TextMuted,
                         containerColor = if (canSend) IcodeColors.Accent else pillFill,
                         iconSize = 20.dp,
-                        onClick = { actions.send(draft) },
+                        onClick = { submitFloatingDraft(draft, view, actions) },
                     )
                 }
                 else -> {
@@ -258,6 +261,28 @@ internal fun EditingBanner(label: String, onCancel: () -> Unit) {
             style = floatingText(12.5f, FontWeight.SemiBold, color = IcodeColors.TextSecondary),
             modifier = Modifier.clip(IcodeShapes.Pill).clickable(role = Role.Button, onClick = onCancel).padding(horizontal = 8.dp, vertical = 4.dp),
         )
+    }
+}
+
+private fun submitFloatingDraft(draft: String, view: PanelView, actions: PanelActions) {
+    val cmd = if (view.presence.attached.isEmpty()) draft.trim().lowercase() else ""
+    when (cmd) {
+        "/model" -> {
+            view.presence.draft = ""
+            actions.persistDraft()
+            actions.openModel()
+        }
+        "/new" -> {
+            view.presence.draft = ""
+            actions.persistDraft()
+            actions.dispatch(ICodeIntent.NewAssistantChat)
+        }
+        "/chats" -> {
+            view.presence.draft = ""
+            actions.persistDraft()
+            actions.openChats()
+        }
+        else -> actions.send(draft)
     }
 }
 

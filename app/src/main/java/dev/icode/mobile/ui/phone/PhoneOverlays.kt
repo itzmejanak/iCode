@@ -227,7 +227,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
 
     private fun show() {
         val now = snapshot ?: return
-        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, onScreen, presence.looking, now.mcp.question)
+        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, onScreen, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty())
         overlay = next
         val handsOffActing = now.assistant.turn?.onPhone == true && !next.asking && !presence.open && !presence.looking
         if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; service.setTurnKeyboardSuppressed(handsOffActing) }

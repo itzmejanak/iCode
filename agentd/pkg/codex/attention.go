@@ -22,26 +22,50 @@ func (m *Manager) attnRequestLocked(req *PendingRequest) {
 	}
 	it := attention.Item{ID: req.Key, Kind: attention.Approval, Tool: req.Method, Detail: str(p, "reason")}
 	switch req.Method {
-	case "item/commandExecution/requestApproval":
-		it.Text = commandText(p["command"])
-	case "execCommandApproval":
+	case "item/commandExecution/requestApproval", "execCommandApproval":
+		it.Tool = "Run command"
 		it.Text = commandText(p["command"])
 	case "item/fileChange/requestApproval", "applyPatchApproval":
+		it.Tool = "Edit files"
 		if fc, ok := p["fileChanges"].(map[string]interface{}); ok {
 			for f := range fc {
 				it.Text = path.Base(f)
 				break
 			}
 		}
+	case "item/permissions/requestApproval":
+		it.Tool = "Permissions"
 	case "item/tool/requestUserInput":
 		it.Kind = attention.Question
+		it.Tool = "Question"
 		if qs, ok := p["questions"].([]interface{}); ok && len(qs) > 0 {
 			if q, ok := qs[0].(map[string]interface{}); ok {
 				it.Text = str(q, "question", "header")
+				if len(qs) == 1 {
+					if opts, ok := q["options"].([]interface{}); ok {
+						for _, o := range opts {
+							if om, ok := o.(map[string]interface{}); ok {
+								if l := str(om, "label"); l != "" {
+									it.Options = append(it.Options, l)
+								}
+							}
+						}
+					}
+				}
 			}
 		}
 	case "mcpServer/elicitation/request":
-		it.Kind = attention.Question
+		if hasSchemaFields(p["requestedSchema"]) {
+			it.Kind = attention.Question
+			it.Tool = "Question"
+		} else {
+			it.Kind = attention.Approval
+			if server := str(p, "serverName"); server != "" {
+				it.Tool = "Allow " + server + " tool"
+			} else {
+				it.Tool = "Allow MCP tool"
+			}
+		}
 		it.Text = str(p, "message")
 	}
 	if it.Text == "" {
@@ -151,10 +175,44 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 	if !ok {
 		return errors.New("this request was already answered or has expired")
 	}
-	if req.Method == "item/tool/requestUserInput" || (a.Action == "answer") {
+	if req.Method == "item/tool/requestUserInput" {
+		if a.Action == "answer" {
+			var p struct {
+				Questions []struct {
+					ID string `json:"id"`
+				} `json:"questions"`
+			}
+			if json.Unmarshal(req.Params, &p) == nil && len(p.Questions) > 0 {
+				single := len(p.Questions) == 1
+				answers := map[string]interface{}{}
+				for _, q := range p.Questions {
+					if q.ID == "" {
+						continue
+					}
+					if vals := a.Values(q.ID, single); len(vals) > 0 {
+						answers[q.ID] = map[string]interface{}{"answers": vals}
+					}
+				}
+				if len(answers) > 0 {
+					raw, err := json.Marshal(map[string]interface{}{"answers": answers})
+					if err != nil {
+						return err
+					}
+					return m.ReplyRequest(a.ItemID, raw, nil)
+				}
+			}
+		}
+		if a.Action == "deny" {
+			raw, _ := json.Marshal(map[string]interface{}{"answers": map[string]interface{}{}})
+			return m.ReplyRequest(a.ItemID, raw, nil)
+		}
 		return errors.New("open the chat to answer this question")
 	}
-	approve := a.Action == "approve"
+	if a.Action == "answer" {
+		return errors.New("open the chat to answer this question")
+	}
+	approve := a.Action == "approve" || a.Action == "approve_session"
+	session := a.Action == "approve_session"
 	var result interface{}
 	switch req.Method {
 	case "item/permissions/requestApproval":
@@ -166,22 +224,46 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 				perms = v
 			}
 		}
-		result = map[string]interface{}{"permissions": perms, "scope": "turn"}
+		scope := "turn"
+		if session {
+			scope = "session"
+		}
+		result = map[string]interface{}{"permissions": perms, "scope": scope}
 	case "mcpServer/elicitation/request":
 		action := "decline"
 		if approve {
 			action = "accept"
+			if session && req.ThreadID != "" {
+				var p map[string]interface{}
+				if json.Unmarshal(req.Params, &p) == nil && !hasSchemaFields(p["requestedSchema"]) {
+					if server := str(p, "serverName"); server != "" {
+						m.evMu.Lock()
+						if m.mcpSessionAllowed == nil {
+							m.mcpSessionAllowed = make(map[string]map[string]bool)
+						}
+						if m.mcpSessionAllowed[req.ThreadID] == nil {
+							m.mcpSessionAllowed[req.ThreadID] = make(map[string]bool)
+						}
+						m.mcpSessionAllowed[req.ThreadID][server] = true
+						m.evMu.Unlock()
+					}
+				}
+			}
 		}
 		result = map[string]interface{}{"action": action, "content": nil, "_meta": nil}
 	case "applyPatchApproval", "execCommandApproval":
 		d := "denied"
-		if approve {
+		if session {
+			d = "approved_for_session"
+		} else if approve {
 			d = "approved"
 		}
 		result = map[string]interface{}{"decision": d}
 	default:
 		d := "decline"
-		if approve {
+		if session {
+			d = "acceptForSession"
+		} else if approve {
 			d = "accept"
 		}
 		result = map[string]interface{}{"decision": d}
@@ -212,6 +294,16 @@ func commandText(v interface{}) string {
 		return strings.Join(words, " ")
 	}
 	return ""
+}
+
+// hasSchemaFields reports whether a JSON Schema object declares at least one form property.
+func hasSchemaFields(v interface{}) bool {
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return false
+	}
+	props, ok := m["properties"].(map[string]interface{})
+	return ok && len(props) > 0
 }
 
 // str is the first of [keys] that holds a non-empty text.

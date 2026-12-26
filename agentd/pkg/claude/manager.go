@@ -416,16 +416,16 @@ func (s *Session) spawnLocked() error {
 	} else if s.opts.Model != "" {
 		args = append(args, "--model", s.opts.Model)
 	}
-	// Bypass (skip every permission check) is never used: the app runs Claude in Auto unless the user chose a
-	// default mode in settings.json (Auto falls back to Manual on models without it)
+	// Use settings.json's safe default when no mode is requested; honor explicit bypassPermissions
+	// only when iCode's Full access + Build policy passes it directly.
 	mode := s.opts.PermissionMode
 	if mode == "" {
 		mode = s.mgr.defaultPermissionMode()
 	}
-	if mode == "bypassPermissions" {
-		mode = "auto"
-	}
 	args = append(args, "--permission-mode", mode)
+	if mode == "bypassPermissions" {
+		args = append(args, "--allow-dangerously-skip-permissions")
+	}
 	if s.opts.Effort != "" {
 		args = append(args, "--effort", s.opts.Effort)
 	}

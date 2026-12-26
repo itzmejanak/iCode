@@ -1,5 +1,6 @@
 package dev.icode.mobile.ui.phone
 
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -26,11 +28,18 @@ import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantStepStatus
+import dev.icode.mobile.domain.ChatFeedRules
+import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.McpQuestion
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PanelMenuTarget
 import dev.icode.mobile.domain.voice.VoiceState
+import dev.icode.mobile.ui.screens.tools.AgentPendingActionCards
+import dev.icode.mobile.ui.screens.tools.AgentRunningCommandsBar
 import dev.icode.mobile.ui.screens.tools.McpQuestionCard
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -42,6 +51,7 @@ internal fun FloatingChatBody(
     state: AssistantState,
     voice: VoiceState,
     mcpQuestion: McpQuestion?,
+    agents: CodingAgentsState,
     lastAppLabel: String?,
     rows: List<AssistantEntry>,
     lookingWhileWorking: Boolean,
@@ -69,17 +79,59 @@ internal fun FloatingChatBody(
     val lastAnswerIndex = remember(visible) { visible.indexOfLast { it is AssistantEntry.Answer } }
     val needsHeaderAtEnd = lastVisible == null || lastVisible is AssistantEntry.Said
 
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
+    val userScrolling = remember(listState) { mutableStateOf(false) }
+    var following by remember(listState) { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow { Triple(isDragged, listState.isScrollInProgress, listState.canScrollBackward) }.collect { (dragged, inProgress, canBackward) ->
+            if (dragged) userScrolling.value = true else if (!inProgress) userScrolling.value = false
+            following = ChatFeedRules.nextFollowingState(following, userScrolling.value, inProgress, canBackward)
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            if (!following || userScrolling.value || !listState.canScrollBackward) {
+                0L
+            } else {
+                val total = listState.layoutInfo.totalItemsCount.toLong()
+                val idx = listState.firstVisibleItemIndex.toLong()
+                val off = listState.firstVisibleItemScrollOffset.toLong()
+                (total shl 32) or ((idx and 0xFFFFL) shl 16) or (off and 0xFFFFL)
+            }
+        }.collect { anchor ->
+            if (anchor != 0L && following && !userScrolling.value && listState.canScrollBackward) {
+                try {
+                    listState.scrollToItem(0)
+                } catch (cancelled: CancellationException) {
+                    if (!currentCoroutineContext().isActive) throw cancelled
+                }
+            }
+        }
+    }
+
     val sent = remember(visible) { visible.lastOrNull { it is AssistantEntry.Said }?.key }
     var shownSent by remember(state.workspace, state.session) { mutableStateOf(sent) }
     LaunchedEffect(listState, sent) {
         if (sent == shownSent) return@LaunchedEffect
         shownSent = sent
-        listState.scrollToItem(0)
+        following = true
+        try {
+            listState.scrollToItem(0)
+        } catch (cancelled: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw cancelled
+        }
     }
     var shownAlert by remember(state.workspace, state.session) { mutableStateOf(hasPendingAsk || hasFailure) }
     LaunchedEffect(listState, hasPendingAsk, hasFailure) {
         val alert = hasPendingAsk || hasFailure
-        if (alert && !shownAlert) listState.scrollToItem(0)
+        if (alert && !shownAlert) {
+            following = true
+            try {
+                listState.scrollToItem(0)
+            } catch (cancelled: CancellationException) {
+                if (!currentCoroutineContext().isActive) throw cancelled
+            }
+        }
         shownAlert = alert
     }
 
@@ -116,6 +168,12 @@ internal fun FloatingChatBody(
                 }
                 mcpQuestion?.takeIf { state.runningHere }?.let { question ->
                     item(key = "floating_mcp_${question.id}") { McpQuestionCard(question, Modifier.fillMaxWidth()) }
+                }
+                if (agents.pendingActions.isNotEmpty()) {
+                    item(key = "floating_agent_actions") { AgentPendingActionCards(agents.pendingActions, sessionId = state.session) }
+                }
+                if (agents.runningCommands.isNotEmpty()) {
+                    item(key = "floating_agent_cmds") { AgentRunningCommandsBar(agents, state.session) }
                 }
                 state.pause?.takeIf { state.runningHere }?.let { pause ->
                     item(key = "floating_pause") {
@@ -219,9 +277,18 @@ internal fun FloatingChatBody(
         }
 
         JumpToLatestButton(
-            visible = scrolledUp,
+            visible = scrolledUp && !following,
             contentDescription = "Jump to the latest",
-            onClick = { scope.launch { if (listState.firstVisibleItemIndex <= NEAR_END_ITEMS) listState.animateScrollToItem(0) else listState.scrollToItem(0) } },
+            onClick = {
+                following = true
+                scope.launch {
+                    try {
+                        if (listState.firstVisibleItemIndex <= NEAR_END_ITEMS) listState.animateScrollToItem(0) else listState.scrollToItem(0)
+                    } catch (cancelled: CancellationException) {
+                        if (!currentCoroutineContext().isActive) throw cancelled
+                    }
+                }
+            },
             modifier = Modifier.align(Alignment.BottomEnd).padding(IcodeSpacing.Space2),
         )
     }

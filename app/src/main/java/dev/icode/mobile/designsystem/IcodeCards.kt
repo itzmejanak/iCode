@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
@@ -53,6 +54,7 @@ fun IcodeCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = LocalIcodeCardRaised.current,
     borderColor: Color? = null,
+    shape: Shape = IcodeShapes.Small,
     padding: PaddingValues = PaddingValues(IcodeSpacing.CardPadding),
     onClick: (() -> Unit)? = null,
     /** What a long press does, said as [onLongClickLabel]: a message's Copy and Select Text. */
@@ -88,9 +90,9 @@ fun IcodeCard(
     }
     Column(
         modifier = modifier
-            .clip(IcodeShapes.Small)
+            .clip(shape)
             .background(if (elevated) IcodeColors.SurfaceElevated else IcodeColors.Surface)
-            .then(if (line != null) Modifier.border(1.dp, line, IcodeShapes.Small) else Modifier)
+            .then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier)
             .then(clickableModifier)
             .padding(padding),
         content = content,

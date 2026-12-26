@@ -3,6 +3,7 @@ package attention
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // A command of several lines is shown clipped, but its whole text stays in Full (Teams' approval policy judges it).
@@ -29,5 +30,46 @@ func TestAddWaitingKeepsTheWholeCommand(t *testing.T) {
 	// nothing clipped: no Full
 	if got[1].Text != "npm test" || got[1].Full != "" {
 		t.Errorf("short one: %+v", got[1])
+	}
+}
+
+func TestDeliverAcceptsApproveSession(t *testing.T) {
+	var seen Answer
+	s := &Store{
+		chats:     map[string]*Chat{},
+		dirty:     map[string]struct{}{},
+		wake:      make(chan struct{}, 1),
+		answerers: map[string]Answerer{DSH: func(a Answer) error { seen = a; return nil }},
+	}
+	if err := s.Deliver(Answer{Agent: DSH, ChatID: "s1", ItemID: "r1", Action: "approve_session"}); err != nil {
+		t.Fatalf("deliver approve_session: %v", err)
+	}
+	if seen.Action != "approve_session" {
+		t.Fatalf("got %q", seen.Action)
+	}
+	if err := s.Deliver(Answer{Agent: DSH, ChatID: "s1", ItemID: "r1", Action: "bogus"}); err == nil {
+		t.Fatalf("expected error for unknown action")
+	}
+}
+
+func TestAddWaitingFlushesUrgently(t *testing.T) {
+	ch := make(chan struct{}, 1)
+	s := &Store{
+		chats:     map[string]*Chat{},
+		dirty:     map[string]struct{}{},
+		wake:      make(chan struct{}, 1),
+		urgent:    make(chan struct{}, 1),
+		sink:      func(msg interface{}) { ch <- struct{}{} },
+		answerers: map[string]Answerer{},
+	}
+	start := time.Now()
+	s.AddWaiting(Codex, "c1", Item{ID: "r1", Kind: Approval, Tool: "Allow icode tool", Text: "Allow?"})
+	select {
+	case <-ch:
+		if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
+			t.Fatalf("urgent flush took too long: %v", elapsed)
+		}
+	case <-time.After(250 * time.Millisecond):
+		t.Fatalf("AddWaiting did not flush promptly")
 	}
 }

@@ -3,6 +3,7 @@ package dev.icode.mobile.data.agents
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.plugins.sse.sse
 import io.ktor.client.plugins.websocket.WebSockets
@@ -10,7 +11,9 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -22,7 +25,9 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import java.io.Closeable
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -49,9 +54,10 @@ internal class AgentdClient(
         response.status.isSuccess() && AgentdJson.parseObject(response.bodyAsText()).bool("ok") == true
     }.getOrDefault(false)
 
-    suspend fun getJson(endpoint: AgentdEndpoint, path: String): JsonObject {
+    suspend fun getJson(endpoint: AgentdEndpoint, path: String, timeoutMs: Long? = null): JsonObject {
         val response = http.get("${endpoint.baseUrl}${normalizePath(path)}") {
             header(HttpHeaders.Authorization, bearer(endpoint.token))
+            if (timeoutMs != null) timeout { requestTimeoutMillis = timeoutMs; socketTimeoutMillis = timeoutMs }
         }
         return parseChecked(response)
     }
@@ -60,8 +66,36 @@ internal class AgentdClient(
         endpoint: AgentdEndpoint,
         path: String,
         body: JsonElement = buildJsonObject {},
+        timeoutMs: Long? = null,
     ): JsonObject {
         val response = http.post("${endpoint.baseUrl}${normalizePath(path)}") {
+            header(HttpHeaders.Authorization, bearer(endpoint.token))
+            contentType(ContentType.Application.Json)
+            setBody(body.toString())
+            if (timeoutMs != null) timeout { requestTimeoutMillis = timeoutMs; socketTimeoutMillis = timeoutMs }
+        }
+        return parseChecked(response)
+    }
+
+    suspend fun putJson(
+        endpoint: AgentdEndpoint,
+        path: String,
+        body: JsonElement = buildJsonObject {},
+    ): JsonObject {
+        val response = http.put("${endpoint.baseUrl}${normalizePath(path)}") {
+            header(HttpHeaders.Authorization, bearer(endpoint.token))
+            contentType(ContentType.Application.Json)
+            setBody(body.toString())
+        }
+        return parseChecked(response)
+    }
+
+    suspend fun patchJson(
+        endpoint: AgentdEndpoint,
+        path: String,
+        body: JsonElement = buildJsonObject {},
+    ): JsonObject {
+        val response = http.patch("${endpoint.baseUrl}${normalizePath(path)}") {
             header(HttpHeaders.Authorization, bearer(endpoint.token))
             contentType(ContentType.Application.Json)
             setBody(body.toString())
@@ -80,6 +114,7 @@ internal class AgentdClient(
     suspend fun collectSse(
         endpoint: AgentdEndpoint,
         path: String,
+        onConnected: () -> Unit = {},
         onEvent: suspend (event: String?, data: String) -> Unit,
     ) {
         http.sse(
@@ -89,6 +124,7 @@ internal class AgentdClient(
                 header(HttpHeaders.Accept, "text/event-stream")
             },
         ) {
+            onConnected()
             incoming.collect { event ->
                 val data = event.data ?: return@collect
                 onEvent(event.event, data)
@@ -106,9 +142,11 @@ internal class AgentdClient(
         path: String,
         onText: suspend (String) -> Unit,
         outgoing: Flow<String>? = null,
+        onConnected: () -> Unit = {},
     ) {
         val authedPath = AgentdJson.appendTokenQuery(normalizePath(path), endpoint.token)
         http.webSocket(urlString = "ws://127.0.0.1:${endpoint.port}$authedPath") {
+            onConnected()
             coroutineScope {
                 val sender = outgoing?.let { flow ->
                     launch {
@@ -123,6 +161,61 @@ internal class AgentdClient(
                     sender?.cancel()
                 }
             }
+        }
+    }
+
+    /**
+     * Resilient sequenced WebSocket consumer that replays from `lastSeq + 1` on mid-turn disconnects
+     * and suppresses duplicate sequence numbers. Stops cleanly once [isDone] returns true.
+     */
+    suspend fun collectSequencedWebSocket(
+        endpoint: AgentdEndpoint,
+        pathBuilder: (since: Long) -> String,
+        isDone: () -> Boolean,
+        initialSince: Long = -1L,
+        onSeq: (Long) -> Unit = {},
+        onConnected: () -> Unit = {},
+        outgoing: Flow<String>? = null,
+        onText: suspend (String) -> Unit,
+    ) {
+        var lastSeq = -1L
+        var attempt = 0
+        var notifiedConnected = false
+        while (!isDone()) {
+            val since = if (attempt == 0) initialSince else if (lastSeq >= 0L) lastSeq + 1L else initialSince
+            var failure: Throwable? = null
+            try {
+                collectWebSocket(
+                    endpoint = endpoint,
+                    path = pathBuilder(since),
+                    outgoing = outgoing,
+                    onConnected = {
+                        if (!notifiedConnected) {
+                            notifiedConnected = true
+                            onConnected()
+                        }
+                    },
+                    onText = { frame ->
+                        val seq = if ("\"seq\"" in frame) runCatching { AgentdJson.parseObject(frame).long("seq") }.getOrNull() else null
+                        if (seq != null) {
+                            if (seq <= lastSeq) return@collectWebSocket
+                            lastSeq = seq
+                            onSeq(seq)
+                        }
+                        onText(frame)
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Throwable) {
+                failure = err
+            }
+            if (isDone()) return
+            if (attempt >= MAX_WS_RECONNECTS) {
+                throw failure ?: IOException("Stream closed before turn finished")
+            }
+            attempt++
+            delay(WS_RECONNECT_DELAY_MS * attempt)
         }
     }
 
@@ -144,12 +237,15 @@ internal class AgentdClient(
 
     companion object {
         private const val REQUEST_TIMEOUT_MS = 30_000L
+        private const val MAX_WS_RECONNECTS = 3
+        private const val WS_RECONNECT_DELAY_MS = 300L
 
         fun defaultHttpClient(): HttpClient = HttpClient(OkHttp) {
             expectSuccess = false
             install(HttpTimeout) {
                 connectTimeoutMillis = 10_000L
                 requestTimeoutMillis = REQUEST_TIMEOUT_MS
+                socketTimeoutMillis = REQUEST_TIMEOUT_MS
             }
             install(SSE)
             install(WebSockets)

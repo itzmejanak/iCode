@@ -168,9 +168,10 @@ type Manager struct {
 	evBytes    int
 	nextSeq    int64
 	subs       map[*subscriber]struct{}
-	pending    map[string]*PendingRequest // key → request
-	pendingIDs map[string]string          // gen:rawID → key
-	reqCounter int64
+	pending           map[string]*PendingRequest // key → request
+	pendingIDs        map[string]string          // gen:rawID → key
+	mcpSessionAllowed map[string]map[string]bool // threadId → serverName → allowed for session
+	reqCounter        int64
 	threads    map[string]time.Time // subscribed thread id → last activity
 	// attnFinal: each working thread's last answer so far, for the attention feed (attention.go)
 	attnFinal map[string]string
@@ -533,6 +534,7 @@ func (m *Manager) onExit(p *process) {
 			delete(m.pendingIDs, k)
 		}
 	}
+	m.mcpSessionAllowed = nil
 	m.threads = make(map[string]time.Time)
 	m.attnFinal = nil
 	m.evMu.Unlock()
@@ -754,6 +756,22 @@ func (m *Manager) onServerRequest(p *process, msg wireMessage, line []byte) {
 		return
 	}
 	tid := threadIDOf(msg.Params)
+	if msg.Method == "mcpServer/elicitation/request" && tid != "" {
+		var params map[string]interface{}
+		if json.Unmarshal(msg.Params, &params) == nil && !hasSchemaFields(params["requestedSchema"]) {
+			server := str(params, "serverName")
+			m.evMu.Lock()
+			allowed := server != "" && m.mcpSessionAllowed[tid][server]
+			m.evMu.Unlock()
+			if allowed {
+				_ = m.write(p, map[string]interface{}{
+					"id":     msg.ID,
+					"result": map[string]interface{}{"action": "accept", "content": nil, "_meta": nil},
+				})
+				return
+			}
+		}
+	}
 	m.evMu.Lock()
 	m.reqCounter++
 	key := fmt.Sprintf("r%d", m.reqCounter)

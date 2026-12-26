@@ -46,6 +46,7 @@ func TestProtectedEndpointsRequireBearerToken(t *testing.T) {
 		"/api/codex/status",
 		"/api/claude/status",
 		"/api/dsh/status",
+		"/api/agy/status",
 		"/api/attention",
 	}
 
@@ -120,5 +121,24 @@ func TestLoopbackValidation(t *testing.T) {
 		if isLoopbackBind(addr) {
 			t.Errorf("expected %q NOT to be loopback", addr)
 		}
+	}
+}
+
+func TestRegisteredAgentsTableCoversAllRoutes(t *testing.T) {
+	const token = "registered-agents-token"
+	d := newTestDaemon(t, token)
+	if len(d.agents) != 5 {
+		t.Fatalf("expected 5 registered agents, got %d", len(d.agents))
+	}
+	for _, a := range d.agents {
+		t.Run(a.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, a.apiPrefix+"status", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			d.handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%sstatus expected 200, got %d (%s)", a.apiPrefix, rec.Code, strings.TrimSpace(rec.Body.String()))
+			}
+		})
 	}
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,7 +55,17 @@ private fun GitUnavailableGate(
     GatePage {
         when (operation) {
             is GitOperationState.Running -> {
-                IcodeLiquidCard(progress = installWork?.fraction, modifier = Modifier.fillMaxWidth()) {
+                IcodeLiquidCard(
+                    progress = installWork?.fraction,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenDownloads,
+                    footer = onOpenDownloads?.let { open ->
+                        {
+                            Spacer(Modifier.weight(1f))
+                            IcodeTextButton("Open Downloads", open, compact = true)
+                        }
+                    },
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -62,7 +73,7 @@ private fun GitUnavailableGate(
                     ) {
                         IcodeSpinner(size = IcodeSizes.IconSm)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2), verticalAlignment = Alignment.CenterVertically) {
                                 Text(operation.label, style = IcodeType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 Text(
                                     installWork?.fraction?.let(::percentOf) ?: installWork?.counts ?: "…",
@@ -75,11 +86,6 @@ private fun GitUnavailableGate(
                                 style = IcodeType.MonoSmall,
                                 maxLines = 1,
                             )
-                        }
-                    }
-                    if (onOpenDownloads != null) {
-                        Row(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), horizontalArrangement = Arrangement.End) {
-                            IcodeTextButton("Open Downloads", onOpenDownloads)
                         }
                     }
                 }

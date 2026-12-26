@@ -1,21 +1,19 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.domain.AgentModeOption
 import dev.icode.mobile.domain.AgentModelOption
-import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AgentRunningCommand
-import dev.icode.mobile.domain.AssistantAttachment
-import dev.icode.mobile.domain.AssistantCall
-import dev.icode.mobile.domain.AssistantResult
+import dev.icode.mobile.domain.AgentSlashCommand
+import dev.icode.mobile.domain.AgentSlashKind
 import dev.icode.mobile.domain.CodingAgentKind
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
@@ -25,30 +23,60 @@ internal class OpenCodeDriver(private val client: AgentdClient) : AgentSessionDr
     override val kind: CodingAgentKind = CodingAgentKind.OpenCode
 
     override suspend fun listModels(endpoint: AgentdEndpoint, cwd: String): List<AgentModelOption> {
-        val raw = client.getJson(endpoint, "/api/opencode/x/model")
-        val data = raw.arr("data") ?: return emptyList()
-        return data.mapNotNull { el ->
-            val obj = el.asObj() ?: return@mapNotNull null
-            val provider = obj.str("providerID") ?: obj.str("provider").orEmpty()
-            val modelId = obj.str("modelID") ?: obj.str("id") ?: return@mapNotNull null
-            val fullId = if (provider.isNotBlank() && !modelId.contains('/')) "$provider/$modelId" else modelId
-            val variants = obj.arr("variants")?.mapNotNull { it.asObj()?.str("id") ?: (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
-            val caps = obj.obj("capabilities")
-            AgentModelOption(
-                id = fullId,
-                name = obj.str("name") ?: modelId,
-                provider = provider,
-                variants = variants,
-                images = caps?.bool("image") ?: caps?.bool("images") ?: true,
-                reasoning = caps?.bool("reasoning") == true || variants.isNotEmpty(),
-                contextWindow = obj.obj("limit")?.long("context") ?: obj.long("contextWindow"),
-            )
+        var data = client.getJson(endpoint, "/api/opencode/x/model").arr("data")
+        if (data.isNullOrEmpty()) {
+            delay(SKILL_RETRY_MS)
+            data = client.getJson(endpoint, "/api/opencode/x/model").arr("data")
         }
+        if (data.isNullOrEmpty()) return emptyList()
+        var providerArr = runCatching { client.getJson(endpoint, "/api/opencode/x/provider").arr("data") }.getOrNull()
+        if (providerArr.isNullOrEmpty()) {
+            delay(SKILL_RETRY_MS)
+            providerArr = runCatching { client.getJson(endpoint, "/api/opencode/x/provider").arr("data") }.getOrNull()
+        }
+        val providerNames = providerArr.orEmpty().mapNotNull { el ->
+            val obj = el.asObj() ?: return@mapNotNull null
+            val id = obj.str("id") ?: return@mapNotNull null
+            id to (obj.str("name") ?: id)
+        }.toMap()
+        val defaultId = runCatching {
+            client.getJson(endpoint, "/api/opencode/x/model/default").obj("data")?.let { d ->
+                val p = d.str("providerID") ?: return@let null
+                val m = d.str("id") ?: d.str("modelID") ?: return@let null
+                "$p/$m"
+            }
+        }.getOrNull()
+        return OpenCodeWire.parseModels(data, providerNames, defaultId)
+    }
+
+    override suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> {
+        var lastError: Throwable? = null
+        repeat(MODE_ATTEMPTS) { attempt ->
+            val result = runCatching { OpenCodeWire.parseModes(client.getJson(endpoint, "/api/opencode/x/agent").arr("data")) }
+            val parsed = result.getOrNull()
+            if (!parsed.isNullOrEmpty()) return parsed
+            lastError = result.exceptionOrNull()
+            if (attempt < MODE_ATTEMPTS - 1) delay(SKILL_RETRY_MS)
+        }
+        lastError?.let { throw it }
+        return emptyList()
+    }
+
+    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> {
+        val q = if (cwd.isNotBlank()) "?directory=${AgentdJson.encodeQuery(cwd)}" else ""
+        val commands = OpenCodeWire.parseCommands(runCatching { client.getJson(endpoint, "/api/opencode/x/command$q").arr("data") }.getOrNull())
+        val cmdNames = commands.map { it.name.lowercase() }.toSet()
+        var skills = OpenCodeWire.parseSkills(runCatching { client.getJson(endpoint, "/api/opencode/x/skill$q").arr("data") }.getOrNull(), cmdNames)
+        if (skills.isEmpty()) {
+            delay(SKILL_RETRY_MS)
+            skills = OpenCodeWire.parseSkills(runCatching { client.getJson(endpoint, "/api/opencode/x/skill$q").arr("data") }.getOrNull(), cmdNames)
+        }
+        return commands + skills
     }
 
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String {
-        if (!existingId.isNullOrBlank()) return existingId
-        val sessionId = UUID.randomUUID().toString()
+        if (!existingId.isNullOrBlank() && existingId.startsWith("ses_")) return existingId
+        val sessionId = OpenCodeWire.newId("ses", descending = true)
         val body = buildJsonObject {
             put("id", sessionId)
             put("location", buildJsonObject { put("directory", cwd) })
@@ -57,116 +85,61 @@ internal class OpenCodeDriver(private val client: AgentdClient) : AgentSessionDr
         return sessionId
     }
 
-    override suspend fun runTurn(
-        endpoint: AgentdEndpoint,
-        sessionId: String,
-        cwd: String,
-        prompt: String,
-        modelId: String?,
-        attachments: List<AssistantAttachment>,
-        listener: AgentTurnListener,
-    ) {
-        if (!modelId.isNullOrBlank()) {
-            modelRefJson(modelId)?.let { ref ->
+    override suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener) {
+        val sessionId = request.sessionId
+        if (!request.modelId.isNullOrBlank()) {
+            OpenCodeWire.modelRefJson(request.modelId, request.effort)?.let { ref ->
                 runCatching {
                     client.postJson(endpoint, "/api/opencode/x/session/$sessionId/model", buildJsonObject { put("model", ref) })
                 }
             }
         }
-        val textParts = LinkedHashMap<String, StringBuilder>()
-        val reasoningParts = LinkedHashMap<String, StringBuilder>()
-        val toolNames = HashMap<String, String>()
+        if (!request.mode.isNullOrBlank()) {
+            runCatching {
+                client.postJson(endpoint, "/api/opencode/x/session/$sessionId/agent", buildJsonObject { put("agent", request.mode) })
+            }
+        }
+        val autoApprove = AgentExecutionPolicy.openCodeAutoApprove(request.mode, request.permission)
+        val state = OpenCodeTurnState(sessionId, request.cwd, listener, request.toolLookup)
+        val sseReady = CompletableDeferred<Unit>()
         var done = false
-        var failedMessage: String? = null
 
         coroutineScope {
             val streamJob = launch {
-                client.collectSse(endpoint, "/api/opencode/x/event") { eventName, data ->
+                client.collectSse(
+                    endpoint = endpoint,
+                    path = "/api/opencode/x/event",
+                    onConnected = { sseReady.complete(Unit) },
+                ) { eventName, data ->
                     if (done) return@collectSse
                     val envelope = runCatching { AgentdJson.parseObject(data) }.getOrNull() ?: return@collectSse
                     val type = envelope.str("type") ?: eventName ?: return@collectSse
-                    val payload = envelope.obj("properties") ?: envelope.obj("data") ?: envelope
-                    val targetSession = payload.str("sessionID") ?: payload.str("session_id")
+                    val payload = envelope.obj("data") ?: envelope.obj("properties") ?: envelope
+                    val targetSession = payload.str("sessionID") ?: payload.obj("form")?.str("sessionID") ?: payload.str("session_id")
                     if (targetSession != null && targetSession != sessionId) return@collectSse
-
-                    when {
-                        type == "session.text.delta" -> {
-                            val key = (payload.long("ordinal") ?: 0L).toString()
-                            textParts.getOrPut(key) { StringBuilder() }.append(payload.str("delta").orEmpty())
-                            listener.onTextDelta(joinParts(textParts))
-                        }
-                        type == "session.text.ended" -> {
-                            val key = (payload.long("ordinal") ?: 0L).toString()
-                            payload.str("text")?.let { textParts[key] = StringBuilder(it) }
-                            listener.onTextDelta(joinParts(textParts))
-                        }
-                        type == "session.reasoning.delta" -> {
-                            val key = (payload.long("ordinal") ?: 0L).toString()
-                            reasoningParts.getOrPut(key) { StringBuilder() }.append(payload.str("delta").orEmpty())
-                            listener.onReasoningDelta(joinParts(reasoningParts))
-                        }
-                        type == "session.tool.input.started" || type == "session.tool.called" -> {
-                            val id = payload.str("id") ?: return@collectSse
-                            val name = payload.str("name") ?: toolNames[id] ?: "tool"
-                            toolNames[id] = name
-                            val input = payload.obj("input")?.toString().orEmpty()
-                            listener.onStep("Running $name")
-                            listener.onToolCall(externalToolCall(id = id, tool = name, arguments = input, summary = name))
-                        }
-                        type == "session.tool.success" -> {
-                            val id = payload.str("id") ?: return@collectSse
-                            val name = payload.str("name") ?: toolNames[id] ?: "tool"
-                            val out = contentText(payload.arr("content"))
-                            listener.onToolResult(AssistantResult(callId = id, tool = name, output = out, failed = false))
-                        }
-                        type == "session.tool.failed" -> {
-                            val id = payload.str("id") ?: return@collectSse
-                            val name = payload.str("name") ?: toolNames[id] ?: "tool"
-                            val out = payload.obj("error")?.str("message") ?: contentText(payload.arr("content"))
-                            listener.onToolResult(AssistantResult(callId = id, tool = name, output = out, failed = true))
-                        }
-                        type == "permission.asked" || type == "permission.updated" -> {
-                            val reqId = payload.str("id") ?: return@collectSse
-                            listener.onApprovalNeeded(
-                                AgentPendingAction(
-                                    id = reqId,
-                                    agent = kind,
-                                    chatId = sessionId,
-                                    kind = "approval",
-                                    title = payload.str("title") ?: "Permission needed",
-                                    detail = payload.str("description") ?: payload.str("pattern").orEmpty(),
-                                ),
-                            )
-                        }
-                        type == "session.execution.failed" -> {
-                            failedMessage = payload.obj("error")?.str("message") ?: "OpenCode turn failed"
-                            done = true
-                        }
-                        type == "session.execution.succeeded" || type == "session.execution.interrupted" || type == "session.idle" -> {
-                            done = true
+                    if (autoApprove && (type == "permission.asked" || type == "permission.updated")) {
+                        val reqId = payload.str("id")
+                        if (!reqId.isNullOrBlank()) {
+                            runCatching {
+                                client.postJson(
+                                    endpoint,
+                                    "/api/opencode/x/session/$sessionId/permission/$reqId/reply",
+                                    buildJsonObject { put("decision", "once") },
+                                )
+                            }
+                            return@collectSse
                         }
                     }
-                    if (done) throw TurnFinishedSignal()
+                    if (state.apply(type, payload)) {
+                        done = true
+                        throw TurnFinishedSignal()
+                    }
                 }
             }
 
             try {
-                val files = buildJsonArray {
-                    attachments.forEach { file ->
-                        val b64 = AgentAttachmentEncoder.readBase64Image(file) ?: return@forEach
-                        add(buildJsonObject {
-                            put("uri", "data:${file.mimeType};base64,$b64")
-                            put("name", file.name)
-                            put("source", buildJsonObject { put("type", "inline") })
-                        })
-                    }
-                }
-                val promptBody = buildJsonObject {
-                    put("id", UUID.randomUUID().toString())
-                    put("text", prompt.ifBlank { "See the attached file." })
-                    if (files.isNotEmpty()) put("files", files)
-                }
-                client.postJson(endpoint, "/api/opencode/x/session/$sessionId/prompt", promptBody)
+                withTimeoutOrNull(SSE_CONNECT_TIMEOUT_MS) { sseReady.await() }
+                dispatchTurn(endpoint, sessionId, request)
                 streamJob.join()
             } catch (_: TurnFinishedSignal) {
                 streamJob.cancel()
@@ -180,9 +153,21 @@ internal class OpenCodeDriver(private val client: AgentdClient) : AgentSessionDr
             }
         }
 
-        val err = failedMessage
-        if (err != null) listener.onError(err)
-        else listener.onComplete(joinParts(textParts), joinParts(reasoningParts))
+        val err = state.failedMessage
+        if (err != null) {
+            listener.onError(err)
+            return
+        }
+        if (!state.sawUsage) {
+            runCatching {
+                val data = client.getJson(endpoint, "/api/opencode/x/session/$sessionId/message?limit=5&order=desc").arr("data")
+                data?.firstNotNullOfOrNull { el ->
+                    val obj = el.asObj()
+                    OpenCodeWire.extractOpenCodeTokens(obj?.obj("tokens") ?: obj?.obj("usage") ?: obj?.obj("data")?.obj("tokens"))
+                }
+            }.getOrNull()?.let(listener::onUsage)
+        }
+        listener.onComplete(state.finalText(), state.finalReasoning())
     }
 
     override suspend fun abortTurn(endpoint: AgentdEndpoint, sessionId: String) {
@@ -191,31 +176,60 @@ internal class OpenCodeDriver(private val client: AgentdClient) : AgentSessionDr
 
     override suspend fun listRunningCommands(endpoint: AgentdEndpoint, sessionId: String): List<AgentRunningCommand> {
         val raw = runCatching { client.getJson(endpoint, "/api/opencode/commands?session_id=$sessionId") }.getOrNull() ?: return emptyList()
-        val list = raw.arr("commands") ?: return emptyList()
-        return list.mapNotNull { el ->
+        return raw.arr("commands").orEmpty().mapNotNull { el ->
             val obj = el.asObj() ?: return@mapNotNull null
             val id = obj.str("id") ?: return@mapNotNull null
             AgentRunningCommand(id = id, command = obj.str("command") ?: obj.str("title").orEmpty(), startedAt = obj.long("started_at") ?: 0L)
         }
     }
 
+    override suspend fun killCommand(endpoint: AgentdEndpoint, sessionId: String, commandId: String): Boolean =
+        runCatching {
+            client.deleteJson(endpoint, "/api/opencode/x/shell/$commandId")
+            true
+        }.getOrDefault(false)
+
     override suspend fun fetchToolDetail(endpoint: AgentdEndpoint, sessionId: String, callId: String): String? =
-        runCatching { client.getJson(endpoint, "/api/opencode/x/session/$sessionId/message?limit=40&order=desc").toString() }.getOrNull()
+        runCatching {
+            val res = client.getJson(endpoint, "/api/opencode/x/session/$sessionId/message?limit=40&order=desc")
+            res.arr("data")?.firstOrNull { callId in it.toString() }?.toString() ?: res.toString()
+        }.getOrNull()
 
-    private fun joinParts(parts: Map<String, StringBuilder>): String =
-        parts.values.joinToString("\n\n") { it.toString() }.trim()
-
-    private fun contentText(content: JsonArray?): String =
-        content?.mapNotNull { it.asObj()?.str("text") }?.joinToString("\n").orEmpty()
-
-    private fun modelRefJson(modelId: String): JsonObject? {
-        val slash = modelId.indexOf('/')
-        if (slash <= 0 || slash == modelId.lastIndex) return null
-        return buildJsonObject {
-            put("providerID", modelId.substring(0, slash))
-            put("modelID", modelId.substring(slash + 1))
+    private suspend fun dispatchTurn(endpoint: AgentdEndpoint, sessionId: String, request: TurnRequest) {
+        val files = buildJsonArray {
+            request.attachments.forEach { file ->
+                val b64 = AgentAttachmentEncoder.readBase64Image(file) ?: return@forEach
+                add(buildJsonObject {
+                    put("uri", "data:${file.mimeType};base64,$b64")
+                    put("name", file.name)
+                    put("source", buildJsonObject { put("type", "inline") })
+                })
+            }
+        }
+        val slash = request.slashCommand
+        if (slash?.kind == AgentSlashKind.Command) {
+            client.postJson(endpoint, "/api/opencode/x/session/$sessionId/command", buildJsonObject {
+                put("name", slash.name)
+                put("text", request.slashArgs)
+                if (files.isNotEmpty()) put("files", files)
+            })
+        } else {
+            client.postJson(endpoint, "/api/opencode/x/session/$sessionId/prompt", buildJsonObject {
+                put("id", OpenCodeWire.newId("msg", descending = false))
+                put("text", request.prompt.ifBlank { "See the attached file." })
+                if (files.isNotEmpty()) put("files", files)
+                if (slash?.kind == AgentSlashKind.Skill) {
+                    put("skills", buildJsonArray { add(buildJsonObject { put("id", slash.name) }) })
+                }
+            })
         }
     }
 
     private class TurnFinishedSignal : CancellationException("turn finished")
+
+    companion object {
+        private const val SSE_CONNECT_TIMEOUT_MS = 4_000L
+        private const val SKILL_RETRY_MS = 1_200L
+        private const val MODE_ATTEMPTS = 3
+    }
 }

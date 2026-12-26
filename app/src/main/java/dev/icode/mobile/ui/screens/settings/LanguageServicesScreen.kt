@@ -80,6 +80,7 @@ fun LanguageServicesScreen(actions: NavigationActions) {
 private fun LanguageServiceRow(service: LanguageService, acting: Boolean, onClick: () -> Unit) {
     IcodeListRow(
         card = true,
+        selected = service.status == LanguageServiceStatus.Running,
         onClick = onClick,
         leading = {
             IconBadge(

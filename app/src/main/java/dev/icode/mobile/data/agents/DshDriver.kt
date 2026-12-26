@@ -1,150 +1,214 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.domain.AgentModeOption
 import dev.icode.mobile.domain.AgentModelOption
 import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AgentRunningCommand
-import dev.icode.mobile.domain.AssistantAttachment
-import dev.icode.mobile.domain.AssistantCall
-import dev.icode.mobile.domain.AssistantResult
+import dev.icode.mobile.domain.AgentSlashCommand
+import dev.icode.mobile.domain.AgentSlashKind
 import dev.icode.mobile.domain.CodingAgentKind
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Native DeepSeek Harness (`dsh`) driver speaking JSON-RPC over `/api/dsh/rpc` and events over
- * `/api/dsh/ws`.
+ * Native DeepSeek Harness (`dsh`) driver speaking JSON-RPC over `/api/dsh/rpc` and
+ * `bridge_state` / `bridge_line` / `bridge_live` events over `/api/dsh/ws`.
  */
 internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver {
     override val kind: CodingAgentKind = CodingAgentKind.DeepSeekHarness
-    @Volatile private var lastSeq: Long = 0L
 
     override suspend fun listModels(endpoint: AgentdEndpoint, cwd: String): List<AgentModelOption> {
-        val res = client.getJson(endpoint, "/api/dsh/models")
+        val res = client.getJson(endpoint, "/api/dsh/models?start=1", timeoutMs = START_TIMEOUT_MS)
         val models = res.arr("models") ?: res.obj("models")?.arr("models") ?: return emptyList()
         return models.mapNotNull { el ->
             val obj = el.asObj() ?: return@mapNotNull null
-            val id = obj.str("id") ?: return@mapNotNull null
-            val efforts = obj.arr("efforts")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+            if (obj.str("error") != null) return@mapNotNull null
+            val rawId = obj.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val providerId = obj.str("provider")?.ifBlank { null } ?: DEFAULT_PROVIDER
+            val efforts = obj.arr("efforts")?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+            val images = obj.bool("images") == true ||
+                obj.arr("input")?.any { (it as? JsonPrimitive)?.content == "image" } == true
             AgentModelOption(
-                id = id,
-                name = obj.str("name") ?: id,
-                provider = obj.str("provider") ?: "deepseek",
+                id = "$providerId/$rawId",
+                name = obj.str("name")?.ifBlank { null } ?: rawId,
+                provider = obj.str("providerName")?.ifBlank { null } ?: providerId,
                 variants = efforts,
-                images = obj.bool("images") ?: false,
+                images = images,
                 reasoning = obj.bool("reasoning") == true || efforts.isNotEmpty(),
-                contextWindow = obj.long("context"),
+                contextWindow = obj.long("contextWindow") ?: obj.long("context"),
             )
         }
     }
+
+    override suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> = listOf(
+        AgentModeOption("build", "Build", "Edit files and run tools"),
+        AgentModeOption("plan", "Plan", "Plan and ask before editing"),
+    )
+
+    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> = listOf(
+        AgentSlashCommand("compact", "Summarize the chat so far", kind = AgentSlashKind.Command),
+        AgentSlashCommand("plan", "Plan and ask before editing", kind = AgentSlashKind.Command),
+        AgentSlashCommand("goal", "Set the chat's goal", argumentHint = "what to achieve", kind = AgentSlashKind.Command),
+    )
 
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String {
         val sessionId = existingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
         runCatching {
-            client.postJson(
-                endpoint,
-                "/api/dsh/rpc",
-                buildJsonObject {
-                    put("method", "session/working-directory/set")
-                    put("params", buildJsonObject {
-                        put("sessionId", sessionId)
-                        put("path", cwd)
-                    })
-                },
-            )
+            client.postJson(endpoint, "/api/dsh/rpc", buildJsonObject {
+                put("method", "session/working-directory/set")
+                put("params", buildJsonObject { put("sessionId", sessionId); put("path", cwd) })
+            }, timeoutMs = START_TIMEOUT_MS)
         }
         return sessionId
     }
 
-    override suspend fun runTurn(
-        endpoint: AgentdEndpoint,
-        sessionId: String,
-        cwd: String,
-        prompt: String,
-        modelId: String?,
-        attachments: List<AssistantAttachment>,
-        listener: AgentTurnListener,
-    ) {
-        if (!modelId.isNullOrBlank()) {
-            val slash = modelId.indexOf('/')
-            val provider = if (slash > 0) modelId.substring(0, slash) else "deepseek"
-            val model = if (slash > 0) modelId.substring(slash + 1) else modelId
-            runCatching {
-                client.postJson(
-                    endpoint,
-                    "/api/dsh/model",
-                    buildJsonObject {
-                        put("session_id", sessionId)
-                        put("provider", provider)
-                        put("model", model)
-                    },
-                )
+    private suspend fun resolveProviderAndModel(endpoint: AgentdEndpoint, cwd: String, modelId: String): Pair<String, String> {
+        val slash = modelId.indexOf('/')
+        if (slash > 0) return modelId.substring(0, slash) to modelId.substring(slash + 1)
+        val matched = runCatching { listModels(endpoint, cwd) }.getOrNull()?.firstOrNull { it.id.substringAfter('/') == modelId }
+        val idx = matched?.id?.indexOf('/') ?: -1
+        return if (matched != null && idx > 0) matched.id.substring(0, idx) to matched.id.substring(idx + 1)
+        else DEFAULT_PROVIDER to modelId
+    }
+
+    override suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener) {
+        val sessionId = request.sessionId
+        if (!request.modelId.isNullOrBlank()) {
+            val (provider, model) = resolveProviderAndModel(endpoint, request.cwd, request.modelId)
+            val modelRes = client.postJson(endpoint, "/api/dsh/model", buildJsonObject {
+                put("session_id", sessionId); put("provider", provider); put("model", model)
+                if (!request.effort.isNullOrBlank()) put("reasoning_effort", request.effort.lowercase())
+            }, timeoutMs = START_TIMEOUT_MS)
+            if (modelRes.bool("success") == false) {
+                listener.onError(modelRes.str("error") ?: "DeepSeek Harness could not select $provider/$model")
+                return
             }
         }
-        val text = StringBuilder()
-        val reasoning = StringBuilder()
+        val approvalMode = AgentExecutionPolicy.dshApprovalMode(request.mode, request.permission, request.slashCommand?.name)
+        runCatching { client.postJson(endpoint, "/api/dsh/approvals", buildJsonObject { put("session_id", sessionId); put("mode", approvalMode) }) }
+        val acc = AgentTurnAccumulator(request.cwd, listener, request.toolLookup)
+        val wsReady = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<String?>()
+        var turnStarted = false
+
+        fun handleLive(type: String?, item: JsonObject) {
+            when (type) {
+                "text" -> item.str("text")?.let(acc::appendText)
+                "reasoning" -> item.str("text")?.let(acc::appendReasoning)
+                "tool" -> item.str("name")?.takeIf { it.isNotBlank() }?.let { listener.onStep(AgentEventParser.humanToolStep(it, toolLookup = request.toolLookup)) }
+            }
+        }
+
+        fun handleEvent(type: String?, data: JsonObject, reqKey: String?) {
+            when (type) {
+                "step/start" -> acc.startStep()
+                "assistant/delta", "text/delta" -> acc.appendText(data.str("delta").orEmpty())
+                "reasoning/delta", "thinking/delta" -> acc.appendReasoning(data.str("delta").orEmpty())
+                "assistant/message" -> {
+                    val blocks = data.obj("message")?.arr("content")
+                    if (blocks != null) {
+                        val nextText = StringBuilder(); val nextReasoning = StringBuilder()
+                        blocks.forEach { el ->
+                            val b = el.asObj() ?: return@forEach
+                            when (b.str("type")) { "text" -> nextText.append(b.str("text").orEmpty()); "reasoning" -> nextReasoning.append(b.str("text").orEmpty()) }
+                        }
+                        acc.finalizeStep(nextText.toString(), nextReasoning.toString())
+                    } else data.str("text")?.takeIf { it.isNotBlank() }?.let { acc.finalizeStep(it, acc.currentReasoning()) }
+                    val usage = data.obj("usage") ?: data.obj("message")?.obj("usage")
+                    val tokens = usage?.long("inputTokens")?.takeIf { it > 0L } ?: usage?.long("totalTokens")?.takeIf { it > 0L }
+                    if (tokens != null) listener.onUsage(tokens)
+                }
+                "tool/call" -> {
+                    val id = data.str("callId") ?: data.str("toolCallId") ?: return
+                    val name = data.str("name") ?: data.str("toolName") ?: "tool"
+                    val args = data.obj("args") ?: data.obj("arguments") ?: data.str("arguments")?.let { runCatching { AgentdJson.parseObject(it) }.getOrNull() }
+                    acc.recordToolCall(id, name, args)
+                }
+                "tool/result" -> {
+                    val msg = data.obj("message")
+                    val id = data.str("callId") ?: data.str("toolCallId") ?: msg?.str("toolCallId") ?: msg?.obj("source")?.str("callId") ?: return
+                    val name = data.str("name") ?: data.str("toolName") ?: msg?.str("toolName") ?: acc.toolName(id) ?: "tool"
+                    val out = data.str("text") ?: data.str("content") ?: data.str("output")
+                        ?: msg?.arr("content")?.mapNotNull { it.asObj()?.str("text") }?.joinToString("\n")
+                        ?: msg?.str("content").orEmpty()
+                    val failed = data.bool("isError") == true || data.bool("is_error") == true || msg?.bool("isError") == true || data.obj("error") != null
+                    acc.recordToolResult(id, name, out, failed)
+                }
+                "approval/request" -> (reqKey ?: data.str("id"))?.let { reqId ->
+                    listener.onApprovalNeeded(AgentPendingAction(reqId, kind, sessionId, "approval", data.str("title") ?: "Approval needed", data.str("detail") ?: data.str("command").orEmpty()))
+                }
+                "approval/decided", "user-question.cancelled" -> (reqKey ?: data.str("id") ?: data.str("requestId"))?.let(listener::onApprovalResolved)
+                "turn/end" -> {
+                    val reason = data.obj("reason")
+                    val err = when (reason?.str("kind")) {
+                        "error" -> reason.obj("error")?.str("message") ?: reason.str("message") ?: "DeepSeek Harness error"
+                        "completed", "aborted" -> null
+                        else -> reason?.obj("error")?.str("message") ?: reason?.str("message") ?: data.str("error")
+                    }
+                    finished.complete(err?.takeIf { it.isNotBlank() })
+                }
+            }
+        }
 
         coroutineScope {
             val wsJob = launch {
                 try {
-                    client.collectWebSocket(
+                    client.collectSequencedWebSocket(
                         endpoint = endpoint,
-                        path = "/api/dsh/ws?since=$lastSeq",
+                        pathBuilder = { since -> "/api/dsh/ws?since=$since" },
+                        isDone = { finished.isCompleted },
+                        onSeq = request.onSeq,
+                        onConnected = { wsReady.complete(Unit) },
                         onText = { frame ->
-                            val msg = runCatching { AgentdJson.parseObject(frame) }.getOrNull() ?: return@collectWebSocket
-                            msg.long("seq")?.let { if (it > lastSeq) lastSeq = it }
-                            val data = msg.obj("event") ?: msg
-                            val sid = data.str("sessionId") ?: msg.str("session_id")
-                            if (sid != null && sid != sessionId) return@collectWebSocket
-
-                            when (data.str("type")) {
-                                "assistant/delta", "text/delta" -> {
-                                    text.append(data.str("delta").orEmpty())
-                                    listener.onTextDelta(text.toString())
+                            val msg = runCatching { AgentdJson.parseObject(frame) }.getOrNull() ?: return@collectSequencedWebSocket
+                            when (msg.str("type")) {
+                                "bridge_state" -> if (msg.str("event") == "exited" && turnStarted && !finished.isCompleted) {
+                                    finished.complete(msg.str("error")?.ifBlank { null } ?: "DeepSeek Harness stopped")
                                 }
-                                "reasoning/delta", "thinking/delta" -> {
-                                    reasoning.append(data.str("delta").orEmpty())
-                                    listener.onReasoningDelta(reasoning.toString())
+                                "bridge_live" -> msg.obj("data")?.obj("params")?.arr("items")?.forEach { el ->
+                                    val item = el.asObj() ?: return@forEach
+                                    if (item.str("sessionId") == sessionId) handleLive(item.str("type"), item)
                                 }
-                                "assistant/message" -> {
-                                    data.str("text")?.takeIf { it.isNotBlank() }?.let {
-                                        text.setLength(0)
-                                        text.append(it)
-                                        listener.onTextDelta(it)
+                                "bridge_line" -> {
+                                    val data = msg.obj("data") ?: return@collectSequencedWebSocket
+                                    val reqKey = msg.str("key")
+                                    val method = data.str("method")
+                                    val params = data.obj("params")
+                                    if (data.containsKey("id") && reqKey != null) {
+                                        if (params?.str("sessionId") == null || params.str("sessionId") == sessionId) {
+                                            val isQ = method == "user-question/ask"
+                                            if (isQ && params != null) {
+                                                AgentQuestionBridge.fromDsh(reqKey, sessionId, params)?.let { listener.onQuestionNeeded(it); return@collectSequencedWebSocket }
+                                            }
+                                            val q0 = params?.arr("questions")?.firstOrNull()?.asObj()
+                                            val title = if (isQ) (q0?.str("question") ?: q0?.str("header") ?: "Question") else (params?.str("title") ?: params?.str("toolName") ?: method ?: "Approval needed")
+                                            val detail = if (isQ) q0?.str("detail").orEmpty() else (params?.str("reason") ?: params?.obj("input")?.toString().orEmpty())
+                                            listener.onApprovalNeeded(AgentPendingAction(reqKey, kind, sessionId, if (isQ) "question" else "approval", title, detail))
+                                        }
+                                        return@collectSequencedWebSocket
+                                    }
+                                    when (method) {
+                                        "session.status" -> if (params?.str("sessionId") == sessionId && params.str("status") == "running") turnStarted = true
+                                        "session.event" -> if (params?.str("sessionId") == sessionId) {
+                                            val ev = params.obj("event") ?: return@collectSequencedWebSocket
+                                            handleEvent(ev.str("type"), ev.obj("data") ?: ev, reqKey)
+                                        }
                                     }
                                 }
-                                "tool/call" -> {
-                                    val id = data.str("toolCallId") ?: data.str("callId") ?: return@collectWebSocket
-                                    val name = data.str("toolName") ?: "tool"
-                                    listener.onStep("Running $name")
-                                    listener.onToolCall(externalToolCall(id, name, data.obj("args")?.toString().orEmpty(), name))
+                                else -> {
+                                    val data = msg.obj("event") ?: msg
+                                    val sid = data.str("sessionId") ?: msg.str("session_id")
+                                    if (sid == null || sid == sessionId) handleEvent(data.str("type"), data, msg.str("key"))
                                 }
-                                "tool/result" -> {
-                                    val id = data.str("toolCallId") ?: data.str("callId") ?: return@collectWebSocket
-                                    val name = data.str("toolName") ?: "tool"
-                                    val out = data.str("content") ?: data.str("text").orEmpty()
-                                    listener.onToolResult(AssistantResult(id, name, out, failed = data.bool("isError") == true))
-                                }
-                                "approval/request" -> {
-                                    val reqId = msg.str("key") ?: data.str("id") ?: return@collectWebSocket
-                                    listener.onApprovalNeeded(
-                                        AgentPendingAction(
-                                            id = reqId,
-                                            agent = kind,
-                                            chatId = sessionId,
-                                            kind = "approval",
-                                            title = data.str("title") ?: "Approval needed",
-                                            detail = data.str("detail") ?: data.str("command").orEmpty(),
-                                        ),
-                                    )
-                                }
-                                "turn/end" -> finished.complete(data.str("error")?.takeIf { it.isNotBlank() })
                             }
                         },
                     )
@@ -155,32 +219,38 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
                 }
             }
 
+            withTimeoutOrNull(WS_CONNECT_TIMEOUT_MS) { wsReady.await() }
+            val blocks = buildJsonArray {
+                request.attachments.forEach { file ->
+                    val b64 = AgentAttachmentEncoder.readBase64Image(file) ?: return@forEach
+                    add(buildJsonObject { put("type", "image"); put("mimeType", file.mimeType); put("data", b64) })
+                }
+                add(buildJsonObject { put("type", "text"); put("text", request.prompt.ifBlank { "See the attached file." }) })
+            }
+            val queryJob = launch {
+                val res = runCatching {
+                    client.postJson(endpoint, "/api/dsh/rpc", buildJsonObject {
+                        put("method", "session/query"); put("timeout_ms", TURN_TIMEOUT_MS)
+                        put("params", buildJsonObject { put("sessionId", sessionId); put("contentBlocks", blocks) })
+                    }, timeoutMs = TURN_TIMEOUT_MS)
+                }
+                res.onFailure { failed ->
+                    if (failed is CancellationException) throw failed
+                    if (!finished.isCompleted) finished.complete(failed.message ?: "DeepSeek Harness request failed")
+                }.onSuccess { body ->
+                    if (body.bool("success") == false && !finished.isCompleted) {
+                        finished.complete(body.str("error") ?: "DeepSeek Harness did not accept prompt")
+                    }
+                }
+            }
             try {
-                val blocks = buildJsonArray {
-                    add(buildJsonObject {
-                        put("type", "text")
-                        put("text", prompt.ifBlank { "See the attached file." })
-                    })
-                }
-                val res = client.postJson(
-                    endpoint,
-                    "/api/dsh/rpc",
-                    buildJsonObject {
-                        put("method", "session/query")
-                        put("params", buildJsonObject {
-                            put("sessionId", sessionId)
-                            put("contentBlocks", blocks)
-                        })
-                    },
-                )
-                if (res.bool("success") == false) {
-                    finished.complete(res.str("error") ?: "DeepSeek Harness did not accept prompt")
-                }
                 val err = finished.await()
+                queryJob.cancel()
                 wsJob.cancel()
                 if (err != null) listener.onError(err)
-                else listener.onComplete(text.toString(), reasoning.toString())
+                else listener.onComplete(acc.currentText(), acc.currentReasoning())
             } catch (cancelled: CancellationException) {
+                queryJob.cancel()
                 wsJob.cancel()
                 throw cancelled
             }
@@ -202,14 +272,13 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
 
     override suspend fun killCommand(endpoint: AgentdEndpoint, sessionId: String, commandId: String): Boolean =
         runCatching {
-            val res = client.postJson(
-                endpoint,
-                "/api/dsh/kill-job",
-                buildJsonObject {
-                    put("session_id", sessionId)
-                    put("job_id", commandId)
-                },
-            )
-            res.bool("success") == true
+            client.postJson(endpoint, "/api/dsh/kill-job", buildJsonObject { put("session_id", sessionId); put("job_id", commandId) }).bool("success") == true
         }.getOrDefault(false)
+
+    companion object {
+        private const val DEFAULT_PROVIDER = "deepseek-official"
+        private const val WS_CONNECT_TIMEOUT_MS = 4_000L
+        private const val START_TIMEOUT_MS = 180_000L
+        private const val TURN_TIMEOUT_MS = 600_000L
+    }
 }

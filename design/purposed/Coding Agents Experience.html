@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · Coding Agents Experience (Native iCode Design)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f5f4ef;
+    --page-ink: #1f1e1d;
+    --page-sub: #6b6a68;
+
+    /* Exact IcodePalette.Dark semantic tokens */
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --bg-deep: #050705;
+    --surface: #121712;
+    --surface-elevated: #1A211A;
+    --text-primary: #E9EFE7;
+    --text-soft: #C7D1C5;
+    --text-secondary: #8F9B8F;
+    --text-muted: #5D6A5E;
+    --green: #43D9A3;
+    --green-rgb: 67, 217, 163;
+    --blue: #6AA9FF;
+    --blue-rgb: 106, 169, 255;
+    --amber: #FFC24B;
+    --error: #FF5449;
+    --error-rgb: 255, 84, 73;
+    --hairline: rgba(233, 239, 231, 0.08);
+    --border-subtle: rgba(233, 239, 231, 0.14);
+    --outline: rgba(233, 239, 231, 0.22);
+    --scrim: rgba(0, 0, 0, 0.62);
+    --diff-add-bg: rgba(67, 217, 163, 0.11);
+    --diff-del-bg: rgba(255, 84, 73, 0.11);
+    --liquid-base: 0.09;
+    --liquid-edge: 0.19;
+    --liquid-crest: 0.36;
+  }
+
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --bg-deep: #000000;
+    --surface: #0A0C0A;
+    --surface-elevated: #141914;
+    --text-primary: #F2F6F0;
+    --text-soft: #CFD8CC;
+    --text-secondary: #98A597;
+    --text-muted: #667367;
+    --hairline: rgba(242, 246, 240, 0.09);
+    --border-subtle: rgba(242, 246, 240, 0.15);
+    --outline: rgba(242, 246, 240, 0.24);
+  }
+
+  [data-theme="light"] {
+    --bg: #F6F8F4;
+    --bg-deep: #ECEFE9;
+    --surface: #FFFFFF;
+    --surface-elevated: #EAEFE8;
+    --text-primary: #151E16;
+    --text-soft: #2D3B30;
+    --text-secondary: #536357;
+    --text-muted: #7A897D;
+    --green: #106B4B;
+    --green-rgb: 16, 107, 75;
+    --blue: #235B9B;
+    --blue-rgb: 35, 91, 155;
+    --amber: #8A5A00;
+    --error: #B42318;
+    --error-rgb: 180, 35, 24;
+    --on-accent: #FFFFFF;
+    --hairline: rgba(21, 30, 22, 0.09);
+    --border-subtle: rgba(21, 30, 22, 0.15);
+    --outline: rgba(21, 30, 22, 0.22);
+    --scrim: rgba(15, 22, 16, 0.42);
+    --diff-add-bg: rgba(16, 107, 75, 0.10);
+    --diff-del-bg: rgba(180, 35, 24, 0.09);
+    --liquid-base: 0.075;
+    --liquid-edge: 0.16;
+    --liquid-crest: 0.30;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 28px 32px 84px;
+  }
+  .wrap { max-width: 1440px; margin: 0 auto; }
+
+  /* ── Proposal Header & Controls ── */
+  .doc-head {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 16px; padding-bottom: 18px; margin-bottom: 18px;
+    border-bottom: 1px solid rgba(31, 30, 29, 0.12);
+  }
+  .doc-head h1 { font: 700 22px/1.2 "Chakra Petch", system-ui, sans-serif; letter-spacing: -0.01em; margin-bottom: 5px; }
+  .doc-head p { color: var(--page-sub); max-width: 760px; font-size: 13px; }
+  .doc-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .doc-badge {
+    font: 500 10.5px "IBM Plex Mono", monospace; padding: 2px 8px; border-radius: 4px;
+    background: rgba(31, 30, 29, 0.07); color: #3a3937;
+  }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill-group {
+    display: inline-flex; background: rgba(31, 30, 29, 0.07);
+    border-radius: 999px; padding: 3px; gap: 2px;
+  }
+  .pill-btn {
+    border: 0; background: transparent; color: var(--page-sub);
+    font: 600 11.5px system-ui, sans-serif; padding: 5px 11px;
+    border-radius: 999px; cursor: pointer;
+  }
+  .pill-btn.active { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .swatches { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 19px; height: 19px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .swatch.active { border-color: #1f1e1d; transform: scale(1.1); }
+
+  /* Interactive liquid playback bar */
+  .sim-bar {
+    background: #fff; border-radius: 10px; padding: 11px 16px;
+    border: 1px solid rgba(31, 30, 29, 0.08); margin-bottom: 26px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+  }
+  .sim-bar label { font: 600 12px "Chakra Petch", sans-serif; white-space: nowrap; }
+  .sim-bar input[type="range"] { flex: 1; min-width: 160px; accent-color: var(--accent); cursor: pointer; }
+  .sim-pct { font: 600 12px "IBM Plex Mono", monospace; min-width: 42px; text-align: right; }
+  .sim-btn {
+    border: 1px solid rgba(31, 30, 29, 0.16); background: #faf9f6; color: var(--page-ink);
+    font: 600 11.5px system-ui, sans-serif; padding: 5px 11px; border-radius: 4px; cursor: pointer;
+  }
+  .sim-btn.on { background: var(--accent); color: #000; border-color: var(--accent); }
+
+  /* ── 3-column Phone Grid ── */
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 28px 22px; align-items: start;
+  }
+  .frame-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .frame-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 4px; }
+  .frame-meta h2 { font: 700 14.5px "Chakra Petch", sans-serif; letter-spacing: 0.01em; }
+  .frame-meta span { font: 500 11px "IBM Plex Mono", monospace; color: var(--page-sub); }
+  .frame-note { font-size: 12px; color: var(--page-sub); padding: 0 4px; line-height: 1.4; }
+
+  /* ── Phone Shell ── */
+  .phone {
+    position: relative; width: 100%; max-width: 392px; height: 736px; margin: 0 auto;
+    border-radius: 34px; padding: 8px; background: #1c1d1c;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.18), inset 0 0 0 1px rgba(255,255,255,0.08);
+    overflow: hidden;
+  }
+  .screen {
+    position: relative; width: 100%; height: 100%; border-radius: 26px; overflow: hidden;
+    background: var(--bg); color: var(--text-primary);
+    display: flex; flex-direction: column;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .status-bar {
+    height: 26px; padding: 6px 18px 0; display: flex; justify-content: space-between; align-items: center;
+    font: 500 10.5px "IBM Plex Mono", monospace; color: var(--text-muted); flex-shrink: 0;
+  }
+
+  /* ── iCode Native TopBar ── */
+  .topbar {
+    min-height: 54px; padding: 6px 8px 6px 6px; display: flex; align-items: center; gap: 4px;
+    border-bottom: 1px solid var(--hairline); flex-shrink: 0; position: relative;
+  }
+  .icon-btn {
+    width: 36px; height: 36px; border: 0; background: transparent; color: var(--text-secondary);
+    border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 16px; flex-shrink: 0;
+  }
+  .icon-btn:hover { background: var(--surface-elevated); color: var(--text-primary); }
+  .icon-btn.accent { color: var(--accent); }
+  .topbar-titles { flex: 1; min-width: 0; padding: 0 4px; }
+  .topbar-title {
+    font: 700 17px/1.15 "Chakra Petch", sans-serif; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .topbar-sub {
+    font: 400 11px/1.25 "IBM Plex Mono", monospace; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;
+  }
+
+  /* Overflow Menu */
+  .overflow-menu {
+    position: absolute; top: 48px; right: 10px; min-width: 200px; z-index: 25;
+    background: var(--surface-elevated); border: 1px solid var(--border-subtle);
+    border-radius: 4px; padding: 4px 0; box-shadow: 0 12px 28px rgba(0,0,0,0.42);
+    display: none;
+  }
+  .overflow-menu.open { display: block; }
+  .menu-item {
+    width: 100%; border: 0; background: transparent; color: var(--text-primary);
+    font: 500 12.5px system-ui, sans-serif; padding: 10px 14px; text-align: left;
+    display: flex; align-items: center; gap: 10px; cursor: pointer;
+  }
+  .menu-item:hover { background: rgba(var(--accent-rgb), 0.12); }
+  .menu-item .m-hint { margin-left: auto; font: 400 10px "IBM Plex Mono", monospace; color: var(--text-muted); }
+
+  /* ── Page Column, Section, Hairline ListRow ── */
+  .page {
+    flex: 1; overflow-y: auto; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 18px;
+  }
+  .page::-webkit-scrollbar { width: 3px; }
+  .page::-webkit-scrollbar-thumb { background: var(--hairline); }
+  .page-behind { transition: opacity 150ms, filter 150ms; }
+  .page-behind.dim { opacity: 0.48; filter: blur(1px); }
+
+  .sec-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font: 600 10.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: 0.09em;
+    color: var(--text-muted); margin-bottom: 6px; padding: 0 2px;
+  }
+  .sec-list { display: flex; flex-direction: column; }
+  .hairline { height: 1px; background: var(--hairline); width: 100%; flex-shrink: 0; }
+
+  .list-row {
+    display: flex; align-items: center; gap: 12px; padding: 11px 2px;
+    background: transparent; border: 0; width: 100%; text-align: left;
+    color: inherit; cursor: pointer; border-radius: 4px;
+  }
+  .list-row:hover { background: rgba(255,255,255,0.025); }
+  [data-theme="light"] .list-row:hover { background: rgba(0,0,0,0.025); }
+  .icon-badge {
+    width: 34px; height: 34px; border-radius: 4px; background: var(--surface-elevated);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    border: 1px solid var(--hairline); color: var(--text-soft);
+  }
+  .row-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .row-title-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .row-title {
+    font: 600 13.5px/1.2 system-ui, sans-serif; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row-sub {
+    font: 400 11.5px/1.3 system-ui, sans-serif; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row-mono {
+    font: 400 10.5px/1.25 "IBM Plex Mono", monospace; color: var(--text-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row-trail { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+  .status-label {
+    font: 600 10px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: 0.05em;
+    padding: 2px 6px; border-radius: 4px; white-space: nowrap;
+  }
+  .status-green { color: var(--green); background: rgba(var(--green-rgb), 0.12); }
+  .status-accent { color: var(--accent); background: rgba(var(--accent-rgb), 0.14); }
+  .status-blue { color: var(--blue); background: rgba(var(--blue-rgb), 0.13); }
+  .status-error { color: var(--error); background: rgba(var(--error-rgb), 0.13); }
+  .status-muted { color: var(--text-muted); background: var(--surface-elevated); }
+
+  /* ── Buttons ── */
+  .btn-primary, .btn-secondary, .btn-danger, .btn-text {
+    font: 600 12px "Chakra Petch", system-ui, sans-serif; letter-spacing: 0.02em;
+    border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: opacity 120ms, background 120ms;
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); border: 0; padding: 9px 14px; }
+  .btn-secondary { background: var(--surface-elevated); color: var(--text-primary); border: 1px solid var(--border-subtle); padding: 8px 13px; }
+  .btn-danger { background: rgba(var(--error-rgb), 0.14); color: var(--error); border: 1px solid rgba(var(--error-rgb), 0.40); padding: 8px 13px; }
+  .btn-text { background: transparent; color: var(--accent); border: 0; padding: 4px 6px; font-size: 11.5px; }
+  .btn-text.muted { color: var(--text-secondary); }
+  .btn-text.error { color: var(--error); }
+  .btn-full { width: 100%; }
+  .btn-sm { padding: 5px 9px; font-size: 11px; }
+
+  /* ── Calm Glass Wash Liquid Progress Card (Exact IcodeLiquidCard) ── */
+  .liquid-card {
+    position: relative; overflow: hidden; border-radius: 4px;
+    background: var(--surface); border: 1px solid var(--hairline);
+    padding: 12px 13px; margin: 6px 0;
+  }
+  .liquid-card.tone-done { border-color: rgba(var(--green-rgb), 0.45); }
+  .liquid-card.tone-error { border-color: rgba(var(--error-rgb), 0.45); }
+  .liquid-card canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+  .liquid-inner { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; }
+  .liquid-row { display: flex; align-items: center; gap: 10px; }
+  .liquid-pct { font: 600 11.5px "IBM Plex Mono", monospace; color: var(--accent); white-space: nowrap; }
+  .liquid-card.tone-done .liquid-pct { color: var(--green); }
+  .liquid-card.tone-blue .liquid-pct { color: var(--blue); }
+  .liquid-card.tone-error .liquid-pct { color: var(--error); }
+  .liquid-actions { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+  .liquid-actions .sp { flex: 1; }
+
+  /* ── Edge-to-edge TerminalOutputBar (Exact iCode BackgroundDeep) ── */
+  .term-bar {
+    flex-shrink: 0; background: var(--bg-deep); border-top: 1px solid var(--hairline);
+    height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 8px;
+    cursor: pointer; width: 100%; border-left: 0; border-right: 0; border-bottom: 0;
+    font: 500 11px "IBM Plex Mono", monospace; color: var(--text-secondary);
+  }
+  .term-bar:hover { background: var(--surface); }
+  .term-bar .glyph { color: var(--accent); font-weight: 600; flex-shrink: 0; }
+  .term-bar.is-err .glyph { color: var(--error); }
+  .term-bar .line { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  .term-bar .cta { color: var(--accent); flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; }
+
+  /* ── Modal Sheet Overlay + TerminalOutputSheet + IcodeActionSheet ── */
+  .scrim {
+    position: absolute; inset: 0; background: var(--scrim); z-index: 30;
+    display: none; flex-direction: column; justify-content: flex-end;
+  }
+  .scrim.open { display: flex; }
+  .sheet {
+    background: var(--surface); border-top: 1px solid var(--border-subtle);
+    border-radius: 12px 12px 0 0; overflow: hidden; display: flex; flex-direction: column;
+    max-height: 78%;
+  }
+  .sheet.term { background: var(--bg-deep); }
+  .sheet-handle { width: 34px; height: 4px; border-radius: 999px; background: var(--outline); margin: 8px auto 4px; flex-shrink: 0; }
+  .sheet-head {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px 10px 16px;
+    border-bottom: 1px solid var(--hairline); flex-shrink: 0;
+  }
+  .sheet-titles { flex: 1; min-width: 0; }
+  .sheet-title { font: 700 14.5px "Chakra Petch", sans-serif; color: var(--text-primary); }
+  .sheet-title.mono { font: 600 11.5px "IBM Plex Mono", monospace; }
+  .sheet-sub { font: 400 11px "IBM Plex Mono", monospace; color: var(--text-muted); margin-top: 1px; }
+  .sheet-body { padding: 12px 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .sheet-foot { padding: 10px 16px 16px; border-top: 1px solid var(--hairline); display: flex; gap: 8px; flex-shrink: 0; }
+  .term-log {
+    padding: 12px 14px 18px; font: 400 10.8px/1.62 "IBM Plex Mono", monospace;
+    color: var(--text-secondary); overflow-y: auto; max-height: 300px;
+  }
+  .term-log .ok { color: var(--green); }
+  .term-log .cmd { color: var(--text-primary); }
+  .term-log .acc { color: var(--accent); }
+
+  /* ── Segmented IcodeTabStrip ── */
+  .tabs {
+    display: flex; border-bottom: 1px solid var(--hairline); flex-shrink: 0; margin: 0 -16px; padding: 0 16px;
+  }
+  .tab {
+    flex: 1; border: 0; background: transparent; color: var(--text-muted);
+    font: 600 12px "Chakra Petch", sans-serif; padding: 9px 4px; cursor: pointer;
+    border-bottom: 2px solid transparent; letter-spacing: 0.02em;
+  }
+  .tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+
+  /* ── Chips ── */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    border: 1px solid var(--border-subtle); background: var(--surface-elevated);
+    color: var(--text-secondary); font: 500 11px "IBM Plex Mono", monospace;
+    padding: 4px 9px; border-radius: 4px; cursor: pointer;
+  }
+  .chip.active {
+    border-color: var(--accent); color: var(--accent);
+    background: rgba(var(--accent-rgb), 0.12);
+  }
+  .chip.green { border-color: rgba(var(--green-rgb), 0.45); color: var(--green); background: rgba(var(--green-rgb), 0.10); }
+
+  /* ── Chat Elements ── */
+  .msg-user {
+    align-self: flex-end; max-width: 86%; background: var(--surface-elevated);
+    border: 1px solid var(--hairline); border-radius: 4px; padding: 9px 11px;
+    font: 400 12.5px/1.45 system-ui, sans-serif; color: var(--text-primary);
+  }
+  .msg-reply {
+    font: 400 12.5px/1.5 system-ui, sans-serif; color: var(--text-soft);
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .step-group {
+    border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline);
+    padding: 7px 0; display: flex; flex-direction: column; gap: 5px;
+  }
+  .step-head {
+    display: flex; align-items: center; gap: 7px; cursor: pointer;
+    font: 500 11.5px "IBM Plex Mono", monospace; color: var(--text-secondary);
+  }
+  .step-item {
+    display: flex; align-items: center; gap: 8px; padding: 3px 0 3px 16px;
+    font: 400 10.8px "IBM Plex Mono", monospace; color: var(--text-muted);
+  }
+  .step-item .file { color: var(--text-soft); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .diff-add { color: var(--green); }
+  .diff-del { color: var(--error); }
+
+  /* Running Command Stop Pill */
+  .cmd-pill {
+    display: flex; align-items: center; gap: 8px; padding: 6px 9px;
+    background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 4px;
+    font: 500 10.8px "IBM Plex Mono", monospace; color: var(--text-primary);
+  }
+  .cmd-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.3s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .cmd-pill .cmd-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Native IcodeDiff */
+  .diff-box {
+    background: var(--bg-deep); border: 1px solid var(--hairline); border-radius: 4px; overflow: hidden;
+    font: 400 10.5px/1.55 "IBM Plex Mono", monospace;
+  }
+  .diff-head {
+    display: flex; align-items: center; justify-content: space-between; padding: 5px 9px;
+    background: var(--surface); border-bottom: 1px solid var(--hairline); color: var(--text-secondary);
+  }
+  .diff-line { padding: 0 9px; white-space: pre; overflow-x: auto; }
+  .diff-line.add { background: var(--diff-add-bg); color: var(--green); }
+  .diff-line.del { background: var(--diff-del-bg); color: var(--error); }
+  .diff-line.ctx { color: var(--text-muted); }
+
+  /* Durable Queue Card */
+  .queue-card {
+    background: var(--surface); border: 1px solid var(--border-subtle); border-left: 2px solid var(--accent);
+    border-radius: 4px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .queue-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .queue-txt { font: 400 12px system-ui, sans-serif; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Composer + Slash Popup */
+  .composer-area {
+    flex-shrink: 0; padding: 8px 12px 12px; border-top: 1px solid var(--hairline);
+    background: var(--bg); position: relative;
+  }
+  .slash-pop {
+    position: absolute; left: 12px; right: 12px; bottom: 100%; margin-bottom: 4px;
+    background: var(--surface-elevated); border: 1px solid var(--border-subtle); border-radius: 4px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4); overflow: hidden; display: none; z-index: 10;
+  }
+  .slash-pop.open { display: block; }
+  .slash-row {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    padding: 8px 11px; border-bottom: 1px solid var(--hairline); cursor: pointer;
+    font: 500 11.5px "IBM Plex Mono", monospace; color: var(--accent);
+  }
+  .slash-row:last-child { border-bottom: 0; }
+  .slash-row span { color: var(--text-muted); font-size: 10.5px; }
+  .composer-box {
+    display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px;
+    background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 4px;
+  }
+  .composer-box input {
+    flex: 1; border: 0; background: transparent; color: var(--text-primary);
+    font: 400 12.5px system-ui, sans-serif; outline: none; min-width: 0;
+  }
+  .composer-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+
+  /* Frame 6: Floating Panel over mock phone app */
+  .mock-app-bg {
+    flex: 1; background: linear-gradient(160deg, #161b20 0%, #0e1214 100%);
+    padding: 20px 18px; display: flex; flex-direction: column; justify-content: flex-start; gap: 14px;
+    position: relative;
+  }
+  [data-theme="light"] .mock-app-bg { background: linear-gradient(160deg, #e5ebe4 0%, #d9e0d7 100%); }
+  .mock-app-card {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 14px; color: var(--text-muted); font: 400 11.5px system-ui, sans-serif;
+  }
+  [data-theme="light"] .mock-app-card { background: rgba(255,255,255,0.65); border-color: rgba(0,0,0,0.08); }
+  .float-panel {
+    position: absolute; left: 12px; right: 12px; bottom: 18px;
+    background: var(--bg); border: 1px solid var(--border-subtle); border-radius: 12px;
+    box-shadow: 0 20px 44px rgba(0,0,0,0.52); overflow: hidden; display: flex; flex-direction: column;
+  }
+  .float-head {
+    padding: 9px 12px; border-bottom: 1px solid var(--hairline);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .float-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .float-foot {
+    padding: 8px 10px 10px; border-top: 1px solid var(--hairline);
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  /* Toggle row inside Frame 2 / Frame 5 */
+  .frame-toggle {
+    display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--hairline);
+    background: var(--bg-deep); flex-shrink: 0;
+  }
+  .frame-toggle button {
+    flex: 1; border: 0; background: transparent; color: var(--text-muted);
+    font: 600 11px "IBM Plex Mono", monospace; padding: 5px 6px; border-radius: 4px; cursor: pointer;
+  }
+  .frame-toggle button.active { background: var(--surface-elevated); color: var(--text-primary); }
+
+  /* Form field */
+  .field {
+    background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 4px;
+    padding: 8px 10px; font: 400 11.5px "IBM Plex Mono", monospace; color: var(--text-primary);
+    width: 100%;
+  }
+  .field::placeholder { color: var(--text-muted); }
+
+  /* Timeline checkpoint row */
+  .cp-row { display: flex; gap: 10px; padding: 9px 0; align-items: flex-start; }
+  .cp-rail { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 4px; width: 12px; flex-shrink: 0; }
+  .cp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--outline); }
+  .cp-dot.latest { background: var(--accent); }
+  .cp-stem { width: 1px; height: 34px; background: var(--hairline); }
+
+  /* SVG brand marks */
+  .mark { width: 18px; height: 18px; display: block; }
+  .mark-sm { width: 14px; height: 14px; display: block; }
+  .hidden { display: none !important; }
+  .row-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Header & Controls -->
+  <header class="doc-head">
+    <div>
+      <h1>Coding Agents · Native iCode Design</h1>
+      <p>
+        Redesigned to match iCode’s Onboarding, Liquid Progress Cards, and Settings surfaces exactly —
+        zero duplicate status cards, zero internal plumbing jargon, flat hairline <code>IcodeListRow</code> sections,
+        Calm Glass Wash <code>IcodeLiquidCard</code> progress, and edge-to-edge <code>TerminalOutputBar</code> → <code>TerminalOutputSheet</code>.
+      </p>
+      <div class="doc-badges">
+        <span class="doc-badge">No duplicate status card</span>
+        <span class="doc-badge">No 127.0.0.1 / PRoot jargon</span>
+        <span class="doc-badge">IcodeLiquidCard (Calm Glass Wash)</span>
+        <span class="doc-badge">TerminalOutputSheet (BackgroundDeep)</span>
+        <span class="doc-badge">IcodeSection + IcodeListRow</span>
+        <span class="doc-badge">4dp technical radius</span>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="pill-group" id="themeGroup" role="group" aria-label="Theme">
+        <button class="pill-btn active" data-theme="dark">Dark</button>
+        <button class="pill-btn" data-theme="amoled">AMOLED</button>
+        <button class="pill-btn" data-theme="light">Light</button>
+      </div>
+      <div class="swatches" id="accentGroup" aria-label="Accent">
+        <button class="swatch active" style="background:#FF6B2C" data-accent="#FF6B2C" data-rgb="255, 107, 44" title="iCode Orange"></button>
+        <button class="swatch" style="background:#43D9A3" data-accent="#43D9A3" data-rgb="67, 217, 163" title="Emerald"></button>
+        <button class="swatch" style="background:#6AA9FF" data-accent="#6AA9FF" data-rgb="106, 169, 255" title="Blue"></button>
+        <button class="swatch" style="background:#FFC24B" data-accent="#FFC24B" data-rgb="255, 194, 75" title="Amber"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Liquid Progress Simulation -->
+  <div class="sim-bar">
+    <label for="simRange">Live Install Liquid Fill</label>
+    <input type="range" id="simRange" min="0" max="100" value="64">
+    <span class="sim-pct" id="simPct">64%</span>
+    <button class="sim-btn on" id="simPlay">Pause</button>
+    <button class="sim-btn" id="simIndet">Indeterminate Sweep</button>
+  </div>
+
+  <!-- 6 Interactive Phone Frames -->
+  <main class="grid">
+    <!-- ═══ FRAME 1: Coding Agents Settings ═══ -->
+    <section class="frame-wrap">
+      <div class="frame-meta">
+        <h2>1 · Coding Agents Settings</h2>
+        <span>CodingAgentsScreen</span>
+      </div>
+      <div class="phone">
+        <div class="screen">
+          <div class="status-bar"><span>18:42</span><span>5G · 88%</span></div>
+          <div class="topbar">
+            <button class="icon-btn" title="Back" aria-label="Back">←</button>
+            <div class="topbar-titles">
+              <div class="topbar-title">Coding Agents</div>
+              <div class="topbar-sub">2 installed · 1 updating</div>
+            </div>
+            <button class="icon-btn" id="f1Refresh" title="Check for updates" aria-label="Refresh">↻</button>
+            <button class="icon-btn" id="f1More" title="More actions" aria-label="More">⋮</button>
+            <div class="overflow-menu" id="f1Overflow">
+              <button class="menu-item" data-ov="check">↻ Check for updates</button>
+              <button class="menu-item" data-ov="sync">⇄ Sync iCode providers<span class="m-hint">3</span></button>
+              <button class="menu-item" data-ov="restart">⟲ Restart agent service</button>
+            </div>
+          </div>
+
+          <div class="page page-behind" id="f1Page">
+            <div>
+              <div class="sec-head"><span>Agents</span><span>4 available</span></div>
+              <div class="sec-list">
+                <div class="hairline"></div>
+                <!-- OpenCode (Installed, Active) -->
+                <button class="list-row" data-agent="opencode">
+                  <div class="icon-badge">
+                    <svg class="mark" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M9 9h6v6H9z" fill="var(--accent)"/></svg>
+                  </div>
+                  <div class="row-body">
+                    <div class="row-title-line">
+                      <span class="row-title">OpenCode</span>
+                      <span class="status-label status-green">Active</span>
+                    </div>
+                    <div class="row-sub">200+ providers · Ready to answer</div>
+                    <div class="row-mono">v2.4.1 · iCode tools connected</div>
+                  </div>
+                  <div class="row-trail"><span class="btn-text muted">›</span></div>
+                </button>
+                <div class="hairline"></div>
+
+                <!-- Codex (Updating inline via Calm Glass Wash IcodeLiquidCard) -->
+                <div class="liquid-card" data-liquid="codex">
+                  <canvas></canvas>
+                  <div class="liquid-inner">
+                    <div class="liquid-row">
+                      <div class="icon-badge">
+                        <svg class="mark" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 10l2.5 2-2.5 2M13.5 14H16" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/></svg>
+                      </div>
+                      <div class="row-body">
+                        <div class="row-title-line">
+                          <span class="row-title">Codex</span>
+                          <span class="status-label status-accent" id="codexStateTag">Updating</span>
+                        </div>
+                        <div class="row-sub" id="codexPhase">Downloading release binary…</div>
+                      </div>
+                      <span class="liquid-pct" data-pct-label>64%</span>
+                    </div>
+                    <div class="liquid-actions">
+                      <button class="btn-text" data-open-term>$_ Output</button>
+                      <span class="sp"></span>
+                      <button class="btn-text muted" id="codexHideBtn">Downloads</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="hairline"></div>
+
+                <!-- Claude Code (Installed, Needs Sign-In) -->
+                <button class="list-row" data-agent="claude">
+                  <div class="icon-badge">
+                    <svg class="mark" viewBox="0 0 24 24" fill="none"><path d="M12 3l2.1 6.4L20 12l-5.9 2.6L12 21l-2.1-6.4L4 12l5.9-2.6L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                  </div>
+                  <div class="row-body">
+                    <div class="row-title-line">
+                      <span class="row-title">Claude Code</span>
+                      <span class="status-label status-muted">Sign in</span>
+                    </div>
+                    <div class="row-sub">Anthropic CLI with rewind</div>
+                    <div class="row-mono">v1.8.4 · Tap to connect account</div>
+                  </div>
+                  <div class="row-trail"><span class="btn-text muted">›</span></div>
+                </button>
+                <div class="hairline"></div>
+
+                <!-- DeepSeek Harness (Not Installed) -->
+                <button class="list-row" data-agent="dsh">
+                  <div class="icon-badge">
+                    <svg class="mark" viewBox="0 0 24 24" fill="none"><path d="M6 16l4-8 4 5 4-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="7" r="1.8" fill="currentColor"/></svg>
+                  </div>
+                  <div class="row-body">
+                    <div class="row-title-line">
+                      <span class="row-title">DeepSeek Harness</span>
+                    </div>
+                    <div class="row-sub">DeepSeek coding agent</div>
+                    <div class="row-mono">Not installed</div>
+                  </div>
+                  <div class="row-trail"><span class="btn-secondary btn-sm">Install</span></div>
+                </button>
+                <div class="hairline"></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="sec-head"><span>iCode Integration</span></div>
+              <div class="sec-list">
+                <div class="hairline"></div>
+                <button class="list-row" id="f1SyncProviders">
+                  <div class="row-body">
+                    <div class="row-title">Use iCode providers</div>
+                    <div class="row-sub">Share your configured API providers with installed agents</div>
+                  </div>
+                  <div class="row-trail"><span class="status-label status-green">3 synced</span></div>
+                </button>
+                <div class="hairline"></div>
+                <div class="list-row" style="cursor:default">
+                  <div class="row-body">
+                    <div class="row-title">iCode tools access</div>
+                    <div class="row-sub">Editor, LSP, Terminal, Phone Control &amp; Rules</div>
+                  </div>
+                  <div class="row-trail"><span class="status-label status-green">On</span></div>
+                </div>
+                <div class="hairline"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sticky edge-to-edge TerminalOutputBar -->
+          <button class="term-bar" id="f1TermBar">
+            <span class="glyph">$_</span>
+            <span class="line" id="f1TermLine">Extracting codex-aarch64-unknown-linux-musl.tar.gz…</span>
+            <span class="cta">Output ▲</span>
+          </button>
+
+          <!-- TerminalOutputSheet -->
+          <div class="scrim" id="f1TermScrim">
+            <div class="sheet term">
+              <div class="sheet-handle"></div>
+              <div class="sheet-head">
+                <span style="font:600 12px 'IBM Plex Mono',monospace;color:var(--accent)">$_</span>
+                <div class="sheet-titles">
+                  <div class="sheet-title mono">Updating Codex</div>
+                  <div class="sheet-sub">Agent Installer · Live output</div>
+                </div>
+                <button class="icon-btn accent" title="Open in Terminal">⌘</button>
+                <button class="icon-btn" data-close="f1TermScrim" title="Close">✕</button>
+              </div>
+              <div class="term-log">
+                <div class="cmd">$ codex update</div>
+                <div>Fetching latest release metadata…</div>
+                <div>Downloading codex-aarch64-unknown-linux-musl.tar.gz</div>
+                <div class="acc">Progress: <span data-pct-label>64%</span> · 14.2 MB / 22.1 MB</div>
+                <div class="ok">✓ SHA-256 verification queued</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- IcodeActionSheet for selected Agent -->
+          <div class="scrim" id="f1AgentScrim">
+            <div class="sheet">
+              <div class="sheet-handle"></div>
+              <div class="sheet-head">
+                <div class="sheet-titles">
+                  <div class="sheet-title" id="asTitle">OpenCode</div>
+                  <div class="sheet-sub" id="asSub">v2.4.1 · Ready to answer</div>
+                </div>
+                <button class="icon-btn" data-close="f1AgentScrim">✕</button>
+              </div>
+              <div class="sheet-body" id="asActions">
+                <button class="list-row"><div class="row-body"><div class="row-title">Use in Assistant</div><div class="row-sub">Switch active chat engine to this agent</div></div><span class="btn-text muted">›</span></button>
+                <div class="hairline"></div>
+                <button class="list-row"><div class="row-body"><div class="row-title">Sign in &amp; providers</div><div class="row-sub">Manage account login or sync iCode providers</div></div><span class="btn-text muted">›</span></button>
+                <div class="hairline"></div>
+                <button class="list-row"><div class="row-body"><div class="row-title">Restart</div><div class="row-sub">Reload config and connected tools</div></div><span class="btn-text muted">›</span></button>
+                <div class="hairline"></div>
+                <button class="list-row" id="asOpenRemove"><div class="row-body"><div class="row-title" style="color:var(--error)">Remove…</div><div class="row-sub">Choose whether to keep sign-in &amp; settings</div></div><span class="btn-text error">›</span></button>
+              </div>
+              <div class="sheet-body hidden" id="asRemove">
+                <div class="row-sub" style="line-height:1.5;color:var(--text-soft)">Remove <strong id="rmName">OpenCode</strong> from this device?</div>
+                <button class="btn-secondary btn-full" data-close="f1AgentScrim">Remove binary, keep sign-in &amp; settings</button>
+                <button class="btn-danger btn-full" data-close="f1AgentScrim">Remove everything</button>
+                <button class="btn-text muted btn-full" id="asRemoveBack">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="frame-note">Interactive: tap <strong>⋮</strong> overflow, tap any agent row for <code>IcodeActionSheet</code> → <code>Remove…</code>, or tap <strong>$_ Output</strong> bar for <code>TerminalOutputSheet</code>.</p>
+    </section>
+
+    <!-- ═══ FRAME 2: Sign-In / Providers & Unified Downloads ═══ -->
+    <section class="frame-wrap">
+      <div class="frame-meta">
+        <h2>2 · Setup &amp; Unified Downloads</h2>
+        <span>Sign-In Sheet · DownloadsScreen</span>
+      </div>
+      <div class="phone">
+        <div class="screen">
+          <div class="status-bar"><span>18:42</span><span>5G · 88%</span></div>
+          <div class="frame-toggle" id="f2Toggle">
+            <button class="active" data-view="signin">Sign-In &amp; Providers</button>
+            <button data-view="downloads">Downloads</button>
+          </div>
+
+          <!-- View A: Sign-In & Providers -->
+          <div class="screen" style="border-radius:0;flex:1" id="f2SignIn">
+            <div class="topbar">
+              <button class="icon-btn">←</button>
+              <div class="topbar-titles">
+                <div class="topbar-title">Claude Code</div>
+                <div class="topbar-sub">Account &amp; providers</div>
+              </div>
+            </div>
+            <div class="page">
+              <div>
+                <div class="sec-head"><span>Sign in</span></div>
+                <div class="sec-list">
+                  <div class="hairline"></div>
+                  <div class="list-row" style="cursor:default">
+                    <div class="row-body">
+                      <div class="row-title">Anthropic account</div>
+                      <div class="row-sub">Opens browser sign-in, then paste your code</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:8px;padding-bottom:12px">
+                    <div style="display:flex;gap:8px">
+                      <button class="btn-primary" style="flex:1">Sign in with Claude</button>
+                      <button class="btn-secondary">Console</button>
+                    </div>
+                    <input class="field" placeholder="Paste authorization code…" />
+                  </div>
+                  <div class="hairline"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="sec-head"><span>iCode Providers</span><span>One tap</span></div>
+                <div class="sec-list">
+                  <div class="hairline"></div>
+                  <div class="list-row" style="cursor:default">
+                    <div class="row-body">
+                      <div class="row-title">Share configured providers</div>
+                      <div class="row-sub">OpenRouter, Anthropic, OpenAI-compatible</div>
+                    </div>
+                    <button class="btn-secondary btn-sm">Sync</button>
+                  </div>
+                  <div class="hairline"></div>
+                  <div class="list-row" style="cursor:default">
+                    <div class="row-body">
+                      <div class="row-title">Custom API key</div>
+                      <div class="row-sub">Encrypted in Android Keystore, never logged</div>
+                    </div>
+                    <span class="btn-text">Add</span>
+                  </div>
+                  <div class="hairline"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="sec-head"><span>Connected iCode Tools</span></div>
+                <div class="sec-list">
+                  <div class="hairline"></div>
+                  <div class="list-row" style="cursor:default">
+                    <div class="row-body">
+                      <div class="row-title">IDE &amp; Language Servers</div>
+                      <div class="row-sub">Diagnostics, definitions, references, rename</div>
+                    </div>
+                    <span class="status-label status-green">Ready</span>
+                  </div>
+                  <div class="hairline"></div>
+                  <div class="list-row" style="cursor:default">
+                    <div class="row-body">
+                      <div class="row-title">Phone Control &amp; Rules</div>
+                      <div class="row-sub">Respects your Assistant Rules &amp; approvals</div>
+                    </div>
+                    <span class="status-label status-green">Ready</span>
+                  </div>
+                  <div class="hairline"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- View B: Unified DownloadsScreen -->
+          <div class="screen hidden" style="border-radius:0;flex:1" id="f2Downloads">
+            <div class="topbar">
+              <button class="icon-btn">←</button>
+              <div class="topbar-titles">
+                <div class="topbar-title">Downloads</div>
+                <div class="topbar-sub">2 active · 1 ready</div>
+              </div>
+            </div>
+            <div class="page">
+              <div>
+                <div class="sec-head"><span>Active (2)</span></div>
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <div class="liquid-card" data-liquid="dl-codex">
+                    <canvas></canvas>
+                    <div class="liquid-inner">
+                      <div class="liquid-row">
+                        <div class="icon-badge">
+                          <svg class="mark" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 10l2.5 2-2.5 2M13.5 14H16" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/></svg>
+                        </div>
+                        <div class="row-body">
+                          <div class="row-title">Updating Codex</div>
+                          <div class="row-mono">Downloading release binary</div>
+                        </div>
+                        <span class="liquid-pct" data-pct-label>64%</span>
+                      </div>
+                      <div class="liquid-actions">
+                        <button class="btn-text">$_ Output</button>
+                        <button class="btn-text muted">Open</button>
+                        <span class="sp"></span>
+                        <button class="btn-text muted">Cancel</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="liquid-card tone-blue" data-liquid="dl-apk" data-fixed="0.41">
+                    <canvas></canvas>
+                    <div class="liquid-inner">
+                      <div class="liquid-row">
+                        <div class="icon-badge" style="color:var(--blue)">↓</div>
+                        <div class="row-body">
+                          <div class="row-title">iCode 0.10.0 Update</div>
+                          <div class="row-mono">12.4 MB / 30.1 MB · SHA-256</div>
+                        </div>
+                        <span class="liquid-pct">41%</span>
+                      </div>
+                      <div class="liquid-actions">
+                        <span class="sp"></span>
+                        <button class="btn-text muted">Cancel</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="sec-head"><span>Ready (1)</span></div>
+                <div class="liquid-card tone-done" data-liquid="dl-done" data-fixed="1">
+                  <canvas></canvas>
+                  <div class="liquid-inner">
+                    <div class="liquid-row">
+                      <div class="icon-badge" style="color:var(--green)">✓</div>
+                      <div class="row-body">
+                        <div class="row-title">OpenCode v2.4.1</div>
+                        <div class="row-mono">Installed · Ready to use</div>
+                      </div>
+                      <span class="liquid-pct">Ready</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="frame-note">Every agent download integrates natively into <strong>Downloads</strong> and runs under the foreground service so Android never kills it in the background.</p>
+    </section>
+
+    <!-- ═══ FRAME 3: Unified Models | Agents Switcher ═══ -->
+    <section class="frame-wrap">
+      <div class="frame-meta">
+        <h2>3 · Models | Agents Switcher</h2>
+        <span>IcodeBottomSheet</span>
+      </div>
+      <div class="phone">
+        <div class="screen">
+          <div class="status-bar"><span>18:43</span><span>5G · 88%</span></div>
+          <div class="topbar">
+            <button class="icon-btn">←</button>
+            <div class="topbar-titles">
+              <div class="topbar-title">Assistant</div>
+              <div class="topbar-sub">iCode workspace</div>
+            </div>
+          </div>
+          <div class="page page-behind dim">
+            <div class="msg-user">Refactor the session store to persist across restarts.</div>
+            <div class="msg-reply">I’ll inspect <code>AgentSessionLedger</code> and update the coordinator…</div>
+          </div>
+
+          <!-- Always-open Bottom Sheet -->
+          <div class="scrim open">
+            <div class="sheet" style="max-height:84%">
+              <div class="sheet-handle"></div>
+              <div class="sheet-head">
+                <div class="sheet-titles">
+                  <div class="sheet-title">Choose Answerer</div>
+                  <div class="sheet-sub">Built-in models or installed coding agents</div>
+                </div>
+                <button class="icon-btn">✕</button>
+              </div>
+              <div class="sheet-body" style="padding-top:0">
+                <div class="tabs" id="f3Tabs">
+                  <button class="tab" data-tab="models">Models</button>
+                  <button class="tab active" data-tab="agents">Agents</button>
+                </div>
+
+                <!-- Agents Tab -->
+                <div id="f3Agents" style="display:flex;flex-direction:column;gap:12px;padding-top:10px">
+                  <div class="sec-list">
+                    <button class="list-row">
+                      <div class="icon-badge" style="border-color:rgba(var(--accent-rgb),0.5)">
+                        <svg class="mark" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M9 9h6v6H9z" fill="var(--accent)"/></svg>
+                      </div>
+                      <div class="row-body">
+                        <div class="row-title">OpenCode</div>
+                        <div class="row-mono">anthropic/claude-sonnet-4 · v2.4.1</div>
+                      </div>
+                      <span class="status-label status-accent">Selected</span>
+                    </button>
+                    <div class="hairline"></div>
+                    <button class="list-row">
+                      <div class="icon-badge">
+                        <svg class="mark" viewBox="0 0 24 24" fill="none"><path d="M12 3l2.1 6.4L20 12l-5.9 2.6L12 21l-2.1-6.4L4 12l5.9-2.6L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                      </div>
+                      <div class="row-body">
+                        <div class="row-title">Claude Code</div>
+                        <div class="row-mono">Sign in required</div>
+                      </div>
+                      <span class="btn-text">Set up</span>
+                    </button>
+                    <div class="hairline"></div>
+                    <button class="list-row">
+                      <div class="icon-badge">
+                        <svg class="mark" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 10l2.5 2-2.5 2M13.5 14H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                      </div>
+                      <div class="row-body">
+                        <div class="row-title">Codex</div>
+                        <div class="row-mono">Updating · <span data-pct-label>64%</span></div>
+                      </div>
+                      <span class="status-label status-muted">Busy</span>
+                    </button>
+                    <div class="hairline"></div>
+                  </div>
+
+                  <div>
+                    <div class="sec-head"><span>Native Mode</span></div>
+                    <div class="chips" id="f3Mode">
+                      <button class="chip active">Build</button>
+                      <button class="chip">Plan</button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="sec-head"><span>Reasoning Effort</span></div>
+                    <div class="chips" id="f3Effort">
+                      <button class="chip">Low</button>
+                      <button class="chip active">Medium</button>
+                      <button class="chip">High</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Built-in Models Tab -->
+                <div id="f3Models" class="hidden" style="display:flex;flex-direction:column;gap:8px;padding-top:10px">
+                  <button class="list-row">
+                    <div class="row-body">
+                      <div class="row-title">Claude Sonnet 4</div>
+                      <div class="row-mono">OpenRouter · 200k · Images + Tools</div>
+                    </div>
+                  </button>
+                  <div class="hairline"></div>
+                  <button class="list-row">
+                    <div class="row-body">
+                      <div class="row-title">GPT-4.1</div>
+                      <div class="row-mono">OpenAI · 1M · Images + Tools</div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+              <div class="sheet-foot">
+                <button class="btn-secondary btn-full">Manage Agents</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="frame-note">Uses iCode’s existing <code>IcodeBottomSheet</code> + <code>IcodeTabStrip</code>. Switch effortlessly between built-in models and native coding agents with mode &amp; effort chips.</p>
+    </section>
+
+    <!-- ═══ FRAME 4: Assistant Chat (Steps, Stop Command, Diff, Queue, Slash) ═══ -->
+    <section class="frame-wrap">
+      <div class="frame-meta">
+        <h2>4 · Assistant Chat</h2>
+        <span>Agent Turn · Diff · Queue · /</span>
+      </div>
+      <div class="phone">
+        <div class="screen">
+          <div class="status-bar"><span>18:44</span><span>5G · 88%</span></div>
+          <div class="topbar">
+            <button class="icon-btn">←</button>
+            <div class="topbar-titles">
+              <div class="topbar-title">OpenCode</div>
+              <div class="topbar-sub">Build · claude-sonnet-4</div>
+            </div>
+            <button class="icon-btn" title="Rewind workspace">↺</button>
+            <button class="icon-btn" title="New chat">+</button>
+          </div>
+
+          <div class="page" style="gap:12px;padding-bottom:10px">
+            <div class="msg-user">Add persistent session recovery and run unit tests.</div>
+
+            <!-- Collapsible hairline StepGroup -->
+            <div class="step-group">
+              <div class="step-head" id="f4StepToggle">
+                <span style="color:var(--green)">✓</span>
+                <span style="flex:1">Read 2 files, edited 1 file</span>
+                <span class="diff-add">+42</span><span class="diff-del">-6</span>
+                <span id="f4StepChev">▾</span>
+              </div>
+              <div id="f4StepList" style="display:flex;flex-direction:column;gap:2px">
+                <div class="step-item"><span>Read</span><span class="file">data/agents/AgentSessionLedger.kt</span><span style="color:var(--green)">✓</span></div>
+                <div class="step-item"><span>Edit</span><span class="file">data/agents/CodingAgentsCoordinator.kt</span><span><span class="diff-add">+42</span> <span class="diff-del">-6</span></span></div>
+              </div>
+            </div>
+
+            <!-- Native IcodeDiff Preview -->
+            <div class="diff-box">
+              <div class="diff-head">
+                <span>CodingAgentsCoordinator.kt</span>
+                <span><span class="diff-add">+42</span> <span class="diff-del">-6</span></span>
+              </div>
+              <div class="diff-line ctx">  fun restore() {</div>
+              <div class="diff-line del">-     remoteSessions.clear()</div>
+              <div class="diff-line add">+     ledger.loadSessions().forEach { (k, v) -&gt;</div>
+              <div class="diff-line add">+         remoteSessions[k] = v.remoteSessionId</div>
+              <div class="diff-line add">+     }</div>
+              <div class="diff-line ctx">  }</div>
+            </div>
+
+            <!-- Running Command Stop Pill -->
+            <div class="cmd-pill">
+              <span class="dot"></span>
+              <span class="cmd-txt">./gradlew :app:testDebugUnitTest</span>
+              <button class="btn-danger btn-sm">Stop</button>
+            </div>
+
+            <div class="msg-reply">
+              Persisted session IDs and stream cursors atomically. Waiting on unit tests to finish before reporting.
+            </div>
+
+            <!-- Durable Mid-turn Queue Card -->
+            <div class="queue-card" id="f4Queue">
+              <div class="queue-row">
+                <span class="status-label status-accent">Queued · 1</span>
+                <div style="display:flex;gap:4px">
+                  <button class="btn-text">Send now</button>
+                  <button class="btn-text muted" id="f4QueueDismiss">✕</button>
+                </div>
+              </div>
+              <div class="queue-txt">Also check BackgroundWorkRules for CLI installs.</div>
+            </div>
+          </div>
+
+          <div class="composer-area">
+            <div class="slash-pop" id="f4Slash">
+              <div class="slash-row">/review<span>Review pending git changes</span></div>
+              <div class="slash-row">/test<span>Run project test suite</span></div>
+              <div class="slash-row">/compact<span>Summarize context history</span></div>
+            </div>
+            <div class="composer-meta">
+              <span class="chip active" style="padding:2px 7px;font-size:10px">OpenCode ▾</span>
+              <span class="chip" style="padding:2px 7px;font-size:10px">Build</span>
+              <span class="chip" style="padding:2px 7px;font-size:10px">Medium</span>
+            </div>
+            <div class="composer-box">
+              <button class="icon-btn" style="width:28px;height:28px;font-size:14px">+</button>
+              <input id="f4Input" value="/" placeholder="Type / for commands or ask…" />
+              <button class="btn-primary btn-sm">Send</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="frame-note">Type <code>/</code> in the composer to preview slash commands, tap the step group to collapse, or dismiss/steer queued messages while a turn is running.</p>
+    </section>
+
+    <!-- ═══ FRAME 5: Approval Sheet & Workspace Rewind ═══ -->
+    <section class="frame-wrap">
+      <div class="frame-meta">
+        <h2>5 · Approvals &amp; Rewind</h2>
+        <span>IcodeBottomSheet</span>
+      </div>
+      <div class="phone">
+        <div class="screen">
+          <div class="status-bar"><span>18:45</span><span>5G · 88%</span></div>
+          <div class="frame-toggle" id="f5Toggle">
+            <button class="active" data-view="approval">Approval Sheet</button>
+            <button data-view="rewind">Rewind Timeline</button>
+          </div>
+
+          <!-- Background chat dim -->
+          <div class="page page-behind dim" style="flex:1">
+            <div class="msg-user">Update gradle dependencies and run check.</div>
+            <div class="msg-reply">Waiting for your approval to run the command…</div>
+          </div>
+
+          <!-- Approval Sheet -->
+          <div class="scrim open" id="f5Approval">
+            <div class="sheet">
+              <div class="sheet-handle"></div>
+              <div class="sheet-head">
+                <div class="sheet-titles">
+                  <div class="sheet-title">Allow command?</div>
+                  <div class="sheet-sub">OpenCode · Requested for this workspace</div>
+                </div>
+                <span class="status-label status-accent">Command</span>
+              </div>
+              <div class="sheet-body">
+                <div class="diff-box">
+                  <div class="diff-line cmd" style="padding:10px;color:var(--text-primary)">./gradlew :app:testDebugUnitTest --offline</div>
+                </div>
+                <div class="row-sub" style="line-height:1.45">Runs local unit tests inside your workspace directory without network access.</div>
+              </div>
+              <div class="sheet-foot" style="flex-direction:column;gap:8px">
+                <div style="display:flex;gap:8px;width:100%">
+                  <button class="btn-secondary" style="flex:1">Deny</button>
+                  <button class="btn-primary" style="flex:1">Allow once</button>
+                </div>
+                <button class="btn-text muted btn-full">Allow similar commands in this chat</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rewind Checkpoints Sheet -->
+          <div class="scrim hidden" id="f5Rewind">
+            <div class="sheet" style="max-height:76%">
+              <div class="sheet-handle"></div>
+              <div class="sheet-head">
+                <div class="sheet-titles">
+                  <div class="sheet-title">Workspace Rewind</div>
+                  <div class="sheet-sub">Automatic snapshots taken before every turn</div>
+                </div>
+                <button class="icon-btn">✕</button>
+              </div>
+              <div class="sheet-body" style="gap:0">
+                <div class="cp-row">
+                  <div class="cp-rail"><span class="cp-dot latest"></span><span class="cp-stem"></span></div>
+                  <div class="row-body">
+                    <div class="row-title">Add persistent session recovery</div>
+                    <div class="row-mono">2 min ago · 3 files changed</div>
+                  </div>
+                  <button class="btn-secondary btn-sm">Restore</button>
+                </div>
+                <div class="cp-row">
+                  <div class="cp-rail"><span class="cp-dot"></span><span class="cp-stem"></span></div>
+                  <div class="row-body">
+                    <div class="row-title">Wire loopback MCP tool bridge</div>
+                    <div class="row-mono">14 min ago · 2 files changed</div>
+                  </div>
+                  <button class="btn-secondary btn-sm">Restore</button>
+                </div>
+                <div class="cp-row">
+                  <div class="cp-rail"><span class="cp-dot"></span></div>
+                  <div class="row-body">
+                    <div class="row-title">Promote Ktor CIO dependencies</div>
+                    <div class="row-mono">29 min ago · 1 file changed</div>
+                  </div>
+                  <button class="btn-secondary btn-sm">Restore</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="frame-note">Every approval from any agent routes through one unified sheet matching iCode’s existing Rules, and every turn records an automatic workspace checkpoint.</p>
+    </section>
+
+    <!-- ═══ FRAME 6: Floating Panel Parity ═══ -->
+    <section class="frame-wrap">
+      <div class="frame-meta">
+        <h2>6 · Floating Panel Parity</h2>
+        <span>External Agent + Phone Control</span>
+      </div>
+      <div class="phone">
+        <div class="screen">
+          <div class="status-bar"><span>18:46</span><span>5G · 88%</span></div>
+          <div class="mock-app-bg">
+            <div class="mock-app-card" style="font-weight:600;color:var(--text-primary)">Android Settings · Connected devices</div>
+            <div class="mock-app-card">Pair new device · Bluetooth · NFC</div>
+            <div class="mock-app-card">Connection preferences · Quick Share</div>
+
+            <!-- Floating Panel over another app -->
+            <div class="float-panel">
+              <div class="float-head">
+                <svg class="mark-sm" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="2" stroke="var(--text-primary)" stroke-width="2"/><path d="M9 9h6v6H9z" fill="var(--accent)"/></svg>
+                <span style="font:700 13px 'Chakra Petch',sans-serif;color:var(--text-primary)">OpenCode</span>
+                <span class="status-label status-green" style="margin-left:auto">Phone tool</span>
+                <button class="icon-btn" style="width:28px;height:28px">↗</button>
+              </div>
+              <div class="float-body">
+                <div class="msg-user" style="font-size:11.5px;padding:7px 9px">Enable Wi-Fi debugging and copy the pairing port.</div>
+                <div class="cmd-pill" style="font-size:10.2px">
+                  <span class="dot"></span>
+                  <span class="cmd-txt">icode.phone_tap("Developer options")</span>
+                  <button class="btn-text error" style="padding:0 4px">Stop</button>
+                </div>
+                <div class="msg-reply" style="font-size:11.8px">
+                  Reading the screen to locate Wireless debugging…
+                </div>
+                <div class="row-inline" style="background:var(--surface);border:1px solid var(--border-subtle);border-radius:4px;padding:7px 9px">
+                  <span style="font:500 10.5px 'IBM Plex Mono',monospace;color:var(--text-secondary)">Allow tap on Settings?</span>
+                  <div style="display:flex;gap:5px">
+                    <button class="btn-secondary btn-sm">Deny</button>
+                    <button class="btn-primary btn-sm">Allow</button>
+                  </div>
+                </div>
+              </div>
+              <div class="float-foot">
+                <input class="field" style="padding:6px 8px;font-size:11px" placeholder="Queue follow-up…" />
+                <button class="btn-primary btn-sm">Send</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="frame-note">External agents automatically receive iCode’s Phone Control, LSP, and Rules tools via the authenticated local bridge — identical capabilities from the floating panel.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  // Theme & accent controls
+  const root = document.documentElement;
+  document.querySelectorAll('#themeGroup .pill-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#themeGroup .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (btn.dataset.theme === 'dark') root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', btn.dataset.theme);
+    });
+  });
+  document.querySelectorAll('#accentGroup .swatch').forEach(sw => {
+    sw.addEventListener('click', () => {
+      document.querySelectorAll('#accentGroup .swatch').forEach(s => s.classList.remove('active'));
+      sw.classList.add('active');
+      root.style.setProperty('--accent', sw.dataset.accent);
+      root.style.setProperty('--accent-rgb', sw.dataset.rgb);
+    });
+  });
+
+  // Calm Glass Wash Canvas Renderer (mirrors IcodeLiquidCard.kt)
+  let progress = 0.64;
+  let playing = true;
+  let indet = false;
+  let phase = 0;
+  let sweep = 0.5;
+  const range = document.getElementById('simRange');
+  const simPct = document.getElementById('simPct');
+  const simPlay = document.getElementById('simPlay');
+  const simIndet = document.getElementById('simIndet');
+  const codexPhase = document.getElementById('codexPhase');
+  const codexTag = document.getElementById('codexStateTag');
+  const f1TermLine = document.getElementById('f1TermLine');
+
+  function syncLabels() {
+    const pctText = indet ? '…' : `${Math.round(progress * 100)}%`;
+    simPct.textContent = pctText;
+    range.value = Math.round(progress * 100);
+    document.querySelectorAll('[data-pct-label]').forEach(el => el.textContent = pctText);
+    if (indet) {
+      codexPhase.textContent = 'Checking release checksum…';
+      codexTag.textContent = 'Working';
+      f1TermLine.textContent = 'Verifying package signature…';
+    } else if (progress >= 0.995) {
+      codexPhase.textContent = 'Installed · Ready to use';
+      codexTag.textContent = 'Done';
+      codexTag.className = 'status-label status-green';
+      f1TermLine.textContent = '✓ Codex updated and ready.';
+    } else {
+      codexTag.textContent = 'Updating';
+      codexTag.className = 'status-label status-accent';
+      codexPhase.textContent = progress < 0.72 ? 'Downloading release binary…' : 'Extracting binary…';
+      f1TermLine.textContent = progress < 0.72 ? `Downloading codex-aarch64.tar.gz (${pctText})` : 'Extracting codex-aarch64-unknown-linux-musl.tar.gz…';
+    }
+  }
+
+  range.addEventListener('input', () => {
+    indet = false;
+    simIndet.classList.remove('on');
+    progress = Number(range.value) / 100;
+    syncLabels();
+  });
+  simPlay.addEventListener('click', () => {
+    playing = !playing;
+    simPlay.textContent = playing ? 'Pause' : 'Play';
+    simPlay.classList.toggle('on', playing);
+  });
+  simIndet.addEventListener('click', () => {
+    indet = !indet;
+    simIndet.classList.toggle('on', indet);
+    syncLabels();
+  });
+
+  function drawCard(card) {
+    const canvas = card.querySelector('canvas');
+    if (!canvas) return;
+    const rect = card.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    const cs = getComputedStyle(root);
+    const baseA = parseFloat(cs.getPropertyValue('--liquid-base')) || 0.09;
+    const edgeA = parseFloat(cs.getPropertyValue('--liquid-edge')) || 0.19;
+    const crestA = parseFloat(cs.getPropertyValue('--liquid-crest')) || 0.36;
+    const isDone = card.classList.contains('tone-done');
+    const isBlue = card.classList.contains('tone-blue');
+    const rgb = isDone ? cs.getPropertyValue('--green-rgb').trim()
+      : isBlue ? cs.getPropertyValue('--blue-rgb').trim()
+      : cs.getPropertyValue('--accent-rgb').trim();
+
+    const fixed = card.dataset.fixed !== undefined ? parseFloat(card.dataset.fixed) : null;
+    const w = rect.width, h = rect.height;
+
+    if (fixed === null && indet) {
+      const bandW = w * 0.44;
+      const cx = sweep * w;
+      const g = ctx.createLinearGradient(cx - bandW / 2, 0, cx + bandW / 2, 0);
+      g.addColorStop(0, `rgba(${rgb}, 0)`);
+      g.addColorStop(0.5, `rgba(${rgb}, ${edgeA})`);
+      g.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      return;
+    }
+
+    const f = Math.max(0, Math.min(1, fixed !== null ? fixed : progress));
+    if (f <= 0.002) return;
+    const xEdge = w * f;
+    const damp = Math.min(1, f * 7) * Math.min(1, (1 - f) * 7);
+    const amp = 2.6 * damp;
+    const freq = 0.042;
+    const step = Math.max(3, h / 24);
+
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let y = 0; y <= h; y += step) {
+      const x = Math.max(0, Math.min(w, xEdge + Math.sin(y * freq + phase) * amp));
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(Math.max(0, Math.min(w, xEdge + Math.sin(h * freq + phase) * amp)), h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, 0, Math.max(1, xEdge + amp + 4), 0);
+    g.addColorStop(0, `rgba(${rgb}, ${baseA})`);
+    g.addColorStop(0.84, `rgba(${rgb}, ${edgeA * 0.92})`);
+    g.addColorStop(1, `rgba(${rgb}, ${edgeA})`);
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    if (damp > 0.02) {
+      ctx.beginPath();
+      for (let y = 0; y <= h; y += step) {
+        const x = Math.max(0, Math.min(w, xEdge + Math.sin(y * freq + phase) * amp));
+        if (y === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(${rgb}, ${crestA})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
+  let last = performance.now();
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    phase = (phase + dt * 1.85) % (Math.PI * 2);
+    sweep = (sweep + dt * 0.72) % 1.5;
+    if (sweep > 1.25) sweep = -0.25;
+    if (playing && !indet) {
+      progress += dt * 0.09;
+      if (progress > 1) progress = 0.06;
+      syncLabels();
+    }
+    document.querySelectorAll('.liquid-card').forEach(drawCard);
+    requestAnimationFrame(tick);
+  }
+  syncLabels();
+  requestAnimationFrame(tick);
+
+  // Frame 1 interactions: Overflow, TerminalOutputSheet, Agent ActionSheet -> RemoveSheet
+  const f1Overflow = document.getElementById('f1Overflow');
+  document.getElementById('f1More').addEventListener('click', (e) => {
+    e.stopPropagation();
+    f1Overflow.classList.toggle('open');
+  });
+  document.addEventListener('click', () => f1Overflow.classList.remove('open'));
+  f1Overflow.querySelectorAll('.menu-item').forEach(item => {
+    item.addEventListener('click', () => f1Overflow.classList.remove('open'));
+  });
+
+  const f1TermScrim = document.getElementById('f1TermScrim');
+  document.getElementById('f1TermBar').addEventListener('click', () => f1TermScrim.classList.add('open'));
+  document.querySelectorAll('[data-open-term]').forEach(b => b.addEventListener('click', () => f1TermScrim.classList.add('open')));
+
+  const f1AgentScrim = document.getElementById('f1AgentScrim');
+  const asActions = document.getElementById('asActions');
+  const asRemove = document.getElementById('asRemove');
+  const agentsMeta = {
+    opencode: ['OpenCode', 'v2.4.1 · Ready to answer'],
+    claude: ['Claude Code', 'v1.8.4 · Sign in required'],
+    dsh: ['DeepSeek Harness', 'Not installed'],
+  };
+  document.querySelectorAll('[data-agent]').forEach(row => {
+    row.addEventListener('click', () => {
+      const [name, sub] = agentsMeta[row.dataset.agent] || ['Agent', ''];
+      document.getElementById('asTitle').textContent = name;
+      document.getElementById('asSub').textContent = sub;
+      document.getElementById('rmName').textContent = name;
+      asActions.classList.remove('hidden');
+      asRemove.classList.add('hidden');
+      f1AgentScrim.classList.add('open');
+    });
+  });
+  document.getElementById('asOpenRemove').addEventListener('click', () => {
+    asActions.classList.add('hidden');
+    asRemove.classList.remove('hidden');
+  });
+  document.getElementById('asRemoveBack').addEventListener('click', () => {
+    asRemove.classList.add('hidden');
+    asActions.classList.remove('hidden');
+  });
+
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.remove('open'));
+  });
+  document.querySelectorAll('.scrim').forEach(sc => {
+    sc.addEventListener('click', (e) => {
+      if (e.target === sc && (sc.id === 'f1TermScrim' || sc.id === 'f1AgentScrim')) sc.classList.remove('open');
+    });
+  });
+
+  // Frame 2 toggle
+  document.querySelectorAll('#f2Toggle button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#f2Toggle button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const dl = btn.dataset.view === 'downloads';
+      document.getElementById('f2SignIn').classList.toggle('hidden', dl);
+      document.getElementById('f2Downloads').classList.toggle('hidden', !dl);
+    });
+  });
+
+  // Frame 3 tabs + chips
+  document.querySelectorAll('#f3Tabs .tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#f3Tabs .tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const isModels = tab.dataset.tab === 'models';
+      document.getElementById('f3Agents').classList.toggle('hidden', isModels);
+      document.getElementById('f3Models').classList.toggle('hidden', !isModels);
+    });
+  });
+  ['f3Mode', 'f3Effort'].forEach(id => {
+    const group = document.getElementById(id);
+    group.querySelectorAll('.chip').forEach(c => {
+      c.addEventListener('click', () => {
+        group.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active');
+      });
+    });
+  });
+
+  // Frame 4 step group, slash popup, queue dismiss
+  const f4StepList = document.getElementById('f4StepList');
+  const f4StepChev = document.getElementById('f4StepChev');
+  document.getElementById('f4StepToggle').addEventListener('click', () => {
+    const hidden = f4StepList.classList.toggle('hidden');
+    f4StepChev.textContent = hidden ? '▸' : '▾';
+  });
+  const f4Input = document.getElementById('f4Input');
+  const f4Slash = document.getElementById('f4Slash');
+  const syncSlash = () => f4Slash.classList.toggle('open', f4Input.value.startsWith('/'));
+  f4Input.addEventListener('input', syncSlash);
+  f4Slash.querySelectorAll('.slash-row').forEach(r => {
+    r.addEventListener('click', () => {
+      f4Input.value = r.firstChild.textContent + ' ';
+      syncSlash();
+      f4Input.focus();
+    });
+  });
+  syncSlash();
+  document.getElementById('f4QueueDismiss').addEventListener('click', () => {
+    document.getElementById('f4Queue').classList.add('hidden');
+  });
+
+  // Frame 5 toggle
+  document.querySelectorAll('#f5Toggle button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#f5Toggle button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const rw = btn.dataset.view === 'rewind';
+      document.getElementById('f5Approval').classList.toggle('hidden', rw);
+      document.getElementById('f5Rewind').classList.toggle('hidden', !rw);
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -28,6 +28,32 @@ internal object McpSchema {
         return schema.properties.orEmpty().map { (name, body) -> reader.parameter(name, body, name in required, 0) }
     }
 
+    /** Encodes iCode's [parameters] back into an MCP [ToolSchema] for the local tool bridge. */
+    fun schemaOf(parameters: List<AssistantParameter>): ToolSchema = ToolSchema(
+        properties = JsonObject(parameters.associate { it.name to propertyOf(it) }),
+        required = parameters.filter { it.required }.map { it.name },
+    )
+
+    private fun propertyOf(parameter: AssistantParameter): JsonObject =
+        JsonObject(typeOf(parameter.type) + listOfNotNull(parameter.description.takeIf(String::isNotEmpty)?.let { "description" to JsonPrimitive(it) }))
+
+    private fun typeOf(type: AssistantParameterType): Map<String, JsonElement> = when (type) {
+        AssistantParameterType.Text -> mapOf("type" to JsonPrimitive("string"))
+        AssistantParameterType.Integer -> mapOf("type" to JsonPrimitive("integer"))
+        AssistantParameterType.Boolean -> mapOf("type" to JsonPrimitive("boolean"))
+        AssistantParameterType.Number -> mapOf("type" to JsonPrimitive("number"))
+        AssistantParameterType.Null -> mapOf("type" to JsonPrimitive("null"))
+        is AssistantParameterType.Choice -> mapOf("type" to JsonPrimitive("string"), "enum" to JsonArray(type.values.map(::JsonPrimitive)))
+        is AssistantParameterType.Items -> mapOf("type" to JsonPrimitive("array"), "items" to JsonObject(typeOf(type.of)))
+        is AssistantParameterType.Fields -> mapOf(
+            "type" to JsonPrimitive("object"),
+            "properties" to JsonObject(type.fields.associate { it.name to propertyOf(it) }),
+            "required" to JsonArray(type.fields.filter { it.required }.map { JsonPrimitive(it.name) }),
+            "additionalProperties" to (type.more?.let { JsonObject(typeOf(it)) } ?: JsonPrimitive(false)),
+        )
+        is AssistantParameterType.OneOf -> mapOf("anyOf" to JsonArray(type.options.map(::propertyOf)))
+    }
+
     private class Reader(private val defs: JsonObject?) {
         private var count = 0
         private val resolving = ArrayDeque<String>()

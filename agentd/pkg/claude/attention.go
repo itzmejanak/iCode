@@ -248,14 +248,43 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 	}
 	var result map[string]interface{}
 	switch a.Action {
-	case "approve":
+	case "approve", "approve_session":
 		result = map[string]interface{}{"behavior": "allow", "updatedInput": req.input, "toolUseID": req.toolUseID}
+		if a.Action == "approve_session" && req.toolName != "" {
+			result["updatedPermissions"] = []map[string]interface{}{{
+				"type":        "addRules",
+				"rules":       []map[string]string{{"toolName": req.toolName}},
+				"behavior":    "allow",
+				"destination": "session",
+			}}
+		}
 	case "answer":
-		if req.question == "" || a.Answer == "" {
+		if req.toolName != "AskUserQuestion" {
 			return errors.New("open the chat to answer this question")
 		}
 		in := inputMap(req.input)
-		in["answers"] = map[string]string{req.question: a.Answer}
+		qs, _ := in["questions"].([]interface{})
+		single := len(qs) == 1
+		ansMap := map[string]string{}
+		for _, qEl := range qs {
+			q, ok := qEl.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			qText := str(q, "question")
+			qHeader := str(q, "header")
+			vals := a.Values(qText, single)
+			if len(vals) == 0 && qHeader != "" {
+				vals = a.Values(qHeader, false)
+			}
+			if len(vals) > 0 && qText != "" {
+				ansMap[qText] = strings.Join(vals, ", ")
+			}
+		}
+		if len(ansMap) == 0 {
+			return errors.New("open the chat to answer this question")
+		}
+		in["answers"] = ansMap
 		result = map[string]interface{}{"behavior": "allow", "updatedInput": in, "toolUseID": req.toolUseID}
 	default:
 		msg := strings.TrimSpace(a.Message)

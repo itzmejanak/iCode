@@ -31,6 +31,7 @@ internal class AssistantProviders(
     private val engine: AssistantEngine,
     private val store: AssistantProviderStore,
     private val page: AssistantPage,
+    private val onProvidersChanged: (savedId: String?, removedId: String?) -> Unit = { _, _ -> },
 ) {
     private val lock = Any()
 
@@ -84,6 +85,7 @@ internal class AssistantProviders(
             store.saveProvider(id, kind, trimmedName, AssistantRules.storedBaseUrl(kind, baseUrl), key, models)
         }.getOrElse { return@synchronized Result.failure(it) }
         shown()
+        onProvidersChanged(stored, null)
         Result.success(settings().providers.first { it.id == stored })
     }
 
@@ -93,6 +95,7 @@ internal class AssistantProviders(
             ?: return@synchronized failure("There is no model provider $id")
         runCatching { store.removeProvider(id) }.getOrElse { return@synchronized Result.failure(it) }
         shown()
+        onProvidersChanged(null, id)
         Result.success(existing)
     }
 
@@ -176,7 +179,7 @@ internal class AssistantProviders(
     }
 
     fun remove(id: String) = remember {
-        store.removeProvider(id)
+        removeProvider(id).getOrThrow()
         page.state { it.copy(editing = null, available = null) }
     }
 

@@ -270,6 +270,7 @@ private fun StepPage(
                 },
             )
         }
+        ExternalStepDetailAction(step, snapshot.codingAgents, snapshot.assistant.session)
     }
 }
 

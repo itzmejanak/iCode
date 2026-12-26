@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"icode-agentd/pkg/agy"
 	"icode-agentd/pkg/attention"
 	"icode-agentd/pkg/checkpoint"
 	"icode-agentd/pkg/claude"
@@ -41,18 +42,28 @@ type options struct {
 	openCodeBin string
 	codexBin    string
 	dshBin      string
+	agyBin      string
 	allowRemote bool
 }
 
+type agentManager interface {
+	http.Handler
+	AnswerAttention(attention.Answer) error
+	StopAll()
+}
+
+type registeredAgent struct {
+	name      string
+	apiPrefix string
+	manager   agentManager
+}
+
 type daemon struct {
-	cfg      *config.Config
-	token    string
-	claude   *claude.Manager
-	opencode *opencode.Manager
-	codex    *codex.Manager
-	dsh      *dsh.Manager
-	wsHub    *ws.Hub
-	handler  http.Handler
+	cfg     *config.Config
+	token   string
+	agents  []registeredAgent
+	wsHub   *ws.Hub
+	handler http.Handler
 }
 
 func main() {
@@ -113,6 +124,7 @@ func parseFlags() options {
 	flag.StringVar(&opts.openCodeBin, "opencode-bin", "", "custom path to opencode CLI")
 	flag.StringVar(&opts.codexBin, "codex-bin", "", "custom path to codex CLI")
 	flag.StringVar(&opts.dshBin, "dsh-bin", "", "custom path to dsh CLI")
+	flag.StringVar(&opts.agyBin, "agy-bin", "", "custom path to agy CLI")
 	flag.BoolVar(&opts.allowRemote, "allow-remote", false, "permit binding to a non-loopback address")
 	flag.Parse()
 	return opts
@@ -157,6 +169,7 @@ func newDaemon(opts options, token string) *daemon {
 	openCodeMgr := opencode.NewManager(homeDir, workspaceDir, opts.openCodeBin)
 	codexMgr := codex.NewManager(homeDir, workspaceDir, opts.codexBin)
 	dshMgr := dsh.NewManager(homeDir, workspaceDir, opts.dshBin)
+	agyMgr := agy.NewManager(homeDir, workspaceDir, opts.agyBin)
 
 	codexMgr.DescribeModels = func(ctx context.Context, entries []map[string]interface{}) []codex.ModelCaps {
 		in := openCodeMgr.DescribeModels(ctx, entries)
@@ -186,45 +199,45 @@ func newDaemon(opts options, token string) *daemon {
 		return out
 	}
 
+	agents := []registeredAgent{
+		{name: attention.Claude, apiPrefix: "/api/claude/", manager: claudeMgr},
+		{name: attention.OpenCode, apiPrefix: "/api/opencode/", manager: openCodeMgr},
+		{name: attention.Codex, apiPrefix: "/api/codex/", manager: codexMgr},
+		{name: attention.DSH, apiPrefix: "/api/dsh/", manager: dshMgr},
+		{name: attention.Agy, apiPrefix: "/api/agy/", manager: agyMgr},
+	}
+
 	wsHub := ws.NewHub(cfg)
 	attn := attention.Default()
 	attn.SetSink(wsHub.Broadcast)
-	attn.Handle(attention.Claude, claudeMgr.AnswerAttention)
-	attn.Handle(attention.OpenCode, openCodeMgr.AnswerAttention)
-	attn.Handle(attention.Codex, codexMgr.AnswerAttention)
-	attn.Handle(attention.DSH, dshMgr.AnswerAttention)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
-	mux.Handle("/api/claude/", claudeMgr)
-	mux.Handle("/api/opencode/", openCodeMgr)
-	mux.Handle("/api/codex/", codexMgr)
-	mux.Handle("/api/dsh/", dshMgr)
+	for _, a := range agents {
+		attn.Handle(a.name, a.manager.AnswerAttention)
+		mux.Handle(a.apiPrefix, a.manager)
+	}
 	mux.Handle("/api/attention", attn)
 	mux.Handle("/api/attention/", attn)
 	mux.Handle("/api/checkpoints/", checkpoint.NewManager(homeDir))
 	mux.HandleFunc("/ws", wsHub.ServeWS)
 
 	return &daemon{
-		cfg:      cfg,
-		token:    token,
-		claude:   claudeMgr,
-		opencode: openCodeMgr,
-		codex:    codexMgr,
-		dsh:      dshMgr,
-		wsHub:    wsHub,
-		handler:  withRecover(withAuth(token, mux)),
+		cfg:     cfg,
+		token:   token,
+		agents:  agents,
+		wsHub:   wsHub,
+		handler: withRecover(withAuth(token, mux)),
 	}
 }
 
 func (d *daemon) stopAll() {
 	d.wsHub.Close()
-	d.claude.StopAll()
-	d.opencode.StopAll()
-	d.codex.StopAll()
-	d.dsh.StopAll()
+	for _, a := range d.agents {
+		a.manager.StopAll()
+	}
 }
 
 func withAuth(token string, next http.Handler) http.Handler {

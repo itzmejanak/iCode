@@ -109,7 +109,7 @@ private fun SpeechProviderRow(provider: SpeechProvider, ways: List<SpeechWay>, f
                 Text(provider.kind.label, style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 when {
                     failure != null -> StatusLabel(failure, IcodeColors.Error)
-                    inUse -> StatusLabel(ways.joinToString(" · ") { it.doing }, IcodeColors.Green)
+                    inUse -> StatusLabel(ways.joinToString(" · ") { it.doing }, IcodeColors.Accent)
                 }
             }
         },

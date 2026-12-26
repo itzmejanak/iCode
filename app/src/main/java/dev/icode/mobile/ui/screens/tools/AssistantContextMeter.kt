@@ -39,8 +39,14 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 @Composable
 internal fun ContextMeter(state: AssistantState) {
     val gateway = LocalICodeGateway.current
-    val compactAt = LocalICodeSnapshot.current.agentPolicy.autoCompactShare
-    val window = state.settings.model?.contextWindow
+    val snapshot = LocalICodeSnapshot.current
+    val compactAt = snapshot.agentPolicy.autoCompactShare
+    val activeAgent = snapshot.codingAgents.activeAgent
+    val window = if (activeAgent != null) {
+        snapshot.codingAgents.models[activeAgent]?.firstOrNull { it.id == snapshot.codingAgents.selectedModel[activeAgent] }?.contextWindow
+    } else {
+        state.settings.model?.contextWindow
+    }
     val label = AssistantRules.contextLabel(state.contextTokens, window)
     val share = AssistantRules.contextShare(state.contextTokens, window) ?: 0f
     var open by remember { mutableStateOf(false) }

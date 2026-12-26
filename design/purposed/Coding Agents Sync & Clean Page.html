@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · Clean Coding Agents Page &amp; Provider Sync CRUD (iCode UI/UX)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f5f4ef;
+    --page-ink: #1f1e1d;
+    --page-sub: #6b6a68;
+
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --on-accent: #000000;
+    --bg: #0A0D0B;
+    --surface: #121712;
+    --surface-elevated: #1A211A;
+    --text-primary: #E9EFE7;
+    --text-soft: #C7D1C5;
+    --text-secondary: #8F9B8F;
+    --text-muted: #5D6A5E;
+    --green: #43D9A3;
+    --green-rgb: 67, 217, 163;
+    --blue: #6AA9FF;
+    --blue-rgb: 106, 169, 255;
+    --amber: #FFC24B;
+    --amber-rgb: 255, 194, 75;
+    --error: #FF5449;
+    --error-rgb: 255, 84, 73;
+    --hairline: rgba(233, 239, 231, 0.08);
+    --border-subtle: rgba(233, 239, 231, 0.14);
+    --outline: rgba(233, 239, 231, 0.22);
+    --scrim: rgba(0, 0, 0, 0.62);
+  }
+  [data-theme="amoled"] {
+    --bg: #000000; --surface: #0A0C0A; --surface-elevated: #141914;
+    --text-primary: #F2F6F0; --text-soft: #CFD8CC; --text-secondary: #98A597; --text-muted: #667367;
+    --hairline: rgba(242, 246, 240, 0.09); --border-subtle: rgba(242, 246, 240, 0.15); --outline: rgba(242, 246, 240, 0.24);
+  }
+  [data-theme="light"] {
+    --bg: #F6F8F4; --surface: #FFFFFF; --surface-elevated: #EAEFE8;
+    --text-primary: #151E16; --text-soft: #2D3B30; --text-secondary: #536357; --text-muted: #7A897D;
+    --green: #106B4B; --green-rgb: 16, 107, 75; --amber: #8A5A00; --amber-rgb: 138, 90, 0;
+    --blue: #235B9B; --blue-rgb: 35, 91, 155; --error: #B42318; --error-rgb: 180, 35, 24;
+    --on-accent: #FFFFFF;
+    --hairline: rgba(21, 30, 22, 0.09); --border-subtle: rgba(21, 30, 22, 0.15); --outline: rgba(21, 30, 22, 0.22);
+    --scrim: rgba(15, 22, 16, 0.42);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--page-bg); color: var(--page-ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 26px 24px 80px; }
+  .wrap { max-width: 1400px; margin: 0 auto; }
+
+  .doc-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 18px; margin-bottom: 24px; border-bottom: 1px solid rgba(31,30,29,0.12); }
+  .doc-head h1 { font: 700 22px/1.2 "Chakra Petch", sans-serif; margin-bottom: 6px; }
+  .doc-head p { color: var(--page-sub); max-width: 780px; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill-group { display: inline-flex; background: rgba(31,30,29,0.08); border-radius: 999px; padding: 3px; gap: 2px; }
+  .pill-btn { border: 0; background: transparent; color: var(--page-sub); font: 600 11.5px system-ui, sans-serif; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+  .pill-btn.active { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .swatches { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .swatch.active { border-color: #1f1e1d; transform: scale(1.12); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(365px, 1fr)); gap: 26px 22px; align-items: start; }
+  .frame-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .frame-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+  .frame-meta h3 { font: 700 14.5px "Chakra Petch", sans-serif; display: flex; align-items: center; gap: 7px; }
+  .rec-tag { font: 600 9.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: .04em; background: #1f1e1d; color: #f5f4ef; padding: 2px 7px; border-radius: 999px; }
+  .frame-note { font-size: 12px; color: var(--page-sub); padding: 0 4px; line-height: 1.45; }
+
+  .phone { width: 100%; max-width: 392px; height: 760px; margin: 0 auto; border-radius: 34px; padding: 8px; background: #1b1c1b; box-shadow: 0 18px 40px rgba(0,0,0,0.18), inset 0 0 0 1px rgba(255,255,255,0.08); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 26px; overflow: hidden; background: var(--bg); color: var(--text-primary); display: flex; flex-direction: column; }
+  .status-bar { height: 24px; padding: 5px 18px 0; display: flex; justify-content: space-between; font: 500 10px "IBM Plex Mono", monospace; color: var(--text-muted); flex-shrink: 0; }
+  .topbar { height: 54px; padding: 0 14px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--hairline); flex-shrink: 0; }
+  .topbar-main { flex: 1; min-width: 0; }
+  .topbar-title { font: 700 17px/1.15 "Chakra Petch", sans-serif; }
+  .topbar-sub { font: 400 11px "IBM Plex Mono", monospace; color: var(--text-secondary); margin-top: 2px; }
+  .icon-btn { width: 32px; height: 32px; border: 0; border-radius: 4px; background: transparent; color: var(--text-secondary); font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .icon-btn:hover { background: var(--surface-elevated); color: var(--text-primary); }
+
+  .page-body { flex: 1; overflow-y: auto; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .chat-bg { flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; opacity: 0.36; filter: blur(3px); pointer-events: none; }
+  .list-block { border-top: 1px solid var(--hairline); }
+  .list-row { display: flex; align-items: center; gap: 11px; padding: 13px 4px; border-bottom: 1px solid var(--hairline); cursor: pointer; }
+  .list-row:hover { background: rgba(255,255,255,0.02); }
+
+  .scrim { position: absolute; inset: 0; background: var(--scrim); display: flex; flex-direction: column; justify-content: flex-end; }
+  .sheet { background: var(--surface); border-top: 1px solid var(--border-subtle); border-radius: 14px 14px 0 0; max-height: 92%; display: flex; flex-direction: column; overflow: hidden; }
+  .handle { width: 36px; height: 4px; border-radius: 2px; background: var(--outline); margin: 10px auto 6px; flex-shrink: 0; }
+  .state-bar { display: flex; gap: 4px; padding: 6px 12px; background: var(--bg); border-bottom: 1px solid var(--hairline); flex-shrink: 0; overflow-x: auto; }
+  .state-tab { border: 1px solid transparent; background: transparent; color: var(--text-secondary); font: 600 10.5px "IBM Plex Mono", monospace; padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+  .state-tab.active { background: var(--surface-elevated); border-color: var(--border-subtle); color: var(--accent); }
+  .sheet-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px; flex-shrink: 0; }
+  .sheet-title-wrap { flex: 1; min-width: 0; }
+  .sheet-title { font: 700 16.5px/1.2 "Chakra Petch", sans-serif; color: var(--text-primary); }
+  .sheet-sub { font: 400 11px "IBM Plex Mono", monospace; color: var(--text-secondary); margin-top: 2px; }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 0 14px 14px; display: flex; flex-direction: column; gap: 9px; }
+  .sheet-foot { padding: 10px 14px 14px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; background: var(--surface); }
+
+  .lbl { font: 600 10.5px "IBM Plex Mono", monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); margin-top: 4px; }
+  .badge { width: 34px; height: 34px; border-radius: 6px; background: var(--surface-elevated); border: 1px solid var(--hairline); display: inline-flex; align-items: center; justify-content: center; font: 700 12px "IBM Plex Mono", monospace; color: var(--text-primary); flex-shrink: 0; }
+  .badge.green { border-color: rgba(var(--green-rgb), 0.45); color: var(--green); background: rgba(var(--green-rgb), 0.12); }
+  .status-pill { display: inline-flex; align-items: center; gap: 5px; font: 600 10px "IBM Plex Mono", monospace; padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+  .status-pill.green { color: var(--green); background: rgba(var(--green-rgb), 0.13); }
+  .status-pill.amber { color: var(--amber); background: rgba(var(--amber-rgb), 0.13); }
+  .status-pill.error { color: var(--error); background: rgba(var(--error-rgb), 0.13); }
+  .status-pill.muted { color: var(--text-secondary); background: var(--surface-elevated); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .card { background: var(--bg); border: 1px solid var(--hairline); border-radius: 6px; padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .card.green { border-color: rgba(var(--green-rgb), 0.42); background: rgba(var(--green-rgb), 0.06); }
+  .card.amber { border-color: rgba(var(--amber-rgb), 0.42); background: rgba(var(--amber-rgb), 0.06); }
+  .card.error { border-color: rgba(var(--error-rgb), 0.42); background: rgba(var(--error-rgb), 0.06); }
+  .card.disabled { opacity: 0.56; }
+  .card-row { display: flex; align-items: center; gap: 10px; }
+  .row-main { flex: 1; min-width: 0; }
+  .row-title { font: 600 13.5px/1.25 system-ui, sans-serif; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-sub { font: 400 11px/1.35 system-ui, sans-serif; color: var(--text-secondary); margin-top: 2px; }
+  .chev { color: var(--text-muted); font-size: 16px; flex-shrink: 0; }
+  .ctrl-icon { width: 22px; text-align: center; color: var(--text-secondary); font: 600 14px "IBM Plex Mono", monospace; flex-shrink: 0; }
+
+  .btn { width: 100%; border-radius: 4px; border: 1px solid var(--border-subtle); background: var(--surface-elevated); color: var(--text-primary); font: 600 12px system-ui, sans-serif; padding: 8px 11px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn.compact { width: auto; padding: 5px 10px; font-size: 11px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.danger { background: rgba(var(--error-rgb), 0.14); border-color: rgba(var(--error-rgb), 0.45); color: var(--error); }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { flex: 1; }
+  .divider { height: 1px; background: var(--hairline); margin: 2px 0; }
+
+  .toggle { width: 40px; height: 22px; border-radius: 999px; background: var(--surface-elevated); border: 1px solid var(--border-subtle); position: relative; cursor: pointer; flex-shrink: 0; transition: background .16s, border-color .16s; }
+  .toggle.on { background: var(--accent); border-color: var(--accent); }
+  .toggle::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--text-secondary); top: 2px; left: 2px; transition: transform .16s, background .16s; }
+  .toggle.on::after { transform: translateX(18px); background: var(--on-accent); }
+
+  .empty-note { margin-top: 18px; border: 1px dashed var(--border-subtle); border-radius: 6px; padding: 14px; font: 400 11.5px/1.45 "IBM Plex Mono", monospace; color: var(--text-muted); text-align: center; }
+  .action-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+  <div class="doc-head">
+    <div>
+      <h1>Clean Coding Agents Page &amp; iCode Providers Sync CRUD</h1>
+      <p>Removes the redundant <strong>iCode Integration</strong> section from the main Coding Agents screen, makes <strong>iCode Tools Access</strong> a default-ON toggle per agent inside the Hub sheet, and upgrades <strong>iCode Providers</strong> into a full Create / Read / Update / Delete sync manager that only touches <code>icode-*</code> entries.</p>
+    </div>
+    <div class="controls">
+      <div class="pill-group">
+        <button class="pill-btn active" onclick="setTheme('dark',this)">Dark</button>
+        <button class="pill-btn" onclick="setTheme('amoled',this)">AMOLED</button>
+        <button class="pill-btn" onclick="setTheme('light',this)">Light</button>
+      </div>
+      <div class="swatches">
+        <button class="swatch active" style="background:#FF6B2C" title="Signal Orange" onclick="setAccent('#FF6B2C','255, 107, 44',this)"></button>
+        <button class="swatch" style="background:#43D9A3" title="Terminal Green" onclick="setAccent('#43D9A3','67, 217, 163',this)"></button>
+        <button class="swatch" style="background:#6AA9FF" title="Electric Blue" onclick="setAccent('#6AA9FF','106, 169, 255',this)"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- FRAME 1: Clean Coding Agents Page -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>1 · Clean Coding Agents Page</h3>
+        <span class="rec-tag">After Cleanup</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:12</span><span>5G · 84%</span></div>
+        <div class="topbar">
+          <button class="icon-btn">←</button>
+          <div class="topbar-main">
+            <div class="topbar-title">Coding Agents</div>
+            <div class="topbar-sub">4 installed · OpenCode active</div>
+          </div>
+          <button class="icon-btn">↻</button>
+          <button class="icon-btn">⋮</button>
+        </div>
+        <div class="page-body">
+          <div class="lbl">Agents</div>
+          <div class="list-block">
+            <div class="list-row">
+              <div class="badge green">OC</div>
+              <div class="row-main">
+                <div class="row-title">OpenCode</div>
+                <div class="row-sub">v2.6.7 · rootrdev@gmail.com · 1 synced</div>
+              </div>
+              <span class="status-pill green">Active</span>
+              <span class="chev">›</span>
+            </div>
+            <div class="list-row">
+              <div class="badge">CX</div>
+              <div class="row-main">
+                <div class="row-title">Codex</div>
+                <div class="row-sub">v0.180.0</div>
+              </div>
+              <span class="status-pill green">Ready</span>
+              <span class="chev">›</span>
+            </div>
+            <div class="list-row">
+              <div class="badge">CC</div>
+              <div class="row-main">
+                <div class="row-title">Claude Code</div>
+                <div class="row-sub">v2.1.358 · rootrdev@gmail.com</div>
+              </div>
+              <span class="status-pill green">Ready</span>
+              <span class="chev">›</span>
+            </div>
+            <div class="list-row">
+              <div class="badge">DS</div>
+              <div class="row-main">
+                <div class="row-title">DeepSeek Harness</div>
+                <div class="row-sub">v0.2.2-rc.5 · deepseek-official</div>
+              </div>
+              <span class="status-pill green">Ready</span>
+              <span class="chev">›</span>
+            </div>
+          </div>
+          <div class="empty-note">Removed duplicate “iCode Integration” section.<br>Each agent owns its own tools toggle &amp; provider sync inside its Hub sheet.</div>
+        </div>
+      </div></div>
+      <p class="frame-note">Zero duplicate controls on the list page. Clean 1-line subtitles without repetitive “iCode tools connected” noise (tools are ON by default). Overflow menu keeps <em>Check for updates</em> &amp; <em>Restart agent service</em>.</p>
+    </div>
+
+    <!-- FRAME 2: Upgraded Agent Hub Sheet (Variant A vs B) -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>2 · Agent Hub Sheet</h3>
+        <span class="rec-tag">A Recommended</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:12</span><span>5G · 84%</span></div>
+        <div class="chat-bg">
+          <div class="list-row"><div class="badge green">OC</div><div class="row-main"><div class="row-title">OpenCode</div></div></div>
+          <div class="list-row"><div class="badge">CX</div><div class="row-main"><div class="row-title">Codex</div></div></div>
+        </div>
+        <div class="scrim"><div class="sheet">
+          <div class="handle"></div>
+          <div class="state-bar" id="hub-tabs">
+            <button class="state-tab active" onclick="setHubVariant('a',this)">Variant A · Recommended</button>
+            <button class="state-tab" onclick="setHubVariant('b',this)">Variant B · Card Action</button>
+          </div>
+          <div class="sheet-head">
+            <div class="badge green">OC</div>
+            <div class="sheet-title-wrap">
+              <div class="sheet-title">OpenCode</div>
+              <div class="sheet-sub">v2.6.7 · Active in Assistant</div>
+            </div>
+            <div class="toggle on" onclick="this.classList.toggle('on')" title="Active in Assistant"></div>
+            <button class="icon-btn">×</button>
+          </div>
+
+          <!-- Variant A -->
+          <div class="sheet-body" id="hub-a">
+            <div class="card green">
+              <div class="card-row">
+                <div class="row-main">
+                  <div class="row-title">OpenCode · rootrdev@gmail.com</div>
+                  <div class="row-sub">Verified subscription account</div>
+                </div>
+                <span class="status-pill green"><span class="dot"></span>Connected</span>
+              </div>
+              <button class="btn">Accounts</button>
+            </div>
+            <div class="lbl">Agent Controls</div>
+            <div class="card" style="cursor:pointer" onclick="document.getElementById('crud-frame').scrollIntoView({behavior:'smooth'})">
+              <div class="card-row">
+                <span class="ctrl-icon">⇄</span>
+                <div class="row-main">
+                  <div class="row-title">iCode Providers</div>
+                  <div class="row-sub" id="hub-a-prov-sub">1 synced · 1 update · 1 removed</div>
+                </div>
+                <span class="status-pill amber" id="hub-a-prov-pill">Sync</span>
+                <span class="chev">›</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-row">
+                <span class="ctrl-icon">⚙</span>
+                <div class="row-main">
+                  <div class="row-title">iCode Tools Access</div>
+                  <div class="row-sub" id="tools-a-sub">Editor, LSP, Terminal &amp; Phone</div>
+                </div>
+                <div class="toggle on" id="tools-a-toggle" onclick="toggleTools('a')"></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-row">
+                <span class="ctrl-icon">↗</span>
+                <div class="row-main">
+                  <div class="row-title">Open in Browser</div>
+                  <div class="row-sub">Operate OpenCode from its local web UI</div>
+                </div>
+                <span class="chev">›</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-row">
+                <span class="ctrl-icon">↻</span>
+                <div class="row-main">
+                  <div class="row-title">Restart OpenCode</div>
+                  <div class="row-sub">Reload providers, config &amp; tools</div>
+                </div>
+                <span class="chev">›</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-row">
+                <span class="ctrl-icon">↓</span>
+                <div class="row-main">
+                  <div class="row-title">Check for Updates</div>
+                  <div class="row-sub">Installed v2.6.7 · fetch latest release</div>
+                </div>
+                <span class="chev">›</span>
+              </div>
+            </div>
+            <div class="divider"></div>
+            <button class="btn danger">Remove OpenCode…</button>
+          </div>
+
+          <!-- Variant B -->
+          <div class="sheet-body hidden" id="hub-b">
+            <div class="card green">
+              <div class="card-row">
+                <div class="row-main">
+                  <div class="row-title">OpenCode · rootrdev@gmail.com</div>
+                  <div class="row-sub">1 synced · 1 update available</div>
+                </div>
+                <span class="status-pill green"><span class="dot"></span>Connected</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn">iCode Providers ›</button>
+                <button class="btn">Accounts</button>
+              </div>
+            </div>
+            <div class="lbl">Agent Controls</div>
+            <div class="card">
+              <div class="card-row">
+                <span class="ctrl-icon">⚙</span>
+                <div class="row-main">
+                  <div class="row-title">iCode Tools Access</div>
+                  <div class="row-sub" id="tools-b-sub">Editor, LSP, Terminal &amp; Phone</div>
+                </div>
+                <div class="toggle on" id="tools-b-toggle" onclick="toggleTools('b')"></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-row">
+                <span class="ctrl-icon">↗</span>
+                <div class="row-main">
+                  <div class="row-title">Open in Browser</div>
+                  <div class="row-sub">Operate OpenCode from its local web UI</div>
+                </div>
+                <span class="chev">›</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-row">
+                <span class="ctrl-icon">↻</span>
+                <div class="row-main">
+                  <div class="row-title">Restart OpenCode</div>
+                  <div class="row-sub">Reload providers, config &amp; tools</div>
+                </div>
+                <span class="chev">›</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-row">
+                <span class="ctrl-icon">↓</span>
+                <div class="row-main">
+                  <div class="row-title">Check for Updates</div>
+                  <div class="row-sub">Installed v2.6.7 · fetch latest release</div>
+                </div>
+                <span class="chev">›</span>
+              </div>
+            </div>
+            <div class="divider"></div>
+            <button class="btn danger">Remove OpenCode…</button>
+          </div>
+        </div></div>
+      </div></div>
+      <p class="frame-note"><strong>Variant A</strong> separates native subscription auth (Account Card) from synced iCode API keys (<em>iCode Providers</em> row under Agent Controls), showing live drift pills. <strong>Variant B</strong> keeps both actions side-by-side inside the Account Card.</p>
+    </div>
+
+    <!-- FRAME 3: iCode Providers Sync CRUD Subpage -->
+    <div class="frame-wrap" id="crud-frame">
+      <div class="frame-meta">
+        <h3>3 · iCode Providers Sync (Full CRUD)</h3>
+        <span class="rec-tag">Interactive</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:12</span><span>5G · 84%</span></div>
+        <div class="chat-bg">
+          <div class="list-row"><div class="badge green">OC</div><div class="row-main"><div class="row-title">OpenCode</div></div></div>
+        </div>
+        <div class="scrim"><div class="sheet">
+          <div class="handle"></div>
+          <div class="sheet-head">
+            <button class="icon-btn">←</button>
+            <div class="sheet-title-wrap">
+              <div class="sheet-title">iCode Providers</div>
+              <div class="sheet-sub" id="crud-sub">Synced with OpenCode (icode-* only)</div>
+            </div>
+            <button class="icon-btn">×</button>
+          </div>
+          <div class="state-bar">
+            <button class="state-tab active" onclick="setAgentPreset('opencode',this)">OpenCode</button>
+            <button class="state-tab" onclick="setAgentPreset('codex',this)">Codex</button>
+            <button class="state-tab" onclick="resetCrud()">Reset Demo</button>
+          </div>
+          <div class="sheet-body" id="crud-body"></div>
+          <div class="sheet-foot">
+            <div class="btn-row">
+              <button class="btn">Manage iCode Providers</button>
+              <button class="btn primary" onclick="syncAllCrud()">Sync All</button>
+            </div>
+          </div>
+        </div></div>
+      </div></div>
+      <p class="frame-note">Try toggling rows, clicking <strong>Update</strong> (PUT), <strong>Remove</strong> (DELETE orphan), or <strong>Sync Changes</strong>. Unsyncing removes only the <code>icode-*</code> copy inside that agent — never your source provider in iCode or manual custom entries.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const INITIAL_ROWS = () => [
+  { id: 'apmix', name: 'APMIX', kind: 'OpenAI-compatible', models: 3, state: 'synced', supported: { opencode: true, codex: true } },
+  { id: 'openrouter', name: 'OpenRouter', kind: 'OpenAI-compatible', models: 5, state: 'outdated', supported: { opencode: true, codex: true } },
+  { id: 'ollama', name: 'Ollama Local', kind: 'Ollama', models: 2, state: 'available', supported: { opencode: true, codex: true } },
+  { id: 'old-gw', name: 'Old Gateway', kind: 'Deleted from iCode', models: 1, state: 'orphan', supported: { opencode: true, codex: true } },
+  { id: 'anthropic', name: 'Anthropic Direct', kind: 'Anthropic API', models: 2, state: 'available', supported: { opencode: true, codex: false } },
+];
+
+let agentMode = 'opencode';
+let rows = INITIAL_ROWS();
+
+function renderCrud() {
+  const body = document.getElementById('crud-body');
+  const driftUpdates = rows.filter(r => r.supported[agentMode] && r.state === 'outdated').length;
+  const driftOrphans = rows.filter(r => r.state === 'orphan').length;
+  const syncedCount = rows.filter(r => r.supported[agentMode] && (r.state === 'synced' || r.state === 'outdated')).length;
+
+  document.getElementById('crud-sub').textContent =
+    `Synced with ${agentMode === 'opencode' ? 'OpenCode' : 'Codex'} (icode-* only)`;
+
+  const hubSubParts = [`${syncedCount} synced`];
+  if (driftUpdates) hubSubParts.push(`${driftUpdates} update`);
+  if (driftOrphans) hubSubParts.push(`${driftOrphans} removed`);
+  document.getElementById('hub-a-prov-sub').textContent = hubSubParts.join(' · ');
+  const pill = document.getElementById('hub-a-prov-pill');
+  if (driftUpdates || driftOrphans) {
+    pill.textContent = 'Sync'; pill.className = 'status-pill amber';
+  } else {
+    pill.textContent = `${syncedCount} on`; pill.className = 'status-pill green';
+  }
+
+  let html = '';
+  if (driftUpdates || driftOrphans) {
+    const msg = [
+      driftUpdates ? `${driftUpdates} provider updated` : '',
+      driftOrphans ? `${driftOrphans} removed in iCode` : '',
+    ].filter(Boolean).join(' · ');
+    html += `<div class="card amber"><div class="action-line">
+      <div class="row-main"><div class="row-title" style="color:var(--amber)">Out of sync</div><div class="row-sub">${msg}</div></div>
+      <button class="btn primary compact" onclick="syncChanges()">Sync Changes</button>
+    </div></div>`;
+  }
+
+  html += `<div class="lbl">iCode Source Providers</div>`;
+  rows.forEach((r, idx) => {
+    const ok = r.supported[agentMode];
+    if (r.state === 'orphan') {
+      html += `<div class="card error"><div class="card-row">
+        <div class="row-main"><div class="row-title">${r.name}</div><div class="row-sub">Deleted from iCode · stale copy in agent</div></div>
+        <span class="status-pill error">Removed</span>
+        <button class="btn danger compact" onclick="removeRow(${idx})">Remove</button>
+      </div></div>`;
+    } else if (!ok) {
+      html += `<div class="card disabled"><div class="card-row">
+        <div class="row-main"><div class="row-title">${r.name}</div><div class="row-sub">Requires OpenAI-compatible API</div></div>
+        <span class="status-pill muted">Unsupported</span>
+      </div></div>`;
+    } else if (r.state === 'outdated') {
+      html += `<div class="card amber"><div class="card-row">
+        <div class="row-main"><div class="row-title">${r.name}</div><div class="row-sub">${r.kind} · Models updated in iCode</div></div>
+        <span class="status-pill amber">Outdated</span>
+        <div class="toggle on" onclick="toggleRow(${idx})" title="Unsync from agent"></div>
+      </div><div class="action-line"><span class="row-sub">Tap Update to apply PUT changes</span><button class="btn primary compact" onclick="updateRow(${idx})">Update</button></div></div>`;
+    } else if (r.state === 'synced') {
+      html += `<div class="card green"><div class="card-row">
+        <div class="row-main"><div class="row-title">${r.name}</div><div class="row-sub">${r.kind} · ${r.models} models</div></div>
+        <span class="status-pill green">Synced</span>
+        <div class="toggle on" onclick="toggleRow(${idx})" title="Unsync (DELETE icode-*)"></div>
+      </div></div>`;
+    } else {
+      html += `<div class="card"><div class="card-row">
+        <div class="row-main"><div class="row-title">${r.name}</div><div class="row-sub">${r.kind} · ${r.models} models · Not synced</div></div>
+        <div class="toggle" onclick="toggleRow(${idx})" title="Sync (POST icode-*)"></div>
+      </div></div>`;
+    }
+  });
+  body.innerHTML = html;
+}
+
+function toggleRow(i) {
+  rows[i].state = (rows[i].state === 'available') ? 'synced' : 'available';
+  renderCrud();
+}
+function updateRow(i) { rows[i].state = 'synced'; renderCrud(); }
+function removeRow(i) { rows.splice(i, 1); renderCrud(); }
+function syncChanges() {
+  rows = rows.filter(r => r.state !== 'orphan').map(r => r.state === 'outdated' && r.supported[agentMode] ? { ...r, state: 'synced' } : r);
+  renderCrud();
+}
+function syncAllCrud() {
+  rows = rows.filter(r => r.state !== 'orphan').map(r => r.supported[agentMode] ? { ...r, state: 'synced' } : r);
+  renderCrud();
+}
+function resetCrud() { rows = INITIAL_ROWS(); renderCrud(); }
+function setAgentPreset(mode, btn) {
+  agentMode = mode;
+  btn.parentElement.querySelectorAll('.state-tab').forEach((t, i) => { if (i < 2) t.classList.toggle('active', t === btn); });
+  renderCrud();
+}
+function setHubVariant(v, btn) {
+  document.getElementById('hub-a').classList.toggle('hidden', v !== 'a');
+  document.getElementById('hub-b').classList.toggle('hidden', v !== 'b');
+  btn.parentElement.querySelectorAll('.state-tab').forEach(t => t.classList.toggle('active', t === btn));
+}
+function toggleTools(v) {
+  const tg = document.getElementById(`tools-${v}-toggle`);
+  tg.classList.toggle('on');
+  document.getElementById(`tools-${v}-sub`).textContent =
+    tg.classList.contains('on') ? 'Editor, LSP, Terminal & Phone' : 'Disabled for this agent';
+}
+function setTheme(t, btn) {
+  document.body.setAttribute('data-theme', t);
+  btn.parentElement.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+}
+function setAccent(hex, rgb, btn) {
+  document.documentElement.style.setProperty('--accent', hex);
+  document.documentElement.style.setProperty('--accent-rgb', rgb);
+  document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s === btn));
+}
+renderCrud();
+</script>
+</body>
+</html>

@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.BuildConfig
 import dev.icode.mobile.designsystem.CHECKING
 import dev.icode.mobile.designsystem.IcodeCard
@@ -122,27 +124,38 @@ fun AboutScreen(actions: NavigationActions) {
                 }
                 IcodeSection("Diagnostics") {
                     when (val update = web.update) {
-                        is UpdateCheck.Downloading -> IcodeLiquidCard(progress = update.fraction, modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Downloading iCode ${update.versionName}", style = IcodeType.Title)
-                                Text(update.fraction?.let(::percentOf) ?: "…", style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent))
-                            }
-                            Text("${update.transferred} · SHA-256", style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary))
-                            Row(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), verticalAlignment = Alignment.CenterVertically) {
-                                IcodeTextButton("Downloads", { actions.navigate(Route.Downloads) })
+                        is UpdateCheck.Downloading -> IcodeLiquidCard(
+                            progress = update.fraction,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { actions.navigate(Route.Downloads) },
+                            footer = {
+                                IcodeTextButton("Downloads", { actions.navigate(Route.Downloads) }, compact = true)
                                 Spacer(Modifier.weight(1f))
-                                IcodeTextButton("Cancel", { gateway.dispatch(WebIntent.CancelUpdateDownload) })
+                                IcodeTextButton("Cancel", { gateway.dispatch(WebIntent.CancelUpdateDownload) }, compact = true)
+                            },
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Downloading iCode ${update.versionName}", style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(update.fraction?.let(::percentOf) ?: "…", style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent))
+                                }
+                                Text("${update.transferred} · SHA-256", style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary))
                             }
                         }
-                        is UpdateCheck.ReadyToInstall -> IcodeLiquidCard(progress = 1f, tone = LiquidTone.Done, modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("iCode ${update.versionName} ready", style = IcodeType.Title)
-                                Text("Verified", style = IcodeType.MonoSmall.copy(color = IcodeColors.Green))
-                            }
-                            Row(Modifier.fillMaxWidth().padding(top = IcodeSpacing.Space1), verticalAlignment = Alignment.CenterVertically) {
-                                IcodeTextButton("Downloads", { actions.navigate(Route.Downloads) })
+                        is UpdateCheck.ReadyToInstall -> IcodeLiquidCard(
+                            progress = 1f,
+                            tone = LiquidTone.Done,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { actions.navigate(Route.Downloads) },
+                            footer = {
+                                IcodeTextButton("Downloads", { actions.navigate(Route.Downloads) }, compact = true)
                                 Spacer(Modifier.weight(1f))
-                                IcodeTextButton("Install APK", { gateway.dispatch(WebIntent.InstallDownloadedUpdate) })
+                                IcodeTextButton("Install APK", { gateway.dispatch(WebIntent.InstallDownloadedUpdate) }, compact = true)
+                            },
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2), verticalAlignment = Alignment.CenterVertically) {
+                                Text("iCode ${update.versionName} ready", style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text("Verified", style = IcodeType.MonoSmall.copy(color = IcodeColors.Green))
                             }
                         }
                         else -> SettingRow(
