@@ -229,6 +229,15 @@ class AgentAuthAndManagementTest {
         )
         assertEquals("Downloading Claude Code…", claudeStep?.phase)
         assertEquals(0.2f, claudeStep?.fraction)
+
+        val mbRatioStep = AgentEventParser.formatInstallJob(
+            buildJsonObject {
+                put("kind", JsonPrimitive("install"))
+                put("running", JsonPrimitive(true))
+                put("log", JsonPrimitive("Downloading release\n  45 / 150 MB\n"))
+            },
+        )
+        assertEquals(0.3f, mbRatioStep?.fraction)
     }
 
     @Test fun `parseErrorWithActionUrl preserves explicit URL and extracts inline verification links`() {

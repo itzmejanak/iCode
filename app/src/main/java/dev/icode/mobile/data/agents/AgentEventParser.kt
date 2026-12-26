@@ -18,6 +18,7 @@ import org.json.JSONObject
 internal object AgentEventParser {
     private const val MAX_LOG_LINES = 60
     private val PERCENT_RE = Regex("(\\d{1,3}(?:\\.\\d+)?)%")
+    private val MB_RATIO_RE = Regex("(\\d+)\\s*/\\s*(\\d+)\\s*MB", RegexOption.IGNORE_CASE)
     private val COMMAND_TOOLS = setOf("bash", "shell", "commandexecution", "run_command", "exec", "terminal", "pty")
     private val CHANGE_TOOLS = setOf("edit", "write", "multiedit", "apply_patch", "filechange", "create_file", "delete_file", "patch")
 
@@ -227,6 +228,12 @@ internal object AgentEventParser {
             val match = PERCENT_RE.findAll(line).lastOrNull() ?: continue
             val value = match.groupValues[1].toFloatOrNull() ?: continue
             if (value in 0f..100f) return (value / 100f).coerceIn(0f, 1f)
+        }
+        for (line in lines.asReversed()) {
+            val match = MB_RATIO_RE.findAll(line).lastOrNull() ?: continue
+            val done = match.groupValues[1].toFloatOrNull() ?: continue
+            val total = match.groupValues[2].toFloatOrNull() ?: continue
+            if (total > 0f && done >= 0f) return (done / total).coerceIn(0f, 1f)
         }
         return null
     }

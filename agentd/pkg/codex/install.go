@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +36,11 @@ import (
 //     ~/.local/bin/codex-code-mode-host (Codex runs every shell command through it and looks for it there; without it
 //     a chat's commands fail with "failed to spawn code-mode host").
 
-const latestReleaseURL = "https://api.github.com/repos/openai/codex/releases/latest"
+var (
+	openAIReleaseURL   = "https://releases.openai.com/codex/channels/latest"
+	latestReleaseURL   = "https://api.github.com/repos/openai/codex/releases/latest"
+	githubWebLatestURL = "https://github.com/openai/codex/releases/latest"
+)
 
 // A release member is written straight to disk as a binary. A tar header can declare an arbitrarily large size inside
 // a small gzip stream, so the copy is capped: 2 GB leaves ample headroom above the real binary (~285 MB) while turning
@@ -92,7 +97,7 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 		}
 	}
 	// a plain ~/.local/bin/codex from an earlier GitHub install (no code-mode host) is replaced by the package here
-	if officialInstallerOS() {
+	if officialInstallerOS() && os.Getenv("ICODE_PROOT") != "1" {
 		err := m.installOfficial(ctx, j)
 		if err == nil {
 			m.afterInstall(j)
@@ -270,7 +275,7 @@ func releaseTarget() (string, error) {
 	return "", fmt.Errorf("Codex has no Linux build for %s", runtime.GOARCH)
 }
 
-// releaseAsset is one file of a GitHub release.
+// releaseAsset is one file of a GitHub or OpenAI release manifest.
 type releaseAsset struct {
 	Name   string `json:"name"`
 	URL    string `json:"browser_download_url"`
@@ -278,8 +283,113 @@ type releaseAsset struct {
 	Size   int64  `json:"size"`
 }
 
+type releaseInfo struct {
+	TagName string         `json:"tag_name"`
+	Assets  []releaseAsset `json:"assets"`
+}
+
+func (r releaseInfo) findAsset(name string) *releaseAsset {
+	for i := range r.Assets {
+		if r.Assets[i].Name == name {
+			return &r.Assets[i]
+		}
+	}
+	return nil
+}
+
 // codeModeHostName is the helper Codex runs every shell command through; Codex looks for it next to its binary.
 const codeModeHostName = "codex-code-mode-host"
+
+func fetchReleaseJSON(ctx context.Context, endpoint, accept, target string) (releaseInfo, error) {
+	var rel releaseInfo
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return rel, err
+	}
+	req.Header.Set("User-Agent", "icode-agentd")
+	req.Header.Set("Accept", accept)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return rel, err
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&rel)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return rel, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	if err != nil {
+		return rel, err
+	}
+	if rel.findAsset("codex-"+target+".tar.gz") == nil {
+		return rel, fmt.Errorf("missing codex-%s.tar.gz", target)
+	}
+	return rel, nil
+}
+
+func fetchReleaseViaWebRedirect(ctx context.Context, target string) (releaseInfo, error) {
+	var rel releaseInfo
+	client := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, githubWebLatestURL, nil)
+	if err != nil {
+		return rel, err
+	}
+	req.Header.Set("User-Agent", "icode-agentd")
+	resp, err := client.Do(req)
+	if err != nil {
+		return rel, err
+	}
+	resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	idx := strings.Index(loc, "/releases/tag/")
+	if idx < 0 {
+		return rel, fmt.Errorf("HTTP %d without release redirect", resp.StatusCode)
+	}
+	tag := strings.TrimSpace(loc[idx+len("/releases/tag/"):])
+	tag = strings.SplitN(tag, "?", 2)[0]
+	tag = strings.SplitN(tag, "#", 2)[0]
+	tag = strings.Trim(tag, "/")
+	if tag == "" {
+		return rel, errors.New("empty release tag in redirect")
+	}
+	base, err := url.Parse(githubWebLatestURL)
+	if err != nil {
+		return rel, err
+	}
+	dlPrefix := strings.TrimSuffix(githubWebLatestURL, "/latest") + "/download/" + url.PathEscape(tag) + "/"
+	if !strings.HasPrefix(dlPrefix, base.Scheme+"://"+base.Host+"/") {
+		return rel, errors.New("invalid redirect download prefix")
+	}
+	codexName := "codex-" + target + ".tar.gz"
+	hostName := codeModeHostName + "-" + target + ".tar.gz"
+	rel.TagName = tag
+	rel.Assets = []releaseAsset{
+		{Name: codexName, URL: dlPrefix + codexName},
+		{Name: hostName, URL: dlPrefix + hostName},
+	}
+	return rel, nil
+}
+
+func fetchLatestRelease(ctx context.Context, j *installJob, target string) (releaseInfo, error) {
+	if rel, err := fetchReleaseJSON(ctx, openAIReleaseURL, "application/json", target); err == nil {
+		return rel, nil
+	} else {
+		j.logf("OpenAI release feed unavailable (%v); trying GitHub API", err)
+	}
+	if rel, err := fetchReleaseJSON(ctx, latestReleaseURL, "application/vnd.github+json", target); err == nil {
+		return rel, nil
+	} else {
+		j.logf("GitHub API unavailable (%v); resolving latest tag from GitHub", err)
+	}
+	rel, err := fetchReleaseViaWebRedirect(ctx, target)
+	if err != nil {
+		return releaseInfo{}, fmt.Errorf("could not get the latest release (%w)", err)
+	}
+	return rel, nil
+}
 
 func (m *Manager) installRelease(ctx context.Context, j *installJob, update bool) error {
 	target, err := releaseTarget()
@@ -287,34 +397,13 @@ func (m *Manager) installRelease(ctx context.Context, j *installJob, update bool
 		return err
 	}
 	j.logf("Platform: %s", target)
-	var rel struct {
-		TagName string         `json:"tag_name"`
-		Assets  []releaseAsset `json:"assets"`
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestReleaseURL, nil)
+	rel, err := fetchLatestRelease(ctx, j, target)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("could not get the latest release: %w", err)
-	}
-	err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&rel)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || err != nil {
-		return fmt.Errorf("could not get the latest release (HTTP %d)", resp.StatusCode)
-	}
 	version := strings.TrimPrefix(rel.TagName, "rust-v")
 	j.logf("Latest version: %s", version)
-	findAsset := func(name string) *releaseAsset {
-		for i := range rel.Assets {
-			if rel.Assets[i].Name == name {
-				return &rel.Assets[i]
-			}
-		}
-		return nil
-	}
+	findAsset := rel.findAsset
 	destDir := filepath.Join(m.HomeDir, ".local", "bin")
 	dest := filepath.Join(destDir, "codex")
 	hostDest := filepath.Join(destDir, codeModeHostName)
@@ -414,6 +503,7 @@ func (m *Manager) downloadMember(ctx context.Context, j *installJob, asset *rele
 	if err != nil {
 		return err
 	}
+	dlReq.Header.Set("User-Agent", "icode-agentd")
 	dl, err := http.DefaultClient.Do(dlReq)
 	if err != nil {
 		return err
@@ -444,7 +534,7 @@ func (m *Manager) downloadMember(ctx context.Context, j *installJob, asset *rele
 			if time.Since(lastReport) > 2*time.Second {
 				lastReport = time.Now()
 				if total > 0 {
-					j.logf("  %d / %d MB", done>>20, total>>20)
+					j.logf("  %d%% (%d / %d MB)", done*100/total, done>>20, total>>20)
 				} else {
 					j.logf("  %d MB", done>>20)
 				}
