@@ -6,6 +6,8 @@ import dev.icode.mobile.data.assistant.InMemoryPreferences
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.voice.SpeechProvider
+import dev.icode.mobile.domain.voice.VoiceChoices
+import dev.icode.mobile.domain.voice.VoiceOption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -142,5 +144,19 @@ class SpeechProviderToolsTest {
     fun `a failed hearing shows in the list`() {
         providers.heard(SpeechProvider.ANDROID, "Speech recognition is busy: try again")
         assertTrue(run(list, JSONObject()).endsWith("\nlast failure: Speech recognition is busy: try again"))
+    }
+
+    @Test
+    fun `choices_for returns listed voices with default model when models list is empty`() {
+        val tool = ListSpeechProvidersTool(
+            providers,
+            fetchChoices = {
+                VoiceChoices(voices = listOf(VoiceOption("v-9", "Rachel"), VoiceOption("v-8", "Adam")))
+            },
+        )
+        assertEquals(
+            "Voices for s-1:\n- v-9 (Rachel)\n- v-8 (Adam)\nvoice models: default",
+            run(tool, JSONObject().put("choices_for", "s-1")),
+        )
     }
 }

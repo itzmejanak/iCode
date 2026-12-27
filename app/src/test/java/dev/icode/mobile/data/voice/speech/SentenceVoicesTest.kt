@@ -20,6 +20,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -159,6 +160,74 @@ class SentenceVoicesTest {
         assertEquals("Invalid API key", failed.detail)
         answer = { call.respondText("""{"detail":[{"loc":["body","text"],"msg":"Field required","type":"missing"}]}""", ContentType.Application.Json, HttpStatusCode.UnprocessableEntity) }
         assertEquals("Field required", refused { say(ElevenLabsVoice(server.http, "xi-test", base), request = VoiceRequest(voice = "v-1")) }.detail)
+    }
+
+    @Test
+    fun `ElevenLabs speaks and lists voices when the key lacks models_read`() {
+        val paths = mutableListOf<String>()
+        val pcm = ByteArray(48) { it.toByte() }
+        answer = {
+            paths += path
+            when (path) {
+                "/v1/voices" -> call.respondText("""{"voices":[{"voice_id":"v-9","name":"Rachel"},{"voice_id":"v-8","name":"Adam"}]}""", ContentType.Application.Json)
+                "/v1/models" -> call.respondText(
+                    """{"detail":{"status":"missing_permissions","message":"The API key you used is missing the permission models_read to execute this operation."}}""",
+                    ContentType.Application.Json,
+                    HttpStatusCode.Unauthorized,
+                )
+                else -> stream(pcm)
+            }
+        }
+        val choices = runBlocking { ElevenLabsVoice.choices(server.http, "xi-restricted", base) }
+        assertEquals(listOf(VoiceOption("v-9", "Rachel"), VoiceOption("v-8", "Adam")), choices.voices)
+        assertTrue(choices.models.isEmpty())
+        assertNull(choices.problem)
+
+        val voice = ElevenLabsVoice(server.http, "xi-restricted", base)
+        paths.clear()
+        val (said, rates) = say(voice)
+        assertArrayEquals(pcm, said)
+        assertEquals(setOf(24_000), rates)
+        assertEquals(listOf("/v1/voices", "/v1/text-to-speech/v-9/stream"), paths)
+
+        paths.clear()
+        val (again, againRates) = say(voice)
+        assertArrayEquals(pcm, again)
+        assertEquals(setOf(24_000), againRates)
+        assertEquals(listOf("/v1/text-to-speech/v-9/stream"), paths)
+    }
+
+    @Test
+    fun `ElevenLabs choices degrades when models cannot be listed but still refuses an invalid key`() {
+        val expectedVoices = listOf(VoiceOption("v-9", "Rachel"))
+        for (modelsStatus in listOf(HttpStatusCode.Forbidden, HttpStatusCode.InternalServerError)) {
+            answer = {
+                when (path) {
+                    "/v1/voices" -> call.respondText("""{"voices":[{"voice_id":"v-9","name":"Rachel"}]}""", ContentType.Application.Json)
+                    else -> call.respondText("""{"detail":{"message":"Denied"}}""", ContentType.Application.Json, modelsStatus)
+                }
+            }
+            val choices = runBlocking { ElevenLabsVoice.choices(server.http, "xi-restricted", base) }
+            assertEquals(expectedVoices, choices.voices)
+            assertTrue(choices.models.isEmpty())
+            assertNull(choices.problem)
+        }
+
+        val paths = mutableListOf<String>()
+        answer = {
+            paths += path
+            call.respondText("""{"detail":{"status":"invalid_api_key","message":"Invalid API key"}}""", ContentType.Application.Json, HttpStatusCode.Unauthorized)
+        }
+        val choicesFailure = refused { runBlocking { ElevenLabsVoice.choices(server.http, "xi-bad", base) } }
+        assertEquals(SpeechFailure.KeyRefused, choicesFailure.failure)
+        assertEquals("Invalid API key", choicesFailure.detail)
+        assertEquals(listOf("/v1/voices"), paths)
+
+        paths.clear()
+        val sayFailure = refused { say(ElevenLabsVoice(server.http, "xi-bad", base)) }
+        assertEquals(SpeechFailure.KeyRefused, sayFailure.failure)
+        assertEquals("Invalid API key", sayFailure.detail)
+        assertEquals(listOf("/v1/voices"), paths)
     }
 
     @Test

@@ -20,6 +20,7 @@ import io.ktor.http.contentType
 import io.ktor.utils.io.readAvailable
 import java.util.Base64
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -82,7 +83,7 @@ internal class ElevenLabsVoice(private val http: HttpClient, private val key: St
     private var firstVoice: String? = null
 
     override suspend fun say(text: String, previous: String?, request: VoiceRequest, audio: suspend (pcm: ByteArray, rate: Int) -> Unit) {
-        val voice = request.voice ?: firstVoice ?: choices(http, key, base).voices.firstOrNull()?.id?.also { firstVoice = it }
+        val voice = request.voice ?: firstVoice ?: voices(http, key, base).firstOrNull()?.id?.also { firstVoice = it }
             ?: throw ProviderFailed(SpeechFailure.Failed, "The account has no voices")
         val body = JSONObject().put("text", text).apply {
             request.model?.let { put("model_id", it) }
@@ -103,21 +104,35 @@ internal class ElevenLabsVoice(private val http: HttpClient, private val key: St
     internal companion object {
         const val KEY_HEADER = "xi-api-key"
 
-        /** The account's voices, and the models that read aloud. */
+        /** The account's voices, and the optional TTS models list when the key can read it. */
         suspend fun choices(http: HttpClient, key: String, base: String): VoiceChoices {
+            val voices = voices(http, key, base)
+            val models = try {
+                models(http, key, base)
+            } catch (stopped: CancellationException) {
+                throw stopped
+            } catch (_: ProviderFailed) {
+                emptyList()
+            }
+            return VoiceChoices(voices = voices, models = models)
+        }
+
+        private suspend fun voices(http: HttpClient, key: String, base: String): List<VoiceOption> {
             val listedVoices = listed(http, "$base/v1/voices", KEY_HEADER to key)
-            val listedModels = listed(http, "$base/v1/models", KEY_HEADER to key)
-            val voices = runCatching { JSONObject(listedVoices) }.getOrNull()?.optJSONArray("voices").objects().mapNotNull { voice ->
+            return runCatching { JSONObject(listedVoices) }.getOrNull()?.optJSONArray("voices").objects().mapNotNull { voice ->
                 val id = voice.optString("voice_id").ifBlank { null } ?: return@mapNotNull null
                 VoiceOption(id, voice.optString("name").ifBlank { id })
             }
-            val models = runCatching { JSONArray(listedModels) }.getOrNull().objects()
+        }
+
+        private suspend fun models(http: HttpClient, key: String, base: String): List<VoiceOption> {
+            val listedModels = listed(http, "$base/v1/models", KEY_HEADER to key)
+            return runCatching { JSONArray(listedModels) }.getOrNull().objects()
                 .filter { it.optBoolean("can_do_text_to_speech") }
                 .mapNotNull { model ->
                     val id = model.optString("model_id").ifBlank { null } ?: return@mapNotNull null
                     VoiceOption(id, model.optString("name").ifBlank { id })
                 }
-            return VoiceChoices(voices = voices, models = models)
         }
     }
 }
