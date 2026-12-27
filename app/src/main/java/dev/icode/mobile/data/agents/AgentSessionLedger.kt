@@ -24,6 +24,8 @@ internal data class AgentLedgerSnapshot(
     val sessions: Map<AgentSessionKey, AgentSessionRecord> = emptyMap(),
     val queued: Map<String, List<AgentQueuedMessage>> = emptyMap(),
     val disabledMcpAgents: Set<CodingAgentKind> = emptySet(),
+    /** True once the user explicitly picks (or clears) the active agent; auto-activation never overrides it. */
+    val choiceMade: Boolean = false,
 )
 
 internal data class AgentSessionKey(
@@ -42,7 +44,10 @@ internal class AgentSessionLedger(private val file: File) {
 
     fun snapshot(): AgentLedgerSnapshot = synchronized(lock) { state }
 
-    fun setActiveAgent(kind: CodingAgentKind?) = mutate { it.copy(activeAgent = kind) }
+    fun setActiveAgent(kind: CodingAgentKind?, explicit: Boolean = true) =
+        mutate { it.copy(activeAgent = kind, choiceMade = it.choiceMade || explicit) }
+
+    fun hasExplicitChoice(): Boolean = synchronized(lock) { state.choiceMade }
 
     fun setModel(kind: CodingAgentKind, modelId: String) =
         mutate { it.copy(selectedModel = it.selectedModel + (kind to modelId)) }
@@ -63,6 +68,12 @@ internal class AgentSessionLedger(private val file: File) {
 
     fun sessionOf(agent: CodingAgentKind, workspace: String?, session: String): AgentSessionRecord? =
         synchronized(lock) { state.sessions[AgentSessionKey(agent, workspace, session)] }
+
+    /** Finds the owning agent session record for `(workspace, session)`, preferring [preferred]. */
+    fun findSessionOwner(workspace: String?, session: String, preferred: CodingAgentKind?): Pair<CodingAgentKind, AgentSessionRecord>? = synchronized(lock) {
+        if (preferred != null) state.sessions[AgentSessionKey(preferred, workspace, session)]?.let { return@synchronized preferred to it }
+        state.sessions.entries.firstOrNull { (k, _) -> k.workspace == workspace && k.session == session }?.let { it.key.agent to it.value }
+    }
 
     fun saveSession(agent: CodingAgentKind, workspace: String?, session: String, remoteSessionId: String, lastSeq: Long = 0L) =
         mutate { cur ->
@@ -146,13 +157,14 @@ internal class AgentSessionLedger(private val file: File) {
             val disabledMcp = root.arr("disabledMcp")?.mapNotNull {
                 (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.let(CodingAgentKind::of)
             }.orEmpty().toSet()
-            AgentLedgerSnapshot(active, models, modes, efforts, sessions, queued, disabledMcp)
+            AgentLedgerSnapshot(active, models, modes, efforts, sessions, queued, disabledMcp, root.bool("choiceMade") == true)
         }.getOrDefault(AgentLedgerSnapshot())
     }
 
     private fun saveLocked(snapshot: AgentLedgerSnapshot) {
         val json = buildJsonObject {
             snapshot.activeAgent?.let { put("activeAgent", it.id) }
+            if (snapshot.choiceMade) put("choiceMade", true)
             put("selectedModel", encodeKindMap(snapshot.selectedModel))
             put("selectedMode", encodeKindMap(snapshot.selectedMode))
             put("selectedEffort", encodeKindMap(snapshot.selectedEffort))

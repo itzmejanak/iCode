@@ -178,7 +178,7 @@ class AntigravityDriverTest {
         }
     }
 
-    @Test fun `AskFirst surfaces approval card while FullAccess auto-approves allow_always`() = runBlocking {
+    @Test fun `session request_permission always routes to shared broker without inline allow_always`() = runBlocking {
         withTimeout(15_000) {
             val replies = mutableListOf<String>()
             val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
@@ -211,8 +211,8 @@ class AntigravityDriverTest {
 
                     val fullListener = RecordingListener()
                     driver.runTurn(ep, TurnRequest("s-perm", "/root", "ls", mode = "build", permission = AssistantPermission.FullAccess), fullListener)
-                    assertTrue(fullListener.approvals.isEmpty())
-                    assertTrue(replies.any { "\"optionId\":\"always\"" in it })
+                    assertEquals(1, fullListener.approvals.size)
+                    assertTrue(replies.isEmpty())
                 }
             } finally {
                 server.stop(100, 500)
@@ -220,15 +220,11 @@ class AntigravityDriverTest {
         }
     }
 
-    @Test fun `AgentExecutionPolicy agyMode and agyAutoApprove map all pairs`() {
+    @Test fun `AgentExecutionPolicy agyMode enforces unified modes`() {
         assertEquals("plan", AgentExecutionPolicy.agyMode("plan", AssistantPermission.FullAccess))
-        assertFalse(AgentExecutionPolicy.agyAutoApprove("plan", AssistantPermission.FullAccess))
         assertEquals("default", AgentExecutionPolicy.agyMode("build", AssistantPermission.AskFirst))
-        assertFalse(AgentExecutionPolicy.agyAutoApprove("build", AssistantPermission.AskFirst))
-        assertEquals("accept-edits", AgentExecutionPolicy.agyMode("build", AssistantPermission.AutoInWorkspace))
-        assertFalse(AgentExecutionPolicy.agyAutoApprove("build", AssistantPermission.AutoInWorkspace))
+        assertEquals("default", AgentExecutionPolicy.agyMode("build", AssistantPermission.AutoInWorkspace))
         assertEquals("accept-edits", AgentExecutionPolicy.agyMode("build", AssistantPermission.FullAccess))
-        assertTrue(AgentExecutionPolicy.agyAutoApprove("build", AssistantPermission.FullAccess))
     }
 
     @Test fun `AgentProviderSyncPayloads accepts Google Gemini and rejects non-Google for Antigravity`() {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal geometric mark for LarpCode matching iCode's 16×16 agent icon grammar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M2.5 2H13.5V14H2.5V2ZM5 4.2V11.8H11V9.6H7.2V4.2H5Z" />
+</vector>

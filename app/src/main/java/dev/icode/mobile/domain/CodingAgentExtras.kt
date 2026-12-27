@@ -82,27 +82,45 @@ sealed interface CodingAgentIntent : ICodeIntent.AssistantIntent {
     data object ClearAgentLoginFlow : CodingAgentIntent
     data class LogoutAgent(val kind: CodingAgentKind) : CodingAgentIntent
     data class SetDshApiKey(val envVar: String, val apiKey: String) : CodingAgentIntent
-    data object LoadOpenCodeIntegrations : CodingAgentIntent
+    data class LoadOpenCodeIntegrations(val kind: CodingAgentKind = CodingAgentKind.OpenCode) : CodingAgentIntent
     data class StartOpenCodeOAuth(
         val integrationId: String,
         val methodId: String,
         val answers: Map<String, String> = emptyMap(),
         val label: String = "",
+        val kind: CodingAgentKind = CodingAgentKind.OpenCode,
     ) : CodingAgentIntent
     data class ConnectOpenCodeKey(
         val integrationId: String,
         val apiKey: String,
         val answers: Map<String, String> = emptyMap(),
         val label: String = "",
+        val kind: CodingAgentKind = CodingAgentKind.OpenCode,
     ) : CodingAgentIntent
     data class ConnectOpenCodeExternal(
         val integrationId: String,
         val methodId: String,
         val answers: Map<String, String> = emptyMap(),
         val label: String = "",
+        val kind: CodingAgentKind = CodingAgentKind.OpenCode,
     ) : CodingAgentIntent
-    data class DisconnectOpenCodeCredential(val credentialId: String) : CodingAgentIntent
-    data class ActivateOpenCodeCredential(val credentialId: String) : CodingAgentIntent
+    data class DisconnectOpenCodeCredential(
+        val credentialId: String,
+        val kind: CodingAgentKind = CodingAgentKind.OpenCode,
+    ) : CodingAgentIntent
+    data class ActivateOpenCodeCredential(
+        val credentialId: String,
+        val kind: CodingAgentKind = CodingAgentKind.OpenCode,
+    ) : CodingAgentIntent
+    data class LoadLarpCodeNetwork(val pollOnly: Boolean = false) : CodingAgentIntent
+    data class UpdateLarpCodeNetwork(
+        val egress: LarpCodeEgressMode? = null,
+        val warpProtocol: LarpCodeWarpProtocol? = null,
+        val autoRotate: Boolean? = null,
+        val resumeAfterRotation: Boolean? = null,
+        val egressIdentity: Boolean? = null,
+    ) : CodingAgentIntent
+    data class RunLarpCodeEgressAction(val action: String) : CodingAgentIntent
     data class OpenAgentWeb(val kind: CodingAgentKind) : CodingAgentIntent
     data class SyncAgentMcp(val kind: CodingAgentKind? = null) : CodingAgentIntent
     data class AnswerAgentAction(

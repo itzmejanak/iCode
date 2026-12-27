@@ -46,13 +46,16 @@ internal class CodingAgentsCoordinator(
     private val client: AgentdClient = AgentdClient(),
     assistantTools: AssistantTools? = null,
     questions: AssistantQuestions? = null,
+    storageAccess: () -> Boolean = { true },
 ) {
     private val management = AgentdManagement(client)
     private val attention = AgentAttentionHub(host.state, client, management, ledger, scope, { stateHolder.current.codingAgents }, ::update)
     private val auth = providerStore?.let { AgentAuthAndProviders(client, it) }
     private val mcpBridge = AgentMcpBridge(client, { toolsForTurn(page.current.workspace, page.current.session.orEmpty(), AssistantStep()) })
+    private val larpNet = LarpCodeNetworkCoordinator(LarpCodeNetworkClient(client), scope, ::ensureReady, { stateHolder.current.codingAgents }, ::update)
     private val drivers: Map<CodingAgentKind, AgentSessionDriver> = listOf(
-        OpenCodeDriver(client), CodexDriver(client), ClaudeDriver(client), DshDriver(client), AntigravityDriver(client),
+        OpenCodeDriver(client), OpenCodeDriver(client, CodingAgentKind.LarpCode, onEgressUpdated = larpNet::onLiveEgressUpdate),
+        CodexDriver(client), ClaudeDriver(client), DshDriver(client), AntigravityDriver(client),
     ).associateBy { it.kind }
     private val pollJobs = ConcurrentHashMap<CodingAgentKind, Job>()
     private val runner: AgentTurnRunner
@@ -68,16 +71,17 @@ internal class CodingAgentsCoordinator(
             host, stateHolder, scope, chats, page, paths, management, ledger, mcpBridge,
             attachments, toolsForTurn, handOver, policy, drivers, attention, ::update, assistantTools, questions,
             onSlashCommandsUpdated = { k, c, wsKey, cmds -> catalog.updateSlashCommands(k, c, wsKey, cmds) { page.current.workspace.orEmpty() } },
+            storageAccess = storageAccess,
         )
         val s = ledger.snapshot()
         val initialStatuses = CodingAgentKind.entries.associateWith { CodingAgentStatus(it, mcpEnabled = !ledger.isMcpDisabled(it)) }
         update { it.copy(activeAgent = s.activeAgent, selectedModel = s.selectedModel, selectedMode = s.selectedMode, selectedEffort = s.selectedEffort, queued = s.queued, statuses = initialStatuses) }
         attention.start()
-        if (s.activeAgent != null) scope.launch { runCatching { refreshAll() }.onFailure { if (it is CancellationException) throw it } }
+        if (s.activeAgent != null || !s.choiceMade) scope.launch { runCatching { refreshAll() }.onFailure { if (it is CancellationException) throw it } }
     }
 
-    val isExternalSelected: Boolean
-        get() = stateHolder.current.codingAgents.activeAgent != null
+    val isExternalSelected: Boolean get() = stateHolder.current.codingAgents.activeAgent != null
+    fun compact(workspace: String?, session: String): Boolean = runner.compact(workspace, session)
 
     fun onWorkspaceOpened(workspace: String?) {
         val kind = stateHolder.current.codingAgents.activeAgent ?: return
@@ -123,16 +127,9 @@ internal class CodingAgentsCoordinator(
             }
             is CodingAgentIntent.InstallAgent -> runInstallAction(intent.kind, if (intent.update) "update" else "install") { management.startInstall(it, intent.kind, intent.update) }
             is CodingAgentIntent.UninstallAgent -> runInstallAction(intent.kind, "uninstall") { management.uninstall(it, intent.kind, intent.purgeData) }
-            is CodingAgentIntent.StartAgent -> { val ep = ensureReady(); management.startOrRestart(ep, intent.kind, false); refreshOne(ep, intent.kind) }
-            is CodingAgentIntent.RestartAgent -> { val ep = ensureReady(); management.startOrRestart(ep, intent.kind, true); refreshOne(ep, intent.kind) }
-            is CodingAgentIntent.ChooseAgent -> {
-                ledger.setActiveAgent(intent.kind)
-                update { it.copy(activeAgent = intent.kind) }
-                intent.kind?.let {
-                    catalog.onWorkspaceChanged(it, cwdNow(), wsKeyNow())
-                    catalog.ensureLoaded(it, cwdNow(), false, ::ensureReady, ::refreshOne, ::maybeProbeStatus, wsKeyNow())
-                }
-            }
+            is CodingAgentIntent.StartAgent -> { val ep = ensureReady(); management.startOrRestart(ep, intent.kind, false); refreshOne(ep, intent.kind); if (intent.kind == CodingAgentKind.LarpCode) larpNet.load() }
+            is CodingAgentIntent.RestartAgent -> { val ep = ensureReady(); management.startOrRestart(ep, intent.kind, true); refreshOne(ep, intent.kind); if (intent.kind == CodingAgentKind.LarpCode) larpNet.load() }
+            is CodingAgentIntent.ChooseAgent -> activateAgent(intent.kind, explicit = true)
             is CodingAgentIntent.ChooseAgentAndModel -> {
                 catalog.chooseAgentAndModel(intent.kind, intent.modelId)
                 catalog.onWorkspaceChanged(intent.kind, cwdNow(), wsKeyNow())
@@ -148,10 +145,11 @@ internal class CodingAgentsCoordinator(
             is CodingAgentIntent.CancelQueuedMessage -> runner.cancelQueued(intent.session, intent.queuedId)
             is CodingAgentIntent.FetchToolDetail -> {
                 val ep = ensureReady()
-                val remoteId = ledger.sessionOf(intent.kind, page.current.workspace, intent.sessionId)?.remoteSessionId ?: intent.sessionId
-                drivers[intent.kind]?.fetchToolDetail(ep, remoteId, intent.callId)?.let { detail ->
-                    update { it.copy(toolDetails = it.toolDetails + (intent.callId to detail)) }
-                }
+                val owner = ledger.findSessionOwner(page.current.workspace, intent.sessionId, intent.kind)
+                val ownerKind = owner?.first ?: intent.kind
+                val remoteId = owner?.second?.remoteSessionId ?: intent.sessionId
+                val detail = drivers[ownerKind]?.fetchToolDetail(ep, remoteId, intent.callId).orEmpty()
+                update { it.copy(toolDetails = it.toolDetails + (intent.callId to detail)) }
             }
             is CodingAgentIntent.SyncIcodeProviders -> authCoord.syncProviders(intent.kind)
             is CodingAgentIntent.LoadAgentProviderSync -> authCoord.loadProviderSync(intent.kind)
@@ -165,32 +163,23 @@ internal class CodingAgentsCoordinator(
             CodingAgentIntent.ClearAgentLoginFlow -> authCoord.clearLoginFlow()
             is CodingAgentIntent.LogoutAgent -> authCoord.logout(intent.kind)
             is CodingAgentIntent.SetDshApiKey -> authCoord.setDshApiKey(intent.envVar, intent.apiKey)
-            CodingAgentIntent.LoadOpenCodeIntegrations -> authCoord.loadOpenCodeIntegrations()
+            is CodingAgentIntent.LoadOpenCodeIntegrations -> authCoord.loadOpenCodeIntegrations(intent.kind)
             is CodingAgentIntent.StartOpenCodeOAuth -> authCoord.startOpenCodeOAuth(intent)
             is CodingAgentIntent.ConnectOpenCodeKey -> authCoord.connectOpenCodeKey(intent)
             is CodingAgentIntent.ConnectOpenCodeExternal -> authCoord.connectOpenCodeExternal(intent)
-            is CodingAgentIntent.DisconnectOpenCodeCredential -> authCoord.disconnectOpenCodeCredential(intent.credentialId)
-            is CodingAgentIntent.ActivateOpenCodeCredential -> authCoord.activateOpenCodeCredential(intent.credentialId)
+            is CodingAgentIntent.DisconnectOpenCodeCredential -> authCoord.disconnectOpenCodeCredential(intent.credentialId, intent.kind)
+            is CodingAgentIntent.ActivateOpenCodeCredential -> authCoord.activateOpenCodeCredential(intent.credentialId, intent.kind)
+            is CodingAgentIntent.LoadLarpCodeNetwork -> larpNet.load(intent.pollOnly)
+            is CodingAgentIntent.UpdateLarpCodeNetwork -> larpNet.updateSettings(intent)
+            is CodingAgentIntent.RunLarpCodeEgressAction -> larpNet.runAction(intent.action)
             is CodingAgentIntent.OpenAgentWeb -> authCoord.openAgentWeb(intent.kind)
             is CodingAgentIntent.SyncAgentMcp -> syncMcp(intent.kind)
             is CodingAgentIntent.AnswerAgentAction -> {
                 attention.answer(ensureReady(), intent.action, intent.decision, intent.message, intent.answer)
             }
-            is CodingAgentIntent.KillAgentCommand -> {
-                val ep = ensureReady()
-                val remoteId = ledger.sessionOf(intent.kind, page.current.workspace, intent.sessionId)?.remoteSessionId ?: intent.sessionId
-                drivers[intent.kind]?.killCommand(ep, remoteId, intent.commandId)
-            }
-            is CodingAgentIntent.LoadCheckpoints -> {
-                val list = management.fetchCheckpoints(ensureReady(), guestDirOf(intent.workspace))
-                update { it.copy(checkpoints = list) }
-            }
-            is CodingAgentIntent.RewindCheckpoint -> {
-                val ep = ensureReady()
-                management.restoreCheckpoint(ep, guestDirOf(intent.workspace), intent.checkpointId)
-                val list = management.fetchCheckpoints(ep, guestDirOf(intent.workspace))
-                update { it.copy(checkpoints = list) }
-            }
+            is CodingAgentIntent.KillAgentCommand -> { val ep = ensureReady(); drivers[intent.kind]?.killCommand(ep, ledger.sessionOf(intent.kind, page.current.workspace, intent.sessionId)?.remoteSessionId ?: intent.sessionId, intent.commandId) }
+            is CodingAgentIntent.LoadCheckpoints -> { val list = management.fetchCheckpoints(ensureReady(), guestDirOf(intent.workspace)); update { it.copy(checkpoints = list) } }
+            is CodingAgentIntent.RewindCheckpoint -> { val ep = ensureReady(); management.restoreCheckpoint(ep, guestDirOf(intent.workspace), intent.checkpointId); val list = management.fetchCheckpoints(ep, guestDirOf(intent.workspace)); update { it.copy(checkpoints = list) } }
         }
     }
 
@@ -223,6 +212,12 @@ internal class CodingAgentsCoordinator(
         }
     }
 
+    private suspend fun activateAgent(kind: CodingAgentKind?, explicit: Boolean) {
+        ledger.setActiveAgent(kind, explicit); update { it.copy(activeAgent = kind) }; kind?.let { catalog.onWorkspaceChanged(it, cwdNow(), wsKeyNow()); catalog.ensureLoaded(it, cwdNow(), false, ::ensureReady, ::refreshOne, ::maybeProbeStatus, wsKeyNow()) } }
+    /** Setup completion activates its agent when the user has never chosen one — never overriding an explicit toggle-off. */
+    private suspend fun maybeAutoActivate(candidates: List<CodingAgentKind> = CodingAgentKind.entries.filter { stateHolder.current.codingAgents.statusOf(it).installed }) {
+        if (stateHolder.current.codingAgents.activeAgent != null || ledger.hasExplicitChoice()) return; candidates.singleOrNull()?.let { activateAgent(it, explicit = false) } }
+
     private suspend fun refreshAll(existing: AgentdEndpoint? = null) {
         update { it.copy(checking = true, hostError = null) }
         val ep = existing ?: ensureReady()
@@ -242,6 +237,7 @@ internal class CodingAgentsCoordinator(
             val wsKey = wsKeyNow()
             scope.launch { runCatching { catalog.load(ep, active, guestDirOf(page.current.workspace), false, workspaceKey = wsKey) }.onFailure { if (it is CancellationException) throw it } }
         }
+        maybeAutoActivate()
     }
 
     private suspend fun maybeProbeStatus(ep: AgentdEndpoint, kind: CodingAgentKind) {
@@ -254,6 +250,7 @@ internal class CodingAgentsCoordinator(
         val enabled = !ledger.isMcpDisabled(kind)
         val fresh = management.fetchStatus(ep, kind, probeAccount, prev.providerCount).copy(mcpConnected = prev.mcpConnected && enabled, mcpEnabled = enabled)
         update { it.copy(statuses = it.statuses + (kind to fresh)) }
+        maybeAutoActivate()
     }
 
     private suspend fun runInstallAction(kind: CodingAgentKind, action: String, block: suspend (AgentdEndpoint) -> AgentInstallJob) {
@@ -267,13 +264,16 @@ internal class CodingAgentsCoordinator(
         update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(installJob = job))) }
         pollJobs.remove(kind)?.cancel()
         pollJobs[kind] = scope.launch {
+            var done: AgentInstallJob? = null
             while (true) {
                 delay(INSTALL_POLL_MS)
                 val latest = runCatching { management.fetchInstallJob(ep, kind) }.getOrNull() ?: break
+                done = latest
                 update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(installJob = latest))) }
                 if (!latest.running) break
             }
             runCatching { refreshOne(ep, kind) }
+            if (action != "uninstall" && done?.exitCode == 0) maybeAutoActivate(listOf(kind))
         }
     }
 

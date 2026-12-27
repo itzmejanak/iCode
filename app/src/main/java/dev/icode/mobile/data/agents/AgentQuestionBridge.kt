@@ -77,7 +77,11 @@ internal object AgentQuestionBridge {
         return buildRequest(id, CodingAgentKind.Claude, sessionId, keys, questions)
     }
 
-    fun fromOpenCode(sessionId: String, form: JsonObject): AgentQuestionRequest? {
+    fun fromOpenCode(
+        sessionId: String,
+        form: JsonObject,
+        kind: CodingAgentKind = CodingAgentKind.OpenCode,
+    ): AgentQuestionRequest? {
         val id = form.str("id")?.takeIf { it.isNotBlank() } ?: return null
         val fields = form.arr("fields") ?: return null
         val isQuestionForm = form.obj("metadata")?.str("kind") == "question"
@@ -102,7 +106,7 @@ internal object AgentQuestionBridge {
             keys += key
             AssistantQuestion(header = header, text = text, options = options, multiple = type == "multiselect")
         }
-        return buildRequest(id, CodingAgentKind.OpenCode, sessionId, keys, questions)
+        return buildRequest(id, kind, sessionId, keys, questions)
     }
 
     fun toAttentionAnswer(request: AgentQuestionRequest, reply: AssistantReply): AttentionAnswerPayload = when (reply) {

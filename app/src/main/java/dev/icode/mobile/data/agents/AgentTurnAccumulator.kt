@@ -26,6 +26,11 @@ internal class AgentTurnAccumulator(
     private val toolNames = HashMap<String, String>()
     private val toolInputs = HashMap<String, JsonObject?>()
     private val emittedTools = HashSet<String>()
+    private val openTools = LinkedHashSet<String>()
+    private val completedTools = HashSet<String>()
+
+    fun hasOpenTools(): Boolean = openTools.isNotEmpty()
+    fun openToolIds(): Set<String> = openTools.toSet()
 
     fun startStep() {
         clearStepBuffers()
@@ -74,10 +79,14 @@ internal class AgentTurnAccumulator(
         explicitCommand: String? = null,
         reportStep: Boolean = true,
     ): AssistantCall? {
-        if (!emittedTools.add(id)) return null
+        if (!emittedTools.add(id)) {
+            if (input != null) rememberToolMeta(id, rawTool, input)
+            return null
+        }
         val call = AgentEventParser.buildToolCall(id, rawTool, input, cwd, explicitCommand, toolLookup)
         toolNames[id] = call.tool
         toolInputs[id] = AgentEventParser.unwrapToolInput(rawTool, input)
+        openTools.add(id)
         if (reportStep) listener.onStep(call.summary)
         listener.onToolCall(call)
         clearStepBuffers()
@@ -91,12 +100,22 @@ internal class AgentTurnAccumulator(
         output: String,
         failed: Boolean,
         structuredPatch: JsonArray? = null,
+        fallbackInput: JsonObject? = null,
+        explicitCommand: String? = null,
     ) {
-        val tool = toolNames[id] ?: AgentEventParser.normalizeToolName(fallbackTool, null)
+        if (fallbackInput != null) rememberToolMeta(id, fallbackTool, fallbackInput)
+        if (id !in emittedTools) {
+            recordToolCall(id, fallbackTool, toolInputs[id] ?: fallbackInput, explicitCommand, reportStep = false)
+        }
+        if (!completedTools.add(id)) return
+        openTools.remove(id)
+        val tool = toolNames[id] ?: AgentEventParser.normalizeToolName(fallbackTool, fallbackInput)
         val changes = if (failed) null else AgentEventParser.extractLineChanges(toolInputs[id], output, structuredPatch)
         listener.onToolResult(AssistantResult(id, tool, output, failed = failed, changes = changes))
-        clearStepBuffers()
-        stepFinalized = false
+        if (stepFinalized) {
+            clearStepBuffers()
+            stepFinalized = false
+        }
     }
 
     fun toolName(id: String): String? = toolNames[id]

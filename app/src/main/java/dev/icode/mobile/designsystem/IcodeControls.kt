@@ -42,18 +42,25 @@ import androidx.compose.ui.text.font.FontWeight
 fun IcodeToggle(
     checked: Boolean,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
         modifier = modifier,
+        enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = IcodeColors.TextPrimary,
             checkedTrackColor = IcodeColors.Accent,
             uncheckedThumbColor = IcodeColors.TextPrimary,
             uncheckedTrackColor = IcodeColors.SurfaceTrack,
             uncheckedBorderColor = IcodeColors.Outline,
+            disabledCheckedThumbColor = IcodeColors.TextMuted,
+            disabledCheckedTrackColor = IcodeColors.SurfaceTrack,
+            disabledUncheckedThumbColor = IcodeColors.TextMuted,
+            disabledUncheckedTrackColor = IcodeColors.SurfaceTrack,
+            disabledUncheckedBorderColor = IcodeColors.Outline,
         ),
     )
 }
@@ -105,6 +112,7 @@ fun SegmentedControl(
     values: List<String>,
     active: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onSelect: (String) -> Unit,
 ) {
     Row(modifier = modifier.background(IcodeColors.SurfaceElevated, IcodeShapes.Small).selectableGroup()) {
@@ -112,13 +120,26 @@ fun SegmentedControl(
             val selected = value == active
             Box(
                 modifier = Modifier
-                    .background(if (selected) IcodeColors.Accent else Color.Transparent, IcodeShapes.Chip)
-                    .selectable(selected = selected, role = Role.RadioButton) { onSelect(value) }
+                    .background(
+                        color = when {
+                            selected && enabled -> IcodeColors.Accent
+                            selected -> IcodeColors.SurfaceTrack
+                            else -> Color.Transparent
+                        },
+                        shape = IcodeShapes.Chip,
+                    )
+                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { onSelect(value) }
                     .padding(horizontal = IcodeSpacing.Space3, vertical = IcodeSpacing.Space1 + IcodeSpacing.Micro),
             ) {
                 Text(
                     value,
-                    style = IcodeType.Caption.copy(color = if (selected) IcodeColors.OnAccent else IcodeColors.TextMuted),
+                    style = IcodeType.Caption.copy(
+                        color = when {
+                            !enabled -> IcodeColors.TextMuted
+                            selected -> IcodeColors.OnAccent
+                            else -> IcodeColors.TextMuted
+                        },
+                    ),
                 )
             }
         }

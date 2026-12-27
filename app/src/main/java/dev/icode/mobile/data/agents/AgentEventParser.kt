@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.LineChanges
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.json.JSONObject
 
 /**
@@ -21,6 +22,20 @@ internal object AgentEventParser {
     private val MB_RATIO_RE = Regex("(\\d+)\\s*/\\s*(\\d+)\\s*MB", RegexOption.IGNORE_CASE)
     private val COMMAND_TOOLS = setOf("bash", "shell", "commandexecution", "run_command", "exec", "terminal", "pty")
     private val CHANGE_TOOLS = setOf("edit", "write", "multiedit", "apply_patch", "filechange", "create_file", "delete_file", "patch")
+    private val FAILED_TOOL_STATUSES = setOf("failed", "error", "declined", "cancelled", "canceled", "rejected", "aborted", "interrupted")
+    private val SUCCESS_TOOL_STATUSES = setOf("completed", "done", "succeeded", "success")
+
+    fun isFailedToolStatus(status: String?): Boolean = status?.lowercase() in FAILED_TOOL_STATUSES
+    fun isTerminalToolStatus(status: String?): Boolean { val s = status?.lowercase() ?: return false; return s in SUCCESS_TOOL_STATUSES || s in FAILED_TOOL_STATUSES }
+
+    /** Extracts a shell command line from string or argv-array `command` / `cmd` fields. */
+    fun extractCommand(input: JsonObject?): String? {
+        if (input == null) return null
+        val direct = input.str("command")?.takeIf { it.isNotBlank() } ?: input.str("cmd")?.takeIf { it.isNotBlank() }
+        if (direct != null) return direct
+        return input.arr("command")?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString(" ")?.takeIf { it.isNotBlank() }
+            ?: input.arr("cmd")?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString(" ")?.takeIf { it.isNotBlank() }
+    }
 
     /** Maps an absolute guest [rawPath] under [cwd] into a workspace-relative path for editor jumps. */
     fun relativeFile(rawPath: String?, cwd: String): String? {
@@ -106,9 +121,11 @@ internal object AgentEventParser {
             ?: item.str("status").orEmpty()
     }
 
-    /** Reports whether a Codex/MCP completion payload represents failure. */
+    /** Reports whether a Codex/MCP completion payload represents failure or cancellation. */
     fun isMcpToolFailed(item: JsonObject): Boolean =
-        item.str("status") == "failed" || item.obj("error") != null || item.obj("result")?.bool("isError") == true
+        isFailedToolStatus(item.str("status")) || item.obj("error") != null || !item.str("error").isNullOrBlank() ||
+            item.obj("result")?.bool("isError") == true || item.bool("isError") == true || item.bool("is_error") == true ||
+            (item.int("exitCode")?.let { it != 0 } == true)
 
     /** Extracts a structured [AssistantCall] delegating kind and summary to [toolLookup] when present. */
     fun buildToolCall(
@@ -127,9 +144,7 @@ internal object AgentEventParser {
             ?: normInput?.str("file")
             ?: normInput?.arr("changes")?.firstOrNull()?.asObj()?.str("path")
         val relFile = relativeFile(rawPath, cwd)
-        val command = explicitCommand?.takeIf { it.isNotBlank() }
-            ?: normInput?.str("command")?.takeIf { it.isNotBlank() }
-            ?: normInput?.str("cmd")?.takeIf { it.isNotBlank() }
+        val command = explicitCommand?.takeIf { it.isNotBlank() } ?: extractCommand(normInput)
         val backendTool = toolLookup(normTool)
         if (backendTool != null) {
             val summary = runCatching { backendTool.summary(JSONObject(normInput?.toString() ?: "{}")) }.getOrNull()?.takeIf { it.isNotBlank() } ?: normTool
@@ -182,8 +197,14 @@ internal object AgentEventParser {
             val removed = (oldLines - newLines.toSet()).size.coerceAtLeast(if (oldLines.size > newLines.size) oldLines.size - newLines.size else 0)
             if (added > 0 || removed > 0) return LineChanges(added, removed)
         }
-        val diffText = input?.str("patch") ?: input?.str("diff") ?: result
-        if (diffText.contains("\n+") || diffText.contains("\n-") || diffText.startsWith("@@")) {
+        val explicitDiff = input?.str("patch") ?: input?.str("diff")
+        val diffText = when {
+            explicitDiff != null -> explicitDiff
+            (result.startsWith("@@ ") || result.contains("\n@@ ")) &&
+                (result.contains("diff --git") || result.contains("--- ") || result.contains("+++ ")) -> result
+            else -> null
+        }
+        if (diffText != null) {
             var added = 0
             var removed = 0
             diffText.lineSequence().forEach { line ->

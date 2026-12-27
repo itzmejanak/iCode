@@ -7,7 +7,9 @@ import dev.icode.mobile.domain.AssistantAttachment
 import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.SlashInvocation
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -22,14 +24,20 @@ internal object AgentExecutionPolicy {
     fun isPlanMode(mode: String?, slashName: String? = null): Boolean =
         mode.equals("plan", ignoreCase = true) || slashName.equals("plan", ignoreCase = true)
 
+    /**
+     * PRoot cannot create user namespaces (`bwrap`), so non-plan Codex turns run with
+     * `dangerFullAccess`. Under `dangerFullAccess`, `"on-request"` skips nearly all prompts, so
+     * both `AskFirst` and `AutoInWorkspace` request `"untrusted"` and let [AgentPermissionBroker]
+     * decide using iCode's shared policy.
+     */
     fun codexApprovalPolicy(
         mode: String?,
         permission: AssistantPermission,
         slashName: String? = null,
     ): String = when {
         !isPlanMode(mode, slashName) && permission == AssistantPermission.FullAccess -> "never"
-        !isPlanMode(mode, slashName) && permission == AssistantPermission.AskFirst -> "untrusted"
-        else -> "on-request"
+        isPlanMode(mode, slashName) -> "on-request"
+        else -> "untrusted"
     }
 
     fun codexSandboxPolicy(
@@ -45,16 +53,14 @@ internal object AgentExecutionPolicy {
         buildJsonObject { put("type", "dangerFullAccess") }
     }
 
+    /** DSH only bypasses its plugin gate in `FullAccess`; otherwise every non-meta/non-in-workspace read goes to iCode. */
     fun dshApprovalMode(
         mode: String?,
         permission: AssistantPermission,
         slashName: String? = null,
-    ): String = when {
-        isPlanMode(mode, slashName) || permission == AssistantPermission.AskFirst -> "ask"
-        permission == AssistantPermission.AutoInWorkspace -> "edits"
-        else -> "full"
-    }
+    ): String = if (!isPlanMode(mode, slashName) && permission == AssistantPermission.FullAccess) "full" else "ask"
 
+    /** Claude uses `"default"` with merged `--settings` `permissions.ask` outside `FullAccess` so `acceptEdits` never skips outside edits. */
     fun claudePermissionMode(
         mode: String?,
         permission: AssistantPermission,
@@ -62,12 +68,45 @@ internal object AgentExecutionPolicy {
     ): String = when {
         isPlanMode(mode, slashName) -> "plan"
         permission == AssistantPermission.FullAccess -> "bypassPermissions"
-        permission == AssistantPermission.AutoInWorkspace -> "acceptEdits"
         else -> "default"
     }
 
-    fun openCodeAutoApprove(mode: String?, permission: AssistantPermission): Boolean =
-        !isPlanMode(mode) && permission == AssistantPermission.FullAccess
+    fun claudeEnforcePolicy(
+        mode: String?,
+        permission: AssistantPermission,
+        slashName: String? = null,
+    ): Boolean = isPlanMode(mode, slashName) || permission != AssistantPermission.FullAccess
+
+    /**
+     * Per-session OpenCode/LarpCode ruleset (last-match-wins). Outside `FullAccess`, everything asks
+     * except pure meta tools, workspace-relative read/search, and iCode MCP transport (gated by `AssistantGate`).
+     */
+    fun openCodeSessionPermissions(
+        mode: String?,
+        permission: AssistantPermission,
+        slashName: String? = null,
+    ): JsonArray = buildJsonArray {
+        fun rule(action: String, resource: String, effect: String) = add(
+            buildJsonObject {
+                put("action", action)
+                put("resource", resource)
+                put("effect", effect)
+            },
+        )
+        if (!isPlanMode(mode, slashName) && permission == AssistantPermission.FullAccess) {
+            rule("*", "*", "allow")
+        } else {
+            rule("*", "*", "ask")
+            listOf("question", "todowrite", "todoread", "read", "glob", "grep", "list", "icode_*", "mcp__icode__*").forEach {
+                rule(it, "*", "allow")
+            }
+            rule("external_directory", "*", "ask")
+            rule("read", "/*", "ask")
+            rule("read", "*.env", "ask")
+            rule("read", "*.env.*", "ask")
+            rule("read", "*.env.example", "allow")
+        }
+    }
 
     fun agyMode(
         mode: String?,
@@ -75,15 +114,9 @@ internal object AgentExecutionPolicy {
         slashName: String? = null,
     ): String = when {
         isPlanMode(mode, slashName) -> "plan"
-        permission == AssistantPermission.AskFirst -> "default"
-        else -> "accept-edits"
+        permission == AssistantPermission.FullAccess -> "accept-edits"
+        else -> "default"
     }
-
-    fun agyAutoApprove(
-        mode: String?,
-        permission: AssistantPermission,
-        slashName: String? = null,
-    ): Boolean = !isPlanMode(mode, slashName) && permission == AssistantPermission.FullAccess
 
     /** Builds the outgoing prompt with rules, enabled MCP capabilities (new sessions), and text files. */
     fun composePrompt(

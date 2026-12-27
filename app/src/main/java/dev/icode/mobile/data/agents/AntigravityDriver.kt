@@ -2,14 +2,15 @@ package dev.icode.mobile.data.agents
 
 import dev.icode.mobile.domain.AgentModeOption
 import dev.icode.mobile.domain.AgentModelOption
-import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AgentSlashKind
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.ContextUsageSnapshot
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
@@ -106,13 +107,8 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
 
                             when (method) {
                                 "session/update" -> handleUpdate(params.obj("update"), request.cwd, acc, listener)
-                                "session/request_permission" -> {
-                                    val key = reqKey ?: return@collectSequencedWebSocket
-                                    if (AgentExecutionPolicy.agyAutoApprove(request.mode, request.permission, slash?.name)) {
-                                        launch { replyAllow(endpoint, key, params.arr("options")) }
-                                    } else {
-                                        listener.onApprovalNeeded(parsePermissionAction(key, sessionId, params))
-                                    }
+                                "session/request_permission" -> reqKey?.let {
+                                    listener.onPermissionRequest(AgentPermissionBridge.fromAgy(it, sessionId, params, request.toolLookup))
                                 }
                                 "serverRequest/resolved" -> {
                                     val resolvedKey = params.str("key") ?: reqKey
@@ -136,11 +132,12 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                     if (!finished.isCompleted) finished.complete(promptRes.str("error") ?: "Antigravity turn failed")
                 } else {
                     val result = promptRes.obj("result")
-                    val tokens = extractUsage(result?.obj("usage")) ?: extractUsage(result?.obj("_meta")?.obj("antigravity")?.obj("turnUsage"))
-                    if (tokens != null && tokens > 0L) listener.onUsage(tokens)
+                    val snap = extractUsage(result?.obj("usage")) ?: extractUsage(result?.obj("_meta")?.obj("antigravity")?.obj("turnUsage"))
+                    if (snap != null) listener.onUsage(snap)
                     if (!finished.isCompleted) finished.complete(null)
                 }
                 val err = finished.await()
+                if (err == null && acc.hasOpenTools()) repeat(24) { if (!acc.hasOpenTools()) return@repeat; delay(25) }
                 if (err != null) listener.onError(err) else listener.onComplete(acc.currentText(), acc.currentReasoning())
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -153,17 +150,7 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
     }
 
     override suspend fun abortTurn(endpoint: AgentdEndpoint, sessionId: String) {
-        runCatching {
-            client.postJson(
-                endpoint,
-                "/api/agy/rpc",
-                buildJsonObject {
-                    put("method", "session/cancel")
-                    put("params", buildJsonObject { put("sessionId", sessionId) })
-                    put("notify", true)
-                },
-            )
-        }
+        runCatching { client.postJson(endpoint, "/api/agy/rpc", buildJsonObject { put("method", "session/cancel"); put("params", buildJsonObject { put("sessionId", sessionId) }); put("notify", true) }) }
     }
 
     private fun handleUpdate(update: JsonObject?, cwd: String, acc: AgentTurnAccumulator, listener: AgentTurnListener) {
@@ -178,17 +165,21 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                     ?: update.str("kind")?.takeIf { it.isNotBlank() }
                     ?: "tool"
                 val rawInput = update.obj("rawInput")
-                val explicitCmd = rawInput?.str("command") ?: rawInput?.str("cmd")
+                val explicitCmd = AgentEventParser.extractCommand(rawInput)
                 acc.recordToolCall(id, rawTool, rawInput, explicitCmd)
+                if (AgentEventParser.isTerminalToolStatus(update.str("status"))) {
+                    acc.recordToolResult(id, rawTool, extractToolOutput(update), AgentEventParser.isFailedToolStatus(update.str("status")))
+                }
             }
             "tool_call_update" -> {
                 val id = update.str("toolCallId") ?: return
-                val status = update.str("status") ?: return
-                if (status != "completed" && status != "failed" && status != "error") return
                 val fallback = update.str("title") ?: update.str("kind") ?: "tool"
-                acc.recordToolResult(id, fallback, extractToolOutput(update), failed = status != "completed")
+                update.obj("rawInput")?.let { acc.rememberToolMeta(id, fallback, it) }
+                val status = update.str("status") ?: return
+                if (!AgentEventParser.isTerminalToolStatus(status)) return
+                acc.recordToolResult(id, fallback, extractToolOutput(update), AgentEventParser.isFailedToolStatus(status))
             }
-            "usage_update", "turn_usage" -> extractUsage(update)?.let { if (it > 0L) listener.onUsage(it) }
+            "usage_update", "turn_usage" -> extractUsage(update)?.let(listener::onUsage)
             "available_commands_update" -> {
                 val cmds = parseAvailableCommands(update.arr("availableCommands"))
                 if (cmds.isNotEmpty()) {
@@ -218,20 +209,6 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                 AgentAttachmentEncoder.readBase64Image(file)?.let { add(buildJsonObject { put("type", "image"); put("data", it); put("mimeType", file.mimeType) }) }
             }
         })
-    }
-
-    private suspend fun replyAllow(endpoint: AgentdEndpoint, key: String, options: JsonArray?) {
-        val list = options?.mapNotNull { it.asObj() }.orEmpty()
-        val chosen = list.firstOrNull { it.str("kind") == "allow_always" } ?: list.firstOrNull { it.str("kind") == "allow_once" } ?: list.firstOrNull { it.str("kind")?.startsWith("allow_") == true }
-        val outcome = chosen?.str("optionId")?.takeIf { it.isNotBlank() }?.let { buildJsonObject { put("outcome", "selected"); put("optionId", it) } } ?: buildJsonObject { put("outcome", "cancelled") }
-        runCatching { client.postJson(endpoint, "/api/agy/requests/${AgentdJson.encodeQuery(key)}/reply", buildJsonObject { put("result", buildJsonObject { put("outcome", outcome) }) }) }
-    }
-
-    private fun parsePermissionAction(key: String, sessionId: String, params: JsonObject): AgentPendingAction {
-        val toolCall = params.obj("toolCall")
-        val title = toolCall?.str("title")?.ifBlank { null } ?: toolCall?.str("kind")?.ifBlank { null } ?: "Approval needed"
-        val detail = toolCall?.obj("rawInput")?.let { it.str("command") ?: it.toString() }.orEmpty()
-        return AgentPendingAction(key, kind, sessionId, "approval", title, detail, params.arr("options")?.mapNotNull { it.asObj()?.str("name") }.orEmpty())
     }
 
     private suspend fun rpc(endpoint: AgentdEndpoint, method: String, params: JsonElement, timeoutMs: Long? = null): JsonObject =
@@ -274,13 +251,13 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                 return cfgOptions.mapNotNull { opt ->
                     val id = opt.str("value")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     val variants = tiers[id]?.let { set -> TIER_ORDER.filter { it in set } } ?: globalLevels
-                    AgentModelOption(id, opt.str("name")?.ifBlank { null } ?: id, "antigravity", variants, images = true, reasoning = variants.isNotEmpty(), isDefault = id == currentModel)
+                    AgentModelOption(id, opt.str("name")?.ifBlank { null } ?: id, "antigravity", variants, images = true, reasoning = variants.isNotEmpty(), contextWindow = opt.long("contextWindow") ?: opt.long("maxInputTokens") ?: opt.obj("limits")?.long("context"), isDefault = id == currentModel)
                 }
             }
             val fallbackCurrent = result.obj("models")?.str("currentModelId")
             return available.mapNotNull { entry ->
                 val id = entry.str("modelId")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                AgentModelOption(id, entry.str("name")?.ifBlank { null } ?: id, "antigravity", images = true, isDefault = id == fallbackCurrent)
+                AgentModelOption(id, entry.str("name")?.ifBlank { null } ?: id, "antigravity", images = true, contextWindow = entry.long("contextWindow") ?: entry.long("maxInputTokens") ?: entry.obj("limits")?.long("context"), isDefault = id == fallbackCurrent)
             }
         }
 
@@ -291,7 +268,12 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                 ?.filter { it.isNotBlank() }?.joinToString("\n")?.takeIf { it.isNotBlank() }
                 ?: update.str("output") ?: update.str("rawOutput") ?: update.str("status").orEmpty()
 
-        private fun extractUsage(obj: JsonObject?): Long? =
-            obj?.let { listOf("inputTokens", "contextTokens", "used", "totalTokens").firstNotNullOfOrNull { k -> it.long(k)?.takeIf { v -> v > 0L } } }
+        private fun extractUsage(obj: JsonObject?): ContextUsageSnapshot? {
+            val o = obj ?: return null
+            val input = listOf("inputTokens", "contextTokens", "used").firstNotNullOfOrNull { o.long(it)?.takeIf { v -> v > 0L } }
+            val fill = input?.let { it + (o.long("outputTokens") ?: 0L) + (o.long("cachedInputTokens") ?: o.long("cacheReadTokens") ?: 0L) } ?: o.long("totalTokens")?.takeIf { it > 0L }
+            val win = listOf("size", "contextWindow", "maxInputTokens", "limit").firstNotNullOfOrNull { o.long(it)?.takeIf { v -> v > 0L } }
+            return if (fill != null || win != null) ContextUsageSnapshot(contextTokens = fill, contextWindow = win) else null
+        }
     }
 }

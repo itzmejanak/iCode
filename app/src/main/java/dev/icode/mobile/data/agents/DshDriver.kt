@@ -7,6 +7,7 @@ import dev.icode.mobile.domain.AgentRunningCommand
 import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AgentSlashKind
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.ContextUsageSnapshot
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -38,10 +39,8 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
             AgentModelOption("$providerId/$rawId", obj.str("name")?.ifBlank { null } ?: rawId, obj.str("providerName")?.ifBlank { null } ?: providerId, efforts, images, obj.bool("reasoning") == true || efforts.isNotEmpty(), obj.long("contextWindow") ?: obj.long("context"))
         }
     }
-    override suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> = listOf(
-        AgentModeOption("build", "Build", "Edit files and run tools"),
-        AgentModeOption("plan", "Plan", "Plan and ask before editing"),
-    )
+    override suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> =
+        listOf(AgentModeOption("build", "Build", "Edit files and run tools"), AgentModeOption("plan", "Plan", "Plan and ask before editing"))
     override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String, forceRefresh: Boolean): List<AgentSlashCommand> {
         val q = if (cwd.isNotBlank()) "?cwd=${AgentdJson.encodeQuery(cwd)}" else ""
         val res = runCatching { client.getJson(endpoint, "/api/dsh/commands$q", timeoutMs = COMMANDS_TIMEOUT_MS) }.getOrNull()
@@ -103,7 +102,7 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
             }
         }
         val approvalMode = AgentExecutionPolicy.dshApprovalMode(request.mode, request.permission, request.slashCommand?.name)
-        runCatching { client.postJson(endpoint, "/api/dsh/approvals", buildJsonObject { put("session_id", sessionId); put("mode", approvalMode) }) }
+        runCatching { client.postJson(endpoint, "/api/dsh/approvals", buildJsonObject { put("session_id", sessionId); put("mode", approvalMode); put("workspace", request.workspaceGuestPath.orEmpty()); put("reset_allow", approvalMode != "full") }) }
         val acc = AgentTurnAccumulator(request.cwd, listener, request.toolLookup)
         val wsReady = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<String?>()
@@ -132,29 +131,32 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
                         }
                         acc.finalizeStep(nextText.toString(), nextReasoning.toString())
                     } else data.str("text")?.takeIf { it.isNotBlank() }?.let { acc.finalizeStep(it, acc.currentReasoning()) }
-                    val usage = data.obj("usage") ?: data.obj("message")?.obj("usage")
-                    val tokens = usage?.long("inputTokens")?.takeIf { it > 0L } ?: usage?.long("totalTokens")?.takeIf { it > 0L }
-                    if (tokens != null) listener.onUsage(tokens)
+                    dshUsage(data.obj("usage") ?: data.obj("message")?.obj("usage"))?.let { listener.onUsage(ContextUsageSnapshot(contextTokens = it)) }
+                }
+                "request/context" -> (data.long("contextWindow") ?: data.long("context") ?: data.long("window"))?.takeIf { it > 0L }?.let { listener.onUsage(ContextUsageSnapshot(contextWindow = it)) }
+                "context/pressure", "contextPressure" -> {
+                    val fill = (data.long("pressureTokens") ?: data.long("tokens") ?: data.long("used"))?.takeIf { it > 0L }
+                    val win = (data.long("contextWindow") ?: data.long("window") ?: data.long("limit"))?.takeIf { it > 0L }
+                    if (fill != null || win != null) listener.onUsage(ContextUsageSnapshot(contextTokens = fill, contextWindow = win))
                 }
                 "tool/call" -> {
-                    val id = data.str("callId") ?: data.str("toolCallId") ?: return
+                    val id = data.str("callId") ?: data.str("toolCallId") ?: data.str("id") ?: return
                     val name = data.str("name") ?: data.str("toolName") ?: "tool"
                     val args = data.obj("args") ?: data.obj("arguments") ?: data.str("arguments")?.let { runCatching { AgentdJson.parseObject(it) }.getOrNull() }
                     acc.recordToolCall(id, name, args)
                 }
                 "tool/result" -> {
                     val msg = data.obj("message")
-                    val id = data.str("callId") ?: data.str("toolCallId") ?: msg?.str("toolCallId") ?: msg?.obj("source")?.str("callId") ?: return
+                    val id = data.str("callId") ?: data.str("toolCallId") ?: data.str("id") ?: msg?.str("toolCallId") ?: msg?.obj("source")?.str("callId") ?: return
                     val name = data.str("name") ?: data.str("toolName") ?: msg?.str("toolName") ?: acc.toolName(id) ?: "tool"
                     val out = data.str("text") ?: data.str("content") ?: data.str("output")
                         ?: msg?.arr("content")?.mapNotNull { it.asObj()?.str("text") }?.joinToString("\n")
                         ?: msg?.str("content").orEmpty()
-                    val failed = data.bool("isError") == true || data.bool("is_error") == true || msg?.bool("isError") == true || data.obj("error") != null
+                    val failed = AgentEventParser.isFailedToolStatus(data.str("status")) || data.bool("isError") == true || data.bool("is_error") == true ||
+                        msg?.bool("isError") == true || msg?.bool("is_error") == true || data.obj("error") != null || !data.str("error").isNullOrBlank()
                     acc.recordToolResult(id, name, out, failed)
                 }
-                "approval/request" -> (reqKey ?: data.str("id"))?.let { reqId ->
-                    listener.onApprovalNeeded(AgentPendingAction(reqId, kind, sessionId, "approval", data.str("title") ?: "Approval needed", data.str("detail") ?: data.str("command").orEmpty()))
-                }
+                "approval/request" -> (reqKey ?: data.str("id"))?.let { listener.onPermissionRequest(AgentPermissionBridge.fromDsh(it, sessionId, data, request.toolLookup)) }
                 "approval/decided", "user-question.cancelled" -> (reqKey ?: data.str("id") ?: data.str("requestId"))?.let(listener::onApprovalResolved)
                 "turn/end" -> {
                     val reason = data.obj("reason")
@@ -194,10 +196,12 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
                                             if (isQ && params != null) {
                                                 AgentQuestionBridge.fromDsh(reqKey, sessionId, params)?.let { listener.onQuestionNeeded(it); return@collectSequencedWebSocket }
                                             }
-                                            val q0 = params?.arr("questions")?.firstOrNull()?.asObj()
-                                            val title = if (isQ) (q0?.str("question") ?: q0?.str("header") ?: "Question") else (params?.str("title") ?: params?.str("toolName") ?: method ?: "Approval needed")
-                                            val detail = if (isQ) q0?.str("detail").orEmpty() else (params?.str("reason") ?: params?.obj("input")?.toString().orEmpty())
-                                            listener.onApprovalNeeded(AgentPendingAction(reqKey, kind, sessionId, if (isQ) "question" else "approval", title, detail))
+                                            if (!isQ) {
+                                                listener.onPermissionRequest(AgentPermissionBridge.fromDsh(reqKey, sessionId, params, request.toolLookup))
+                                            } else {
+                                                val q0 = params?.arr("questions")?.firstOrNull()?.asObj()
+                                                listener.onApprovalNeeded(AgentPendingAction(reqKey, kind, sessionId, "question", q0?.str("question") ?: q0?.str("header") ?: "Question", q0?.str("detail").orEmpty()))
+                                            }
                                         }
                                         return@collectSequencedWebSocket
                                     }
@@ -264,15 +268,18 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
         }
     }
 
-    override suspend fun abortTurn(endpoint: AgentdEndpoint, sessionId: String) {
-        runCatching { client.postJson(endpoint, "/api/dsh/cancel", buildJsonObject { put("session_id", sessionId) }) }
+    private fun dshUsage(u: JsonObject?): Long? = u?.let {
+        val inp = it.long("uncachedInputTokens") ?: it.long("inputTokens") ?: 0L
+        (inp + (it.long("cacheReadTokens") ?: 0L) + (it.long("cacheWriteTokens") ?: 0L) + (it.long("outputTokens") ?: 0L)).takeIf { v -> v > 0L }
+            ?: it.long("totalTokens")?.takeIf { v -> v > 0L }
     }
+
+    override suspend fun abortTurn(endpoint: AgentdEndpoint, sessionId: String) { runCatching { client.postJson(endpoint, "/api/dsh/cancel", buildJsonObject { put("session_id", sessionId) }) } }
     override suspend fun listRunningCommands(endpoint: AgentdEndpoint, sessionId: String): List<AgentRunningCommand> {
         val raw = runCatching { client.getJson(endpoint, "/api/dsh/jobs?session_id=${AgentdJson.encodeQuery(sessionId)}") }.getOrNull() ?: return emptyList()
         return raw.arr("jobs")?.mapNotNull { el -> val obj = el.asObj() ?: return@mapNotNull null; AgentRunningCommand(obj.str("id") ?: return@mapNotNull null, obj.str("command") ?: obj.str("label").orEmpty()) }.orEmpty()
     }
-    override suspend fun killCommand(endpoint: AgentdEndpoint, sessionId: String, commandId: String): Boolean =
-        runCatching { client.postJson(endpoint, "/api/dsh/kill-job", buildJsonObject { put("session_id", sessionId); put("job_id", commandId) }).bool("success") == true }.getOrDefault(false)
+    override suspend fun killCommand(endpoint: AgentdEndpoint, sessionId: String, commandId: String): Boolean = runCatching { client.postJson(endpoint, "/api/dsh/kill-job", buildJsonObject { put("session_id", sessionId); put("job_id", commandId) }).bool("success") == true }.getOrDefault(false)
 
     companion object {
         private const val DEFAULT_PROVIDER = "deepseek-official"

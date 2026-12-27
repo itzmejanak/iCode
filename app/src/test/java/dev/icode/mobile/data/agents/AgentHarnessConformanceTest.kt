@@ -10,6 +10,8 @@ import dev.icode.mobile.domain.AssistantResult
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantTurn
+import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.ContextUsageSnapshot
 import dev.icode.mobile.domain.phone.PhoneAccess
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceState
@@ -57,20 +59,25 @@ import org.junit.Test
 class AgentHarnessConformanceTest {
     private class RecordingListener : AgentTurnListener {
         val textDeltas = mutableListOf<String>()
+        val steps = mutableListOf<String>()
         val calls = mutableListOf<AssistantCall>()
         val results = mutableListOf<AssistantResult>()
         val approvals = mutableListOf<AgentPendingAction>()
         val usages = mutableListOf<Long>()
+        val usageSnapshots = mutableListOf<ContextUsageSnapshot>()
+        var compactedCount = 0
         var finalText = ""
         var finalReasoning = ""
         var error: String? = null
         override fun onReasoningDelta(full: String) = Unit
         override fun onTextDelta(full: String) { textDeltas += full }
-        override fun onStep(summary: String) = Unit
+        override fun onStep(summary: String) { steps += summary }
         override fun onToolCall(call: AssistantCall) { calls += call }
         override fun onToolResult(result: AssistantResult) { results += result }
         override fun onApprovalNeeded(action: AgentPendingAction) { approvals += action }
         override fun onUsage(contextTokens: Long) { usages += contextTokens }
+        override fun onUsage(usage: ContextUsageSnapshot) { usageSnapshots += usage; usage.contextTokens?.let { usages += it } }
+        override fun onCompacted() { compactedCount++ }
         override fun onRunningCommands(commands: List<AgentRunningCommand>) = Unit
         override fun onComplete(finalText: String, reasoning: String) { this.finalText = finalText; this.finalReasoning = reasoning }
         override fun onError(message: String) { error = message }
@@ -168,9 +175,10 @@ class AgentHarnessConformanceTest {
                             // Duplicate seq 12 must be suppressed; 13..15 processed cleanly.
                             send(Frame.Text("""{"type":"bridge_line","seq":12,"data":{"method":"item/started","params":{"threadId":"thr-1","item":{"id":"mc-1","type":"mcpToolCall","server":"icode","tool":"phone_screen","arguments":{}}}}}"""))
                             send(Frame.Text("""{"type":"bridge_line","seq":13,"data":{"method":"item/completed","params":{"threadId":"thr-1","item":{"id":"mc-1","type":"mcpToolCall","server":"icode","tool":"phone_screen","status":"completed","result":{"content":[{"type":"text","text":"Screen 9 · Ready"}]}}}}}"""))
-                            send(Frame.Text("""{"type":"bridge_line","seq":14,"data":{"method":"thread/tokenUsage/updated","params":{"threadId":"thr-1","tokenUsage":{"last":{"inputTokens":1234,"totalTokens":1300}}}}}"""))
+                            send(Frame.Text("""{"type":"bridge_line","seq":14,"data":{"method":"thread/tokenUsage/updated","params":{"threadId":"thr-1","tokenUsage":{"modelContextWindow":256000,"total":{"totalTokens":9000},"last":{"inputTokens":1234,"outputTokens":66,"totalTokens":1300}}}}}"""))
                             send(Frame.Text("""{"type":"bridge_line","seq":15,"data":{"method":"item/agentMessage/delta","params":{"threadId":"thr-1","delta":"On Ready screen."}}}"""))
-                            send(Frame.Text("""{"type":"bridge_line","seq":16,"data":{"method":"turn/completed","params":{"threadId":"thr-1","turn":{"id":"turn-42","status":"completed"}}}}"""))
+                            send(Frame.Text("""{"type":"bridge_line","seq":16,"data":{"method":"thread/compacted","params":{"threadId":"thr-1"}}}"""))
+                            send(Frame.Text("""{"type":"bridge_line","seq":17,"data":{"method":"turn/completed","params":{"threadId":"thr-1","turn":{"id":"turn-42","status":"completed"}}}}"""))
                         }
                     }
                     post("/api/codex/rpc") {
@@ -197,7 +205,10 @@ class AgentHarnessConformanceTest {
                     assertEquals("Read the screen", listener.calls.single().summary)
                     assertEquals("Screen 9 · Ready", listener.results.single().output)
                     assertFalse(listener.results.single().failed)
-                    assertEquals(listOf(1234L), listener.usages)
+                    assertEquals(listOf(1300L), listener.usages)
+                    assertEquals(256_000L, listener.usageSnapshots.single().contextWindow)
+                    assertEquals(9_000L, listener.usageSnapshots.single().sessionTotalTokens)
+                    assertEquals(1, listener.compactedCount)
                     assertEquals("On Ready screen.", listener.finalText)
                     assertTrue(interruptBodies.any { "\"threadId\":\"thr-1\"" in it && "\"turnId\":\"turn-42\"" in it })
                 }
@@ -214,10 +225,12 @@ class AgentHarnessConformanceTest {
                 routing {
                     webSocket("/api/dsh/ws") {
                         send(Frame.Text("""{"type":"bridge_line","seq":1,"data":{"method":"session.status","params":{"sessionId":"dsh-1","status":"running"}}}"""))
-                        send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"tool/call","data":{"callId":"tc-1","name":"mcp__icode__phone_screen","arguments":{}}}}}}"""))
-                        send(Frame.Text("""{"type":"bridge_line","seq":3,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"tool/result","data":{"message":{"toolCallId":"tc-1","toolName":"mcp__icode__phone_screen","content":[{"type":"text","text":"Screen 2 · Home"}],"isError":false}}}}}}"""))
-                        send(Frame.Text("""{"type":"bridge_line","seq":4,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"assistant/message","data":{"usage":{"inputTokens":512,"totalTokens":600},"message":{"content":[{"type":"text","text":"You are Home."}]}}}}}}"""))
-                        send(Frame.Text("""{"type":"bridge_line","seq":5,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"turn/end","data":{"reason":{"kind":"completed"}}}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"request/context","data":{"contextWindow":128000}}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":3,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"tool/call","data":{"callId":"tc-1","name":"mcp__icode__phone_screen","arguments":{}}}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":4,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"tool/result","data":{"message":{"toolCallId":"tc-1","toolName":"mcp__icode__phone_screen","content":[{"type":"text","text":"Screen 2 · Home"}],"isError":false}}}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":5,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"assistant/message","data":{"usage":{"inputTokens":512,"cacheReadTokens":100,"outputTokens":88,"totalTokens":700},"message":{"content":[{"type":"text","text":"You are Home."}]}}}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":6,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"contextPressure","data":{"pressureTokens":900,"contextWindow":128000}}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":7,"data":{"method":"session.event","params":{"sessionId":"dsh-1","event":{"type":"turn/end","data":{"reason":{"kind":"completed"}}}}}}"""))
                         delay(500)
                     }
                     post("/api/dsh/approvals") { call.respondText("""{"success":true}""", ContentType.Application.Json) }
@@ -232,7 +245,8 @@ class AgentHarnessConformanceTest {
                     assertEquals("Read the screen", listener.calls.single().summary)
                     assertEquals("Screen 2 · Home", listener.results.single().output)
                     assertFalse(listener.results.single().failed)
-                    assertEquals(listOf(512L), listener.usages)
+                    assertEquals(listOf(700L, 900L), listener.usages)
+                    assertEquals(128_000L, listener.usageSnapshots.first().contextWindow)
                     assertEquals("You are Home.", listener.finalText)
                 }
             } finally {
@@ -253,7 +267,8 @@ class AgentHarnessConformanceTest {
                         send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"type":"assistant","message":{"model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":50},"content":[{"type":"text","text":"Before tool."},{"type":"tool_use","id":"cu-1","name":"mcp__icode__phone_screen","input":{}}]}}}"""))
                         send(Frame.Text("""{"type":"bridge_line","seq":3,"data":{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"cu-1","content":"Screen OK","is_error":false}]}}}"""))
                         send(Frame.Text("""{"type":"bridge_line","seq":4,"data":{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Please sign in."}]}}}"""))
-                        send(Frame.Text("""{"type":"bridge_line","seq":5,"data":{"type":"result","is_error":false,"usage":{"input_tokens":200,"cache_creation_input_tokens":20}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":5,"data":{"type":"system","subtype":"compact_boundary"}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":6,"data":{"type":"result","is_error":false,"usage":{"input_tokens":200,"cache_creation_input_tokens":20,"output_tokens":30},"modelUsage":{"claude-sonnet-4":{"contextWindow":200000,"maxOutputTokens":64000}}}}"""))
                     }
                 }
             }.start(wait = false)
@@ -266,7 +281,11 @@ class AgentHarnessConformanceTest {
                     assertEquals("Read the screen", listener.calls.single().summary)
                     assertEquals("Screen OK", listener.results.single().output)
                     assertEquals("Please sign in.", listener.finalText)
-                    assertEquals(listOf(150L, 220L), listener.usages)
+                    assertEquals(listOf(150L), listener.usages)
+                    assertEquals(250L, listener.usageSnapshots.last().sessionTotalTokens)
+                    assertEquals(200_000L, listener.usageSnapshots.last().contextWindow)
+                    assertEquals(64_000L, listener.usageSnapshots.last().maxOutput)
+                    assertEquals(1, listener.compactedCount)
                 }
             } finally {
                 server.stop(100, 500)
@@ -348,5 +367,363 @@ class AgentHarnessConformanceTest {
         assertEquals(PhoneOverlay.Glow.On, active.glow)
         assertEquals(PhoneOverlay.Glow.Dim, dimmed.glow)
         assertTrue(dimmed.asking)
+    }
+
+    private fun replayThroughChat(callsAndResults: (AgentTurnListener) -> Unit): List<dev.icode.mobile.domain.AssistantEntry.Step> {
+        var msgs: List<dev.icode.mobile.domain.AssistantMessage> = listOf(dev.icode.mobile.domain.AssistantMessage.User("run"))
+        var text = ""; var reasoning = ""
+        val listener = object : AgentTurnListener {
+            override fun onReasoningDelta(full: String) { reasoning = full }
+            override fun onTextDelta(full: String) { text = full }
+            override fun onStep(summary: String) = Unit
+            override fun onToolCall(call: AssistantCall) {
+                msgs = dev.icode.mobile.domain.AssistantStepRules.recordCall(msgs, text, reasoning, call)
+                text = ""; reasoning = ""
+            }
+            override fun onToolResult(result: AssistantResult) {
+                msgs = dev.icode.mobile.domain.AssistantStepRules.recordResult(msgs, result)
+            }
+            override fun onApprovalNeeded(action: AgentPendingAction) = Unit
+            override fun onRunningCommands(commands: List<AgentRunningCommand>) = Unit
+            override fun onComplete(finalText: String, reasoning: String) = Unit
+            override fun onError(message: String) = Unit
+        }
+        callsAndResults(listener)
+        val closed = dev.icode.mobile.domain.AssistantRules.closed(msgs)
+        return dev.icode.mobile.domain.AssistantRules.entries(AssistantState(messages = closed))
+            .filterIsInstance<dev.icode.mobile.domain.AssistantEntry.Step>()
+    }
+
+    @Test fun `OpenCode ignores cumulative session_updated tokens, reconciles open tools, and returns clean fetchToolDetail`() = runBlocking {
+        withTimeout(15_000) {
+            val messagePayload = """{"data":[{"type":"assistant","tokens":{"input":5000,"cache":{"read":15000,"write":0}},"content":[{"type":"tool","id":"t1","name":"read","state":{"status":"completed","content":[{"type":"text","text":"file-one"}]}},{"type":"tool","id":"t2","name":"shell","state":{"status":"completed","content":[{"type":"text","text":"shell-ok"}]}}]}]}"""
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                routing {
+                    get("/api/opencode/x/event") {
+                        call.respondTextWriter(ContentType.Text.EventStream) {
+                            write("event: message\ndata: {\"type\":\"session.updated\",\"data\":{\"sessionID\":\"ses_p\",\"tokens\":{\"input\":409840}}}\n\n")
+                            write("event: message\ndata: {\"type\":\"session.usage.recorded\",\"data\":{\"sessionID\":\"ses_p\",\"tokens\":{\"input\":999999}}}\n\n")
+                            write("event: message\ndata: {\"type\":\"session.usage.updated\",\"data\":{\"sessionID\":\"ses_p\",\"tokens\":{\"input\":45000,\"output\":5000}}}\n\n")
+                            write("event: message\ndata: {\"type\":\"session.tool.called\",\"data\":{\"sessionID\":\"ses_p\",\"id\":\"t1\",\"name\":\"read\",\"input\":{\"path\":\"a.kt\"}}}\n\n")
+                            write("event: message\ndata: {\"type\":\"session.tool.called\",\"data\":{\"sessionID\":\"ses_p\",\"id\":\"t2\",\"name\":\"shell\",\"input\":{\"command\":\"ls\"}}}\n\n")
+                            write("event: message\ndata: {\"type\":\"session.tool.success\",\"data\":{\"sessionID\":\"ses_p\",\"id\":\"t1\",\"name\":\"read\",\"content\":[{\"type\":\"text\",\"text\":\"file-one\"}]}}\n\n")
+                            write("event: message\ndata: {\"type\":\"session.idle\",\"data\":{\"sessionID\":\"ses_p\"}}\n\n")
+                            flush()
+                        }
+                    }
+                    post("/api/opencode/x/session/{id}/prompt") { call.respondText("""{"success":true}""", ContentType.Application.Json) }
+                    get("/api/opencode/x/session/{id}/message") { call.respondText(messagePayload, ContentType.Application.Json) }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                AgentdClient().use { client ->
+                    val driver = OpenCodeDriver(client)
+                    val usages = mutableListOf<Long>()
+                    val totals = mutableListOf<Long>()
+                    val steps = replayThroughChat { base ->
+                        val wrapped = object : AgentTurnListener by base {
+                            override fun onUsage(contextTokens: Long) { usages += contextTokens }
+                            override fun onUsage(usage: ContextUsageSnapshot) {
+                                usage.contextTokens?.let { usages += it }
+                                usage.sessionTotalTokens?.let { totals += it }
+                            }
+                        }
+                        runBlocking { driver.runTurn(ep, TurnRequest("ses_p", "/root", "go"), wrapped) }
+                    }
+                    assertEquals(listOf(20_000L), usages)
+                    assertEquals(listOf(50_000L), totals)
+                    assertEquals(listOf(dev.icode.mobile.domain.AssistantStepStatus.Done, dev.icode.mobile.domain.AssistantStepStatus.Done), steps.map { it.status })
+                    assertEquals(listOf("file-one", "shell-ok"), steps.map { it.output })
+                    assertEquals("shell-ok", driver.fetchToolDetail(ep, "ses_p", "t2"))
+                }
+            } finally {
+                server.stop(100, 500)
+            }
+        }
+    }
+
+    @Test fun `ClaudeDriver handles batched parallel tools and returns clean tool detail without raw JSON`() = runBlocking {
+        withTimeout(15_000) {
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                install(WebSockets)
+                routing {
+                    webSocket("/api/claude/session") {
+                        send(Frame.Text("""{"type":"bridge_state","event":"attached"}"""))
+                        incoming.receive()
+                        send(Frame.Text("""{"type":"bridge_line","seq":1,"data":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"Read","input":{"file_path":"/root/a.kt"}},{"type":"tool_use","id":"c2","name":"Bash","input":{"command":"pwd"}}]}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c2","content":"/root","is_error":false},{"type":"tool_result","tool_use_id":"c1","content":"code-a","is_error":false}]}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":3,"data":{"type":"result","is_error":false}}"""))
+                    }
+                    get("/api/claude/sessions/{id}/tool-result") {
+                        call.respondText("""{"entry":{"message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"full-code-a"}]}}}""", ContentType.Application.Json)
+                    }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                AgentdClient().use { client ->
+                    val driver = ClaudeDriver(client)
+                    val steps = replayThroughChat { listener ->
+                        runBlocking { driver.runTurn(ep, TurnRequest("22222222-2222-2222-2222-222222222222", "/root", "go"), listener) }
+                    }
+                    assertEquals(listOf("code-a", "/root"), steps.map { it.output })
+                    assertEquals(listOf(dev.icode.mobile.domain.AssistantStepStatus.Done, dev.icode.mobile.domain.AssistantStepStatus.Done), steps.map { it.status })
+                    assertEquals("full-code-a", driver.fetchToolDetail(ep, "22222222-2222-2222-2222-222222222222", "c1"))
+                }
+            } finally {
+                server.stop(100, 500)
+            }
+        }
+    }
+
+    @Test fun `CodexDriver skips contextCompaction phantoms, parses array commands, and flags declined or nonzero exits`() = runBlocking {
+        withTimeout(15_000) {
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                install(WebSockets)
+                routing {
+                    webSocket("/api/codex/ws") {
+                        send(Frame.Text("""{"type":"bridge_line","seq":1,"data":{"method":"item/started","params":{"threadId":"t-c","item":{"id":"cmp","type":"contextCompaction"}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"method":"item/started","params":{"threadId":"t-c","item":{"id":"cmd1","type":"commandExecution","command":["bash","-lc","echo ok"]}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":3,"data":{"method":"item/started","params":{"threadId":"t-c","item":{"id":"cmd2","type":"commandExecution","command":"rm x"}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":4,"data":{"method":"item/completed","params":{"threadId":"t-c","item":{"id":"cmd1","type":"commandExecution","status":"completed","exitCode":1,"aggregatedOutput":"boom"}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":5,"data":{"method":"item/completed","params":{"threadId":"t-c","item":{"id":"cmd2","type":"commandExecution","status":"declined","aggregatedOutput":"declined"}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":6,"data":{"method":"turn/completed","params":{"threadId":"t-c","turn":{"id":"trn","status":"completed"}}}}"""))
+                    }
+                    post("/api/codex/rpc") { call.respondText("""{"success":true,"result":{"turn":{"id":"trn"}}}""", ContentType.Application.Json) }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                AgentdClient().use { client ->
+                    val steps = replayThroughChat { listener ->
+                        runBlocking { CodexDriver(client).runTurn(ep, TurnRequest("t-c", "/root", "go"), listener) }
+                    }
+                    assertEquals(2, steps.size)
+                    assertEquals("bash -lc echo ok", steps[0].call.command)
+                    assertEquals(listOf(dev.icode.mobile.domain.AssistantStepStatus.Failed, dev.icode.mobile.domain.AssistantStepStatus.Failed), steps.map { it.status })
+                }
+            } finally {
+                server.stop(100, 500)
+            }
+        }
+    }
+
+    @Test fun `DshDriver and AntigravityDriver handle parallel tools, cancelled status, and late tool_call_update drain`() = runBlocking {
+        withTimeout(15_000) {
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                install(WebSockets)
+                routing {
+                    webSocket("/api/dsh/ws") {
+                        send(Frame.Text("""{"type":"bridge_line","seq":1,"data":{"method":"session.status","params":{"sessionId":"d-p","status":"running"}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"method":"session.event","params":{"sessionId":"d-p","event":{"type":"tool/call","data":{"id":"k1","name":"read","arguments":"{}"}}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":3,"data":{"method":"session.event","params":{"sessionId":"d-p","event":{"type":"tool/result","data":{"id":"k1","status":"failed","output":"nope"}}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":4,"data":{"method":"session.event","params":{"sessionId":"d-p","event":{"type":"turn/end","data":{"reason":{"kind":"completed"}}}}}}"""))
+                        delay(200)
+                    }
+                    post("/api/dsh/approvals") { call.respondText("""{"success":true}""", ContentType.Application.Json) }
+                    post("/api/dsh/rpc") { call.respondText("""{"success":true,"result":{}}""", ContentType.Application.Json) }
+                    webSocket("/api/agy/ws") {
+                        send(Frame.Text("""{"type":"bridge_line","seq":1,"data":{"method":"session/update","params":{"sessionId":"a-p","update":{"sessionUpdate":"tool_call","toolCallId":"u1","title":"edit_file"}}}}"""))
+                        send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"method":"session/update","params":{"sessionId":"a-p","update":{"sessionUpdate":"tool_call","toolCallId":"u2","title":"read_file","status":"cancelled"}}}}"""))
+                        delay(150)
+                        send(Frame.Text("""{"type":"bridge_line","seq":3,"data":{"method":"session/update","params":{"sessionId":"a-p","update":{"sessionUpdate":"tool_call_update","toolCallId":"u1","rawInput":{"old_string":"a","new_string":"a\nb"},"status":"completed","content":[{"content":{"text":"done-u1"}}]}}}}"""))
+                        delay(300)
+                    }
+                    post("/api/agy/rpc") { call.respondText("""{"success":true,"result":{}}""", ContentType.Application.Json) }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                AgentdClient().use { client ->
+                    val dshSteps = replayThroughChat { listener ->
+                        runBlocking { DshDriver(client).runTurn(ep, TurnRequest("d-p", "/root", "go"), listener) }
+                    }
+                    assertEquals(dev.icode.mobile.domain.AssistantStepStatus.Failed, dshSteps.single().status)
+                    assertEquals("nope", dshSteps.single().output)
+
+                    val agySteps = replayThroughChat { listener ->
+                        runBlocking { AntigravityDriver(client).runTurn(ep, TurnRequest("a-p", "/root", "go"), listener) }
+                    }
+                    assertEquals(2, agySteps.size)
+                    assertEquals(dev.icode.mobile.domain.LineChanges(1, 0), agySteps[0].changes)
+                    assertEquals("done-u1", agySteps[0].output)
+                    assertEquals(dev.icode.mobile.domain.AssistantStepStatus.Done, agySteps[0].status)
+                    assertEquals(dev.icode.mobile.domain.AssistantStepStatus.Failed, agySteps[1].status)
+                }
+            } finally {
+                server.stop(100, 500)
+            }
+        }
+    }
+
+    @Test fun `OpenCodeWire separates step_ended, usage_updated, usage_recorded, and compaction_completed`() {
+        val listener = RecordingListener()
+        val state = OpenCodeTurnState("ses_w", "/root", listener)
+        state.apply("session.usage.recorded", AgentdJson.parseObject("""{"tokens":{"input":99999}}"""))
+        state.apply("session.usage.updated", AgentdJson.parseObject("""{"tokens":{"input":80000,"output":20000}}"""))
+        assertTrue(listener.usages.isEmpty())
+        assertEquals(100_000L, listener.usageSnapshots.single().sessionTotalTokens)
+        assertFalse(state.sawUsage)
+
+        state.apply("session.step.ended", AgentdJson.parseObject("""{"tokens":{"input":3000,"cache":{"read":7000},"output":500,"reasoning":100}}"""))
+        assertTrue(state.sawUsage)
+        assertEquals(listOf(10_600L), listener.usages)
+
+        state.apply("session.compaction.completed", AgentdJson.parseObject("""{}"""))
+        assertEquals(1, listener.compactedCount)
+    }
+
+    @Test fun `AgentEventParser ignores ls stdout and parses real diffs`() {
+        val lsOutput = "total 12\n-rw------- 1 root root 123 Jan 1 00:00 a\n-rw------- 1 root root 456 Jan 1 00:00 b\n"
+        assertNull(AgentEventParser.extractLineChanges(null, lsOutput))
+        val diff = "--- a/Foo.kt\n+++ b/Foo.kt\n@@ -1,2 +1,2 @@\n-old\n+new\n+added\n"
+        assertEquals(dev.icode.mobile.domain.LineChanges(2, 1), AgentEventParser.extractLineChanges(null, diff))
+    }
+
+    @Test fun `AntigravityDriver parses contextWindow and usage_update size`() {
+        val models = AntigravityDriver.parseModels(
+            AgentdJson.parseObject("""{"configOptions":[{"id":"model","currentValue":"g1","options":[{"value":"g1","name":"Gemini","contextWindow":1000000}]}]}"""),
+        )
+        assertEquals(1_000_000L, models.single().contextWindow)
+        val fallback = AntigravityDriver.parseModels(
+            AgentdJson.parseObject("""{"models":{"currentModelId":"g2","availableModels":[{"modelId":"g2","name":"Gemini 2","maxInputTokens":256000}]}}"""),
+        )
+        assertEquals(256_000L, fallback.single().contextWindow)
+    }
+
+    @Test fun `OpenCodeTurnState surfaces larpcode egress rotation and session retry steps without failing`() {
+        val listener = RecordingListener()
+        val egressUpdates = mutableListOf<String>()
+        val state = OpenCodeTurnState("ses_r", "/root", listener, kind = CodingAgentKind.LarpCode, onEgressUpdated = { egressUpdates += it.phase })
+        assertFalse(state.apply("larpcode.egress.updated", AgentdJson.parseObject("""{"state":{"mode":"warp","phase":"rotating","step":"Rotating WARP"}}""")))
+        assertTrue(state.sawEgressRotating)
+        assertFalse(state.apply("session.retry.scheduled", AgentdJson.parseObject("""{"attempt":2,"error":{"type":"provider.free-limit"}}""")))
+        assertFalse(state.apply("larpcode.egress.updated", AgentdJson.parseObject("""{"state":{"mode":"warp","phase":"ready","exitIp":"2a09::9"}}""")))
+        assertEquals(listOf("rotating", "ready"), egressUpdates)
+        assertTrue(listener.steps.any { "Rotating" in it })
+        assertTrue(listener.steps.any { "Rotating IP · retrying (attempt 2)" in it })
+        assertTrue(listener.steps.any { "WARP IP rotated · retrying" in it })
+        assertNull(state.failedMessage)
+    }
+
+    @Test fun `LarpCode OpenCodeDriver waits for WARP rotation and auto-retries on free-limit refusal`() = runBlocking {
+        withTimeout(15_000) {
+            var prompts = 0
+            var egressPolls = 0
+            var sseAttempt = 0
+            val promptSignals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                routing {
+                    get("/api/larpcode/larpcode/settings") {
+                        call.respondText("""{"ok":true,"settings":{"egress":"warp","autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"warp","phase":"rotating","step":"Rotating WARP"}}""", ContentType.Application.Json)
+                    }
+                    get("/api/larpcode/larpcode/egress") {
+                        egressPolls++
+                        val body = if (egressPolls <= 2) {
+                            """{"ok":true,"state":{"mode":"warp","phase":"rotating","step":"Rotating WARP"}}"""
+                        } else {
+                            """{"ok":true,"state":{"mode":"warp","phase":"ready","exitIp":"2a09::2"}}"""
+                        }
+                        call.respondText(body, ContentType.Application.Json)
+                    }
+                    get("/api/larpcode/x/event") {
+                        sseAttempt++
+                        val n = sseAttempt
+                        call.respondTextWriter(ContentType.Text.EventStream) {
+                            write(": connected\n\n")
+                            flush()
+                            promptSignals.receive()
+                            if (n == 1) {
+                                write("event: message\ndata: {\"type\":\"larpcode.egress.updated\",\"data\":{\"state\":{\"mode\":\"warp\",\"phase\":\"rotating\",\"step\":\"Rotating WARP\"}}}\n\n")
+                                write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_rot\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"opencode.ai's shared free pool is refusing requests.\"}}}\n\n")
+                            } else {
+                                write("event: message\ndata: {\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_rot\",\"ordinal\":0,\"delta\":\"Done after rotate\"}}\n\n")
+                                write("event: message\ndata: {\"type\":\"session.idle\",\"data\":{\"sessionID\":\"ses_rot\"}}\n\n")
+                            }
+                            flush()
+                        }
+                    }
+                    post("/api/larpcode/x/session/{id}/prompt") { prompts++; promptSignals.trySend(Unit); call.respondText("""{"success":true}""", ContentType.Application.Json) }
+                    get("/api/larpcode/x/session/{id}/message") { call.respondText("""{"data":[]}""", ContentType.Application.Json) }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                AgentdClient().use { client ->
+                    val listener = RecordingListener()
+                    OpenCodeDriver(client, CodingAgentKind.LarpCode, autoRetryPollMs = 10L, autoRetrySettleMs = 0L)
+                        .runTurn(ep, TurnRequest("ses_rot", "/root", "hi"), listener)
+                    assertNull(listener.error)
+                    assertEquals("Done after rotate", listener.finalText)
+                    assertEquals(2, prompts)
+                }
+            } finally {
+                server.stop(100, 500)
+            }
+        }
+    }
+
+    @Test fun `LarpCode OpenCodeDriver skips auto-retry on direct or disabled resume, and bounds repeated free-limits`() = runBlocking {
+        withTimeout(15_000) {
+            var directPrompts = 0
+            var boundPrompts = 0
+            var ipNum = 1
+            var mode = "direct"
+            var resume = true
+            val promptSignals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                routing {
+                    get("/api/larpcode/larpcode/settings") {
+                        call.respondText("""{"ok":true,"settings":{"egress":"$mode","autoRotate":true,"resumeAfterRotation":$resume},"egressState":{"mode":"$mode","phase":"${if (mode == "direct") "off" else "ready"}","exitIp":"2a09::${ipNum}"}}""", ContentType.Application.Json)
+                    }
+                    get("/api/larpcode/larpcode/egress") {
+                        call.respondText("""{"ok":true,"state":{"mode":"$mode","phase":"ready","exitIp":"2a09::${ipNum}"}}""", ContentType.Application.Json)
+                    }
+                    post("/api/larpcode/larpcode/egress/rotate") {
+                        ipNum++
+                        call.respondText("""{"ok":true,"outcome":{"status":"rotated"},"state":{"mode":"warp","phase":"ready","exitIp":"2a09::${ipNum}"}}""", ContentType.Application.Json)
+                    }
+                    get("/api/larpcode/x/event") {
+                        call.respondTextWriter(ContentType.Text.EventStream) {
+                            write(": connected\n\n")
+                            flush()
+                            promptSignals.receive()
+                            write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_lim\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached\"}}}\n\n")
+                            flush()
+                        }
+                    }
+                    post("/api/larpcode/x/session/{id}/prompt") {
+                        if (mode == "direct" || !resume) directPrompts++ else boundPrompts++
+                        promptSignals.trySend(Unit)
+                        call.respondText("""{"success":true}""", ContentType.Application.Json)
+                    }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                AgentdClient().use { client ->
+                    val driver = OpenCodeDriver(client, CodingAgentKind.LarpCode, autoRetryPollMs = 10L, autoRetrySettleMs = 0L)
+                    val directListener = RecordingListener()
+                    driver.runTurn(ep, TurnRequest("ses_lim", "/root", "hi"), directListener)
+                    assertEquals(1, directPrompts)
+                    assertTrue(directListener.error?.contains("Free usage limit") == true)
+
+                    mode = "warp"; resume = false
+                    val noResumeListener = RecordingListener()
+                    driver.runTurn(ep, TurnRequest("ses_lim", "/root", "hi"), noResumeListener)
+                    assertEquals(2, directPrompts)
+                    assertTrue(noResumeListener.error?.contains("Free usage limit") == true)
+
+                    mode = "warp"; resume = true
+                    val boundListener = RecordingListener()
+                    driver.runTurn(ep, TurnRequest("ses_lim", "/root", "hi"), boundListener)
+                    assertEquals(1 + LarpCodeAutoRetry.MAX_AUTO_RETRIES, boundPrompts)
+                    assertTrue(boundListener.error?.contains("Free usage limit") == true)
+                }
+            } finally {
+                server.stop(100, 500)
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.domain.AgentAuthStyle
 import dev.icode.mobile.domain.AgentLoginFlow
 import dev.icode.mobile.domain.AgentProviderSyncSnapshot
 import dev.icode.mobile.domain.CodingAgentIntent
@@ -15,8 +16,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates provider syncing, native sign-in/out flows, DSH keys, and OpenCode v2
- * integrations/credentials (with automatic polling and catalog refresh on completion).
+ * Coordinates provider syncing, native sign-in/out flows, DSH keys, and multi-integration
+ * accounts/credentials (OpenCode & LarpCode) with automatic polling and catalog refresh.
  */
 internal class AgentAuthCoordinator(
     private val auth: AgentAuthAndProviders?,
@@ -49,13 +50,8 @@ internal class AgentAuthCoordinator(
             }
     }
 
-    suspend fun syncProvider(kind: CodingAgentKind, providerId: String) = mutateSync(kind) { ep ->
-        auth?.providerSync?.upsertOne(ep, kind, providerId)
-    }
-
-    suspend fun unsyncProvider(kind: CodingAgentKind, slug: String) = mutateSync(kind) { ep ->
-        auth?.providerSync?.deleteOne(ep, kind, slug)
-    }
+    suspend fun syncProvider(kind: CodingAgentKind, providerId: String) = mutateSync(kind) { auth?.providerSync?.upsertOne(it, kind, providerId) }
+    suspend fun unsyncProvider(kind: CodingAgentKind, slug: String) = mutateSync(kind) { auth?.providerSync?.deleteOne(it, kind, slug) }
 
     suspend fun reconcileProviders(kind: CodingAgentKind, includeAvailable: Boolean) {
         if (!kind.capabilities.supportsProviderSync) return applySyncSnapshot(kind, AgentProviderSyncSnapshot(kind))
@@ -80,8 +76,7 @@ internal class AgentAuthCoordinator(
         val sync = auth?.providerSync ?: return
         val ep = runningEndpoint() ?: return
         val installed = CodingAgentKind.entries.filter { currentState().statusOf(it).installed && it.capabilities.supportsProviderSync }
-        val affected = sync.propagateChange(ep, installed, savedId, removedId)
-        affected.forEach { kind ->
+        sync.propagateChange(ep, installed, savedId, removedId).forEach { kind ->
             runCatching { applySyncSnapshot(kind, sync.inspect(ep, kind)) }
             runCatching { catalog.load(ep, kind, cwdNow(), force = true) }
         }
@@ -120,21 +115,12 @@ internal class AgentAuthCoordinator(
         loginPollJob?.cancel()
         val ep = ensureReady()
         val current = currentState().loginFlow
-        val next = helper.submitLoginCode(
-            endpoint = ep,
-            kind = intent.kind,
-            loginId = intent.loginId,
-            code = intent.code,
-            fallbackMethod = current?.method.orEmpty(),
-            integrationId = current?.integrationId.orEmpty(),
-            mode = current?.mode.orEmpty(),
-        )
+        val next = helper.submitLoginCode(ep, intent.kind, intent.loginId, intent.code, current?.method.orEmpty(), current?.integrationId.orEmpty(), current?.mode.orEmpty())
         update { it.copy(loginFlow = next) }
+        val multi = intent.kind.capabilities.authStyle == AgentAuthStyle.MultiIntegration
         when {
-            next.state == "done" -> {
-                if (intent.kind == CodingAgentKind.OpenCode) finishOpenCodeAuth(ep) else finishLogin(ep, intent.kind)
-            }
-            next.state == "pending" && intent.kind == CodingAgentKind.OpenCode -> startPolling(ep, helper, next)
+            next.state == "done" -> if (multi) finishMultiAuth(ep, intent.kind) else finishLogin(ep, intent.kind)
+            next.state == "pending" && multi -> startPolling(ep, helper, next)
         }
     }
 
@@ -164,50 +150,42 @@ internal class AgentAuthCoordinator(
         finishLogin(ep, CodingAgentKind.DeepSeekHarness)
     }
 
-    suspend fun loadOpenCodeIntegrations() {
+    suspend fun loadOpenCodeIntegrations(kind: CodingAgentKind = CodingAgentKind.OpenCode) {
         val oc = auth?.openCode ?: return
-        update { it.copy(loadingOpenCodeAuth = true) }
+        update { it.copy(loadingIntegrations = it.loadingIntegrations + kind) }
         try {
             val ep = ensureReady()
             val (integrations, credentials) = coroutineScope {
-                val intJob = async { runCatching { oc.listIntegrations(ep) }.getOrNull() }
-                val credJob = async { runCatching { oc.listCredentials(ep) }.getOrNull() }
+                val intJob = async { runCatching { oc.listIntegrations(ep, kind) }.getOrNull() }
+                val credJob = async { runCatching { oc.listCredentials(ep, kind) }.getOrNull() }
                 intJob.await() to credJob.await()
             }
             update { state ->
-                val nextInts = integrations ?: state.openCodeIntegrations
-                val nextCreds = credentials ?: state.openCodeCredentials
+                val nextInts = integrations ?: state.integrationsOf(kind)
+                val nextCreds = credentials ?: state.credentialsOf(kind)
                 val summary = if (nextCreds.isNotEmpty()) OpenCodeAuthRules.accountSummary(nextCreds, nextInts) else null
-                val ocStatus = state.statusOf(CodingAgentKind.OpenCode).copy(
-                    signedIn = if (credentials != null) (if (nextCreds.isNotEmpty()) true else null) else state.statusOf(CodingAgentKind.OpenCode).signedIn,
-                    accountLabel = if (credentials != null) summary else state.statusOf(CodingAgentKind.OpenCode).accountLabel,
+                val prevStatus = state.statusOf(kind)
+                val nextStatus = prevStatus.copy(
+                    signedIn = if (credentials != null) (if (nextCreds.isNotEmpty()) true else null) else prevStatus.signedIn,
+                    accountLabel = if (credentials != null) summary else prevStatus.accountLabel,
                 )
                 state.copy(
-                    openCodeIntegrations = nextInts,
-                    openCodeCredentials = nextCreds,
-                    statuses = state.statuses + (CodingAgentKind.OpenCode to ocStatus),
+                    integrations = state.integrations + (kind to nextInts),
+                    integrationCredentials = state.integrationCredentials + (kind to nextCreds),
+                    statuses = state.statuses + (kind to nextStatus),
                 )
             }
         } finally {
-            update { it.copy(loadingOpenCodeAuth = false) }
+            update { it.copy(loadingIntegrations = it.loadingIntegrations - kind) }
         }
     }
 
     suspend fun startOpenCodeOAuth(intent: CodingAgentIntent.StartOpenCodeOAuth) {
         val helper = auth ?: return
         loginPollJob?.cancel()
-        update {
-            it.copy(
-                loginFlow = AgentLoginFlow(
-                    agent = CodingAgentKind.OpenCode,
-                    method = intent.methodId,
-                    state = "starting",
-                    integrationId = intent.integrationId,
-                ),
-            )
-        }
+        update { it.copy(loginFlow = AgentLoginFlow(intent.kind, method = intent.methodId, state = "starting", integrationId = intent.integrationId)) }
         val ep = ensureReady()
-        val flow = helper.openCode.startOAuth(ep, intent.integrationId, intent.methodId, intent.answers, intent.label)
+        val flow = helper.openCode.startOAuth(ep, intent.integrationId, intent.methodId, intent.answers, intent.label, intent.kind)
         update { it.copy(loginFlow = flow) }
         if (flow.state == "pending") startPolling(ep, helper, flow)
     }
@@ -215,35 +193,35 @@ internal class AgentAuthCoordinator(
     suspend fun connectOpenCodeKey(intent: CodingAgentIntent.ConnectOpenCodeKey) {
         val oc = auth?.openCode ?: return
         loginPollJob?.cancel()
-        update { it.copy(loginFlow = AgentLoginFlow(CodingAgentKind.OpenCode, method = "key", state = "starting", integrationId = intent.integrationId)) }
+        update { it.copy(loginFlow = AgentLoginFlow(intent.kind, method = "key", state = "starting", integrationId = intent.integrationId)) }
         val ep = ensureReady()
-        val next = oc.connectKey(ep, intent.integrationId, intent.apiKey, intent.answers, intent.label)
+        val next = oc.connectKey(ep, intent.integrationId, intent.apiKey, intent.answers, intent.label, intent.kind)
         update { it.copy(loginFlow = next) }
-        if (next.state == "done") finishOpenCodeAuth(ep)
+        if (next.state == "done") finishMultiAuth(ep, intent.kind)
     }
 
     suspend fun connectOpenCodeExternal(intent: CodingAgentIntent.ConnectOpenCodeExternal) {
         val oc = auth?.openCode ?: return
         loginPollJob?.cancel()
-        update { it.copy(loginFlow = AgentLoginFlow(CodingAgentKind.OpenCode, method = intent.methodId, state = "starting", integrationId = intent.integrationId)) }
+        update { it.copy(loginFlow = AgentLoginFlow(intent.kind, method = intent.methodId, state = "starting", integrationId = intent.integrationId)) }
         val ep = ensureReady()
-        val next = oc.connectExternal(ep, intent.integrationId, intent.methodId, intent.answers, intent.label)
+        val next = oc.connectExternal(ep, intent.integrationId, intent.methodId, intent.answers, intent.label, intent.kind)
         update { it.copy(loginFlow = next) }
-        if (next.state == "done") finishOpenCodeAuth(ep)
+        if (next.state == "done") finishMultiAuth(ep, intent.kind)
     }
 
-    suspend fun disconnectOpenCodeCredential(credentialId: String) {
+    suspend fun disconnectOpenCodeCredential(credentialId: String, kind: CodingAgentKind = CodingAgentKind.OpenCode) {
         val oc = auth?.openCode ?: return
         val ep = ensureReady()
-        oc.disconnectCredential(ep, credentialId)
-        finishOpenCodeAuth(ep)
+        oc.disconnectCredential(ep, credentialId, kind)
+        finishMultiAuth(ep, kind)
     }
 
-    suspend fun activateOpenCodeCredential(credentialId: String) {
+    suspend fun activateOpenCodeCredential(credentialId: String, kind: CodingAgentKind = CodingAgentKind.OpenCode) {
         val oc = auth?.openCode ?: return
         val ep = ensureReady()
-        oc.activateCredential(ep, credentialId)
-        finishOpenCodeAuth(ep)
+        oc.activateCredential(ep, credentialId, kind)
+        finishMultiAuth(ep, kind)
     }
 
     suspend fun openAgentWeb(kind: CodingAgentKind) {
@@ -262,7 +240,8 @@ internal class AgentAuthCoordinator(
                 if (latest?.state != "pending" || latest.loginId != cur.loginId) return@launch
                 update { it.copy(loginFlow = next) }
                 if (next.state == "done") {
-                    if (next.agent == CodingAgentKind.OpenCode) finishOpenCodeAuth(ep) else finishLogin(ep, next.agent)
+                    if (next.agent.capabilities.authStyle == AgentAuthStyle.MultiIntegration) finishMultiAuth(ep, next.agent)
+                    else finishLogin(ep, next.agent)
                     return@launch
                 }
                 if (next.state != "pending") {
@@ -273,10 +252,10 @@ internal class AgentAuthCoordinator(
         }
     }
 
-    private suspend fun finishOpenCodeAuth(ep: AgentdEndpoint) {
-        runCatching { loadOpenCodeIntegrations() }.onFailure { if (it is CancellationException) throw it }
-        runCatching { refreshOne(ep, CodingAgentKind.OpenCode, true) }
-        runCatching { catalog.load(ep, CodingAgentKind.OpenCode, cwdNow(), force = true) }
+    private suspend fun finishMultiAuth(ep: AgentdEndpoint, kind: CodingAgentKind) {
+        runCatching { loadOpenCodeIntegrations(kind) }.onFailure { if (it is CancellationException) throw it }
+        runCatching { refreshOne(ep, kind, true) }
+        runCatching { catalog.load(ep, kind, cwdNow(), force = true) }
     }
 
     private suspend fun finishLogin(ep: AgentdEndpoint, kind: CodingAgentKind) {

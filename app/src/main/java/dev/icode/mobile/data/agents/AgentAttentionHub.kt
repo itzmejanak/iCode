@@ -25,7 +25,7 @@ internal class AgentAttentionHub(
     private val currentState: () -> CodingAgentsState,
     private val update: ((CodingAgentsState) -> CodingAgentsState) -> Unit,
 ) {
-    private val claimedQuestions = ConcurrentHashMap.newKeySet<String>()
+    private val claimedItems = ConcurrentHashMap.newKeySet<String>()
     private var watchJob: Job? = null
     private var socketJob: Job? = null
 
@@ -46,19 +46,23 @@ internal class AgentAttentionHub(
         }
     }
 
-    fun claimQuestion(actionId: String) {
+    fun claimItem(actionId: String) {
         if (actionId.isBlank()) return
-        claimedQuestions.add(actionId)
+        claimedItems.add(actionId)
         resolve(actionId)
     }
 
-    fun releaseQuestion(actionId: String) {
+    fun releaseItem(actionId: String) {
         if (actionId.isBlank()) return
-        claimedQuestions.remove(actionId)
+        claimedItems.remove(actionId)
     }
 
+    fun claimQuestion(actionId: String) = claimItem(actionId)
+
+    fun releaseQuestion(actionId: String) = releaseItem(actionId)
+
     fun add(action: AgentPendingAction) {
-        if (action.id in claimedQuestions) return
+        if (action.id in claimedItems) return
         val enriched = enrich(action)
         update { s -> s.copy(pendingActions = s.pendingActions.filterNot { it.id == enriched.id } + enriched) }
     }
@@ -80,7 +84,7 @@ internal class AgentAttentionHub(
 
     suspend fun sync(endpoint: AgentdEndpoint) {
         val waiting = runCatching { management.fetchAttention(endpoint).map(::enrich) }.getOrNull() ?: return
-        val filtered = waiting.filterNot { it.id in claimedQuestions }
+        val filtered = waiting.filterNot { it.id in claimedItems }
         update { it.copy(pendingActions = filtered) }
     }
 

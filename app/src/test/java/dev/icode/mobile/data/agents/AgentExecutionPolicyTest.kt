@@ -30,33 +30,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentExecutionPolicyTest {
-    @Test fun `maps mode and permission deterministically across all four harnesses`() {
+    @Test fun `maps mode and permission deterministically across all harnesses`() {
         // Build + FullAccess
         assertEquals("never", AgentExecutionPolicy.codexApprovalPolicy("build", AssistantPermission.FullAccess))
         assertEquals("dangerFullAccess", AgentExecutionPolicy.codexSandboxPolicy("build", AssistantPermission.FullAccess).str("type"))
         assertEquals("full", AgentExecutionPolicy.dshApprovalMode("build", AssistantPermission.FullAccess))
         assertEquals("bypassPermissions", AgentExecutionPolicy.claudePermissionMode("build", AssistantPermission.FullAccess))
-        assertTrue(AgentExecutionPolicy.openCodeAutoApprove("build", AssistantPermission.FullAccess))
+        assertFalse(AgentExecutionPolicy.claudeEnforcePolicy("build", AssistantPermission.FullAccess))
+        assertEquals("accept-edits", AgentExecutionPolicy.agyMode("build", AssistantPermission.FullAccess))
+        val fullRules = AgentExecutionPolicy.openCodeSessionPermissions("build", AssistantPermission.FullAccess)
+        assertEquals(1, fullRules.size)
+        assertEquals("allow", fullRules[0].asObj()?.str("effect"))
 
-        // Build + AutoInWorkspace
-        assertEquals("on-request", AgentExecutionPolicy.codexApprovalPolicy("build", AssistantPermission.AutoInWorkspace))
+        // Build + AutoInWorkspace (intercept-all so iCode's shared broker enforces workspace boundary)
+        assertEquals("untrusted", AgentExecutionPolicy.codexApprovalPolicy("build", AssistantPermission.AutoInWorkspace))
         assertEquals("dangerFullAccess", AgentExecutionPolicy.codexSandboxPolicy("build", AssistantPermission.AutoInWorkspace).str("type"))
-        assertEquals("edits", AgentExecutionPolicy.dshApprovalMode("build", AssistantPermission.AutoInWorkspace))
-        assertEquals("acceptEdits", AgentExecutionPolicy.claudePermissionMode("build", AssistantPermission.AutoInWorkspace))
-        assertFalse(AgentExecutionPolicy.openCodeAutoApprove("build", AssistantPermission.AutoInWorkspace))
+        assertEquals("ask", AgentExecutionPolicy.dshApprovalMode("build", AssistantPermission.AutoInWorkspace))
+        assertEquals("default", AgentExecutionPolicy.claudePermissionMode("build", AssistantPermission.AutoInWorkspace))
+        assertTrue(AgentExecutionPolicy.claudeEnforcePolicy("build", AssistantPermission.AutoInWorkspace))
+        assertEquals("default", AgentExecutionPolicy.agyMode("build", AssistantPermission.AutoInWorkspace))
+        val autoRules = AgentExecutionPolicy.openCodeSessionPermissions("build", AssistantPermission.AutoInWorkspace)
+        assertEquals("ask", autoRules.first().asObj()?.str("effect"))
+        assertTrue(autoRules.any { it.asObj()?.str("action") == "external_directory" && it.asObj()?.str("effect") == "ask" })
+        assertTrue(autoRules.any { it.asObj()?.str("action") == "read" && it.asObj()?.str("resource") == "/*" && it.asObj()?.str("effect") == "ask" })
+        assertTrue(autoRules.any { it.asObj()?.str("action") == "mcp__icode__*" && it.asObj()?.str("effect") == "allow" })
 
         // Build + AskFirst
         assertEquals("untrusted", AgentExecutionPolicy.codexApprovalPolicy("build", AssistantPermission.AskFirst))
         assertEquals("ask", AgentExecutionPolicy.dshApprovalMode("build", AssistantPermission.AskFirst))
         assertEquals("default", AgentExecutionPolicy.claudePermissionMode("build", AssistantPermission.AskFirst))
-        assertFalse(AgentExecutionPolicy.openCodeAutoApprove("build", AssistantPermission.AskFirst))
+        assertTrue(AgentExecutionPolicy.claudeEnforcePolicy("build", AssistantPermission.AskFirst))
+        assertEquals("default", AgentExecutionPolicy.agyMode("build", AssistantPermission.AskFirst))
 
         // Plan always locks down even under FullAccess
         assertEquals("on-request", AgentExecutionPolicy.codexApprovalPolicy("plan", AssistantPermission.FullAccess))
         assertEquals("readOnly", AgentExecutionPolicy.codexSandboxPolicy("plan", AssistantPermission.FullAccess).str("type"))
         assertEquals("ask", AgentExecutionPolicy.dshApprovalMode("plan", AssistantPermission.FullAccess))
         assertEquals("plan", AgentExecutionPolicy.claudePermissionMode("plan", AssistantPermission.FullAccess))
-        assertFalse(AgentExecutionPolicy.openCodeAutoApprove("plan", AssistantPermission.FullAccess))
+        assertTrue(AgentExecutionPolicy.claudeEnforcePolicy("plan", AssistantPermission.FullAccess))
+        assertEquals("plan", AgentExecutionPolicy.agyMode("plan", AssistantPermission.FullAccess))
+        assertEquals("ask", AgentExecutionPolicy.openCodeSessionPermissions("plan", AssistantPermission.FullAccess).first().asObj()?.str("effect"))
         assertTrue(AgentExecutionPolicy.isPlanMode("build", "plan"))
     }
 

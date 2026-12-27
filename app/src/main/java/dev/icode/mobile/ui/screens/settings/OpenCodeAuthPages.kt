@@ -61,7 +61,11 @@ internal fun OpenCodeAccountsPage(
 ) {
     val context = LocalContext.current
     val gateway = LocalICodeGateway.current
-    val flow = agents.loginFlow?.takeIf { it.agent == CodingAgentKind.OpenCode }
+    val kind = status.kind
+    val flow = agents.loginFlow?.takeIf { it.agent == kind }
+    val integrations = agents.integrationsOf(kind)
+    val credentials = agents.credentialsOf(kind)
+    val loadingAuth = agents.isLoadingIntegrations(kind)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedMethodKey by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -74,10 +78,10 @@ internal fun OpenCodeAccountsPage(
     var openedUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var answers by rememberSaveable(stateSaver = ANSWERS_SAVER) { mutableStateOf(emptyMap()) }
 
-    val selected = remember(agents.openCodeIntegrations, selectedId) {
-        selectedId?.let { id -> agents.openCodeIntegrations.firstOrNull { it.id == id } }
+    val selected = remember(integrations, selectedId) {
+        selectedId?.let { id -> integrations.firstOrNull { it.id == id } }
     }
-    LaunchedEffect(Unit) { gateway.dispatch(CodingAgentIntent.LoadOpenCodeIntegrations) }
+    LaunchedEffect(kind) { gateway.dispatch(CodingAgentIntent.LoadOpenCodeIntegrations(kind)) }
     LaunchedEffect(flow?.loginId, flow?.url, flow?.state, flow?.userCode) {
         val url = flow?.url
         if (flow?.state == "pending" && !url.isNullOrBlank() && flow.userCode.isNullOrBlank() && openedUrl != url) {
@@ -88,16 +92,16 @@ internal fun OpenCodeAccountsPage(
 
     val handleBack = {
         when {
-            flow?.state == "pending" -> gateway.dispatch(CodingAgentIntent.CancelAgentLogin(CodingAgentKind.OpenCode, flow.loginId))
+            flow?.state == "pending" -> gateway.dispatch(CodingAgentIntent.CancelAgentLogin(kind, flow.loginId))
             flow != null -> gateway.dispatch(CodingAgentIntent.ClearAgentLoginFlow)
             selected != null -> { selectedId = null; selectedMethodKey = null; apiKey = ""; accountLabel = ""; answers = emptyMap() }
             else -> onBack()
         }
     }
     val sheetTitle = when {
-        flow != null -> "Sign in to ${agents.openCodeIntegrations.firstOrNull { it.id == flow.integrationId }?.name ?: "OpenCode"}"
+        flow != null -> "Sign in to ${integrations.firstOrNull { it.id == flow.integrationId }?.name ?: kind.displayName}"
         selected != null -> selected.name
-        else -> "OpenCode Accounts"
+        else -> "${kind.displayName} Accounts"
     }
     val sheetSub = when {
         !flow?.userCode.isNullOrBlank() -> "One-time device verification"
@@ -144,7 +148,7 @@ internal fun OpenCodeAccountsPage(
                         !userCode.isNullOrBlank() -> {
                             DeviceCodeCard(
                                 code = userCode, url = url, copied = copied,
-                                onCopy = { copyText(context, "OpenCode sign-in code", userCode, "Sign-in code", gateway::dispatch); copied = true },
+                                onCopy = { copyText(context, "${kind.displayName} sign-in code", userCode, "Sign-in code", gateway::dispatch); copied = true },
                                 onOpenBrowser = { url?.let { gateway.dispatch(ICodeIntent.OpenExternalUrl(it)) } },
                             )
                             OpenCodeAuthRules.extraInstruction(flow.instructions, userCode)?.let { Text(it, style = IcodeType.Caption) }
@@ -158,7 +162,7 @@ internal fun OpenCodeAccountsPage(
                         IcodeTextField(code, { code = it; submitting = false }, Modifier.fillMaxWidth(), placeholder = "Paste code or callback URL…", literal = true)
                         PrimaryButton(
                             if (submitting) "Verifying…" else "Verify & Connect",
-                            { submitting = true; gateway.dispatch(CodingAgentIntent.SubmitAgentLoginCode(CodingAgentKind.OpenCode, flow.loginId, code)); code = "" },
+                            { submitting = true; gateway.dispatch(CodingAgentIntent.SubmitAgentLoginCode(kind, flow.loginId, code)); code = "" },
                             Modifier.fillMaxWidth(),
                             enabled = code.isNotBlank() && !submitting,
                         )
@@ -183,43 +187,43 @@ internal fun OpenCodeAccountsPage(
                 onSelectMethod = { key, method -> selectedMethodKey = key; answers = seedOpenCodeDefaults(method) },
                 onApiKey = { apiKey = it }, onLabel = { accountLabel = it },
                 onAnswer = { k, v -> answers = answers + (k to v) },
-                onStartOAuth = { m -> gateway.dispatch(CodingAgentIntent.StartOpenCodeOAuth(selected.id, m.id, answers, accountLabel)); openedUrl = null },
-                onSaveKey = { gateway.dispatch(CodingAgentIntent.ConnectOpenCodeKey(selected.id, apiKey, answers, accountLabel)); apiKey = "" },
-                onConnectExternal = { m -> gateway.dispatch(CodingAgentIntent.ConnectOpenCodeExternal(selected.id, m.id, answers, accountLabel)) },
+                onStartOAuth = { m -> gateway.dispatch(CodingAgentIntent.StartOpenCodeOAuth(selected.id, m.id, answers, accountLabel, kind)); openedUrl = null },
+                onSaveKey = { gateway.dispatch(CodingAgentIntent.ConnectOpenCodeKey(selected.id, apiKey, answers, accountLabel, kind)); apiKey = "" },
+                onConnectExternal = { m -> gateway.dispatch(CodingAgentIntent.ConnectOpenCodeExternal(selected.id, m.id, answers, accountLabel, kind)) },
             )
             return@IcodeBottomSheet
         }
 
-        if (agents.openCodeCredentials.isNotEmpty()) {
+        if (credentials.isNotEmpty()) {
             SectionLabel("Connected Accounts")
-            agents.openCodeCredentials.forEach { cred ->
-                val name = agents.openCodeIntegrations.firstOrNull { it.id == cred.integrationId }?.name
+            credentials.forEach { cred ->
+                val name = integrations.firstOrNull { it.id == cred.integrationId }?.name
                     ?: OpenCodeAuthRules.accountSummary(listOf(cred)) ?: cred.integrationId
                 OpenCodeCredentialRow(
                     cred, name, confirming = confirmDisconnectId == cred.id,
                     onAskDisconnect = { confirmDisconnectId = cred.id },
                     onCancelDisconnect = { confirmDisconnectId = null },
-                    onConfirmDisconnect = { confirmDisconnectId = null; gateway.dispatch(CodingAgentIntent.DisconnectOpenCodeCredential(cred.id)) },
-                    onActivate = { gateway.dispatch(CodingAgentIntent.ActivateOpenCodeCredential(cred.id)) },
+                    onConfirmDisconnect = { confirmDisconnectId = null; gateway.dispatch(CodingAgentIntent.DisconnectOpenCodeCredential(cred.id, kind)) },
+                    onActivate = { gateway.dispatch(CodingAgentIntent.ActivateOpenCodeCredential(cred.id, kind)) },
                 )
             }
         }
 
         SectionLabel("Connect Subscription or Provider")
         IcodeTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Search OpenCode, ChatGPT, Claude…", leadingIcon = Icons.Outlined.Search, literal = true)
-        val ranked = remember(agents.openCodeIntegrations, query) { OpenCodeAuthRules.rankAndFilter(agents.openCodeIntegrations, query) }
+        val ranked = remember(integrations, query) { OpenCodeAuthRules.rankAndFilter(integrations, query) }
         val visible = remember(ranked, query) { if (query.isBlank()) ranked.take(DEFAULT_VISIBLE_LIMIT) else ranked }
         when {
-            agents.loadingOpenCodeAuth && agents.openCodeIntegrations.isEmpty() -> {
+            loadingAuth && integrations.isEmpty() -> {
                 IcodeCard(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
                         IndeterminateProgressTrack(Modifier.fillMaxWidth())
-                        Text("Loading OpenCode integrations…", style = IcodeType.Caption)
+                        Text("Loading ${kind.displayName} integrations…", style = IcodeType.Caption)
                     }
                 }
             }
             visible.isEmpty() -> Text(
-                if (query.isBlank()) "No integrations available yet. Ensure OpenCode is running and try again."
+                if (query.isBlank()) "No integrations available yet. Ensure ${kind.displayName} is running and try again."
                 else "No provider matches \"${query.trim()}\".",
                 style = IcodeType.Caption,
             )

@@ -210,6 +210,7 @@ internal class AssistantCoordinator(
     private fun compact() {
         if (!page.current.opened) return
         val ws = page.current.workspace; val s = page.current.session ?: return
+        if (codingAgents?.compact(ws, s) == true) return
         if (AssistantRules.forModel(chats.of(ws, s).messages).messages.isEmpty()) return page.tell(AssistantNotices.nothingToCompact())
         turns.compact(ws, s)
     }
@@ -280,7 +281,7 @@ internal class AssistantCoordinator(
             val agents = CodingAgentsCoordinator(
                 toolbox.execution.agentd, icode, scope, chats, page, paths, AgentSessionLedger(File(dir, "agent-sessions.json")),
                 providerStore, attach(openText), turnTools, { why -> questions.pause(AssistantPause(AssistantPause.Kind.HandOver, why), "Working…") },
-                toolbox.policy::current, assistantTools = assistantTools, questions = questions,
+                toolbox.policy::current, assistantTools = assistantTools, questions = questions, storageAccess = Environment::isExternalStorageManager,
             ).also { agentsRef = it }
             return AssistantCoordinator(
                 icode, scope, engine, providerStore, chats, toolbox::forWorkspace, activeRoot, source::describeRoot, paths,

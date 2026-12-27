@@ -12,87 +12,72 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Native OpenCode v2 Integrations & Credentials client proxied through `icode-agentd`.
- * Covers OpenCode Go/Console, ChatGPT/OpenAI, Claude, GitHub Copilot, and built-in API keys
- * without hardcoding provider lists or exposing saved secrets.
+ * Native OpenCode v2 Integrations & Credentials client shared by OpenCode and protocol forks
+ * (such as LarpCode), proxied through `icode-agentd` without exposing saved secrets.
  */
 internal class OpenCodeAuthClient(private val client: AgentdClient) {
-    /** Reads secret-redacted credentials from `GET /api/opencode/credentials`. */
-    suspend fun listCredentials(endpoint: AgentdEndpoint): List<OpenCodeCredential> {
-        val raw = client.getJson(endpoint, "/api/opencode/credentials")
+    /** Reads secret-redacted credentials from `GET {apiPrefix}/credentials`. */
+    suspend fun listCredentials(endpoint: AgentdEndpoint, kind: CodingAgentKind = CodingAgentKind.OpenCode): List<OpenCodeCredential> {
+        val raw = client.getJson(endpoint, "${kind.apiPrefix}/credentials")
         return raw.arr("credentials").orEmpty().mapNotNull { el ->
             val obj = el.asObj() ?: return@mapNotNull null
             val id = obj.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val integrationId = obj.str("integrationID")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            OpenCodeCredential(
-                id = id,
-                integrationId = integrationId,
-                label = obj.str("label").orEmpty(),
-                active = obj.bool("active") == true,
-                type = obj.str("type").orEmpty(),
-            )
+            OpenCodeCredential(id, integrationId, obj.str("label").orEmpty(), obj.bool("active") == true, obj.str("type").orEmpty())
         }
     }
 
-    /** Lists all built-in integrations and their auth methods from `GET /api/opencode/x/integration`. */
-    suspend fun listIntegrations(endpoint: AgentdEndpoint): List<OpenCodeIntegration> {
-        var data = client.getJson(endpoint, "/api/opencode/x/integration").arr("data")
+    /** Lists built-in integrations and auth methods from `GET {apiPrefix}/x/integration`. */
+    suspend fun listIntegrations(endpoint: AgentdEndpoint, kind: CodingAgentKind = CodingAgentKind.OpenCode): List<OpenCodeIntegration> {
+        var data = client.getJson(endpoint, "${kind.apiPrefix}/x/integration").arr("data")
         if (data.isNullOrEmpty()) {
             delay(WARM_RETRY_MS)
-            data = client.getJson(endpoint, "/api/opencode/x/integration").arr("data")
+            data = client.getJson(endpoint, "${kind.apiPrefix}/x/integration").arr("data")
         }
         return parseIntegrations(data)
     }
 
-    /** Starts an OAuth or device-code attempt via `POST /api/opencode/x/integration/{id}/connect/oauth`. */
+    /** Starts an OAuth or device-code attempt via `POST {apiPrefix}/x/integration/{id}/connect/oauth`. */
     suspend fun startOAuth(
         endpoint: AgentdEndpoint,
         integrationId: String,
         methodId: String,
         answers: Map<String, String> = emptyMap(),
         label: String = "",
+        kind: CodingAgentKind = CodingAgentKind.OpenCode,
     ): AgentLoginFlow = runCatching {
-        val body = buildJsonObject {
-            put("methodID", methodId)
-            putAnswersAndLabel(answers, label)
-        }
-        val path = "/api/opencode/x/integration/${AgentdJson.encodeQuery(integrationId)}/connect/oauth"
+        val body = buildJsonObject { put("methodID", methodId); putAnswersAndLabel(answers, label) }
+        val path = "${kind.apiPrefix}/x/integration/${AgentdJson.encodeQuery(integrationId)}/connect/oauth"
         val res = client.postJson(endpoint, path, body)
         val data = res.obj("data") ?: res
         val attemptId = data.str("attemptID")?.takeIf { it.isNotBlank() }
-            ?: return@runCatching errorFlow(integrationId, methodId, "OpenCode returned no sign-in attempt ID.")
-        val url = data.str("url")?.takeIf { it.isNotBlank() }
+            ?: return@runCatching errorFlow(kind, integrationId, methodId, "${kind.displayName} returned no sign-in attempt ID.")
         val instructions = data.str("instructions")?.takeIf { it.isNotBlank() }
-        val notice = data.str("notice")?.takeIf { it.isNotBlank() }
         val mode = data.str("mode").orEmpty()
-        val paste = data.bool("paste") == true
         AgentLoginFlow(
-            agent = CodingAgentKind.OpenCode,
-            loginId = attemptId,
-            method = methodId,
-            state = "pending",
-            url = url,
+            agent = kind, loginId = attemptId, method = methodId, state = "pending",
+            url = data.str("url")?.takeIf { it.isNotBlank() },
             userCode = OpenCodeAuthRules.extractDeviceCode(instructions),
             integrationId = integrationId,
-            instructions = instructions ?: notice,
+            instructions = instructions ?: data.str("notice")?.takeIf { it.isNotBlank() },
             mode = mode,
-            allowPaste = paste || mode == "code",
+            allowPaste = data.bool("paste") == true || mode == "code",
         )
     }.getOrElse { failed ->
         if (failed is CancellationException) throw failed
-        errorFlow(integrationId, methodId, readableError(failed))
+        errorFlow(kind, integrationId, methodId, readableError(failed))
     }
 
-    /** Polls a pending OAuth attempt via `GET /api/opencode/x/integration/{id}/connect/oauth/{attemptID}`. */
+    /** Polls a pending OAuth attempt via `GET {apiPrefix}/x/integration/{id}/connect/oauth/{attemptID}`. */
     suspend fun pollOAuth(endpoint: AgentdEndpoint, flow: AgentLoginFlow): AgentLoginFlow {
         if (flow.integrationId.isBlank() || flow.loginId.isBlank()) return flow
-        val path = attemptPath(flow.integrationId, flow.loginId)
-        val res = client.getJson(endpoint, path)
+        val res = client.getJson(endpoint, attemptPath(flow.agent, flow.integrationId, flow.loginId))
         val data = res.obj("data") ?: res
         return when (data.str("status")) {
             "complete" -> flow.copy(state = "done", error = null)
@@ -102,7 +87,7 @@ internal class OpenCodeAuthClient(private val client: AgentdClient) {
         }
     }
 
-    /** Submits a pasted code or redirect URL to finish an OAuth attempt (HTTP 204 on success). */
+    /** Submits a pasted code or redirect URL to finish an OAuth attempt. */
     suspend fun completeOAuth(
         endpoint: AgentdEndpoint,
         integrationId: String,
@@ -110,122 +95,94 @@ internal class OpenCodeAuthClient(private val client: AgentdClient) {
         code: String,
         fallbackMethod: String = "",
         mode: String = "",
+        kind: CodingAgentKind = CodingAgentKind.OpenCode,
     ): AgentLoginFlow = runCatching {
-        val body = buildJsonObject { put("code", code.trim()) }
-        client.postJson(endpoint, "${attemptPath(integrationId, attemptId)}/complete", body)
-        val base = AgentLoginFlow(
-            agent = CodingAgentKind.OpenCode,
-            loginId = attemptId,
-            method = fallbackMethod,
-            integrationId = integrationId,
-            mode = mode,
-            allowPaste = true,
-        )
+        client.postJson(endpoint, "${attemptPath(kind, integrationId, attemptId)}/complete", buildJsonObject { put("code", code.trim()) })
+        val base = AgentLoginFlow(agent = kind, loginId = attemptId, method = fallbackMethod, integrationId = integrationId, mode = mode, allowPaste = true)
         if (mode == "auto") {
             delay(COMPLETE_POLL_DELAY_MS)
-            runCatching { pollOAuth(endpoint, base.copy(state = "pending")) }
-                .getOrDefault(base.copy(state = "pending"))
-        } else {
-            base.copy(state = "done")
-        }
+            runCatching { pollOAuth(endpoint, base.copy(state = "pending")) }.getOrDefault(base.copy(state = "pending"))
+        } else base.copy(state = "done")
     }.getOrElse { failed ->
         if (failed is CancellationException) throw failed
-        errorFlow(integrationId, fallbackMethod, readableError(failed))
+        errorFlow(kind, integrationId, fallbackMethod, readableError(failed))
     }
 
     /** Cancels an active OAuth attempt and releases its server-side resources. */
-    suspend fun cancelOAuth(endpoint: AgentdEndpoint, integrationId: String, attemptId: String) {
+    suspend fun cancelOAuth(endpoint: AgentdEndpoint, integrationId: String, attemptId: String, kind: CodingAgentKind = CodingAgentKind.OpenCode) {
         if (integrationId.isBlank() || attemptId.isBlank()) return
-        runCatching { client.deleteJson(endpoint, attemptPath(integrationId, attemptId)) }
+        runCatching { client.deleteJson(endpoint, attemptPath(kind, integrationId, attemptId)) }
     }
 
-    /** Connects an OpenCode integration using an API key (`POST .../connect/key`, HTTP 204 on success). */
+    /** Connects an integration using an API key (`POST .../connect/key`). */
     suspend fun connectKey(
         endpoint: AgentdEndpoint,
         integrationId: String,
         apiKey: String,
         answers: Map<String, String> = emptyMap(),
         label: String = "",
+        kind: CodingAgentKind = CodingAgentKind.OpenCode,
     ): AgentLoginFlow = runCatching {
-        val body = buildJsonObject {
-            put("key", apiKey.trim())
-            putAnswersAndLabel(answers, label)
-        }
-        val path = "/api/opencode/x/integration/${AgentdJson.encodeQuery(integrationId)}/connect/key"
-        client.postJson(endpoint, path, body)
-        AgentLoginFlow(agent = CodingAgentKind.OpenCode, method = "key", state = "done", integrationId = integrationId)
+        val body = buildJsonObject { put("key", apiKey.trim()); putAnswersAndLabel(answers, label) }
+        client.postJson(endpoint, "${kind.apiPrefix}/x/integration/${AgentdJson.encodeQuery(integrationId)}/connect/key", body)
+        AgentLoginFlow(agent = kind, method = "key", state = "done", integrationId = integrationId)
     }.getOrElse { failed ->
         if (failed is CancellationException) throw failed
-        errorFlow(integrationId, "key", readableError(failed))
+        errorFlow(kind, integrationId, "key", readableError(failed))
     }
 
-    /** Connects an OpenCode integration using an external credential method (`POST .../connect/external`). */
+    /** Connects an integration using an external credential method (`POST .../connect/external`). */
     suspend fun connectExternal(
         endpoint: AgentdEndpoint,
         integrationId: String,
         methodId: String,
         answers: Map<String, String> = emptyMap(),
         label: String = "",
+        kind: CodingAgentKind = CodingAgentKind.OpenCode,
     ): AgentLoginFlow = runCatching {
-        val body = buildJsonObject {
-            put("methodID", methodId)
-            putAnswersAndLabel(answers, label)
-        }
-        val path = "/api/opencode/x/integration/${AgentdJson.encodeQuery(integrationId)}/connect/external"
-        client.postJson(endpoint, path, body)
-        AgentLoginFlow(agent = CodingAgentKind.OpenCode, method = methodId, state = "done", integrationId = integrationId)
+        val body = buildJsonObject { put("methodID", methodId); putAnswersAndLabel(answers, label) }
+        client.postJson(endpoint, "${kind.apiPrefix}/x/integration/${AgentdJson.encodeQuery(integrationId)}/connect/external", body)
+        AgentLoginFlow(agent = kind, method = methodId, state = "done", integrationId = integrationId)
     }.getOrElse { failed ->
         if (failed is CancellationException) throw failed
-        errorFlow(integrationId, methodId, readableError(failed))
+        errorFlow(kind, integrationId, methodId, readableError(failed))
     }
 
-    /** Removes a stored OpenCode credential (`DELETE /api/opencode/x/credential/{id}`). */
-    suspend fun disconnectCredential(endpoint: AgentdEndpoint, credentialId: String) {
-        client.deleteJson(endpoint, "/api/opencode/x/credential/${AgentdJson.encodeQuery(credentialId)}")
+    /** Removes a stored credential (`DELETE {apiPrefix}/x/credential/{id}`). */
+    suspend fun disconnectCredential(endpoint: AgentdEndpoint, credentialId: String, kind: CodingAgentKind = CodingAgentKind.OpenCode) {
+        client.deleteJson(endpoint, "${kind.apiPrefix}/x/credential/${AgentdJson.encodeQuery(credentialId)}")
     }
 
-    /** Marks a stored OpenCode credential active (`POST /api/opencode/x/credential/{id}/activate`). */
-    suspend fun activateCredential(endpoint: AgentdEndpoint, credentialId: String) {
-        client.postJson(endpoint, "/api/opencode/x/credential/${AgentdJson.encodeQuery(credentialId)}/activate")
+    /** Marks a stored credential active (`POST {apiPrefix}/x/credential/{id}/activate`). */
+    suspend fun activateCredential(endpoint: AgentdEndpoint, credentialId: String, kind: CodingAgentKind = CodingAgentKind.OpenCode) {
+        client.postJson(endpoint, "${kind.apiPrefix}/x/credential/${AgentdJson.encodeQuery(credentialId)}/activate")
     }
 
-    /** Creates a one-time browser pairing URL for OpenCode's local web UI via `POST /api/opencode/web`. */
-    suspend fun pairWebUrl(endpoint: AgentdEndpoint): String {
-        val res = client.postJson(endpoint, "/api/opencode/web")
+    /** Creates a one-time browser pairing URL for the agent's local web UI via `POST {apiPrefix}/web`. */
+    suspend fun pairWebUrl(endpoint: AgentdEndpoint, kind: CodingAgentKind = CodingAgentKind.OpenCode): String {
+        val res = client.postJson(endpoint, "${kind.apiPrefix}/web")
         val err = res.str("error")?.takeIf { it.isNotBlank() }
-        if (err != null || res.bool("success") == false) error(err ?: "OpenCode browser UI is unavailable")
+        if (err != null || res.bool("success") == false) error(err ?: "${kind.displayName} browser UI is unavailable")
         val origin = res.str("origin")?.trimEnd('/')
         val code = res.str("code")?.takeIf { it.isNotBlank() }
         return if (!origin.isNullOrBlank() && code != null) {
             "$origin/auth/connect/${AgentdJson.encodeQuery(code).replace("+", "%20")}"
         } else {
-            res.str("url") ?: res.str("auth_url") ?: error("OpenCode returned no browser URL")
+            res.str("url") ?: res.str("auth_url") ?: error("${kind.displayName} returned no browser URL")
         }
     }
 
-    private fun attemptPath(integrationId: String, attemptId: String): String =
-        "/api/opencode/x/integration/${AgentdJson.encodeQuery(integrationId)}/connect/oauth/${AgentdJson.encodeQuery(attemptId)}"
+    private fun attemptPath(kind: CodingAgentKind, integrationId: String, attemptId: String): String =
+        "${kind.apiPrefix}/x/integration/${AgentdJson.encodeQuery(integrationId)}/connect/oauth/${AgentdJson.encodeQuery(attemptId)}"
 
-    private fun kotlinx.serialization.json.JsonObjectBuilder.putAnswersAndLabel(
-        answers: Map<String, String>,
-        label: String,
-    ) {
+    private fun JsonObjectBuilder.putAnswersAndLabel(answers: Map<String, String>, label: String) {
         val clean = answers.filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }
-        if (clean.isNotEmpty()) {
-            put("answer", buildJsonObject { clean.forEach { (k, v) -> put(k, v) } })
-        }
-        val trimmedLabel = label.trim()
-        if (trimmedLabel.isNotEmpty()) put("label", trimmedLabel)
+        if (clean.isNotEmpty()) put("answer", buildJsonObject { clean.forEach { (k, v) -> put(k, v) } })
+        label.trim().takeIf { it.isNotEmpty() }?.let { put("label", it) }
     }
 
-    private fun errorFlow(integrationId: String, method: String, message: String): AgentLoginFlow =
-        AgentLoginFlow(
-            agent = CodingAgentKind.OpenCode,
-            method = method,
-            state = "error",
-            error = message,
-            integrationId = integrationId,
-        )
+    private fun errorFlow(kind: CodingAgentKind, integrationId: String, method: String, message: String): AgentLoginFlow =
+        AgentLoginFlow(agent = kind, method = method, state = "error", error = message, integrationId = integrationId)
 
     companion object {
         private const val WARM_RETRY_MS = 800L
@@ -255,8 +212,7 @@ internal class OpenCodeAuthClient(private val client: AgentdClient) {
                 "external" -> "External credential"
                 else -> type
             }
-            val form = obj.arr("form").orEmpty().mapNotNull { parseField(it.asObj()) }
-            return OpenCodeAuthMethod(id, type, label, form)
+            return OpenCodeAuthMethod(id, type, label, obj.arr("form").orEmpty().mapNotNull { parseField(it.asObj()) })
         }
 
         private fun parseField(obj: JsonObject?): OpenCodeAuthField? {
@@ -267,7 +223,6 @@ internal class OpenCodeAuthClient(private val client: AgentdClient) {
                 val value = opt.str("value") ?: return@mapNotNull null
                 OpenCodeAuthOption(value, opt.str("label")?.ifBlank { null } ?: value, opt.str("description").orEmpty())
             }
-            val defaultVal = (obj["default"] as? JsonPrimitive)?.content.orEmpty()
             val secret = obj.bool("secret") == true || obj.str("type") == "password" ||
                 key.contains("secret", ignoreCase = true) || key.contains("token", ignoreCase = true)
             return OpenCodeAuthField(
@@ -276,7 +231,7 @@ internal class OpenCodeAuthClient(private val client: AgentdClient) {
                 description = obj.str("description").orEmpty(),
                 required = obj.bool("required") == true,
                 options = options,
-                defaultValue = defaultVal,
+                defaultValue = (obj["default"] as? JsonPrimitive)?.content.orEmpty(),
                 secret = secret,
                 hidden = obj.bool("hidden") == true || obj.str("type") == "external",
             )

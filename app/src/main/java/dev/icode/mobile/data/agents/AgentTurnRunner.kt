@@ -1,12 +1,6 @@
 package dev.icode.mobile.data.agents
 
-import dev.icode.mobile.data.assistant.AssistantAttachments
-import dev.icode.mobile.data.assistant.AssistantChats
-import dev.icode.mobile.data.assistant.AssistantPage
-import dev.icode.mobile.data.assistant.AssistantQuestions
-import dev.icode.mobile.data.assistant.AssistantStep
-import dev.icode.mobile.data.assistant.AssistantTool
-import dev.icode.mobile.data.assistant.AssistantTools
+import dev.icode.mobile.data.assistant.*
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.runtime.GuestPaths
 import dev.icode.mobile.data.runtime.RuntimeLayout
@@ -15,14 +9,8 @@ import dev.icode.mobile.domain.*
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * Owns external coding-agent turn execution: attachment preparation, durable mid-turn queue
@@ -49,6 +37,7 @@ internal class AgentTurnRunner(
     private val assistantTools: AssistantTools? = null,
     private val questions: AssistantQuestions? = null,
     private val onSlashCommandsUpdated: (CodingAgentKind, String, String, List<AgentSlashCommand>) -> Unit = { _, _, _, _ -> },
+    private val storageAccess: () -> Boolean = { true },
 ) {
     private data class ActiveTurn(val kind: CodingAgentKind, val workspace: String?, val session: String, val remoteId: String)
 
@@ -95,6 +84,10 @@ internal class AgentTurnRunner(
         }
     }
     fun cancelQueued(session: String, queuedId: String) { removeQueued(session, queuedId) }
+    fun compact(workspace: String?, session: String): Boolean {
+        val kind = stateHolder.current.codingAgents.activeAgent ?: return false
+        return if (kind.capabilities.supportsCompaction) send(workspace, session, "/compact", emptyList(), false) else true
+    }
     fun stop() {
         val (job, turn) = synchronized(runnerLock) { suppressDrain = true; activeJob to activeTurn }
         if (turn != null) scope.launch {
@@ -156,11 +149,13 @@ internal class AgentTurnRunner(
                 clarify = questions?.let { it::clarify } ?: { _, _ -> AssistantReply.Skipped },
                 handOver = handOver,
             ).apply { seesPictures = activeModel?.images != false }
-            val wsObj = AssistantWorkspace(workspace?.let(::File), paths)
+            val wsObj = AssistantWorkspace(workspace?.let(::File), paths, storageAccess)
             val turnTools = assistantTools?.of(wsObj, session, step, assistantMode, aloud)?.tools ?: toolsForTurn(workspace, session, step)
+            val permissionSetting = { stateHolder.current.assistant.settings.permission }
+            val mcpTools = AgentPermissionBroker.wrapMcpTools(turnTools, wsObj, chats, page, questions, workspace, session, permissionSetting) { step.current }
             val mcpEnabled = !ledger.isMcpDisabled(kind)
             if (mcpEnabled) {
-                mcpBridge?.syncTools(turnTools)
+                mcpBridge?.syncTools(mcpTools)
                 val mcpOk = mcpBridge?.ensureRegistered(ep, kind, paths.hostOf(RuntimeLayout.GUEST_HOME)) == true
                 if (mcpOk) update { it.copy(mcpBridgeActive = true, statuses = it.statuses + (kind to it.statusOf(kind).copy(mcpConnected = true, mcpEnabled = true))) }
             } else {
@@ -175,13 +170,16 @@ internal class AgentTurnRunner(
 
             val superpowers = if (mcpEnabled) AgentMcpBridge.filterSuperpowerTools(turnTools) else emptyList()
             val promptText = AgentExecutionPolicy.composePrompt(input, resolved, existing == null, policy(), superpowers, slash)
+            val effectivePerm = AssistantPermissions.effective(permissionSetting(), chats.allowedInWorkspace(workspace, session), workspace != null)
+            val allowedReadPaths = resolved.mapNotNull { it.file?.let(paths::guestOf) }.toSet()
+            val approvalMutex = Mutex()
             val req = TurnRequest(
                 sessionId = remoteId, cwd = cwd, prompt = promptText, modelId = state.selectedModel[kind],
                 mode = state.selectedMode[kind], effort = state.selectedEffort[kind], lastSeq = existing?.lastSeq ?: 0L,
                 attachments = resolved.filter { it.kind == AssistantAttachmentKind.Image },
                 textAttachments = resolved.filter { it.kind == AssistantAttachmentKind.Text },
                 slashCommand = slash?.command, slashArgs = slash?.args.orEmpty(),
-                permission = stateHolder.current.assistant.permission,
+                permission = effectivePerm, workspaceGuestPath = workspace?.let { paths.guestOf(it) },
                 onSeq = { seq -> ledger.updateSeq(kind, workspace, session, seq) },
                 toolLookup = turnTools.associateBy { it.name }::get,
             )
@@ -198,7 +196,7 @@ internal class AgentTurnRunner(
                 override fun onStep(summary: String) = page.state { it.copy(turn = it.turn?.copy(step = summary)) }
                 override fun onToolCall(call: AssistantCall) {
                     if (call.kind == AssistantToolKind.Change && call.file != null) page.state { it.copy(turn = it.turn?.copy(changedFiles = true)) }
-                    chats.append(workspace, session, AssistantMessage.Reply(latestText, listOf(call), latestReasoning))
+                    chats.appendToolCall(workspace, session, latestText, latestReasoning, call)
                     latestText = ""; latestReasoning = ""; page.refresh(workspace, session, recorded = true)
                 }
                 override fun onToolResult(result: AssistantResult) { chats.answer(workspace, session, result); page.refresh(workspace, session) }
@@ -206,26 +204,44 @@ internal class AgentTurnRunner(
                     val tagged = action.copy(localSessionId = session)
                     attention?.add(tagged) ?: update { it.copy(pendingActions = it.pendingActions.filterNot { a -> a.id == tagged.id } + tagged) }
                 }
+                override fun onPermissionRequest(request: AgentPermissionRequest) {
+                    if (questions == null) return onApprovalNeeded(AgentPermissionBridge.toPendingAction(request))
+                    val id = request.id; attention?.claimItem(id); questionJobs.remove(id)?.cancel()
+                    questionJobs[id] = scope.launch {
+                        try {
+                            val pending = AgentPermissionBridge.toPendingAction(request)
+                            AgentPermissionBroker.resolve(request, wsObj, chats, page, questions, workspace, session, permissionSetting, assistantMode == AssistantMode.Plan, allowedReadPaths, approvalMutex) { dec, msg ->
+                                runCatching { management.answerAttention(ep, pending, dec, message = msg) }
+                            }
+                        } finally { questionJobs.remove(id); attention?.releaseItem(id) }
+                    }
+                }
                 override fun onQuestionNeeded(request: AgentQuestionRequest) {
                     if (questions == null) return onApprovalNeeded(request.action)
-                    val id = request.action.id
-                    attention?.claimQuestion(id)
-                    questionJobs.remove(id)?.cancel()
+                    val id = request.action.id; attention?.claimQuestion(id); questionJobs.remove(id)?.cancel()
                     questionJobs[id] = scope.launch {
                         try {
                             val call = AssistantCall(id, "ask_user", "", request.action.title, AssistantToolKind.Read)
                             val payload = AgentQuestionBridge.toAttentionAnswer(request, questions.clarify(call, request.questions))
                             runCatching { management.answerAttention(ep, request.action, payload.decision, payload.message, payload.answer, payload.answers, payload.custom) }
-                        } finally {
-                            questionJobs.remove(id); attention?.releaseQuestion(id)
-                        }
+                        } finally { questionJobs.remove(id); attention?.releaseQuestion(id) }
                     }
                 }
                 override fun onApprovalResolved(actionId: String) {
                     questionJobs.remove(actionId)?.cancel(); attention?.releaseQuestion(actionId)
                     attention?.resolve(actionId) ?: update { it.copy(pendingActions = it.pendingActions.filterNot { a -> a.id == actionId }) }
                 }
-                override fun onUsage(contextTokens: Long) { if (contextTokens > 0L) { chats.used(workspace, session, contextTokens); page.refresh(workspace, session) } }
+                override fun onUsage(contextTokens: Long) = onUsage(ContextUsageSnapshot(contextTokens = contextTokens))
+                override fun onUsage(usage: ContextUsageSnapshot) {
+                    val key = ContextBudgetRules.usageKey(kind, session)
+                    update { it.copy(sessionUsage = it.sessionUsage + (key to (it.sessionUsage[key]?.merge(usage) ?: usage))) }
+                    usage.contextTokens?.takeIf { it > 0L }?.let { chats.used(workspace, session, it, kind.id); page.refresh(workspace, session) }
+                }
+                override fun onCompacted() {
+                    val key = ContextBudgetRules.usageKey(kind, session)
+                    update { s -> s.sessionUsage[key]?.let { prev -> s.copy(sessionUsage = s.sessionUsage + (key to prev.withoutContext())) } ?: s }
+                    chats.used(workspace, session, null, kind.id); page.refresh(workspace, session)
+                }
                 override fun onSlashCommandsUpdated(commands: List<AgentSlashCommand>) = onSlashCommandsUpdated(kind, cwd, workspaceKey, commands)
                 override fun onRunningCommands(commands: List<AgentRunningCommand>) = update { it.copy(runningCommands = commands) }
                 override fun onComplete(finalText: String, reasoning: String) {
@@ -238,7 +254,7 @@ internal class AgentTurnRunner(
                 override fun onError(message: String) { failure = message }
             }
             if (mcpBridge != null) {
-                mcpBridge.withActiveTurn(turnTools, step, onPhoneUsed = { page.state { it.copy(turn = it.turn?.copy(onPhone = true)) } }) {
+                mcpBridge.withActiveTurn(mcpTools, step, onPhoneUsed = { page.state { it.copy(turn = it.turn?.copy(onPhone = true)) } }) {
                     driver.runTurn(ep, req, listener)
                 }
             } else {
@@ -268,25 +284,15 @@ internal class AgentTurnRunner(
 
     private fun drainNext(session: String) {
         val queued = ledger.snapshot().queued[session]?.firstOrNull() ?: return
-        removeQueued(session, queued.id)
-        send(queued.workspace, queued.session, queued.text, queued.attachments, queued.aloud)
+        removeQueued(session, queued.id); send(queued.workspace, queued.session, queued.text, queued.attachments, queued.aloud)
     }
-
     private fun enqueueLocked(workspace: String?, session: String, input: String, files: List<String>, aloud: Boolean) {
         val item = AgentQueuedMessage(UUID.randomUUID().toString(), workspace, session, input, files, aloud)
-        ledger.setQueued(session, ledger.snapshot().queued[session].orEmpty() + item)
-        update { it.copy(queued = ledger.snapshot().queued) }
+        ledger.setQueued(session, ledger.snapshot().queued[session].orEmpty() + item); update { it.copy(queued = ledger.snapshot().queued) }
     }
-
     private fun removeQueued(session: String, queuedId: String): AgentQueuedMessage? {
-        val list = ledger.snapshot().queued[session].orEmpty()
-        val found = list.firstOrNull { it.id == queuedId } ?: return null
-        ledger.setQueued(session, list.filterNot { it.id == queuedId })
-        update { it.copy(queued = ledger.snapshot().queued) }
-        return found
+        val list = ledger.snapshot().queued[session].orEmpty(); val found = list.firstOrNull { it.id == queuedId } ?: return null
+        ledger.setQueued(session, list.filterNot { it.id == queuedId }); update { it.copy(queued = ledger.snapshot().queued) }; return found
     }
-
-    companion object {
-        private const val COMMAND_POLL_MS = 1_500L
-    }
+    companion object { private const val COMMAND_POLL_MS = 1_500L }
 }

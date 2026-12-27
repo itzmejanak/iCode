@@ -23,17 +23,17 @@ internal object AgentMcpRegistry {
         url: String,
         token: String,
     ) {
-        when (kind) {
-            CodingAgentKind.OpenCode -> client.putJson(
+        when {
+            kind.capabilities.isOpenCodeProtocol -> client.putJson(
                 endpoint,
-                "/api/opencode/mcp/$SERVER_NAME",
+                "${kind.apiPrefix}/mcp/$SERVER_NAME",
                 buildJsonObject {
                     put("type", "remote")
                     put("url", url)
                     put("headers", buildJsonObject { put("Authorization", "Bearer $token") })
                 },
             )
-            CodingAgentKind.DeepSeekHarness -> {
+            kind == CodingAgentKind.DeepSeekHarness -> {
                 val existing = runCatching { client.getJson(endpoint, "/api/dsh/config").obj("config")?.arr("mcp") }.getOrNull()
                 val merged = buildJsonArray {
                     existing?.forEach { if (it.asObj()?.str("name") != SERVER_NAME) add(it) }
@@ -48,7 +48,7 @@ internal object AgentMcpRegistry {
                 }
                 client.postJson(endpoint, "/api/dsh/config", buildJsonObject { put("mcp", merged) })
             }
-            CodingAgentKind.Codex -> {
+            kind == CodingAgentKind.Codex -> {
                 registerCodexToml(guestHomeRoot, url, token)
                 reloadCodexMcpIfRunning(client, endpoint)
             }
@@ -76,9 +76,9 @@ internal object AgentMcpRegistry {
         kind: CodingAgentKind,
         guestHomeRoot: File,
     ) {
-        when (kind) {
-            CodingAgentKind.OpenCode -> runCatching { client.deleteJson(endpoint, "/api/opencode/mcp/$SERVER_NAME") }
-            CodingAgentKind.DeepSeekHarness -> {
+        when {
+            kind.capabilities.isOpenCodeProtocol -> runCatching { client.deleteJson(endpoint, "${kind.apiPrefix}/mcp/$SERVER_NAME") }
+            kind == CodingAgentKind.DeepSeekHarness -> {
                 val existing = runCatching { client.getJson(endpoint, "/api/dsh/config").obj("config")?.arr("mcp") }.getOrNull() ?: return
                 val filtered = buildJsonArray {
                     existing.forEach { if (it.asObj()?.str("name") != SERVER_NAME) add(it) }
@@ -87,7 +87,7 @@ internal object AgentMcpRegistry {
                     client.postJson(endpoint, "/api/dsh/config", buildJsonObject { put("mcp", filtered) })
                 }
             }
-            CodingAgentKind.Codex -> {
+            kind == CodingAgentKind.Codex -> {
                 unregisterCodexToml(guestHomeRoot)
                 reloadCodexMcpIfRunning(client, endpoint)
             }

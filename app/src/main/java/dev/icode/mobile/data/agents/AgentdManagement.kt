@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.domain.AgentAuthStyle
 import dev.icode.mobile.domain.AgentCheckpointSummary
 import dev.icode.mobile.domain.AgentInstallJob
 import dev.icode.mobile.domain.AgentPendingAction
@@ -60,8 +61,8 @@ internal class AgentdManagement(private val client: AgentdClient) {
                     ?: resolvedLabel
             }
         }
-        if (kind == CodingAgentKind.OpenCode && installed && (running || probeAccount) && resolvedSignedIn == null) {
-            val creds = runCatching { OpenCodeAuthClient(client).listCredentials(endpoint) }.getOrNull()
+        if (kind.capabilities.authStyle == AgentAuthStyle.MultiIntegration && installed && (running || probeAccount) && resolvedSignedIn == null) {
+            val creds = runCatching { OpenCodeAuthClient(client).listCredentials(endpoint, kind) }.getOrNull()
             if (!creds.isNullOrEmpty()) {
                 resolvedSignedIn = true
                 resolvedLabel = OpenCodeAuthRules.accountSummary(creds)

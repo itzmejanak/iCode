@@ -58,6 +58,7 @@ import dev.icode.mobile.domain.percentOf
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.CodingAgentBadge
+import dev.icode.mobile.ui.CodingAgentSubtitleText
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.TerminalOutputBar
@@ -195,7 +196,7 @@ private fun AgentRow(kind: CodingAgentKind, status: CodingAgentStatus, active: B
         content = {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
                 Text(kind.displayName, style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = IcodeType.Caption.copy(color = if (showError) IcodeColors.Error else IcodeColors.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CodingAgentSubtitleText(kind, sub, IcodeType.Caption.copy(color = if (showError) IcodeColors.Error else IcodeColors.TextSecondary))
             }
         },
         trailing = {

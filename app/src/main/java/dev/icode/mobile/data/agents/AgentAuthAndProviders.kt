@@ -30,8 +30,8 @@ internal class AgentAuthAndProviders(
     /** Starts a native OAuth / browser login flow for [kind]. HTTP failures become error flows. */
     suspend fun startLogin(endpoint: AgentdEndpoint, kind: CodingAgentKind, method: String): AgentLoginFlow =
         runCatching {
-            when (kind) {
-                CodingAgentKind.Codex -> {
+            when {
+                kind == CodingAgentKind.Codex -> {
                     val loginType = method.ifBlank { "chatgpt" }
                     val res = client.postJson(endpoint, "/api/codex/rpc", buildJsonObject {
                         put("method", "account/login/start")
@@ -51,9 +51,9 @@ internal class AgentAuthAndProviders(
                         error = err,
                     )
                 }
-                CodingAgentKind.OpenCode -> {
+                kind.capabilities.authStyle == AgentAuthStyle.MultiIntegration -> {
                     val targetId = method.ifBlank { "opencode" }
-                    val integration = openCode.listIntegrations(endpoint).firstOrNull { it.id == targetId }
+                    val integration = openCode.listIntegrations(endpoint, kind).firstOrNull { it.id == targetId }
                     val oauthMethod = integration?.interactiveMethods?.firstOrNull { it.type == "oauth" }
                         ?: return@runCatching AgentLoginFlow(
                             agent = kind,
@@ -62,9 +62,9 @@ internal class AgentAuthAndProviders(
                             error = "No OAuth sign-in method available for $targetId.",
                             integrationId = targetId,
                         )
-                    openCode.startOAuth(endpoint, targetId, oauthMethod.id)
+                    openCode.startOAuth(endpoint, targetId, oauthMethod.id, kind = kind)
                 }
-                CodingAgentKind.DeepSeekHarness -> AgentLoginFlow(kind, method = "api_key", state = "pending")
+                kind == CodingAgentKind.DeepSeekHarness -> AgentLoginFlow(kind, method = "api_key", state = "pending")
                 else -> {
                     val chosen = method.ifBlank { kind.capabilities.authOptions.firstOrNull()?.method.orEmpty() }
                     val res = client.postJson(endpoint, "${kind.apiPrefix}/auth/login", buildJsonObject { put("method", chosen) }, timeoutMs = LOGIN_TIMEOUT_MS)
@@ -80,13 +80,13 @@ internal class AgentAuthAndProviders(
         }
 
     /** Polls a pending login session (REST OAuth / Codex account check / OpenCode OAuth). */
-    suspend fun pollLogin(endpoint: AgentdEndpoint, flow: AgentLoginFlow): AgentLoginFlow = when (flow.agent) {
-        CodingAgentKind.Codex -> {
+    suspend fun pollLogin(endpoint: AgentdEndpoint, flow: AgentLoginFlow): AgentLoginFlow = when {
+        flow.agent == CodingAgentKind.Codex -> {
             val res = client.postJson(endpoint, "/api/codex/rpc", buildJsonObject { put("method", "account/read"); put("params", buildJsonObject {}) })
             if (res.obj("result")?.obj("account") != null) flow.copy(state = "done", error = null) else flow
         }
-        CodingAgentKind.OpenCode -> openCode.pollOAuth(endpoint, flow)
-        CodingAgentKind.DeepSeekHarness -> flow
+        flow.agent.capabilities.authStyle == AgentAuthStyle.MultiIntegration -> openCode.pollOAuth(endpoint, flow)
+        flow.agent == CodingAgentKind.DeepSeekHarness -> flow
         else -> if (flow.loginId.isBlank()) flow else
             parseRestOAuthLogin(flow.agent, client.getJson(endpoint, "${flow.agent.apiPrefix}/auth/login/${AgentdJson.encodeQuery(flow.loginId)}").obj("login"), flow.method)
     }
@@ -102,12 +102,12 @@ internal class AgentAuthAndProviders(
         mode: String = "",
     ): AgentLoginFlow =
         runCatching {
-            when (kind) {
-                CodingAgentKind.OpenCode -> {
+            when {
+                kind.capabilities.authStyle == AgentAuthStyle.MultiIntegration -> {
                     if (integrationId.isNotBlank() && loginId.isNotBlank()) {
-                        openCode.completeOAuth(endpoint, integrationId, loginId, code, fallbackMethod, mode)
+                        openCode.completeOAuth(endpoint, integrationId, loginId, code, fallbackMethod, mode, kind)
                     } else {
-                        val res = client.postJson(endpoint, "/api/opencode/oauth-callback", buildJsonObject { put("url", code.trim()) })
+                        val res = client.postJson(endpoint, "${kind.apiPrefix}/oauth-callback", buildJsonObject { put("url", code.trim()) })
                         if (res.bool("success") == false) AgentLoginFlow(kind, method = fallbackMethod, state = "error", error = res.str("error") ?: "Callback rejected")
                         else AgentLoginFlow(kind, method = fallbackMethod, state = "done")
                     }
@@ -132,30 +132,30 @@ internal class AgentAuthAndProviders(
 
     suspend fun cancelLogin(endpoint: AgentdEndpoint, kind: CodingAgentKind, loginId: String, integrationId: String = "") {
         if (loginId.isBlank()) return
-        when (kind) {
-            CodingAgentKind.Codex -> runCatching {
+        when {
+            kind == CodingAgentKind.Codex -> runCatching {
                 client.postJson(endpoint, "/api/codex/rpc", buildJsonObject {
                     put("method", "account/login/cancel")
                     put("params", buildJsonObject { put("loginId", loginId) })
                 })
             }
-            CodingAgentKind.OpenCode -> if (integrationId.isNotBlank()) openCode.cancelOAuth(endpoint, integrationId, loginId)
-            CodingAgentKind.DeepSeekHarness -> Unit
+            kind.capabilities.authStyle == AgentAuthStyle.MultiIntegration -> if (integrationId.isNotBlank()) openCode.cancelOAuth(endpoint, integrationId, loginId, kind)
+            kind == CodingAgentKind.DeepSeekHarness -> Unit
             else -> runCatching { client.deleteJson(endpoint, "${kind.apiPrefix}/auth/login/${AgentdJson.encodeQuery(loginId)}") }
         }
     }
 
     suspend fun logout(endpoint: AgentdEndpoint, kind: CodingAgentKind) {
-        when (kind) {
-            CodingAgentKind.Codex -> client.postJson(endpoint, "/api/codex/rpc", buildJsonObject { put("method", "account/logout"); put("params", buildJsonObject {}) })
-            CodingAgentKind.OpenCode, CodingAgentKind.DeepSeekHarness -> Unit
+        when {
+            kind == CodingAgentKind.Codex -> client.postJson(endpoint, "/api/codex/rpc", buildJsonObject { put("method", "account/logout"); put("params", buildJsonObject {}) })
+            kind.capabilities.authStyle == AgentAuthStyle.MultiIntegration || kind == CodingAgentKind.DeepSeekHarness -> Unit
             else -> client.postJson(endpoint, "${kind.apiPrefix}/auth/logout")
         }
     }
 
     /** Returns the loopback URL for opening [kind]'s local web UI in a browser. */
     suspend fun openWebUi(endpoint: AgentdEndpoint, kind: CodingAgentKind): String {
-        if (kind == CodingAgentKind.OpenCode) return openCode.pairWebUrl(endpoint)
+        if (kind.capabilities.isOpenCodeProtocol) return openCode.pairWebUrl(endpoint, kind)
         val res = client.postJson(endpoint, "${kind.apiPrefix}/web")
         if (res.bool("success") == false) error(res.str("error") ?: "Could not open ${kind.displayName} web UI")
         return res.str("url")?.takeIf { it.isNotBlank() } ?: error("No web UI URL returned by ${kind.displayName}")

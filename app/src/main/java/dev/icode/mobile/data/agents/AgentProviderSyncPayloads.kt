@@ -28,9 +28,9 @@ internal object AgentProviderSyncPayloads {
         AssistantProviderKind.Ollama, AssistantProviderKind.OpenAICompatible -> null
     }
 
-    fun restPath(kind: CodingAgentKind): String = when (kind) {
-        CodingAgentKind.OpenCode -> "/api/opencode/custom-providers"
-        CodingAgentKind.DeepSeekHarness -> "/api/dsh/config"
+    fun restPath(kind: CodingAgentKind): String = when {
+        kind.capabilities.isOpenCodeProtocol -> "${kind.apiPrefix}/custom-providers"
+        kind == CodingAgentKind.DeepSeekHarness -> "/api/dsh/config"
         else -> "${kind.apiPrefix}/providers"
     }
 
@@ -72,19 +72,19 @@ internal object AgentProviderSyncPayloads {
 
     fun bodyFor(kind: CodingAgentKind, p: StoredProvider, c: AssistantConnection, slug: String): JsonObject? {
         val base = baseUrlFor(p.kind, c.baseUrl) ?: return null
-        return when (kind) {
-            CodingAgentKind.OpenCode -> buildJsonObject {
+        return when {
+            kind.capabilities.isOpenCodeProtocol -> buildJsonObject {
                 put("id", slug); put("name", p.name); put("base_url", base)
                 put("kind", if (p.kind == AssistantProviderKind.Anthropic) "anthropic" else "openai")
                 c.apiKey?.takeIf { it.isNotBlank() }?.let { put("api_key", it) }
                 put("models", modelsArray(p, includeReasoning = true, includeContext = false))
             }
-            CodingAgentKind.Codex -> if (p.kind == AssistantProviderKind.Anthropic) null else buildJsonObject {
+            kind == CodingAgentKind.Codex -> if (p.kind == AssistantProviderKind.Anthropic) null else buildJsonObject {
                 put("id", slug); put("name", p.name); put("base_url", base)
                 c.apiKey?.takeIf { it.isNotBlank() }?.let { put("api_key", it) }
                 put("models", modelsArray(p, includeReasoning = false, includeContext = true))
             }
-            CodingAgentKind.Claude -> {
+            kind == CodingAgentKind.Claude -> {
                 val key = c.apiKey?.takeIf { it.isNotBlank() } ?: return null
                 if (p.kind != AssistantProviderKind.Anthropic && p.kind != AssistantProviderKind.OpenRouter) return null
                 buildJsonObject {
@@ -93,7 +93,7 @@ internal object AgentProviderSyncPayloads {
                     put("models", buildJsonArray { p.models.forEach { m -> add(buildJsonObject { put("id", m.id); put("name", m.id); if (m.reasoning) put("can_think", true) }) } })
                 }
             }
-            CodingAgentKind.Antigravity -> {
+            kind == CodingAgentKind.Antigravity -> {
                 val key = c.apiKey?.takeIf { it.isNotBlank() } ?: return null
                 if (p.kind != AssistantProviderKind.Google) return null
                 buildJsonObject {

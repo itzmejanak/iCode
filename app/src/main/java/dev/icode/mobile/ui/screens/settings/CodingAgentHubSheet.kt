@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -47,9 +48,10 @@ import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.ui.CodingAgentBadge
+import dev.icode.mobile.ui.CodingAgentSubtitleText
 import dev.icode.mobile.ui.LocalICodeGateway
 
-internal enum class HubPage { SignIn, Providers, ConfirmSignOut, ConfirmRemove }
+internal enum class HubPage { SignIn, Providers, NetworkSettings, ConfirmSignOut, ConfirmRemove }
 
 /**
  * Variant 1 · Agent Hub Sheet (Variant B): Account card owns native auth + iCode Providers CRUD,
@@ -72,12 +74,10 @@ internal fun CodingAgentHubSheet(
     val caps = kind.capabilities
 
     LaunchedEffect(kind, status.installed) {
-        if (status.installed) {
-            if (caps.supportsProviderSync) gateway.dispatch(CodingAgentIntent.LoadAgentProviderSync(kind))
-            if (status.signedIn == null && caps.probeAccountOnOpen) {
-                gateway.dispatch(CodingAgentIntent.RefreshAgentStatus(kind, probeAccount = true))
-            }
-        }
+        if (!status.installed) return@LaunchedEffect
+        if (caps.supportsProviderSync) gateway.dispatch(CodingAgentIntent.LoadAgentProviderSync(kind))
+        if (caps.supportsNetworkSettings) gateway.dispatch(CodingAgentIntent.LoadLarpCodeNetwork())
+        if (status.signedIn == null && caps.probeAccountOnOpen) gateway.dispatch(CodingAgentIntent.RefreshAgentStatus(kind, probeAccount = true))
     }
 
     val closeHub = {
@@ -92,10 +92,8 @@ internal fun CodingAgentHubSheet(
         } else {
             HubSignInPage(kind, status, agents, modifier, onBack = { pages.back?.invoke() }, onClose = closeHub)
         }
-        HubPage.Providers -> AgentProvidersSyncPage(
-            kind, agents, modifier,
-            onBack = { pages.back?.invoke() }, onClose = closeHub, onManageProviders = onManageProviders,
-        )
+        HubPage.Providers -> AgentProvidersSyncPage(kind, agents, modifier, onBack = { pages.back?.invoke() }, onClose = closeHub, onManageProviders = onManageProviders)
+        HubPage.NetworkSettings -> LarpCodeNetworkPage(agents.larpCodeNetwork, modifier, onBack = { pages.back?.invoke() }, onClose = closeHub)
         HubPage.ConfirmSignOut -> HubConfirmSignOutPage(kind, modifier, onBack = { pages.back?.invoke() }, onClose = closeHub)
         HubPage.ConfirmRemove -> HubConfirmRemovePage(kind, modifier, onBack = { pages.back?.invoke() }, onClose = closeHub)
         null -> IcodeBottomSheet(
@@ -114,7 +112,7 @@ internal fun CodingAgentHubSheet(
         ) {
             if (!status.installed) {
                 NoticeCard(IcodeTone.Info, Modifier.fillMaxWidth(), title = "Not installed", icon = Icons.Outlined.Info) {
-                    Text(kind.subtitle, style = IcodeType.Caption)
+                    CodingAgentSubtitleText(kind, kind.subtitle, IcodeType.Caption)
                     PrimaryButton(
                         "Install ${kind.displayName}",
                         { gateway.dispatch(CodingAgentIntent.InstallAgent(kind)); closeHub() },
@@ -148,10 +146,11 @@ internal fun CodingAgentHubSheet(
                     IcodeToggle(checked = status.mcpEnabled) { on -> gateway.dispatch(CodingAgentIntent.SetAgentMcpEnabled(kind, on)) }
                 }
             }
+            if (caps.supportsNetworkSettings) {
+                ControlRow("Network & Routing", agents.larpCodeNetwork.summaryLine(), Icons.Outlined.Public) { pages.open(HubPage.NetworkSettings) }
+            }
             if (caps.supportsWebUi) {
-                ControlRow("Open in Browser", "Operate ${kind.displayName} from its local web UI", Icons.Outlined.OpenInBrowser) {
-                    gateway.dispatch(CodingAgentIntent.OpenAgentWeb(kind))
-                }
+                ControlRow("Open in Browser", "Operate ${kind.displayName} from its local web UI", Icons.Outlined.OpenInBrowser) { gateway.dispatch(CodingAgentIntent.OpenAgentWeb(kind)) }
             }
             if (kind.hasSharedDaemon) {
                 ControlRow(

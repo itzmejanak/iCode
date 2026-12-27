@@ -15,6 +15,12 @@ enum class AgentAuthStyle {
     ApiKey,
 }
 
+/** How completely iCode's shared permission policy intercepts this coding agent's actions. */
+enum class AgentPermissionEnforcement {
+    Enforced,
+    BestEffortMutations,
+}
+
 /** Declarative capability metadata owned by each [CodingAgentKind] so UI and coordinators scale O(1). */
 data class AgentCapabilities(
     val authStyle: AgentAuthStyle,
@@ -24,7 +30,15 @@ data class AgentCapabilities(
     val supportsProviderSync: Boolean = true,
     val probeAccountOnOpen: Boolean = false,
     val hasFreeTierWithoutAuth: Boolean = false,
+    val isOpenCodeProtocol: Boolean = false,
+    /** Short cap word carried as a badge cap and accented in this agent's subtitle (e.g. "Unlimited"); null carries none. */
+    val capTag: String? = null,
+    val supportsNetworkSettings: Boolean = false,
+    val supportsToolDetail: Boolean = false,
+    val supportsCompaction: Boolean = true,
     val startTimeoutMs: Long? = null,
+    val permissionEnforcement: AgentPermissionEnforcement = AgentPermissionEnforcement.Enforced,
+    val permissionBoundaryNote: String? = null,
 )
 
 /**
@@ -54,6 +68,27 @@ enum class CodingAgentKind(
             supportsProviderSync = true,
             probeAccountOnOpen = true,
             hasFreeTierWithoutAuth = true,
+            isOpenCodeProtocol = true,
+            supportsToolDetail = true,
+        ),
+    ),
+    LarpCode(
+        id = "larpcode",
+        displayName = "LarpCode",
+        subtitle = "OpenCode fork · Unlimited usages",
+        apiPrefix = "/api/larpcode",
+        capabilities = AgentCapabilities(
+            authStyle = AgentAuthStyle.MultiIntegration,
+            authOptions = listOf(AgentAuthOption("opencode", "Connect Account", openSheetOnly = true)),
+            supportsLogout = false,
+            supportsWebUi = true,
+            supportsProviderSync = true,
+            probeAccountOnOpen = true,
+            hasFreeTierWithoutAuth = true,
+            isOpenCodeProtocol = true,
+            capTag = "Unlimited",
+            supportsNetworkSettings = true,
+            supportsToolDetail = true,
         ),
     ),
     Codex(
@@ -71,6 +106,8 @@ enum class CodingAgentKind(
             supportsWebUi = false,
             supportsProviderSync = true,
             probeAccountOnOpen = true,
+            permissionEnforcement = AgentPermissionEnforcement.BestEffortMutations,
+            permissionBoundaryNote = "Codex runs without a kernel sandbox in PRoot and may run read-only shell commands like ls or cat outside the workspace without asking; edits, mutating commands, and iCode tools follow iCode's policy.",
         ),
     ),
     Claude(
@@ -88,6 +125,7 @@ enum class CodingAgentKind(
             supportsWebUi = false,
             supportsProviderSync = true,
             probeAccountOnOpen = false,
+            supportsToolDetail = true,
         ),
         hasSharedDaemon = false,
     ),
@@ -118,6 +156,9 @@ enum class CodingAgentKind(
             supportsWebUi = true,
             supportsProviderSync = true,
             probeAccountOnOpen = false,
+            supportsCompaction = false,
+            permissionEnforcement = AgentPermissionEnforcement.BestEffortMutations,
+            permissionBoundaryNote = "Antigravity's CLI may read files outside the workspace without asking; edits, commands, and iCode tools follow iCode's policy.",
         ),
     );
 
@@ -170,6 +211,8 @@ data class AgentModelOption(
     val images: Boolean = true,
     val reasoning: Boolean = false,
     val contextWindow: Long? = null,
+    val maxOutput: Long? = null,
+    val inputLimit: Long? = null,
     val isDefault: Boolean = false,
 )
 
@@ -226,11 +269,19 @@ data class CodingAgentsState(
     val mcpBridgeActive: Boolean = false,
     val lastProviderSync: AgentProviderSyncResult? = null,
     val providerSync: Map<CodingAgentKind, AgentProviderSyncSnapshot> = emptyMap(),
-    val openCodeCredentials: List<OpenCodeCredential> = emptyList(),
-    val openCodeIntegrations: List<OpenCodeIntegration> = emptyList(),
-    val loadingOpenCodeAuth: Boolean = false,
+    val integrationCredentials: Map<CodingAgentKind, List<OpenCodeCredential>> = emptyMap(),
+    val integrations: Map<CodingAgentKind, List<OpenCodeIntegration>> = emptyMap(),
+    val loadingIntegrations: Set<CodingAgentKind> = emptySet(),
+    val larpCodeNetwork: LarpCodeNetworkState = LarpCodeNetworkState(),
+    val sessionUsage: Map<String, ContextUsageSnapshot> = emptyMap(),
 ) {
     val installedCount: Int get() = statuses.values.count { it.installed }
+    val openCodeCredentials: List<OpenCodeCredential> get() = credentialsOf(CodingAgentKind.OpenCode)
+    val openCodeIntegrations: List<OpenCodeIntegration> get() = integrationsOf(CodingAgentKind.OpenCode)
+    val loadingOpenCodeAuth: Boolean get() = isLoadingIntegrations(CodingAgentKind.OpenCode)
 
     fun statusOf(kind: CodingAgentKind): CodingAgentStatus = statuses[kind] ?: CodingAgentStatus(kind)
+    fun credentialsOf(kind: CodingAgentKind): List<OpenCodeCredential> = integrationCredentials[kind].orEmpty()
+    fun integrationsOf(kind: CodingAgentKind): List<OpenCodeIntegration> = integrations[kind].orEmpty()
+    fun isLoadingIntegrations(kind: CodingAgentKind): Boolean = kind in loadingIntegrations
 }

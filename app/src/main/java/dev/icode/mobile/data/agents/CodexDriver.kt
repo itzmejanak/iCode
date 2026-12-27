@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AgentSlashKind
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.ContextUsageSnapshot
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -143,9 +144,10 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                                     }
                                 }
                                 "thread/tokenUsage/updated" -> {
-                                    val last = params.obj("tokenUsage")?.obj("last")
-                                    val tokens = last?.long("inputTokens")?.takeIf { it > 0L } ?: last?.long("totalTokens")?.takeIf { it > 0L }
-                                    if (tokens != null) listener.onUsage(tokens)
+                                    val tu = params.obj("tokenUsage"); val last = tu?.obj("last")
+                                    val fill = last?.let { ((it.long("inputTokens") ?: 0L) + (it.long("outputTokens") ?: 0L)).takeIf { v -> v > 0L } ?: it.long("totalTokens")?.takeIf { v -> v > 0L } }
+                                    val snap = ContextUsageSnapshot(fill, tu?.long("modelContextWindow")?.takeIf { it > 0L }, sessionTotalTokens = tu?.obj("total")?.long("totalTokens")?.takeIf { it > 0L })
+                                    if (snap.contextTokens != null || snap.contextWindow != null || snap.sessionTotalTokens != null) listener.onUsage(snap)
                                 }
                                 "item/agentMessage/delta" -> acc.appendText(params.str("delta").orEmpty())
                                 "item/reasoning/summaryTextDelta", "item/reasoning/textDelta" -> acc.appendReasoning(params.str("delta").orEmpty())
@@ -153,9 +155,7 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                                     val item = params.obj("item") ?: return@collectSequencedWebSocket
                                     val id = item.str("id") ?: return@collectSequencedWebSocket
                                     val type = item.str("type") ?: "tool"
-                                    if (type != "agentMessage" && type != "reasoning" && type != "userMessage") {
-                                        acc.recordToolCall(id, type, item, item.str("command"))
-                                    }
+                                    if (type !in NON_TOOL_ITEMS) acc.recordToolCall(id, type, item, AgentEventParser.extractCommand(item))
                                 }
                                 "item/completed" -> {
                                     val item = params.obj("item") ?: return@collectSequencedWebSocket
@@ -164,13 +164,13 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                                     if (type == "agentMessage") {
                                         if (acc.currentText().isEmpty()) item.str("text")?.takeIf { it.isNotBlank() }?.let { acc.finalizeStep(it, acc.currentReasoning()) }
                                     } else if (type == "contextCompaction") {
-                                        if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
-                                    } else if (type != "reasoning" && type != "userMessage") {
-                                        acc.recordToolResult(id, type, AgentEventParser.extractMcpToolOutput(item), AgentEventParser.isMcpToolFailed(item))
+                                        listener.onCompacted(); if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
+                                    } else if (type !in NON_TOOL_ITEMS) {
+                                        acc.recordToolResult(id, type, AgentEventParser.extractMcpToolOutput(item), AgentEventParser.isMcpToolFailed(item), fallbackInput = item, explicitCommand = AgentEventParser.extractCommand(item))
                                     }
                                 }
                                 "thread/compacted" -> {
-                                    if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
+                                    listener.onCompacted(); if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
                                     if (slash?.kind == AgentSlashKind.Command && slash.name.equals("compact", true) && !finished.isCompleted) finished.complete(null)
                                 }
                                 "serverRequest/resolved" -> {
@@ -183,8 +183,14 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                                     val id = reqKey ?: params.str("itemId") ?: return@collectSequencedWebSocket
                                     if (method == "item/tool/requestUserInput") {
                                         AgentQuestionBridge.fromCodex(id, sessionId, params)?.let { listener.onQuestionNeeded(it); return@collectSequencedWebSocket }
+                                        val q0 = params.arr("questions")?.firstOrNull()?.asObj()
+                                        val opts = if (params.arr("questions")?.size == 1) q0?.arr("options")?.mapNotNull { it.asObj()?.str("label") }.orEmpty() else emptyList()
+                                        listener.onApprovalNeeded(AgentPendingAction(id, kind, sessionId, "question", q0?.str("question") ?: params.str("message") ?: "Question needed", params.str("message").orEmpty(), opts))
+                                    } else if (method == "mcpServer/elicitation/request" && params.obj("requestedSchema")?.obj("properties")?.isNotEmpty() == true) {
+                                        listener.onApprovalNeeded(AgentPendingAction(id, kind, sessionId, "question", params.str("message") ?: "Question needed", params.str("serverName").orEmpty()))
+                                    } else {
+                                        listener.onPermissionRequest(AgentPermissionBridge.fromCodex(method, id, sessionId, params, request.toolLookup))
                                     }
-                                    listener.onApprovalNeeded(parsePendingAction(method, id, sessionId, params))
                                 }
                                 "turn/completed" -> {
                                     val turn = params.obj("turn")
@@ -230,17 +236,6 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
         return runCatching { rpc(endpoint, "turn/interrupt", buildJsonObject { put("threadId", sessionId); if (!tid.isNullOrBlank()) put("turnId", tid) }); true }.getOrDefault(false)
     }
 
-    private fun parsePendingAction(method: String, id: String, sessionId: String, params: JsonObject): AgentPendingAction {
-        val isElicit = method == "mcpServer/elicitation/request"
-        val hasFields = isElicit && params.obj("requestedSchema")?.obj("properties")?.isNotEmpty() == true
-        val isQ = method == "item/tool/requestUserInput" || hasFields
-        val q0 = params.arr("questions")?.firstOrNull()?.asObj()
-        val opts = if (method == "item/tool/requestUserInput" && params.arr("questions")?.size == 1) q0?.arr("options")?.mapNotNull { it.asObj()?.str("label") }.orEmpty() else emptyList()
-        val server = params.str("serverName")?.takeIf { it.isNotBlank() }
-        val title = when { isElicit && !hasFields -> server?.let { "Allow $it tool" } ?: "Allow MCP tool"; isQ -> q0?.str("question") ?: params.str("message") ?: "Question needed"; else -> params.str("reason") ?: params.str("message") ?: "Approval needed" }
-        return AgentPendingAction(id, kind, sessionId, if (isQ) "question" else "approval", title, params.str("message") ?: params.str("command") ?: params.str("path") ?: server.orEmpty(), opts)
-    }
-
     private suspend fun dispatchCodexTurn(endpoint: AgentdEndpoint, sessionId: String, request: TurnRequest): JsonObject {
         val slash = request.slashCommand
         return when {
@@ -268,14 +263,16 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                         AgentAttachmentEncoder.readBase64Image(file)?.let { b64 -> add(buildJsonObject { put("type", "image"); put("url", "data:${file.mimeType};base64,$b64") }) }
                     }
                 }
-                rpc(endpoint, "turn/start", buildJsonObject {
+                val policy = AgentExecutionPolicy.codexApprovalPolicy(request.mode, request.permission, slash?.name)
+                val sandbox = AgentExecutionPolicy.codexSandboxPolicy(if (isPlan) "plan" else request.mode, request.permission)
+                suspend fun startTurn(approvalPolicy: String) = rpc(endpoint, "turn/start", buildJsonObject {
                     put("threadId", sessionId); put("input", input); put("summary", "detailed")
                     if (!request.modelId.isNullOrBlank()) put("model", request.modelId)
                     if (!request.effort.isNullOrBlank()) put("effort", request.effort.lowercase())
-                    put("approvalPolicy", AgentExecutionPolicy.codexApprovalPolicy(request.mode, request.permission, slash?.name))
-                    put("approvalsReviewer", "user")
-                    put("sandboxPolicy", AgentExecutionPolicy.codexSandboxPolicy(if (isPlan) "plan" else request.mode, request.permission))
+                    put("approvalPolicy", approvalPolicy); put("approvalsReviewer", "user"); put("sandboxPolicy", sandbox)
                 })
+                val first = startTurn(policy)
+                if (first.bool("success") == false && policy == "untrusted" && first.str("error")?.contains("untrusted", ignoreCase = true) == true) startTurn("on-request") else first
             }
         }
     }
@@ -285,6 +282,7 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
 
     companion object {
         private const val WS_CONNECT_TIMEOUT_MS = 4_000L
+        private val NON_TOOL_ITEMS = setOf("agentMessage", "reasoning", "userMessage", "contextCompaction", "enteredReviewMode", "exitedReviewMode", "plan")
         private val DECLARED_COMMANDS = listOf(
             AgentSlashCommand("compact", "Summarize the chat so far", kind = AgentSlashKind.Command),
             AgentSlashCommand("review", "Review uncommitted changes or custom target", "[instructions]", AgentSlashKind.Command),

@@ -7,6 +7,7 @@ import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AgentSlashKind
 import dev.icode.mobile.domain.AssistantAttachment
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.ContextUsageSnapshot
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -152,13 +153,13 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                                 }
                                 "assistant" -> {
                                     val message = data.obj("message")
-                                    emitClaudeUsage(message?.obj("usage"), listener)
+                                    claudeTokens(message?.obj("usage"))?.let { listener.onUsage(ContextUsageSnapshot(contextTokens = it)) }
                                     val content = message?.arr("content").orEmpty()
                                     val isSynthetic = message?.str("model") == "<synthetic>"
-                                    val textParts = content.mapNotNull { it.asObj()?.takeIf { b -> b.str("type") == "text" }?.str("text") }
-                                    val joinedText = textParts.joinToString("\n").trim()
+                                    val joinedText = content.mapNotNull { it.asObj()?.takeIf { b -> b.str("type") == "text" }?.str("text") }.joinToString("\n").trim()
+                                    val reasoning = acc.currentReasoning().ifEmpty { content.mapNotNull { it.asObj()?.takeIf { b -> b.str("type") == "thinking" }?.str("thinking") }.joinToString("\n").trim() }
                                     if (joinedText.isNotEmpty() && (isSynthetic || acc.currentText().isEmpty())) {
-                                        acc.finalizeStep(joinedText, acc.currentReasoning())
+                                        acc.finalizeStep(joinedText, reasoning)
                                     }
                                     if (data.bool("isApiErrorMessage") == true && joinedText.isNotEmpty()) {
                                         apiError = joinedText
@@ -180,7 +181,7 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                                 }
                                 "system" -> when (data.str("subtype")) {
                                     "local_command" -> extractLocalCommandOutput(data.str("content").orEmpty())?.let(acc::appendText)
-                                    "compact_boundary" -> if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
+                                    "compact_boundary" -> { listener.onCompacted(); if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.") }
                                 }
                                 "control_request" -> {
                                     val req = data.obj("request") ?: return@collectSequencedWebSocket
@@ -194,12 +195,12 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                                             else listener.onApprovalNeeded(AgentPendingAction(id, kind, sessionId, "question", "Question needed", ""))
                                         }
                                         "ExitPlanMode" -> listener.onApprovalNeeded(AgentPendingAction(id, kind, sessionId, "plan", "Approve plan?", input?.str("plan").orEmpty()))
-                                        else -> listener.onApprovalNeeded(AgentPendingAction(id, kind, sessionId, "approval", "Allow ${AgentEventParser.humanToolStep(tool, input, request.toolLookup)}?", input?.toString().orEmpty()))
+                                        else -> listener.onPermissionRequest(AgentPermissionBridge.fromClaude(id, sessionId, tool, input, request.toolLookup))
                                     }
                                 }
                                 "control_cancel_request" -> data.str("request_id")?.let(listener::onApprovalResolved)
                                 "result" -> if (promptSent) {
-                                    emitClaudeUsage(data.obj("usage"), listener)
+                                    emitClaudeResultUsage(data, request.modelId, listener)
                                     val isErr = data.bool("is_error") == true
                                     finished.complete(if (isErr) data.str("result") ?: apiError ?: "Claude turn failed" else null)
                                 }
@@ -226,8 +227,9 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
 
     override suspend fun fetchToolDetail(endpoint: AgentdEndpoint, sessionId: String, callId: String): String? =
         runCatching {
-            val encoded = AgentdJson.encodeQuery(callId)
-            client.getJson(endpoint, "/api/claude/sessions/$sessionId/tool-result?media=refs&tool_use_id=$encoded").obj("entry")?.toString()
+            val entry = client.getJson(endpoint, "/api/claude/sessions/$sessionId/tool-result?media=refs&tool_use_id=${AgentdJson.encodeQuery(callId)}").obj("entry")
+            val block = entry?.obj("message")?.arr("content")?.mapNotNull { it.asObj() }?.firstOrNull { it.str("type") == "tool_result" && it.str("tool_use_id") == callId }
+            block?.let(::resultText)?.takeIf { it.isNotBlank() } ?: entry?.str("toolUseResult")?.takeIf { it.isNotBlank() }
         }.getOrNull()
 
     private fun buildPromptFrame(prompt: String, attachments: List<AssistantAttachment>): String {
@@ -256,12 +258,19 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
         if (!request.modelId.isNullOrBlank()) append("&model=").append(AgentdJson.encodeQuery(request.modelId))
         if (!request.effort.isNullOrBlank()) append("&effort=").append(AgentdJson.encodeQuery(request.effort.lowercase()))
         append("&permission_mode=").append(AgentdJson.encodeQuery(permissionMode))
+        append("&policy_enforced=").append(if (AgentExecutionPolicy.claudeEnforcePolicy(request.mode, request.permission, request.slashCommand?.name)) "1" else "0")
     }
 
-    private fun emitClaudeUsage(usage: JsonObject?, listener: AgentTurnListener) {
-        val u = usage ?: return
-        val tokens = (u.long("input_tokens") ?: 0L) + (u.long("cache_read_input_tokens") ?: 0L) + (u.long("cache_creation_input_tokens") ?: 0L)
-        if (tokens > 0L) listener.onUsage(tokens)
+    private fun claudeTokens(usage: JsonObject?): Long? = usage?.let { u ->
+        ((u.long("input_tokens") ?: 0L) + (u.long("cache_read_input_tokens") ?: 0L) + (u.long("cache_creation_input_tokens") ?: 0L) + (u.long("output_tokens") ?: 0L)).takeIf { it > 0L }
+    }
+
+    private fun emitClaudeResultUsage(data: JsonObject, modelId: String?, listener: AgentTurnListener) {
+        val total = claudeTokens(data.obj("usage"))
+        val modelUsage = data.obj("modelUsage")
+        val entry = modelUsage?.let { mu -> (modelId?.let { mu.obj(it) } ?: mu.values.firstOrNull { it.asObj()?.long("contextWindow")?.let { w -> w > 0L } == true }?.asObj() ?: mu.values.firstOrNull()?.asObj()) }
+        val snap = ContextUsageSnapshot(contextWindow = entry?.long("contextWindow"), maxOutput = entry?.long("maxOutputTokens"), sessionTotalTokens = total)
+        if (snap.contextWindow != null || snap.maxOutput != null || snap.sessionTotalTokens != null) listener.onUsage(snap)
     }
 
     private fun extractLocalCommandOutput(raw: String): String? {

@@ -12,6 +12,7 @@ import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantResult
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.ContextUsageSnapshot
 import java.io.File
 import java.util.Base64
 
@@ -29,6 +30,7 @@ internal data class TurnRequest(
     val slashCommand: AgentSlashCommand? = null,
     val slashArgs: String = "",
     val permission: AssistantPermission = AssistantPermission.AskFirst,
+    val workspaceGuestPath: String? = null,
     val onSeq: (Long) -> Unit = {},
     val toolLookup: (String) -> AssistantTool? = { null },
 )
@@ -41,9 +43,12 @@ internal interface AgentTurnListener {
     fun onToolCall(call: AssistantCall)
     fun onToolResult(result: AssistantResult)
     fun onApprovalNeeded(action: AgentPendingAction)
+    fun onPermissionRequest(request: AgentPermissionRequest) = onApprovalNeeded(AgentPermissionBridge.toPendingAction(request))
     fun onQuestionNeeded(request: AgentQuestionRequest) = onApprovalNeeded(request.action)
     fun onApprovalResolved(actionId: String) = Unit
     fun onUsage(contextTokens: Long) = Unit
+    fun onUsage(usage: ContextUsageSnapshot) { usage.contextTokens?.let(::onUsage) }
+    fun onCompacted() = Unit
     fun onSlashCommandsUpdated(commands: List<AgentSlashCommand>) = Unit
     fun onRunningCommands(commands: List<AgentRunningCommand>)
     fun onComplete(finalText: String, reasoning: String)

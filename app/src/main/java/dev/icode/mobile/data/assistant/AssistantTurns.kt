@@ -19,6 +19,7 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSettings
 import dev.icode.mobile.domain.AssistantTerminal
 import dev.icode.mobile.domain.AssistantTurn
+import dev.icode.mobile.domain.ContextBudgetRules
 import dev.icode.mobile.domain.LineChanges
 import dev.icode.mobile.domain.notices.AssistantNotices
 import java.io.File
@@ -172,7 +173,7 @@ internal class AssistantTurns(
             page.listed(workspace)
             page.refresh(workspace, session)
             val activePolicy = policy()
-            if ((AssistantRules.contextShare(before.contextTokens, setup.model.contextWindow) ?: 0f) >= activePolicy.autoCompactShare) {
+            if (ContextBudgetRules.shouldAutoCompactNative(before.contextTokens, setup.model.contextWindow, setup.model.maxOutput, activePolicy.autoCompactShare)) {
                 compact(setup, AssistantRules.forModel(before.messages))
             }
             val history = AssistantRules.forModel(chats.of(workspace, session).messages.dropLast(1))
