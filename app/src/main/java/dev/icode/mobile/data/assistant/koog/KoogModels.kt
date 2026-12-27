@@ -46,7 +46,7 @@ internal object KoogModels {
         if (kind == AssistantProviderKind.Ollama && LLMCapability.Tools !in capabilities) return null
         val spec = AssistantModelSpec(
             id = id,
-            contextWindow = server.contextLength.takeIf { kind == AssistantProviderKind.Ollama },
+            contextWindow = server.contextLength?.takeIf { it > 0L },
             images = LLMCapability.Vision.Image in capabilities,
         )
         return model(kind, spec)

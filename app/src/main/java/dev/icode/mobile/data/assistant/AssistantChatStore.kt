@@ -15,7 +15,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One chat as kept: what was said, and the tokens its last request used (the context meter). */
-internal data class AssistantChat(val messages: List<AssistantMessage> = emptyList(), val contextTokens: Long? = null)
+internal data class AssistantChat(
+    val messages: List<AssistantMessage> = emptyList(),
+    val contextTokens: Long? = null,
+    val contextUsageAgent: String? = null,
+)
 
 /**
  * Each workspace's chats, in iCode's storage: a folder per workspace named by the sha256 of its
@@ -35,6 +39,7 @@ internal class AssistantChatStore(private val folder: File) {
             AssistantChat(
                 messages = AssistantRules.closed(json.getJSONArray("messages").objects().map { AssistantChatCodec.decode(wsFolder, it) }),
                 contextTokens = json.optLong("contextTokens", -1).takeIf { it >= 0 },
+                contextUsageAgent = json.optString("contextUsageAgent").takeIf { it.isNotBlank() },
             )
         }.onFailure { warn("read a chat", it) }.getOrDefault(AssistantChat())
     }
@@ -146,6 +151,7 @@ internal class AssistantChatStore(private val folder: File) {
             .put("workspace", workspace)
             .put("messages", JSONArray().apply { chat.messages.forEach { put(AssistantChatCodec.encode(wsFolder, it)) } })
         chat.contextTokens?.let { json.put("contextTokens", it) }
+        chat.contextUsageAgent?.let { json.put("contextUsageAgent", it) }
         write(chatFile(workspace, entry.id), json.toString())
         writeIndex(workspace, listOf(entry) + others.filter { it.id != entry.id })
     }

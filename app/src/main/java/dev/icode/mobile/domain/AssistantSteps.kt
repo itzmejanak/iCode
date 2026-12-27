@@ -60,9 +60,21 @@ enum class AssistantToolName(val id: String, val title: String, private val one:
 
     companion object {
         private val byId = entries.associateBy { it.id }
+        private val aliases = mapOf(
+            "read" to ReadFile,
+            "shell" to RunCommand, "bash" to RunCommand, "commandexecution" to RunCommand, "exec" to RunCommand, "terminal" to RunCommand, "pty" to RunCommand,
+            "edit" to EditFile, "multiedit" to EditFile, "filechange" to EditFile, "apply_patch" to EditFile, "patch" to EditFile,
+            "write" to WriteFile, "create_file" to WriteFile,
+            "grep" to SearchText, "search" to SearchText, "ripgrep" to SearchText,
+            "glob" to ListFiles, "ls" to ListFiles, "list" to ListFiles, "list_dir" to ListFiles,
+            "ask_user" to AskUser, "askuserquestion" to AskUser,
+        )
 
         /** [id]'s tool; null for a name no tool of this build has (a model may call one). */
         fun of(id: String): AssistantToolName? = byId[id]
+
+        /** Maps exact iCode IDs and cross-harness tool aliases to the canonical [AssistantToolName]. */
+        fun canonical(id: String): AssistantToolName? = byId[id] ?: aliases[id.lowercase()]
     }
 }
 
@@ -74,6 +86,10 @@ val AssistantStepStatus.word: String get() = when (this) {
     AssistantStepStatus.Done -> "Completed"
     AssistantStepStatus.Failed -> "Failed"
 }
+
+/** User-facing status label distinguishing interrupted/unanswered steps from real tool errors. */
+fun AssistantEntry.Step.statusLabel(): String =
+    if (status == AssistantStepStatus.Failed && output == AssistantRules.STOPPED) "Stopped" else status.word
 
 /** How a run of steps is drawn and said (docs/assistant-and-mcp.md). */
 object AssistantStepRules {
@@ -104,9 +120,54 @@ object AssistantStepRules {
         steps.singleOrNull()?.let { return it.call.summary }
         val counts = steps.groupingBy { it.call.tool }.eachCount()
         return counts.entries.joinToString(", ") { (tool, count) ->
-            AssistantToolName.of(tool)?.did(count) ?: if (count == 1) "used $tool" else "used $tool $count times"
+            AssistantToolName.canonical(tool)?.did(count) ?: if (count == 1) "used $tool" else "used $tool $count times"
         }.replaceFirstChar(Char::uppercaseChar)
     }
+
+    /** A run's status label, showing "Stopped" when every failed step ended without running. */
+    fun statusLabel(steps: List<AssistantEntry.Step>): String {
+        val st = status(steps)
+        if (st != AssistantStepStatus.Failed) return st.word
+        val failed = steps.filter { it.status == AssistantStepStatus.Failed }
+        return if (failed.isNotEmpty() && failed.all { it.output == AssistantRules.STOPPED }) "Stopped" else st.word
+    }
+
+    /** Appends or updates a tool [call], grouping parallel calls with no prose between them in one [AssistantMessage.Reply]. */
+    fun recordCall(messages: List<AssistantMessage>, text: String, reasoning: String, call: AssistantCall): List<AssistantMessage> {
+        if (text.isBlank() && reasoning.isBlank()) {
+            val last = messages.lastOrNull() as? AssistantMessage.Reply
+            if (last != null && last.calls.isNotEmpty()) {
+                val next = if (last.calls.any { it.id == call.id }) last.calls.map { if (it.id == call.id) call else it } else last.calls + call
+                return messages.dropLast(1) + last.copy(calls = next)
+            }
+        }
+        return messages + AssistantMessage.Reply(text, listOf(call), reasoning)
+    }
+
+    /** Places [result] immediately after its owning [AssistantMessage.Reply], preserving parallel and interleaved calls. */
+    fun recordResult(messages: List<AssistantMessage>, result: AssistantResult): List<AssistantMessage> {
+        var replyIdx = -1
+        for (i in messages.lastIndex downTo 0) {
+            val reply = messages[i] as? AssistantMessage.Reply ?: continue
+            if (reply.calls.none { it.id == result.callId }) continue
+            val next = messages.getOrNull(i + 1) as? AssistantMessage.Results
+            if (next?.results?.any { it.callId == result.callId } != true) { replyIdx = i; break }
+            if (replyIdx < 0) replyIdx = i
+        }
+        if (replyIdx >= 0) {
+            val out = messages.toMutableList()
+            val existing = out.getOrNull(replyIdx + 1) as? AssistantMessage.Results
+            if (existing != null) out[replyIdx + 1] = AssistantMessage.Results(upsertResult(existing.results, result))
+            else out.add(replyIdx + 1, AssistantMessage.Results(listOf(result)))
+            return out
+        }
+        val last = messages.lastOrNull() as? AssistantMessage.Results
+        return if (last != null) messages.dropLast(1) + AssistantMessage.Results(upsertResult(last.results, result))
+        else messages + AssistantMessage.Results(listOf(result))
+    }
+
+    private fun upsertResult(list: List<AssistantResult>, result: AssistantResult): List<AssistantResult> =
+        if (list.any { it.callId == result.callId }) list.map { if (it.callId == result.callId) result else it } else list + result
 
     /** A run's status, what matters first: a question waiting, then one running, one next, one failed; else done. */
     fun status(steps: List<AssistantEntry.Step>): AssistantStepStatus = STATUS_ORDER.first { status ->

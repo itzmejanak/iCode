@@ -64,7 +64,7 @@ import dev.icode.mobile.domain.LineChanges
 import dev.icode.mobile.domain.WorkspaceRuntimePath
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PanelMenuTarget
-import dev.icode.mobile.domain.word
+import dev.icode.mobile.domain.statusLabel
 import dev.icode.mobile.ui.copyText
 import java.io.File
 
@@ -83,7 +83,7 @@ internal fun InlineStepsRunView(
     onBack: () -> Unit,
 ) {
     val summary = humanizeStepsSummary(entry.steps).ifBlank { AssistantStepRules.summary(entry.steps) }
-    val statusWord = AssistantStepRules.status(entry.steps).word
+    val statusWord = AssistantStepRules.statusLabel(entry.steps)
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         InlineSubHeader(summary, "${entry.steps.size} steps · $statusWord", onBack = onBack)
@@ -117,7 +117,7 @@ internal fun InlineStepDetailView(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val title = AssistantToolName.of(step.call.tool)?.title ?: humanizePhoneText(step.call.tool)
+    val title = AssistantToolName.canonical(step.call.tool)?.title ?: humanizePhoneText(step.call.tool)
     val workspace = state.workspace
     val relFile = step.call.file?.takeIf { it != "." }
     val fileLocation = if (workspace != null && relFile != null) File(workspace, relFile).path else null
@@ -127,7 +127,7 @@ internal fun InlineStepDetailView(
     val changes = AssistantStepRules.changes(listOf(step))
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        InlineSubHeader(title, step.status.word, onBack = onBack)
+        InlineSubHeader(title, step.statusLabel(), onBack = onBack)
         FloatingPinchSurface(Modifier.fillMaxWidth()) {
             val scale = LocalCodeTextScale.current
             val mono = IcodeType.MonoSmall.scaledBy(scale)

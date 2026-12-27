@@ -1,11 +1,13 @@
 package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.data.log.BackendLog
+import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantResult
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSession
+import dev.icode.mobile.domain.AssistantStepRules
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -50,6 +52,10 @@ internal class AssistantChats(
     fun append(workspace: String?, session: String, message: AssistantMessage) =
         change(workspace, session, sync = message is AssistantMessage.User) { it.copy(messages = it.messages + message) }
 
+    /** Records a tool call, grouping parallel calls onto the trailing reply so results stay matched. */
+    fun appendToolCall(workspace: String?, session: String, text: String, reasoning: String, call: AssistantCall) =
+        change(workspace, session, sync = false) { it.copy(messages = AssistantStepRules.recordCall(it.messages, text, reasoning, call)) }
+
     /** Keeps an image's or a PDF's bytes in [session]'s folder; returns where. */
     fun keep(workspace: String?, session: String, bytes: ByteArray, extension: String): String =
         store.keep(workspace, session, bytes, extension)
@@ -88,7 +94,7 @@ internal class AssistantChats(
             if (remaining.isEmpty()) {
                 null
             } else {
-                chat.copy(messages = remaining, contextTokens = null).also { loaded[Key(workspace, session)] = it }
+                chat.copy(messages = remaining, contextTokens = null, contextUsageAgent = null).also { loaded[Key(workspace, session)] = it }
             }
         }
         if (outcome == null) {
@@ -114,21 +120,14 @@ internal class AssistantChats(
         }
     }
 
-    /** One call's result: with the others of its reply, coalesced asynchronously to disk. */
+    /** One call's result: matched to its owning reply, coalesced asynchronously to disk. */
     fun answer(workspace: String?, session: String, result: AssistantResult) = change(workspace, session, sync = false) { chat ->
-        val last = chat.messages.lastOrNull()
-        chat.copy(
-            messages = if (last is AssistantMessage.Results) {
-                chat.messages.dropLast(1) + AssistantMessage.Results(last.results + result)
-            } else {
-                chat.messages + AssistantMessage.Results(listOf(result))
-            },
-        )
+        chat.copy(messages = AssistantStepRules.recordResult(chat.messages, result))
     }
 
-    /** The tokens the last request used; saved with the reply that follows them. */
-    fun used(workspace: String?, session: String, tokens: Long?) {
-        synchronized(lock) { loaded[Key(workspace, session)] = of(workspace, session).copy(contextTokens = tokens) }
+    /** The tokens the last request used and the owning agent id (`null` for native Koog); saved with the reply that follows. */
+    fun used(workspace: String?, session: String, tokens: Long?, agentId: String? = null) {
+        synchronized(lock) { loaded[Key(workspace, session)] = of(workspace, session).copy(contextTokens = tokens, contextUsageAgent = tokens?.let { agentId }) }
     }
 
     /** [summary] marks where the model's view of the chat starts again, with the meter reset. */
@@ -138,6 +137,7 @@ internal class AssistantChats(
         AssistantChat(
             messages = if (waiting != null) chat.messages.dropLast(1) + marker + waiting else chat.messages + marker,
             contextTokens = null,
+            contextUsageAgent = null,
         )
     }
 

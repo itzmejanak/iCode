@@ -170,5 +170,23 @@ class KoogModelsTest {
         assertEquals(gemini, KoogModels.listed(AssistantProviderKind.Google, LLModel(LLMProvider.Google, "models/${gemini.id}")))
         // A bare ID from elsewhere says nothing either way: offered, unknown.
         assertEquals(AssistantModel("my-model"), KoogModels.listed(AssistantProviderKind.OpenAICompatible, LLModel(LLMProvider.OpenAI, "my-model")))
+        // Non-Ollama servers that report contextLength keep it.
+        assertEquals(
+            AssistantModel("custom-long", contextWindow = 131_072L),
+            KoogModels.listed(AssistantProviderKind.OpenAICompatible, LLModel(LLMProvider.OpenAI, "custom-long", contextLength = 131_072L)),
+        )
+    }
+
+    @Test fun `KoogHistory tokens prefers larger of totalTokensCount and input plus output`() {
+        val reply = ai.koog.prompt.message.Message.Assistant(
+            parts = listOf(ai.koog.prompt.message.MessagePart.Text("hi")),
+            metaInfo = ai.koog.prompt.message.ResponseMetaInfo(
+                timestamp = kotlin.time.Instant.fromEpochMilliseconds(0),
+                totalTokensCount = 80_000,
+                inputTokensCount = 1_000,
+                outputTokensCount = 200,
+            ),
+        )
+        assertEquals(80_000L, KoogHistory.tokens(reply))
     }
 }

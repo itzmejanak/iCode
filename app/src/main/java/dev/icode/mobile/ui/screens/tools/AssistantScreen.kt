@@ -141,11 +141,6 @@ fun AssistantScreen(actions: NavigationActions) {
                 onBack = actions.back,
                 actions = {
                     if (ready) {
-                        if (agents.activeAgent != null && state.workspace != null) {
-                            IconButton(onClick = { sheet = AssistantSheet.Checkpoints }) {
-                                Icon(Icons.Outlined.Restore, contentDescription = "Rewind workspace", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
-                            }
-                        }
                         IconButton(onClick = { sheet = AssistantSheet.Chats }) {
                             Icon(Icons.Outlined.History, contentDescription = "Chats", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
                         }
@@ -160,14 +155,17 @@ fun AssistantScreen(actions: NavigationActions) {
                     }
                     IcodeOverflowMenu(
                         contentDescription = "More options for the assistant",
-                        actions = listOf(
-                            IcodeMenuAction("Terminal", Icons.Outlined.Terminal, {
+                        actions = buildList {
+                            if (ready && agents.activeAgent != null && state.workspace != null) {
+                                add(IcodeMenuAction("Rewind Workspace", Icons.Outlined.Restore, { sheet = AssistantSheet.Checkpoints }))
+                            }
+                            add(IcodeMenuAction("Terminal", Icons.Outlined.Terminal, {
                                 gateway.dispatch(ICodeIntent.OpenAssistantTerminal)
                                 sheet = AssistantSheet.Terminal
-                            }),
-                            IcodeMenuAction("Coding Agents", Icons.Outlined.SmartToy, { actions.navigate(Route.CodingAgents) }),
-                            IcodeMenuAction("Assistant Settings", Icons.Outlined.Settings, { actions.navigate(Route.AssistantSettings) }),
-                        ),
+                            }))
+                            add(IcodeMenuAction("Coding Agents", Icons.Outlined.SmartToy, { actions.navigate(Route.CodingAgents) }))
+                            add(IcodeMenuAction("Assistant Settings", Icons.Outlined.Settings, { actions.navigate(Route.AssistantSettings) }))
+                        },
                     )
                 },
             )

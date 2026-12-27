@@ -246,6 +246,8 @@ data class AssistantState(
     val messages: List<AssistantMessage> = emptyList(),
     /** Tokens the last request of this chat used; with [AssistantModel.contextWindow], how full it is. */
     val contextTokens: Long? = null,
+    /** Which external agent produced [contextTokens], or null for native iCode Assistant. */
+    val contextUsageAgent: String? = null,
     val turn: AssistantTurn? = null,
     /** The last turn to end, in any chat; null until one has. */
     val ended: AssistantTurnEnd? = null,

@@ -143,7 +143,8 @@ internal object KoogHistory {
 
     /** The tokens [reply]'s request read and wrote — the context it filled — when the provider said. */
     fun tokens(reply: Message.Assistant): Long? = with(reply.metaInfo) {
-        inputTokensCount?.let { it.toLong() + (outputTokensCount ?: 0) } ?: totalTokensCount?.toLong()
+        val summed = (inputTokensCount?.toLong() ?: 0L) + (outputTokensCount?.toLong() ?: 0L)
+        maxOf(totalTokensCount?.toLong() ?: 0L, summed).takeIf { it > 0L }
     }
 
     /**
