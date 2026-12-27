@@ -46,11 +46,20 @@ var baseArgs = []string{
 	"--thinking-display", "summarized",
 }
 
+// claudePolicyAskTools forces Claude Code to defer every listed built-in tool to iCode's can_use_tool broker,
+// preventing ~/.claude/settings.json allowlists or outside-workspace reads from bypassing iCode's policy.
+var claudePolicyAskTools = []string{
+	"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit",
+	"WebFetch", "WebSearch", "Read", "Glob", "Grep", "LS", "NotebookRead",
+}
+
 // SpawnOptions are applied the next time the session's process is started.
 type SpawnOptions struct {
 	Cwd            string `json:"cwd,omitempty"`
 	Model          string `json:"model,omitempty"`
 	PermissionMode string `json:"permission_mode,omitempty"`
+	// PolicyEnforced forces built-in tools to emit can_use_tool via merged --settings permissions.ask.
+	PolicyEnforced bool   `json:"policy_enforced,omitempty"`
 	Effort         string `json:"effort,omitempty"`
 	ForkFrom       string `json:"fork_from,omitempty"`
 	// ResumeSessionAt (with ForkFrom) cuts the forked history after this message uuid (edit / regenerate).
@@ -174,6 +183,7 @@ func (m *Manager) Remove(id string) {
 	if s != nil {
 		s.Kill()
 	}
+	m.removePolicySettingsFile(id)
 }
 
 // StopAll kills every running process (bridge shutdown).
@@ -272,6 +282,8 @@ type Session struct {
 	rewindPending bool
 	// crewKey: the crew setup the live process was started with ("" = none)
 	crewKey string
+	// policyKey: permission/model/crew tuple the live process was started with
+	policyKey string
 	// quietExit: the process is being stopped to restart on other settings (another provider), not an exit
 	quietExit bool
 	// attn: what this session tells the app's attention feed (attention.go)
@@ -309,6 +321,9 @@ func (s *Session) Configure(o SpawnOptions) {
 	}
 	if o.PermissionMode != "" {
 		s.opts.PermissionMode = o.PermissionMode
+		s.opts.PolicyEnforced = o.PolicyEnforced
+	} else if o.PolicyEnforced {
+		s.opts.PolicyEnforced = true
 	}
 	if o.Effort == "default" {
 		s.opts.Effort = ""
@@ -402,17 +417,15 @@ func (s *Session) spawnLocked() error {
 	}
 	args := append([]string{}, baseArgs...)
 	customProvider, thinkingBudget := false, 31999
+	var providerEnv map[string]string
 	if providerID, model, custom := ParseModelRef(s.opts.Model); custom {
 		p, ok := s.mgr.provider(providerID)
 		if !ok {
 			return fmt.Errorf("custom provider %q was removed; choose another model", providerID)
 		}
-		settings, err := s.mgr.providerSettingsFile(p, model)
-		if err != nil {
-			return fmt.Errorf("custom provider settings: %w", err)
-		}
+		providerEnv = s.mgr.providerEnvMap(p, model)
 		customProvider, thinkingBudget = true, p.Limits(model).ThinkingBudget
-		args = append(args, "--model", model, "--settings", settings)
+		args = append(args, "--model", model)
 	} else if s.opts.Model != "" {
 		args = append(args, "--model", s.opts.Model)
 	}
@@ -425,6 +438,21 @@ func (s *Session) spawnLocked() error {
 	args = append(args, "--permission-mode", mode)
 	if mode == "bypassPermissions" {
 		args = append(args, "--allow-dangerously-skip-permissions")
+	}
+	var askTools []string
+	if s.opts.PolicyEnforced && mode != "bypassPermissions" {
+		askTools = append(askTools, claudePolicyAskTools...)
+	}
+	if s.opts.Crew != nil && len(s.opts.Crew.AskTools) > 0 {
+		askTools = append(askTools, s.opts.Crew.AskTools...)
+	}
+	mergeSettings := len(providerEnv) > 0 || (len(askTools) > 0 && s.mgr.cliHasFlag("--settings"))
+	if mergeSettings {
+		settingsPath, err := s.mgr.writeSessionSettingsFile(s.ID, providerEnv, askTools)
+		if err != nil {
+			return fmt.Errorf("session settings: %w", err)
+		}
+		args = append(args, "--settings", settingsPath)
 	}
 	if s.opts.Effort != "" {
 		args = append(args, "--effort", s.opts.Effort)
@@ -453,7 +481,7 @@ func (s *Session) spawnLocked() error {
 		}
 	}
 	if s.opts.Crew != nil {
-		crew, err := s.mgr.crewArgs(s.ID, s.opts.Crew)
+		crew, err := s.mgr.crewArgsWith(s.ID, s.opts.Crew, mergeSettings)
 		if err != nil {
 			return fmt.Errorf("crew setup: %w", err)
 		}
@@ -526,6 +554,7 @@ func (s *Session) spawnLocked() error {
 	s.cmd = cmd
 	s.stdin = stdin
 	s.crewKey = crewKeyOf(s.opts.Crew)
+	s.policyKey = s.desiredPolicyKeyLocked()
 	s.generation++
 	oldID := s.processID
 	s.processID = uuid.NewString()
@@ -712,6 +741,8 @@ func (s *Session) wait(cmd *exec.Cmd, gen int, drain func()) {
 	}
 	s.cmd = nil
 	s.stdin = nil
+	s.crewKey = ""
+	s.policyKey = ""
 	s.attnExitLocked(event == "restarted", code, errText)
 	s.resetTurnsLocked()
 	// A result can precede the transcript flush. Keep its bounded fallback

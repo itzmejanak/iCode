@@ -17,14 +17,15 @@ import (
 // request carries the question to the app. The bridge keeps the modes in antigem/approvals.json, which the plugin reads
 // again whenever the file changed, so a switch applies to the next tool call without a restart:
 //
-//	{"default": "ask", "sessions": {"session-…": "full"}, "allow": {"session-…": ["bash"]}}
+//	{"default": "ask", "sessions": {"session-…": "full"}, "allow": {"session-…": ["bash"]}, "workspaces": {"session-…": "/workspace/app"}}
 //
-// Modes: "ask" (asks before commands, file changes, web access, MCP tools and anything else that is not a read or a
-// search), "edits" (file changes run without asking), "full" (nothing asks). "allow" holds the tools a chat's user
-// allowed for the rest of that chat. A subagent's chat follows its root chat.
+// Modes: "ask" (asks before commands, file changes, web access, MCP tools, outside-workspace reads, and anything else
+// that is not a meta tool or inside-workspace read), "edits" (inside-workspace file changes run without asking),
+// "full" (nothing asks). "allow" holds the tools a chat's user allowed for the rest of that chat. "workspaces" holds
+// each chat's workspace root so reads and edits outside it always ask. A subagent's chat follows its root chat.
 //
 //	GET  /api/dsh/approvals          the file's content (default "ask" when it was never written)
-//	POST /api/dsh/approvals {"default"?, "session_id"?, "mode"?, "allow_tool"?, "reset_allow"?}
+//	POST /api/dsh/approvals {"default"?, "session_id"?, "mode"?, "workspace"?, "allow_tool"?, "reset_allow"?}
 
 const (
 	ApprovalAsk   = "ask"
@@ -34,9 +35,10 @@ const (
 
 // Approvals is antigem/approvals.json.
 type Approvals struct {
-	Default  string              `json:"default"`
-	Sessions map[string]string   `json:"sessions"`
-	Allow    map[string][]string `json:"allow"`
+	Default    string              `json:"default"`
+	Sessions   map[string]string   `json:"sessions"`
+	Allow      map[string][]string `json:"allow"`
+	Workspaces map[string]string   `json:"workspaces,omitempty"`
 }
 
 func validApprovalMode(m string) bool { return m == ApprovalAsk || m == ApprovalEdits || m == ApprovalFull }
@@ -60,6 +62,9 @@ func (m *Manager) loadApprovals() Approvals {
 	if a.Allow == nil {
 		a.Allow = map[string][]string{}
 	}
+	if a.Workspaces == nil {
+		a.Workspaces = map[string]string{}
+	}
 	return a
 }
 
@@ -73,11 +78,12 @@ func (m *Manager) saveApprovals(a Approvals) error {
 
 // approvalChange is one POST /api/dsh/approvals.
 type approvalChange struct {
-	Default    string `json:"default"`
-	SessionID  string `json:"session_id"`
-	Mode       string `json:"mode"`
-	AllowTool  string `json:"allow_tool"`
-	ResetAllow bool   `json:"reset_allow"`
+	Default    string  `json:"default"`
+	SessionID  string  `json:"session_id"`
+	Mode       string  `json:"mode"`
+	Workspace  *string `json:"workspace,omitempty"`
+	AllowTool  string  `json:"allow_tool"`
+	ResetAllow bool    `json:"reset_allow"`
 }
 
 // applyApprovalChange changes the stored modes and returns the new state.
@@ -92,7 +98,7 @@ func (m *Manager) applyApprovalChange(c approvalChange) (Approvals, error) {
 		}
 		a.Default = c.Default
 	}
-	if c.Mode != "" || c.AllowTool != "" || c.ResetAllow {
+	if c.Mode != "" || c.Workspace != nil || c.AllowTool != "" || c.ResetAllow {
 		if sid == "" {
 			return a, errors.New("session_id is needed")
 		}
@@ -102,6 +108,13 @@ func (m *Manager) applyApprovalChange(c approvalChange) (Approvals, error) {
 			return a, errors.New("unknown approval mode " + c.Mode)
 		}
 		a.Sessions[sid] = c.Mode
+	}
+	if c.Workspace != nil {
+		if ws := strings.TrimSpace(*c.Workspace); ws == "" {
+			delete(a.Workspaces, sid)
+		} else {
+			a.Workspaces[sid] = ws
+		}
 	}
 	if c.ResetAllow {
 		delete(a.Allow, sid)
@@ -137,6 +150,10 @@ func (m *Manager) forgetApprovals(ids []string) {
 		}
 		if _, ok := a.Allow[id]; ok {
 			delete(a.Allow, id)
+			changed = true
+		}
+		if _, ok := a.Workspaces[id]; ok {
+			delete(a.Workspaces, id)
 			changed = true
 		}
 	}

@@ -179,10 +179,8 @@ func (m *Manager) provider(id string) (Provider, bool) {
 	return Provider{}, false
 }
 
-// providerSettingsFile writes the --settings file of provider p (endpoint, key, models, limits) and returns its path.
-// Every model alias is pinned to the provider's model, so subagents, plan mode and aliases never ask for a Claude
-// model the provider lacks; the same keys also override any ANTHROPIC_* a user's settings.json would add.
-func (m *Manager) providerSettingsFile(p Provider, model string) (string, error) {
+// providerEnvMap builds the ANTHROPIC_* environment overrides for provider p and model.
+func (m *Manager) providerEnvMap(p Provider, model string) map[string]string {
 	small := p.SmallModel
 	if small == "" {
 		small = model
@@ -236,6 +234,14 @@ func (m *Manager) providerSettingsFile(p Provider, model string) (string, error)
 	for k, v := range p.ExtraEnv {
 		env[k] = v
 	}
+	return env
+}
+
+// providerSettingsFile writes the --settings file of provider p (endpoint, key, models, limits) and returns its path.
+// Every model alias is pinned to the provider's model, so subagents, plan mode and aliases never ask for a Claude
+// model the provider lacks; the same keys also override any ANTHROPIC_* a user's settings.json would add.
+func (m *Manager) providerSettingsFile(p Provider, model string) (string, error) {
+	env := m.providerEnvMap(p, model)
 	path := filepath.Join(m.HomeDir, ".claude", "agy_providers", p.ID+".settings.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err

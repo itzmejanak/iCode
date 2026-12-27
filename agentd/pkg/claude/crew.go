@@ -45,6 +45,11 @@ func (m *Manager) crewDir(sessionID string) string {
 
 // crewArgs writes the setup's files and returns its CLI flags.
 func (m *Manager) crewArgs(sessionID string, c *CrewSpawn) ([]string, error) {
+	return m.crewArgsWith(sessionID, c, false)
+}
+
+// crewArgsWith builds crew CLI flags; when skipAskSettings is true, spawnLocked merges AskTools into the single session settings file.
+func (m *Manager) crewArgsWith(sessionID string, c *CrewSpawn, skipAskSettings bool) ([]string, error) {
 	dir := m.crewDir(sessionID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -91,7 +96,7 @@ func (m *Manager) crewArgs(sessionID string, c *CrewSpawn) ([]string, error) {
 			args = append(args, "--add-dir", d)
 		}
 	}
-	if len(c.AskTools) > 0 && m.cliHasFlag("--settings") {
+	if !skipAskSettings && len(c.AskTools) > 0 && m.cliHasFlag("--settings") {
 		data, err := json.Marshal(map[string]interface{}{"permissions": map[string]interface{}{"ask": c.AskTools}})
 		if err != nil {
 			return nil, err
@@ -140,6 +145,81 @@ func (s *Session) RestartForCrew() {
 		return
 	}
 	log.Printf("[claude] session %s: crew setup changed, restarting", s.ID)
+	s.Restart()
+}
+
+func (m *Manager) sessionSettingsPath(sessionID string) string {
+	return filepath.Join(m.HomeDir, ".antigem_bridge", "sessions", "claude", sessionID+".settings.json")
+}
+
+// writeSessionSettingsFile merges provider env overrides and policy/crew permissions.ask into one private settings file.
+func (m *Manager) writeSessionSettingsFile(sessionID string, env map[string]string, askTools []string) (string, error) {
+	doc := map[string]interface{}{}
+	if len(env) > 0 {
+		doc["env"] = env
+	}
+	if len(askTools) > 0 {
+		seen := map[string]bool{}
+		deduped := make([]string, 0, len(askTools))
+		for _, t := range askTools {
+			t = strings.TrimSpace(t)
+			if t == "" || seen[t] {
+				continue
+			}
+			seen[t] = true
+			deduped = append(deduped, t)
+		}
+		if len(deduped) > 0 {
+			doc["permissions"] = map[string]interface{}{"ask": deduped}
+		}
+	}
+	path := m.sessionSettingsPath(sessionID)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(doc)
+	if err != nil {
+		return "", err
+	}
+	if err := writeFilePrivate(path, data); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func (m *Manager) removePolicySettingsFile(sessionID string) {
+	if sessionIDRe.MatchString(sessionID) {
+		_ = os.Remove(m.sessionSettingsPath(sessionID))
+	}
+}
+
+func (s *Session) desiredPolicyKeyLocked() string {
+	enforced := "0"
+	if s.opts.PolicyEnforced {
+		enforced = "1"
+	}
+	return s.opts.PermissionMode + "|" + enforced + "|" + s.opts.Model + "|" + crewKeyOf(s.opts.Crew)
+}
+
+// NeedsPolicyRestart reports whether the live process differs in permission mode, enforcement, model, or crew setup.
+func (s *Session) NeedsPolicyRestart() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cmd != nil && s.policyKey != "" && s.policyKey != s.desiredPolicyKeyLocked()
+}
+
+// RestartIfPolicyChanged restarts an idle live session when its effective policy/model/crew tuple changed.
+func (s *Session) RestartIfPolicyChanged() {
+	if !s.NeedsPolicyRestart() {
+		return
+	}
+	s.mu.Lock()
+	busy := s.pendingTurns > 0
+	s.mu.Unlock()
+	if busy {
+		return
+	}
+	log.Printf("[claude] session %s: policy/setup changed, restarting", s.ID)
 	s.Restart()
 }
 

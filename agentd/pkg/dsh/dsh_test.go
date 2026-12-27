@@ -1305,13 +1305,22 @@ func TestApprovals(t *testing.T) {
 			t.Fatalf("%s accepted: %s", bad, rec.Body.String())
 		}
 	}
+	call(http.MethodPost, `{"session_id":"session-a","workspace":"/workspace/app"}`)
+	if a := m.loadApprovals(); a.Workspaces["session-a"] != "/workspace/app" {
+		t.Fatalf("workspace not persisted: %+v", a)
+	}
+	call(http.MethodPost, `{"session_id":"session-a","workspace":""}`)
+	if a := m.loadApprovals(); len(a.Workspaces) != 0 {
+		t.Fatalf("empty workspace did not clear: %+v", a)
+	}
+	call(http.MethodPost, `{"session_id":"session-a","workspace":"/workspace/app"}`)
 	call(http.MethodPost, `{"session_id":"session-b","reset_allow":true}`)
 	m.forgetApprovals([]string{"session-a"})
-	if a := m.loadApprovals(); len(a.Sessions) != 0 || len(a.Allow) != 0 || a.Default != ApprovalEdits {
+	if a := m.loadApprovals(); len(a.Sessions) != 0 || len(a.Allow) != 0 || len(a.Workspaces) != 0 || a.Default != ApprovalEdits {
 		t.Fatalf("after forget: %+v", a)
 	}
-	// the plugin has both hooks and reads this file
-	for _, want := range []string{`ctx.on("tools/pre-execute"`, `ctx.on("agent/created"`, "ANTIGEM_DSH_APPROVALS", "recompose("} {
+	// the plugin has both hooks, workspace-aware read gating, iCode MCP transport pass-through, and reads this file
+	for _, want := range []string{`ctx.on("tools/pre-execute"`, `ctx.on("agent/created"`, "ANTIGEM_DSH_APPROVALS", "recompose(", "READ_TOOLS", "isOutsideWorkspace", "mcp__icode__"} {
 		if !strings.Contains(controlPluginJS, want) {
 			t.Fatalf("plugin lacks %s", want)
 		}

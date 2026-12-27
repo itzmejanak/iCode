@@ -419,11 +419,13 @@ func (m *Manager) serveSessionWS(w http.ResponseWriter, r *http.Request) {
 		Cwd:             q.Get("cwd"),
 		Model:           q.Get("model"),
 		PermissionMode:  q.Get("permission_mode"),
+		PolicyEnforced:  q.Get("policy_enforced") == "1",
 		Effort:          q.Get("effort"),
 		ForkFrom:        q.Get("fork_from"),
 		ResumeSessionAt: q.Get("resume_session_at"),
 		Thinking:        q.Get("thinking"),
 	})
+	sess.RestartIfPolicyChanged()
 
 	sub := &subscriber{conn: conn, ch: make(chan []byte, maxReplayLines+128),
 		budget: &m.cache.queued, previews: q.Get("preview") == "1"}
@@ -469,8 +471,8 @@ func (m *Manager) serveSessionWS(w http.ResponseWriter, r *http.Request) {
 			var o SpawnOptions
 			_ = json.Unmarshal(msg, &o)
 			sess.Configure(o)
-			// a Teams member whose setup changed: its next prompt starts a process on the new one
-			sess.RestartForCrew()
+			// a Teams member or policy change: its next prompt starts a process on the new one
+			sess.RestartIfPolicyChanged()
 		case "bridge_restart":
 			// options of the new process (another provider), applied by the next prompt
 			var o SpawnOptions

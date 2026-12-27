@@ -478,6 +478,8 @@ async function check(name, fn) {
 const controlPluginJS = `// Written by AntiGem's bridge (rewritten on every start): what the SDK protocol lacks, on a socket for the bridge.
 import net from "node:net";
 import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
 export const name = "antigem-dsh-control";
 export const inject = ["agents"];
 export function apply(ctx, config) {
@@ -612,31 +614,79 @@ export function apply(ctx, config) {
     } catch { approvals = { stamp: "", data: {} }; }
     return approvals.data;
   };
-  // tools that only read, search, plan, track or talk never ask; file changes also run in "edits" mode
-  const NEVER_ASK = new Set(["read", "read_image", "glob", "grep", "ask_user_question", "exit_plan_mode", "present",
+  // Meta tools that do not touch arbitrary paths never ask. Read/search tools run inside the chat's workspace and
+  // ask when reaching outside it. mcp__icode__* is a transport hop gated by iCode's AssistantGate at execution time.
+  const META_TOOLS = new Set(["ask_user_question", "exit_plan_mode", "present",
     "todo_write", "job_list", "job_output", "subagent", "list_agents", "list_subagent_models", "wait_agent",
     "send_message", "interrupt_agent", "get_goal", "create_goal", "update_goal", "skill", "session_event_read",
     "session_event_search", "session_event_trace", "session_search", "session_trace", "cordis_inspect_list",
     "cordis_inspect_query", "schedule_list", "schedule_view", "team_task_get", "team_task_list", "team_task_create",
     "team_task_update", "terminal_list", "terminal_read", "working_directory"]);
+  const READ_TOOLS = new Set(["read", "read_image", "glob", "grep"]);
   const EDITS = new Set(["write", "edit", "apply_patch", "str_replace_editor"]);
+  const realPathBestEffort = (target) => {
+    let cur = target;
+    const tail = [];
+    for (let i = 0; i < 64; i++) {
+      try {
+        const real = fs.realpathSync(cur);
+        return tail.length ? path.join(real, ...tail.reverse()) : real;
+      } catch {
+        const parent = path.dirname(cur);
+        if (parent === cur) return target;
+        tail.push(path.basename(cur));
+        cur = parent;
+      }
+    }
+    return target;
+  };
+  const isOutsideWorkspace = (ws, args) => {
+    if (!ws) return false;
+    const obj = args && typeof args === "object" ? args : {};
+    const candidates = [];
+    for (const k of ["file_path", "path", "filePath", "directory", "dir", "cwd", "root"]) {
+      if (typeof obj[k] === "string" && obj[k].trim()) candidates.push(obj[k].trim());
+    }
+    if (Array.isArray(obj.paths)) {
+      for (const p of obj.paths) {
+        if (typeof p === "string" && p.trim()) candidates.push(p.trim());
+      }
+    }
+    if (!candidates.length) return false;
+    const wsReal = realPathBestEffort(path.resolve(ws));
+    const prefix = wsReal.endsWith("/") ? wsReal : wsReal + "/";
+    const home = os.homedir();
+    for (const raw of candidates) {
+      const expanded = raw === "~" ? home : raw.startsWith("~/") ? path.join(home, raw.slice(2)) : raw;
+      const resolved = realPathBestEffort(path.resolve(ws, expanded));
+      if (resolved !== wsReal && !resolved.startsWith(prefix)) return true;
+    }
+    return false;
+  };
   ctx.on("tools/pre-execute", async (exec, next) => {
     const decision = await next();
     if (!decision || decision.kind !== "allow") return decision;
     try {
       const name = String(exec.name || "");
-      if (!exec.agent || NEVER_ASK.has(name)) return decision;
+      if (!exec.agent || META_TOOLS.has(name) || name.startsWith("mcp__icode__")) return decision;
       const cfg = readApprovals();
       const root = rootOf(exec.agent);
       const mode = (cfg.sessions && cfg.sessions[root]) || cfg.default || "ask";
-      if (mode === "full" || (mode === "edits" && EDITS.has(name))) return decision;
+      const ws = (cfg.workspaces && cfg.workspaces[root]) || "";
+      if (mode === "full") return decision;
+      if (READ_TOOLS.has(name)) {
+        if (!isOutsideWorkspace(ws, exec.args)) return decision;
+        if (root !== exec.agent.id) return { kind: "deny", reason: "A subagent cannot ask the user to read outside the workspace, so \"" + name + "\" was not run. Report back what you need read; the main agent can ask the user." };
+        return { kind: "ask", reason: "Read outside workspace" };
+      }
+      if (mode === "edits" && EDITS.has(name) && !isOutsideWorkspace(ws, exec.args)) return decision;
       const allowed = cfg.allow && cfg.allow[root];
       if (Array.isArray(allowed) && allowed.includes(name)) return decision;
       // dsh pins a subagent's approval policy to "never": it cannot ask, and its request would read to the model as
       // the user's "no". Say why, so it hands the step back to the main agent, which can ask.
       if (root !== exec.agent.id) return { kind: "deny", reason: "A subagent cannot ask the user for approval (the chat's approval mode is " +
         (mode === "edits" ? "auto-accept edits" : "ask first") + "), so \"" + name + "\" was not run. Report back what you need run; the main agent can ask the user." };
-      return { kind: "ask", reason: mode === "edits" ? "Auto-accept edits: other actions ask first" : "Ask first" };
+      return { kind: "ask", reason: "iCode permission check" };
     } catch { return decision; }
   });
 
