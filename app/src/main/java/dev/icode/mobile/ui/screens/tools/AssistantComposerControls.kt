@@ -52,6 +52,7 @@ import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.CodingAgentIntent
+import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.VoiceIntent
@@ -88,13 +89,13 @@ internal fun ComposerModeChip(state: AssistantState, agents: CodingAgentsState) 
 }
 
 @Composable
-internal fun ComposerPermissionChip(state: AssistantState) {
+internal fun ComposerPermissionChip(state: AssistantState, activeAgent: CodingAgentKind? = null) {
     val gateway = LocalICodeGateway.current
     IcodeSelect(
         options = AssistantPermission.entries, selected = state.permission, optionLabel = AssistantPermission::label,
         onSelect = { gateway.dispatch(ICodeIntent.SetAssistantPermission(it)) }, label = state.permission.label,
         variant = IcodeSelectVariant.Chip, chipIcon = Icons.Outlined.Shield, chipRole = "Permissions",
-        optionDescription = { permissionLine(it, state.workspace?.let(AssistantPlace::name)) },
+        optionDescription = { permissionLine(it, state.workspace?.let(AssistantPlace::name), activeAgent) },
     )
 }
 

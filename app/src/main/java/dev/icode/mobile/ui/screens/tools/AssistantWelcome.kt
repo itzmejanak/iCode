@@ -20,12 +20,14 @@ import dev.icode.mobile.designsystem.IcodeWatermark
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.ui.LocalICodeSnapshot
 
 /** An empty chat: the logo over its letterpress, as on the home screen, and a few things to ask. */
 @Composable
 internal fun AssistantWelcome(state: AssistantState, modifier: Modifier, onSuggestion: (String) -> Unit) {
     // The workspace's name; null for a chat in none, which works in `~` (docs/design-and-navigation.md).
     val workspace = state.workspace?.let(AssistantPlace::name)
+    val activeAgent = LocalICodeSnapshot.current.codingAgents.activeAgent
     val asking = state.settings.mode == AssistantMode.Ask
     val planning = state.settings.mode == AssistantMode.Plan
     val orchestrating = state.settings.mode == AssistantMode.Orchestrator
@@ -48,7 +50,7 @@ internal fun AssistantWelcome(state: AssistantState, modifier: Modifier, onSugge
                     planning -> "It reads everything to understand and plan. It never changes files or runs commands."
                     orchestrating -> "It plans, implements and verifies step by step, reporting what it did."
                     else -> (if (workspace != null) "It reads and changes $workspace's files and runs commands in its terminal. " else "It works from ~ and runs commands in its terminal. ") +
-                        "${permissionLine(state.permission, workspace)}."
+                        "${permissionLine(state.permission, workspace, activeAgent)}."
                 },
                 mark = { IcodeBrandMark(Modifier.size(IcodeSizes.MarkLg)) },
             )

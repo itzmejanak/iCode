@@ -40,7 +40,7 @@ import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
-import dev.icode.mobile.domain.word
+import dev.icode.mobile.domain.statusLabel
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.SheetIcon
@@ -163,7 +163,7 @@ private fun AssistantStepsSheet(
         title = AssistantStepRules.summary(entry.steps),
         onClose = onClose,
         modifier = modifier,
-        subtitle = "${entry.steps.size} steps · ${AssistantStepRules.status(entry.steps).word}",
+        subtitle = "${entry.steps.size} steps · ${AssistantStepRules.statusLabel(entry.steps)}",
     ) {
         // Rows touching, so the rail runs unbroken from the first to the last.
         Column {
@@ -173,7 +173,7 @@ private fun AssistantStepsSheet(
                     icon = icon,
                     tint = tint,
                     label = each.call.summary,
-                    status = each.status.word,
+                    status = each.statusLabel(),
                     onOpen = { pages.open(each.key) },
                     mono = each.call.kind == AssistantToolKind.Command,
                     changes = AssistantStepRules.changes(listOf(each)),
@@ -213,10 +213,10 @@ private fun StepPage(
     var showCommand by remember(step.key) { mutableStateOf(false) }
     LaunchedEffect(typing) { if (!typing) showCommand = false }
     IcodeBottomSheet(
-        title = AssistantToolName.of(step.call.tool)?.title ?: step.call.tool,
+        title = AssistantToolName.canonical(step.call.tool)?.title ?: step.call.tool,
         onClose = onClose,
         modifier = modifier,
-        subtitle = step.status.word,
+        subtitle = step.statusLabel(),
         onBack = onBack,
         // While its terminal runs, the page does not scroll, typed into or not: a scroll container is a
         // focus group, and one added or taken away above the terminal would take its focus, and the keyboard's.
@@ -243,7 +243,7 @@ private fun StepPage(
                 }
             }
         }
-        val output = step.output?.takeIf { it.isNotEmpty() }
+        val output = resolvedStepOutput(step, snapshot.codingAgents)
         val printed = step.printed?.takeIf { it.isNotEmpty() }
         when {
             approval != null -> {

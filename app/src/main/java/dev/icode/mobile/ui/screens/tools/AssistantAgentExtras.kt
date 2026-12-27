@@ -39,6 +39,8 @@ import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.AgentCheckpointSummary
 import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AssistantEntry
+import dev.icode.mobile.domain.AssistantRules
+import dev.icode.mobile.domain.AssistantStepStatus
 import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.RelativeTime
@@ -76,18 +78,28 @@ internal fun AgentCheckpointsSheet(
     }
 }
 
-/** Optional full-output loader shown inside StepPage for external coding-agent steps. */
+/** Resolves displayed step output, preferring fetched full detail over truncated inline output. */
+internal fun resolvedStepOutput(step: AssistantEntry.Step, agents: CodingAgentsState): String? =
+    agents.toolDetails[step.call.id]?.takeIf { it.isNotBlank() } ?: step.output?.takeIf { it.isNotEmpty() }
+
+/** Optional full-output loader shown inside StepPage only for harnesses supporting clean tool-detail fetch. */
 @Composable
 internal fun ExternalStepDetailAction(step: AssistantEntry.Step, agents: CodingAgentsState, sessionId: String?) {
     val active = agents.activeAgent ?: return
-    val detail = agents.toolDetails[step.call.id]
-    val gateway = LocalICodeGateway.current
-    if (detail != null) {
-        StepText("Full output", detail)
-    } else if (sessionId != null) {
-        SecondaryButton("Load full output", { gateway.dispatch(CodingAgentIntent.FetchToolDetail(active, sessionId, step.call.id)) }, compact = true)
+    if (!active.capabilities.supportsToolDetail || sessionId == null) return
+    if (step.status != AssistantStepStatus.Done && step.status != AssistantStepStatus.Failed) return
+    if (step.call.id in agents.toolDetails) {
+        if (agents.toolDetails[step.call.id].isNullOrBlank()) Hint("No additional output available")
+        return
     }
+    val out = step.output
+    val looksTruncated = out.isNullOrBlank() || out == AssistantRules.STOPPED || "more ⋯" in out || out.endsWith("…") || out.length >= FULL_DETAIL_THRESHOLD
+    if (!looksTruncated) return
+    val gateway = LocalICodeGateway.current
+    SecondaryButton("Load full output", { gateway.dispatch(CodingAgentIntent.FetchToolDetail(active, sessionId, step.call.id)) }, compact = true)
 }
+
+private const val FULL_DETAIL_THRESHOLD = 2_000
 
 /** Compact strip showing live shell commands running inside an external agent session with Stop. */
 @Composable
@@ -141,7 +153,6 @@ internal fun AgentPendingActionCards(actions: List<AgentPendingAction>, modifier
                         SecondaryButton("Deny", { gateway.dispatch(CodingAgentIntent.AnswerAgentAction(action, "deny")) }, Modifier.weight(1f))
                         PrimaryButton("Allow once", { gateway.dispatch(CodingAgentIntent.AnswerAgentAction(action, "approve")) }, Modifier.weight(1f))
                     }
-                    IcodeTextButton("Allow similar in this chat", { gateway.dispatch(CodingAgentIntent.AnswerAgentAction(action, "approve_session")) }, Modifier.fillMaxWidth())
                 }
             }
         }

@@ -174,6 +174,7 @@ internal fun InlineAddTray(
 @Composable
 private fun PermissionChoices(state: AssistantState, actions: PanelActions, onChosen: () -> Unit) {
     val workspaceName = state.workspace?.let(AssistantPlace::name)
+    val activeAgent = dev.icode.mobile.ui.LocalICodeSnapshot.current.codingAgents.activeAgent
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -202,9 +203,9 @@ private fun PermissionChoices(state: AssistantState, actions: PanelActions, onCh
                         maxLines = 1,
                     )
                     Text(
-                        text = permissionLine(option, workspaceName),
+                        text = permissionLine(option, workspaceName, activeAgent),
                         style = floatingText(12f, color = IcodeColors.TextSecondary),
-                        maxLines = 2,
+                        maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

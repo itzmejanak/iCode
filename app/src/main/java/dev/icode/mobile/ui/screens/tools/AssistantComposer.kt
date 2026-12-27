@@ -1,5 +1,6 @@
 package dev.icode.mobile.ui.screens.tools
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.IcodeCard
@@ -37,6 +38,7 @@ import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
@@ -163,12 +165,17 @@ internal fun AssistantComposer(
             Row(
                 Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
+                horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro),
             ) {
-                ComposerModeChip(state, agents)
-                ComposerPermissionChip(state)
                 state.workspace?.let { ws ->
-                    IconButton(onClick = onWorkspace, modifier = Modifier.size(IcodeSizes.CornerAction)) {
+                    Box(
+                        Modifier
+                            .heightIn(min = IcodeSizes.BarChoice)
+                            .clip(IcodeShapes.Small)
+                            .clickable(onClickLabel = "Open ${AssistantPlace.name(ws)} files", onClick = onWorkspace)
+                            .padding(horizontal = IcodeSpacing.Space1, vertical = IcodeSpacing.Space1),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
                             Icons.Outlined.FolderOpen,
                             contentDescription = "Open ${AssistantPlace.name(ws)} files",
@@ -177,6 +184,8 @@ internal fun AssistantComposer(
                         )
                     }
                 }
+                ComposerModeChip(state, agents)
+                ComposerPermissionChip(state, agents.activeAgent)
             }
             ContextMeter(state)
         }
@@ -224,12 +233,16 @@ internal fun sendable(state: AssistantState, draft: String, attached: List<Draft
     else -> (draft.isNotBlank() || attached.isNotEmpty()) && !state.running && AssistantRules.attachmentProblem(attached.map { it.kind }, state.settings.model) == null
 }
 
-internal fun permissionLine(permission: AssistantPermission, workspace: String?): String = when {
-    workspace == null && permission == AssistantPermission.FullAccess -> "Changes and commands run without asking"
-    workspace == null -> "Changes and commands wait for Allow: there is no workspace to run in without asking"
-    permission == AssistantPermission.AskFirst -> "Changes, commands and anything outside $workspace wait for Allow"
-    permission == AssistantPermission.AutoInWorkspace -> "Runs in $workspace without asking; anything outside it waits for Allow"
-    else -> "Changes, commands and anything outside $workspace run without asking"
+internal fun permissionLine(permission: AssistantPermission, workspace: String?, activeAgent: CodingAgentKind? = null): String {
+    val base = when {
+        workspace == null && permission == AssistantPermission.FullAccess -> "Changes and commands run without asking"
+        workspace == null -> "Changes and commands wait for Allow: there is no workspace to run in without asking"
+        permission == AssistantPermission.AskFirst -> "Changes, commands and anything outside $workspace wait for Allow"
+        permission == AssistantPermission.AutoInWorkspace -> "Runs in $workspace without asking; anything outside it waits for Allow"
+        else -> "Changes, commands and anything outside $workspace run without asking"
+    }
+    val note = if (permission != AssistantPermission.FullAccess) activeAgent?.capabilities?.permissionBoundaryNote else null
+    return if (note != null) "$base\n$note" else base
 }
 
 internal fun modelLabel(state: AssistantState): String = state.settings.model?.id.orEmpty()
