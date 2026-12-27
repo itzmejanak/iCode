@@ -95,7 +95,9 @@ func installTarget() (string, error) {
 	return target, nil
 }
 
-func (m *Manager) installDir() string { return filepath.Join(m.HomeDir, ".opencode", "bin") }
+func (m *Manager) installDir() string {
+	return filepath.Join(m.HomeDir, m.flavorOrDefault().InstallDirRel)
+}
 
 func getJSON(ctx context.Context, u string, out interface{}) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -116,6 +118,9 @@ func getJSON(ctx context.Context, u string, out interface{}) error {
 // install downloads the latest OpenCode into ~/.opencode/bin (an update replaces the binary; a running server is
 // restarted on the next request).
 func (m *Manager) install(ctx context.Context, j *installJob, update bool) error {
+	if m.flavorOrDefault().UseGitHubCLIJSON {
+		return m.installLarpCode(ctx, j, update)
+	}
 	target, err := installTarget()
 	if err != nil {
 		return err
@@ -295,7 +300,7 @@ func (m *Manager) handleInstall(w http.ResponseWriter, r *http.Request, action s
 		}
 		info, _, _ := m.uninstallTargets()
 		if !info.Installed {
-			writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": "OpenCode is not installed"})
+			writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": m.flavorOrDefault().DisplayName + " is not installed"})
 			return
 		}
 		if !info.CanUninstall {
@@ -342,6 +347,18 @@ func (m *Manager) handleInstall(w http.ResponseWriter, r *http.Request, action s
 const openCodeWrapperMarker = "# OpenCode launcher written by AntiGem"
 
 func (m *Manager) xdgDir(envName string, fallbackParts ...string) string {
+	f := m.flavorOrDefault()
+	if f.IsolatedXDGRootRel != "" {
+		sub := map[string]string{
+			"XDG_DATA_HOME":   "data",
+			"XDG_CONFIG_HOME": "config",
+			"XDG_CACHE_HOME":  "cache",
+			"XDG_STATE_HOME":  "state",
+		}[envName]
+		if sub != "" {
+			return filepath.Join(m.HomeDir, f.IsolatedXDGRootRel, sub, "opencode")
+		}
+	}
 	if v := strings.TrimSpace(os.Getenv(envName)); v != "" {
 		return filepath.Join(v, "opencode")
 	}
@@ -351,10 +368,11 @@ func (m *Manager) xdgDir(envName string, fallbackParts ...string) string {
 }
 
 func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []string, dataPaths []string) {
+	f := m.flavorOrDefault()
 	prefix := m.termuxPrefix()
 	installDir := m.installDir()
-	openCodeHome := filepath.Join(m.HomeDir, ".opencode")
-	localBin := filepath.Join(m.HomeDir, ".local", "bin", "opencode")
+	agentHome := filepath.Join(m.HomeDir, f.HomeDataDirRel)
+	localBin := filepath.Join(m.HomeDir, ".local", "bin", f.BinaryName)
 
 	rawData := []string{
 		m.xdgDir("XDG_DATA_HOME", ".local", "share"),
@@ -363,12 +381,15 @@ func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []str
 		m.xdgDir("XDG_CACHE_HOME", ".cache"),
 		m.dataDir(),
 	}
+	if f.IsolatedXDGRootRel != "" {
+		rawData = append(rawData, filepath.Join(m.HomeDir, f.IsolatedXDGRootRel))
+	}
 	dataPaths = cliutil.DedupExisting(rawData)
 	dataBytes := cliutil.TotalSize(dataPaths)
-	// Include any extra non-bin files inside ~/.opencode in data_bytes if present.
-	if extra := cliutil.PathSizeExcluding(openCodeHome, installDir); extra > 0 {
+	// Include any extra non-bin files inside the flavor home dir in data_bytes if present.
+	if extra := cliutil.PathSizeExcluding(agentHome, installDir); extra > 0 {
 		dataBytes += extra
-		dataPaths = append(dataPaths, openCodeHome)
+		dataPaths = append(dataPaths, agentHome)
 	}
 
 	info = cliutil.UninstallInfo{
@@ -382,7 +403,7 @@ func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []str
 	if err != nil {
 		info.Installed = false
 		info.CanUninstall = false
-		info.Reason = "OpenCode is not installed."
+		info.Reason = f.DisplayName + " is not installed."
 		return info, nil, dataPaths
 	}
 
@@ -393,9 +414,9 @@ func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []str
 	}
 	wrapper := ""
 	if prefix != "" {
-		wrapper = filepath.Join(prefix, "bin", "opencode")
+		wrapper = filepath.Join(prefix, "bin", f.BinaryName)
 	}
-	isOurWrapper := wrapper != "" && cliutil.SamePath(bin, wrapper) && cliutil.FileContains(wrapper, openCodeWrapperMarker, 16<<10)
+	isOurWrapper := wrapper != "" && cliutil.SamePath(bin, wrapper) && cliutil.FileContains(wrapper, f.WrapperMarker, 16<<10)
 	managed := cliutil.IsUnder(bin, installDir) ||
 		cliutil.IsUnder(real, installDir) ||
 		cliutil.SamePath(bin, localBin) ||
@@ -403,31 +424,31 @@ func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []str
 
 	if !managed {
 		info.CanUninstall = false
-		info.Reason = fmt.Sprintf("OpenCode is installed externally at %s; remove it using the tool that installed it.", bin)
+		info.Reason = fmt.Sprintf("%s is installed externally at %s; remove it using the tool that installed it.", f.DisplayName, bin)
 		return info, nil, dataPaths
 	}
 
 	var rawBins []string
-	defaultBin := filepath.Join(installDir, "opencode")
+	defaultBin := filepath.Join(installDir, f.BinaryName)
 	if cliutil.Exists(defaultBin) {
 		rawBins = append(rawBins, defaultBin)
 	}
 	if cliutil.Exists(bin) {
 		rawBins = append(rawBins, bin)
 	}
-	// Clean up any partial download/temp files in ~/.opencode/bin.
+	// Clean up any partial download/temp files in installDir.
 	if entries, err := os.ReadDir(installDir); err == nil {
 		for _, e := range entries {
 			if e.IsDir() {
 				continue
 			}
 			n := e.Name()
-			if n == "opencode.new" || (strings.HasPrefix(n, ".download-") && strings.HasSuffix(n, ".tgz")) {
+			if n == f.BinaryName+".new" || strings.HasPrefix(n, ".download-") {
 				rawBins = append(rawBins, filepath.Join(installDir, n))
 			}
 		}
 	}
-	if wrapper != "" && cliutil.FileContains(wrapper, openCodeWrapperMarker, 16<<10) {
+	if wrapper != "" && cliutil.FileContains(wrapper, f.WrapperMarker, 16<<10) {
 		rawBins = append(rawBins, wrapper)
 	}
 
@@ -438,12 +459,13 @@ func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []str
 	return info, binPaths, dataPaths
 }
 
-// stopDetachedService stops a detached `opencode serve --service` started from the terminal wrapper if alive.
-// Only runs on Linux/Android where /proc/<pid>/cmdline can verify the PID actually belongs to opencode.
+// stopDetachedService stops a detached `serve --service` started from the terminal wrapper if alive.
+// Only runs on Linux/Android where /proc/<pid>/cmdline can verify the PID actually belongs to this binary.
 func (m *Manager) stopDetachedService(j *installJob) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "android" {
 		return
 	}
+	f := m.flavorOrDefault()
 	reg := filepath.Join(m.xdgDir("XDG_STATE_HOME", ".local", "state"), "service.json")
 	b, err := os.ReadFile(reg)
 	if err != nil {
@@ -456,17 +478,17 @@ func (m *Manager) stopDetachedService(j *installJob) {
 		return
 	}
 	cmdBytes, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", svc.PID))
-	if err != nil || !strings.Contains(strings.ToLower(string(cmdBytes)), "opencode") {
+	if err != nil || !strings.Contains(strings.ToLower(string(cmdBytes)), f.BinaryName) {
 		return
 	}
-	j.logf("Stopping background OpenCode terminal service (PID %d)…", svc.PID)
+	j.logf("Stopping background %s terminal service (PID %d)…", f.DisplayName, svc.PID)
 	procgroup.Terminate(svc.PID, false)
 	if p, err := os.FindProcess(svc.PID); err == nil {
 		_ = p.Signal(os.Interrupt)
 	}
 	time.Sleep(500 * time.Millisecond)
 	if cmdBytes, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", svc.PID)); err == nil &&
-		strings.Contains(strings.ToLower(string(cmdBytes)), "opencode") {
+		strings.Contains(strings.ToLower(string(cmdBytes)), f.BinaryName) {
 		procgroup.Terminate(svc.PID, true)
 		if p, err := os.FindProcess(svc.PID); err == nil {
 			_ = p.Kill()
@@ -475,16 +497,17 @@ func (m *Manager) stopDetachedService(j *installJob) {
 }
 
 func (m *Manager) uninstall(j *installJob, deleteData bool) error {
+	f := m.flavorOrDefault()
 	info, binPaths, dataPaths := m.uninstallTargets()
 	if !info.Installed {
-		return errors.New("OpenCode is not installed")
+		return errors.New(f.DisplayName + " is not installed")
 	}
 	if !info.CanUninstall {
 		return errors.New(info.Reason)
 	}
 	prefix := m.termuxPrefix()
 
-	j.logf("Stopping OpenCode server…")
+	j.logf("Stopping %s server…", f.DisplayName)
 	m.Stop()
 	m.stopDetachedService(j)
 
@@ -497,9 +520,10 @@ func (m *Manager) uninstall(j *installJob, deleteData bool) error {
 		freed += sz
 		j.logf("Removed %s (%s)", cliutil.DisplayPath(m.HomeDir, prefix, p), cliutil.FormatBytes(sz))
 	}
-	// Remove ~/.opencode/bin and ~/.opencode if now empty.
+	// Remove installDir and flavor home dir if now empty.
+	agentHome := filepath.Join(m.HomeDir, f.HomeDataDirRel)
 	_ = os.Remove(m.installDir())
-	_ = os.Remove(filepath.Join(m.HomeDir, ".opencode"))
+	_ = os.Remove(agentHome)
 
 	m.verMu.Lock()
 	m.verBin, m.verModTime, m.version = "", time.Time{}, ""
@@ -509,9 +533,8 @@ func (m *Manager) uninstall(j *installJob, deleteData bool) error {
 	m.mu.Unlock()
 
 	if deleteData {
-		openCodeHome := filepath.Join(m.HomeDir, ".opencode")
-		if cliutil.Exists(openCodeHome) {
-			dataPaths = append(dataPaths, openCodeHome)
+		if cliutil.Exists(agentHome) {
+			dataPaths = append(dataPaths, agentHome)
 		}
 		for _, p := range cliutil.DedupExisting(dataPaths) {
 			sz := cliutil.PathSize(p)
@@ -521,9 +544,9 @@ func (m *Manager) uninstall(j *installJob, deleteData bool) error {
 			freed += sz
 			j.logf("Removed %s (%s)", cliutil.DisplayPath(m.HomeDir, prefix, p), cliutil.FormatBytes(sz))
 		}
-		j.logf("Uninstalled OpenCode and deleted its data (~%s freed).", cliutil.FormatBytes(freed))
+		j.logf("Uninstalled %s and deleted its data (~%s freed).", f.DisplayName, cliutil.FormatBytes(freed))
 	} else {
-		j.logf("Uninstalled OpenCode (~%s freed). Your chats, settings, and logins were kept.", cliutil.FormatBytes(freed))
+		j.logf("Uninstalled %s (~%s freed). Your chats, settings, and logins were kept.", f.DisplayName, cliutil.FormatBytes(freed))
 	}
 	return nil
 }
@@ -569,6 +592,9 @@ func latestDownload(ctx context.Context, target string) (string, downloadMeta, e
 }
 
 func (m *Manager) CheckRelease(ctx context.Context) cliutil.Release {
+	if m.flavorOrDefault().UseGitHubCLIJSON {
+		return m.checkLarpCodeRelease(ctx)
+	}
 	bin, err := m.ResolveBinary()
 	if err != nil {
 		return cliutil.Release{State: "absent"}

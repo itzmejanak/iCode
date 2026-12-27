@@ -25,6 +25,7 @@ import (
 const (
 	Claude   = "claude"
 	OpenCode = "opencode"
+	LarpCode = "larpcode"
 	Codex    = "codex"
 	DSH      = "dsh"
 	Agy      = "agy"

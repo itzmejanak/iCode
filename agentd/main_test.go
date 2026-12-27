@@ -43,6 +43,7 @@ func TestProtectedEndpointsRequireBearerToken(t *testing.T) {
 
 	routes := []string{
 		"/api/opencode/status",
+		"/api/larpcode/status",
 		"/api/codex/status",
 		"/api/claude/status",
 		"/api/dsh/status",
@@ -127,8 +128,8 @@ func TestLoopbackValidation(t *testing.T) {
 func TestRegisteredAgentsTableCoversAllRoutes(t *testing.T) {
 	const token = "registered-agents-token"
 	d := newTestDaemon(t, token)
-	if len(d.agents) != 5 {
-		t.Fatalf("expected 5 registered agents, got %d", len(d.agents))
+	if len(d.agents) != 6 {
+		t.Fatalf("expected 6 registered agents, got %d", len(d.agents))
 	}
 	for _, a := range d.agents {
 		t.Run(a.name, func(t *testing.T) {

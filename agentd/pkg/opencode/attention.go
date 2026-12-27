@@ -32,7 +32,7 @@ type pendingForm struct {
 
 // watchEvents follows the original server until it exits, even across a restart.
 func (m *Manager) watchEvents(address, password string, exited <-chan struct{}) {
-	defer attention.Default().AgentGone(attention.OpenCode, "")
+	defer attention.Default().AgentGone(m.flavorOrDefault().AttentionAgent, "")
 	final := map[string]string{}
 	backoff := time.Second
 	for {
@@ -201,27 +201,28 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 	m.commandEvent(sid, e.Type, d)
 	m.mu.Unlock()
 	a := attention.Default()
+	agent := m.flavorOrDefault().AttentionAgent
 	switch e.Type {
 	case "session.execution.started":
 		delete(final, sid)
-		a.TurnStarted(attention.OpenCode, sid)
+		a.TurnStarted(agent, sid)
 	case "session.execution.succeeded", "session.idle":
-		a.TurnEnded(attention.OpenCode, sid, attention.Done, final[sid], "")
+		a.TurnEnded(agent, sid, attention.Done, final[sid], "")
 		delete(final, sid)
 	case "session.execution.interrupted":
-		a.TurnEnded(attention.OpenCode, sid, attention.Stopped, "", "")
+		a.TurnEnded(agent, sid, attention.Stopped, "", "")
 		delete(final, sid)
 	case "session.execution.failed":
 		why := ""
 		if er, ok := d["error"].(map[string]interface{}); ok {
 			why = str(er, "message")
 		}
-		a.TurnEnded(attention.OpenCode, sid, attention.Failed, "", why)
+		a.TurnEnded(agent, sid, attention.Failed, "", why)
 		delete(final, sid)
 	case "session.tool.called":
 		in, _ := d["input"].(map[string]interface{})
 		if kind, text := openCodeStep(str(d, "name"), in); kind != "" {
-			a.SetStep(attention.OpenCode, sid, kind, text)
+			a.SetStep(agent, sid, kind, text)
 		}
 	case "session.text.ended":
 		if t := str(d, "text"); t != "" && sid != "" {
@@ -237,9 +238,9 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 				}
 			}
 		}
-		a.AddWaiting(attention.OpenCode, sid, it)
+		a.AddWaiting(agent, sid, it)
 	case "permission.replied":
-		a.RemoveWaiting(attention.OpenCode, sid, str(d, "requestID", "id"))
+		a.RemoveWaiting(agent, sid, str(d, "requestID", "id"))
 	case "form.created":
 		if form == nil {
 			return
@@ -295,7 +296,7 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 		if it.Text == "" {
 			it.Text = str(form, "title")
 		}
-		a.AddWaiting(attention.OpenCode, sid, it)
+		a.AddWaiting(agent, sid, it)
 	case "form.replied", "form.cancelled":
 		id := str(d, "formID", "id")
 		if id == "" && form != nil {
@@ -306,7 +307,7 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 			delete(m.pendingForms, id)
 			m.mu.Unlock()
 		}
-		a.RemoveWaiting(attention.OpenCode, "", id)
+		a.RemoveWaiting(agent, "", id)
 	}
 	// a session that ended without a final text keeps none (bounded: one entry per working session)
 	if len(final) > 64 {
@@ -319,8 +320,9 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 
 // AnswerAttention allows (once or always), rejects a permission, or answers/cancels a pending form.
 func (m *Manager) AnswerAttention(a attention.Answer) error {
+	f := m.flavorOrDefault()
 	if !m.Running() {
-		return errors.New("OpenCode is not running")
+		return errors.New(f.DisplayName + " is not running")
 	}
 	m.mu.Lock()
 	form, isForm := m.pendingForms[a.ItemID]
@@ -344,7 +346,7 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 			m.mu.Lock()
 			delete(m.pendingForms, a.ItemID)
 			m.mu.Unlock()
-			attention.Default().RemoveWaiting(attention.OpenCode, sid, a.ItemID)
+			attention.Default().RemoveWaiting(f.AttentionAgent, sid, a.ItemID)
 			return nil
 		}
 		if a.Action != "answer" {
@@ -352,25 +354,25 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 		}
 		answerObj := map[string]interface{}{}
 		single := len(form.Fields) == 1
-		for _, f := range form.Fields {
-			rawVals := a.Values(f.Key, single)
+		for _, ff := range form.Fields {
+			rawVals := a.Values(ff.Key, single)
 			if len(rawVals) == 0 {
 				continue
 			}
 			mappedVals := make([]string, 0, len(rawVals))
 			for _, v := range rawVals {
-				if mapped, ok := f.Options[v]; ok {
+				if mapped, ok := ff.Options[v]; ok {
 					v = mapped
 				}
 				mappedVals = append(mappedVals, v)
 			}
-			switch f.Type {
+			switch ff.Type {
 			case "multiselect":
-				answerObj[f.Key] = mappedVals
+				answerObj[ff.Key] = mappedVals
 			case "boolean":
-				answerObj[f.Key] = strings.EqualFold(mappedVals[0], "true") || strings.EqualFold(mappedVals[0], "yes")
+				answerObj[ff.Key] = strings.EqualFold(mappedVals[0], "true") || strings.EqualFold(mappedVals[0], "yes")
 			default:
-				answerObj[f.Key] = strings.Join(mappedVals, ", ")
+				answerObj[ff.Key] = strings.Join(mappedVals, ", ")
 			}
 		}
 		if len(answerObj) == 0 {
@@ -382,7 +384,7 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 		m.mu.Lock()
 		delete(m.pendingForms, a.ItemID)
 		m.mu.Unlock()
-		attention.Default().RemoveWaiting(attention.OpenCode, sid, a.ItemID)
+		attention.Default().RemoveWaiting(f.AttentionAgent, sid, a.ItemID)
 		return nil
 	}
 	if a.Action == "answer" {
@@ -406,7 +408,7 @@ func (m *Manager) AnswerAttention(a attention.Answer) error {
 	if err := m.Call(ctx, http.MethodPost, p, body, nil); err != nil {
 		return err
 	}
-	attention.Default().RemoveWaiting(attention.OpenCode, a.ChatID, a.ItemID)
+	attention.Default().RemoveWaiting(f.AttentionAgent, a.ChatID, a.ItemID)
 	return nil
 }
 

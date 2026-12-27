@@ -11,20 +11,21 @@ import (
 // The authenticated bridge is the only source of the address and password.
 // Never use a caller-provided destination or start the CLI's separate background service.
 func (m *Manager) handleWeb(w http.ResponseWriter, r *http.Request) {
+	f := m.flavorOrDefault()
 	w.Header().Set("Cache-Control", "no-store")
 	if err := m.Ensure(r.Context()); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "OpenCode is unavailable"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": f.DisplayName + " is unavailable"})
 		return
 	}
 	base, password := m.target()
 	pair, ok := browserPair(r.Context(), base.String(), password)
 	if !ok {
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "OpenCode browser pairing is unavailable"})
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": f.DisplayName + " browser pairing is unavailable"})
 		return
 	}
 	// Don't combine a code from one process with the address of its replacement.
 	if current, key := m.target(); current.Host != base.Host || key != password || !m.Running() {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "OpenCode restarted"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": f.DisplayName + " restarted"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{

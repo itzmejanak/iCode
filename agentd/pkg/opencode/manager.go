@@ -42,9 +42,10 @@ const startTimeout = 45 * time.Second
 // Manager owns the OpenCode server process and serves /api/opencode/.
 type Manager struct {
 	commands     commands.Tracker
+	flavor       Flavor
 	HomeDir      string
 	WorkspaceDir string
-	// BinPath is the --opencode-bin flag ("" = look it up).
+	// BinPath is the --opencode-bin / --larpcode-bin flag ("" = look it up).
 	BinPath string
 
 	// Remember a bounded set of exits to reject late tool results. Guarded by mu.
@@ -55,10 +56,11 @@ type Manager struct {
 	toolNames    map[string]map[toolInputKey]string // session → pending input names, guarded by mu
 	pendingForms map[string]pendingForm             // formID → schema metadata, guarded by mu
 	cmd          *exec.Cmd
-	exited    chan struct{}
-	address   string
-	password  string
-	starting  chan struct{} // closed when the current start attempt is over
+	exited       chan struct{}
+	address      string
+	password     string
+	usqueWrapped bool
+	starting     chan struct{} // closed when the current start attempt is over
 	startErr  error
 	startedAt time.Time
 	logs      []string
@@ -78,43 +80,40 @@ type Manager struct {
 }
 
 func NewManager(homeDir, workspaceDir, binPath string) *Manager {
-	binPath = strings.TrimSpace(binPath)
-	// the app passes paths like "~/.opencode/bin/opencode" quoted, so the shell does not expand the tilde
-	if binPath == "~" || strings.HasPrefix(binPath, "~/") {
-		binPath = filepath.Join(homeDir, strings.TrimPrefix(binPath, "~"))
-	}
-	return &Manager{HomeDir: homeDir, WorkspaceDir: workspaceDir, BinPath: binPath}
+	return NewManagerWithFlavor(homeDir, workspaceDir, binPath, OpenCodeFlavor())
 }
 
-// dataDir holds the bridge's OpenCode files (custom providers and the generated config).
-func (m *Manager) dataDir() string { return filepath.Join(m.HomeDir, ".antigem_bridge", "opencode") }
+// dataDir holds the bridge's agent files (custom providers and the generated config).
+func (m *Manager) dataDir() string {
+	return filepath.Join(m.HomeDir, ".antigem_bridge", m.flavorOrDefault().BridgeDirName)
+}
 
 func (m *Manager) configPath() string { return filepath.Join(m.dataDir(), "opencode.json") }
 
-// ResolveBinary finds the opencode executable: the flag, $OPENCODE_BIN, PATH, then the installer's usual folders
-// (the official install script puts it in ~/.opencode/bin, which is often not on the bridge's PATH).
+// ResolveBinary finds the executable: the flag, the flavor's env var, PATH, then the installer's usual folders.
 func (m *Manager) ResolveBinary() (string, error) {
+	f := m.flavorOrDefault()
 	candidates := []string{}
 	if m.BinPath != "" {
 		candidates = append(candidates, m.BinPath)
 	}
-	if env := os.Getenv("OPENCODE_BIN"); env != "" {
+	if env := os.Getenv(f.EnvBinVar); env != "" {
 		candidates = append(candidates, env)
 	}
-	if p, err := exec.LookPath("opencode"); err == nil {
+	if p, err := exec.LookPath(f.BinaryName); err == nil {
 		candidates = append(candidates, p)
 	}
 	candidates = append(candidates,
-		filepath.Join(m.HomeDir, ".opencode", "bin", "opencode"),
-		filepath.Join(m.HomeDir, ".local", "bin", "opencode"),
-		filepath.Join(m.HomeDir, ".bun", "bin", "opencode"),
-		filepath.Join(m.HomeDir, ".npm-global", "bin", "opencode"),
-		"/usr/local/bin/opencode",
-		"/usr/bin/opencode",
+		filepath.Join(m.HomeDir, f.InstallDirRel, f.BinaryName),
+		filepath.Join(m.HomeDir, ".local", "bin", f.BinaryName),
+		filepath.Join(m.HomeDir, ".bun", "bin", f.BinaryName),
+		filepath.Join(m.HomeDir, ".npm-global", "bin", f.BinaryName),
+		"/usr/local/bin/"+f.BinaryName,
+		"/usr/bin/"+f.BinaryName,
 	)
 	if runtime.GOOS == "darwin" {
 		// Homebrew on Apple silicon; an editor started from the Dock often has it missing from PATH
-		candidates = append(candidates, "/opt/homebrew/bin/opencode")
+		candidates = append(candidates, "/opt/homebrew/bin/"+f.BinaryName)
 	}
 	for _, c := range candidates {
 		if !strings.Contains(c, "/") {
@@ -127,7 +126,7 @@ func (m *Manager) ResolveBinary() (string, error) {
 			return c, nil
 		}
 	}
-	return "", fmt.Errorf("%w (install it with `curl -fsSL https://opencode.ai/v2/install | bash`, or pass --opencode-bin)", errNotInstalled)
+	return "", fmt.Errorf("%s: %w (install it with `%s`, or pass --%s-bin)", f.BinaryName, errNotInstalled, f.InstallHint, f.ID)
 }
 
 // errNotInstalled: ResolveBinary found no opencode. A start that failed with it is stale once opencode is there.
@@ -232,8 +231,11 @@ func (m *Manager) Version(bin string) string {
 	if err != nil {
 		return ""
 	}
-	v := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(out)), "opencode"))
-	m.verBin, m.verModTime, m.version = bin, fi.ModTime(), strings.TrimSpace(v)
+	f := m.flavorOrDefault()
+	v := strings.TrimSpace(string(out))
+	v = strings.TrimSpace(strings.TrimPrefix(v, f.BinaryName))
+	v = strings.TrimSpace(strings.TrimPrefix(v, "opencode"))
+	m.verBin, m.verModTime, m.version = bin, fi.ModTime(), v
 	return m.version
 }
 
@@ -353,12 +355,13 @@ func (m *Manager) Ensure(ctx context.Context) error {
 }
 
 func (m *Manager) start() error {
+	f := m.flavorOrDefault()
 	bin, err := m.ResolveBinary()
 	if err != nil {
 		return err
 	}
 	if err := m.writeConfig(); err != nil {
-		return fmt.Errorf("writing the OpenCode config: %w", err)
+		return fmt.Errorf("writing the %s config: %w", f.DisplayName, err)
 	}
 	addr, err := freeAddress()
 	if err != nil {
@@ -374,16 +377,51 @@ func (m *Manager) start() error {
 		dir = m.HomeDir
 	}
 	cmd.Dir = dir
-	if err := phoneenv.Apply(cmd, "OPENCODE"); err != nil {
+	if err := phoneenv.Apply(cmd, f.PhoneEnvScope); err != nil {
 		return err
 	}
+	if f.IsolatedXDGRootRel != "" {
+		xdgRoot := filepath.Join(m.HomeDir, f.IsolatedXDGRootRel)
+		for _, sub := range []string{"data", "config", "cache", "state"} {
+			if err := os.MkdirAll(filepath.Join(xdgRoot, sub), 0700); err != nil {
+				return fmt.Errorf("creating isolated %s directory: %w", f.DisplayName, err)
+			}
+		}
+		filtered := make([]string, 0, len(cmd.Env)+8)
+		for _, e := range cmd.Env {
+			if strings.HasPrefix(e, "XDG_DATA_HOME=") ||
+				strings.HasPrefix(e, "XDG_CONFIG_HOME=") ||
+				strings.HasPrefix(e, "XDG_CACHE_HOME=") ||
+				strings.HasPrefix(e, "XDG_STATE_HOME=") {
+				continue
+			}
+			filtered = append(filtered, e)
+		}
+		cmd.Env = append(filtered,
+			"XDG_DATA_HOME="+filepath.Join(xdgRoot, "data"),
+			"XDG_CONFIG_HOME="+filepath.Join(xdgRoot, "config"),
+			"XDG_CACHE_HOME="+filepath.Join(xdgRoot, "cache"),
+			"XDG_STATE_HOME="+filepath.Join(xdgRoot, "state"),
+		)
+	}
 	cmd.Env = append(cmd.Env,
-		// Modern OpenCode prefers OPENCODE_PASSWORD over its legacy name.
+		// Modern OpenCode and LarpCode prefer OPENCODE_PASSWORD over its legacy name.
 		"OPENCODE_PASSWORD="+password,
 		"OPENCODE_SERVER_PASSWORD="+password,
 		"OPENCODE_CONFIG="+m.configPath(),
 		"OPENCODE_DISABLE_AUTOUPDATE=1",
 	)
+	usqueWrap, wrapped := m.ensureUsqueWrapper()
+	if wrapped {
+		filtered := make([]string, 0, len(cmd.Env)+1)
+		for _, e := range cmd.Env {
+			if strings.HasPrefix(e, "LARPCODE_USQUE_BIN=") {
+				continue
+			}
+			filtered = append(filtered, e)
+		}
+		cmd.Env = append(filtered, "LARPCODE_USQUE_BIN="+usqueWrap)
+	}
 	procgroup.Setup(cmd)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -391,7 +429,7 @@ func (m *Manager) start() error {
 	}
 	cmd.Stderr = cmd.Stdout
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("starting opencode: %w", err)
+		return fmt.Errorf("starting %s: %w", f.BinaryName, err)
 	}
 	exited := make(chan struct{})
 	go func() {
@@ -411,7 +449,7 @@ func (m *Manager) start() error {
 	m.pendingForms = nil
 	m.recentExits = [64]string{}
 	m.commands.Disconnect(true)
-	m.cmd, m.exited, m.address, m.password, m.startedAt = cmd, exited, addr.String(), password, time.Now()
+	m.cmd, m.exited, m.address, m.password, m.usqueWrapped, m.startedAt = cmd, exited, addr.String(), password, wrapped, time.Now()
 	m.mu.Unlock()
 
 	deadline := time.Now().Add(startTimeout)
@@ -419,7 +457,7 @@ func (m *Manager) start() error {
 	for time.Now().Before(deadline) {
 		select {
 		case <-exited:
-			return fmt.Errorf("opencode exited while starting: %s", strings.Join(m.recentLogs(6), " | "))
+			return fmt.Errorf("%s exited while starting: %s", f.BinaryName, strings.Join(m.recentLogs(6), " | "))
 		default:
 		}
 		req, _ := http.NewRequest(http.MethodGet, "http://"+addr.String()+"/api/info", nil)
@@ -432,7 +470,7 @@ func (m *Manager) start() error {
 				// A build ignoring the password must not stay up on a shared device.
 				if !requiresAuthentication(context.Background(), "http://"+addr.String()) {
 					m.Stop()
-					return errors.New("could not confirm that OpenCode requires authentication")
+					return fmt.Errorf("could not confirm that %s requires authentication", f.DisplayName)
 				}
 				// what its sessions wait for and how their runs end, for the app's notifications (attention.go)
 				go m.watchEvents(addr.String(), password, exited)
@@ -442,7 +480,7 @@ func (m *Manager) start() error {
 		time.Sleep(300 * time.Millisecond)
 	}
 	m.Stop()
-	return errors.New("opencode did not start in time")
+	return fmt.Errorf("%s did not start in time", f.BinaryName)
 }
 
 // Stop ends the server and everything it started (shells, MCP servers).
@@ -523,12 +561,15 @@ func (m *Manager) Call(ctx context.Context, method, path string, body interface{
 //	POST /api/opencode/custom-providers/fetch-models   {"kind","base_url","api_key"|"id"} → an endpoint's models and what each can do
 //	*    /api/opencode/x/{path}           relayed to OpenCode's /api/{path} (SSE included: /x/event)
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/opencode")
+	f := m.flavorOrDefault()
+	path := strings.TrimPrefix(r.URL.Path, f.APIPrefix)
 	switch {
 	case path == "/commands" && r.Method == http.MethodGet:
 		m.commands.ServeHTTP(w, r)
 	case path == "/x" || strings.HasPrefix(path, "/x/"):
-		m.proxy(w, r, strings.TrimPrefix(path, "/x"))
+		m.proxyTo(w, r, "/api", strings.TrimPrefix(path, "/x"), true)
+	case f.LarpCodeRoutes && (path == "/larpcode" || strings.HasPrefix(path, "/larpcode/")):
+		m.handleLarpCodeProxy(w, r, strings.TrimPrefix(path, "/larpcode"))
 	case path == "/status" && r.Method == http.MethodGet:
 		m.handleStatus(w, r)
 	case path == "/web" && r.Method == http.MethodPost:
@@ -561,7 +602,7 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/custom-providers" || strings.HasPrefix(path, "/custom-providers/"):
 		m.handleCustomProviders(w, r, strings.Trim(strings.TrimPrefix(path, "/custom-providers"), "/"))
 	default:
-		writeJSON(w, http.StatusNotFound, map[string]interface{}{"success": false, "error": "unknown opencode endpoint"})
+		writeJSON(w, http.StatusNotFound, map[string]interface{}{"success": false, "error": "unknown " + f.ID + " endpoint"})
 	}
 }
 
@@ -607,22 +648,22 @@ func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// proxy relays one request to the OpenCode server, adding its password. Streams (the event stream) are flushed as
-// they come.
-func (m *Manager) proxy(w http.ResponseWriter, r *http.Request, rest string) {
+// proxyTo relays one request to the upstream server under [upstreamPrefix], adding its password.
+func (m *Manager) proxyTo(w http.ResponseWriter, r *http.Request, upstreamPrefix, rest string, allowPreview bool) {
+	f := m.flavorOrDefault()
 	if err := m.Ensure(r.Context()); err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"success": false, "error": err.Error(), "opencode_unavailable": true})
 		return
 	}
 	base, password := m.target()
 	// the app's chat screen asks for previews of big tool outputs in a message list (messages_preview.go): the
-	// parameter is the bridge's, OpenCode never sees it
-	previews := r.Method == http.MethodGet && messageListPath.MatchString(rest) && r.URL.Query().Get("antigem_preview") == "1"
+	// parameter is the bridge's, upstream never sees it
+	previews := allowPreview && r.Method == http.MethodGet && messageListPath.MatchString(rest) && r.URL.Query().Get("antigem_preview") == "1"
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL.Scheme = base.Scheme
 			pr.Out.URL.Host = base.Host
-			pr.Out.URL.Path = "/api" + rest
+			pr.Out.URL.Path = upstreamPrefix + rest
 			pr.Out.URL.RawPath = ""
 			pr.Out.Host = base.Host
 			if previews {
@@ -632,7 +673,7 @@ func (m *Manager) proxy(w http.ResponseWriter, r *http.Request, rest string) {
 				// a plain answer, so it can be cut
 				pr.Out.Header.Del("Accept-Encoding")
 			}
-			// none of the bridge's own headers (its secret token header included) reach OpenCode
+			// none of the bridge's own headers (its secret token header included) reach upstream
 			for name := range pr.Out.Header {
 				ln := strings.ToLower(name)
 				if strings.HasPrefix(ln, "x-ag") || ln == "authorization" || ln == "cookie" || ln == "origin" || ln == "referer" {
@@ -652,7 +693,7 @@ func (m *Manager) proxy(w http.ResponseWriter, r *http.Request, rest string) {
 			if errors.Is(err, context.Canceled) {
 				return
 			}
-			writeJSON(w, http.StatusBadGateway, map[string]interface{}{"success": false, "error": "OpenCode did not answer: " + err.Error(), "opencode_unavailable": true})
+			writeJSON(w, http.StatusBadGateway, map[string]interface{}{"success": false, "error": f.DisplayName + " did not answer: " + err.Error(), "opencode_unavailable": true})
 		},
 	}
 	rp.ServeHTTP(w, r)

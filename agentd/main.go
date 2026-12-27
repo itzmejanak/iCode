@@ -40,6 +40,7 @@ type options struct {
 	home        string
 	claudeBin   string
 	openCodeBin string
+	larpCodeBin string
 	codexBin    string
 	dshBin      string
 	agyBin      string
@@ -122,6 +123,7 @@ func parseFlags() options {
 	flag.StringVar(&opts.home, "home", defaultHome, "home directory for agent config and sessions")
 	flag.StringVar(&opts.claudeBin, "claude-bin", "", "custom path to claude CLI")
 	flag.StringVar(&opts.openCodeBin, "opencode-bin", "", "custom path to opencode CLI")
+	flag.StringVar(&opts.larpCodeBin, "larpcode-bin", "", "custom path to larpcode CLI")
 	flag.StringVar(&opts.codexBin, "codex-bin", "", "custom path to codex CLI")
 	flag.StringVar(&opts.dshBin, "dsh-bin", "", "custom path to dsh CLI")
 	flag.StringVar(&opts.agyBin, "agy-bin", "", "custom path to agy CLI")
@@ -167,6 +169,7 @@ func newDaemon(opts options, token string) *daemon {
 
 	claudeMgr := claude.NewManager(homeDir, workspaceDir, opts.claudeBin)
 	openCodeMgr := opencode.NewManager(homeDir, workspaceDir, opts.openCodeBin)
+	larpCodeMgr := opencode.NewManagerWithFlavor(homeDir, workspaceDir, opts.larpCodeBin, opencode.LarpCodeFlavor())
 	codexMgr := codex.NewManager(homeDir, workspaceDir, opts.codexBin)
 	dshMgr := dsh.NewManager(homeDir, workspaceDir, opts.dshBin)
 	agyMgr := agy.NewManager(homeDir, workspaceDir, opts.agyBin)
@@ -202,6 +205,7 @@ func newDaemon(opts options, token string) *daemon {
 	agents := []registeredAgent{
 		{name: attention.Claude, apiPrefix: "/api/claude/", manager: claudeMgr},
 		{name: attention.OpenCode, apiPrefix: "/api/opencode/", manager: openCodeMgr},
+		{name: attention.LarpCode, apiPrefix: "/api/larpcode/", manager: larpCodeMgr},
 		{name: attention.Codex, apiPrefix: "/api/codex/", manager: codexMgr},
 		{name: attention.DSH, apiPrefix: "/api/dsh/", manager: dshMgr},
 		{name: attention.Agy, apiPrefix: "/api/agy/", manager: agyMgr},
