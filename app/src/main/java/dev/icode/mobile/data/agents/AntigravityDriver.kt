@@ -6,7 +6,7 @@ import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AgentSlashKind
 import dev.icode.mobile.domain.CodingAgentKind
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
@@ -20,7 +20,7 @@ import kotlinx.serialization.json.*
  */
 internal class AntigravityDriver(private val client: AgentdClient) : AgentSessionDriver {
     override val kind: CodingAgentKind = CodingAgentKind.Antigravity
-    private val discoveredCommands = AtomicReference<List<AgentSlashCommand>>(emptyList())
+    private val discoveredByCwd = ConcurrentHashMap<String, List<AgentSlashCommand>>()
 
     override suspend fun listModels(endpoint: AgentdEndpoint, cwd: String): List<AgentModelOption> {
         val res = rpc(endpoint, "session/new", buildJsonObject { put("cwd", cwd); put("mcpServers", buildJsonArray {}) })
@@ -37,12 +37,20 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
         AgentModeOption("plan", "Plan", "Read-only planning before changing files"),
     )
 
-    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> {
-        val builtins = listOf(
-            AgentSlashCommand("plan", "Plan before changing anything", argumentHint = "[task]", kind = AgentSlashKind.Command),
-            AgentSlashCommand("stop", "Stop the running turn", kind = AgentSlashKind.Command),
-        )
-        return (builtins + discoveredCommands.get()).distinctBy { it.name.lowercase() }
+    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String, forceRefresh: Boolean): List<AgentSlashCommand> {
+        val params = buildList {
+            if (cwd.isNotBlank()) add("cwd=${AgentdJson.encodeQuery(cwd)}")
+            if (forceRefresh) add("refresh=1")
+        }
+        val query = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        val res = runCatching { client.getJson(endpoint, "/api/agy/commands$query", timeoutMs = COMMANDS_TIMEOUT_MS) }.getOrNull()
+        val parsed = if (res?.bool("success") == true) parseAvailableCommands(res.arr("commands")) else emptyList()
+        if (parsed.isNotEmpty()) {
+            val merged = (parsed + STOP_COMMAND).distinctBy { it.name.lowercase() }
+            discoveredByCwd[cwd] = merged
+            return merged
+        }
+        return discoveredByCwd[cwd]?.takeIf { it.isNotEmpty() } ?: DECLARED_FALLBACK_COMMANDS
     }
 
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String {
@@ -97,7 +105,7 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                             if (targetSession != null && targetSession != sessionId) return@collectSequencedWebSocket
 
                             when (method) {
-                                "session/update" -> handleUpdate(params.obj("update"), acc, listener)
+                                "session/update" -> handleUpdate(params.obj("update"), request.cwd, acc, listener)
                                 "session/request_permission" -> {
                                     val key = reqKey ?: return@collectSequencedWebSocket
                                     if (AgentExecutionPolicy.agyAutoApprove(request.mode, request.permission, slash?.name)) {
@@ -158,7 +166,7 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
         }
     }
 
-    private fun handleUpdate(update: JsonObject?, acc: AgentTurnAccumulator, listener: AgentTurnListener) {
+    private fun handleUpdate(update: JsonObject?, cwd: String, acc: AgentTurnAccumulator, listener: AgentTurnListener) {
         if (update == null) return
         when (update.str("sessionUpdate")) {
             "agent_thought_chunk" -> acc.appendReasoning(extractChunkText(update))
@@ -182,12 +190,12 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
             }
             "usage_update", "turn_usage" -> extractUsage(update)?.let { if (it > 0L) listener.onUsage(it) }
             "available_commands_update" -> {
-                val cmds = update.arr("availableCommands")?.mapNotNull { el ->
-                    val obj = el.asObj() ?: return@mapNotNull null
-                    val name = obj.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    AgentSlashCommand(name, obj.str("description").orEmpty(), obj.obj("input")?.str("hint").orEmpty(), AgentSlashKind.Command)
-                }.orEmpty()
-                if (cmds.isNotEmpty()) discoveredCommands.set(cmds)
+                val cmds = parseAvailableCommands(update.arr("availableCommands"))
+                if (cmds.isNotEmpty()) {
+                    val merged = (cmds + STOP_COMMAND).distinctBy { it.name.lowercase() }
+                    discoveredByCwd[cwd] = merged
+                    listener.onSlashCommandsUpdated(merged)
+                }
             }
         }
     }
@@ -205,8 +213,7 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
     private fun buildPromptParams(sessionId: String, request: TurnRequest): JsonObject = buildJsonObject {
         put("sessionId", sessionId)
         put("prompt", buildJsonArray {
-            val text = if (request.slashCommand?.kind == AgentSlashKind.Command && request.slashCommand.name.equals("plan", true)) request.slashArgs.ifBlank { request.prompt } else request.prompt
-            if (text.isNotBlank()) add(buildJsonObject { put("type", "text"); put("text", text) })
+            if (request.prompt.isNotBlank()) add(buildJsonObject { put("type", "text"); put("text", request.prompt) })
             request.attachments.forEach { file ->
                 AgentAttachmentEncoder.readBase64Image(file)?.let { add(buildJsonObject { put("type", "image"); put("data", it); put("mimeType", file.mimeType) }) }
             }
@@ -232,8 +239,22 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
 
     companion object {
         private const val WS_CONNECT_TIMEOUT_MS = 4_000L
+        private const val COMMANDS_TIMEOUT_MS = 30_000L
         private const val TURN_TIMEOUT_MS = 600_000L
+        private val PLAN_COMMAND = AgentSlashCommand("plan", "Plan before changing anything", argumentHint = "[task]", kind = AgentSlashKind.Command)
+        private val STOP_COMMAND = AgentSlashCommand("stop", "Stop the running turn", kind = AgentSlashKind.Command)
+        private val DECLARED_FALLBACK_COMMANDS = listOf(PLAN_COMMAND, STOP_COMMAND)
         private val TIER_ORDER = listOf("none", "low", "medium", "high", "xhigh", "max")
+
+        internal fun parseAvailableCommands(arr: JsonArray?): List<AgentSlashCommand> =
+            arr.orEmpty().mapNotNull { el ->
+                val obj = el.asObj() ?: return@mapNotNull null
+                val name = obj.str("name")?.trim()?.removePrefix("/")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val isSkill = obj.str("kind").equals("skill", true) || obj.str("type").equals("skill", true) ||
+                    obj.obj("_meta")?.str("kind").equals("skill", true)
+                val hint = obj.obj("input")?.str("hint") ?: obj.str("argumentHint").orEmpty()
+                AgentSlashCommand(name, obj.str("description").orEmpty(), hint, if (isSkill) AgentSlashKind.Skill else AgentSlashKind.Command)
+            }.distinctBy { it.name.lowercase() }
 
         internal fun parseModels(result: JsonObject): List<AgentModelOption> {
             val available = result.obj("models")?.arr("availableModels")?.mapNotNull { it.asObj() }.orEmpty()

@@ -130,7 +130,7 @@ internal fun ComposerReasoningPill(state: AssistantState, agents: CodingAgentsSt
     val bg by animateColorAsState(if (isAuto) IcodeColors.SurfaceElevated else IcodeColors.Accent.copy(alpha = REASONING_TINT_ALPHA), label = "reasoningBg")
     val ink by animateColorAsState(if (isAuto) IcodeColors.TextSecondary else IcodeColors.Accent, label = "reasoningInk")
     Box(
-        Modifier.clip(IcodeShapes.Pill)
+        Modifier.clip(IcodeShapes.Small)
             .background(bg)
             .clickable(role = Role.Button, onClick = onCycle)
             .semantics(mergeDescendants = true) { contentDescription = "Reasoning: $label, tap to cycle" }

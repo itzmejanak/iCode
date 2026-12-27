@@ -30,7 +30,9 @@ object SlashCommandRules {
         add(AgentSlashCommand("model", "Switch model or coding agent", kind = AgentSlashKind.App))
         add(AgentSlashCommand("new", "Start a new chat", kind = AgentSlashKind.App))
         add(AgentSlashCommand("chats", "Open chat history", kind = AgentSlashKind.App))
-        add(AgentSlashCommand("compact", "Compact this conversation", kind = AgentSlashKind.App))
+        if (!externalAgent) {
+            add(AgentSlashCommand("compact", "Compact this conversation", kind = AgentSlashKind.App))
+        }
         if (hasWorkspace && externalAgent) {
             add(AgentSlashCommand("rewind", "Restore a workspace checkpoint", kind = AgentSlashKind.App))
         }
@@ -40,8 +42,8 @@ object SlashCommandRules {
     }
 
     /**
-     * Merges live agent commands/skills first, then appends local app commands deduplicated by
-     * lowercase name so native agent commands (such as `/compact`) win over fallbacks.
+     * Merges live agent commands/skills first (native commands win over same-named skills), then
+     * appends local app commands deduplicated by lowercase name so agent commands win over fallbacks.
      */
     fun catalog(
         agentCommands: List<AgentSlashCommand>,
@@ -49,8 +51,15 @@ object SlashCommandRules {
         externalAgent: Boolean,
     ): List<AgentSlashCommand> {
         val seen = HashSet<String>()
+        val normalized = agentCommands.mapNotNull { cmd ->
+            val clean = cmd.name.trim().removePrefix("/")
+            if (clean.isEmpty()) null else cmd.copy(name = clean)
+        }
         return buildList {
-            agentCommands.forEach { cmd ->
+            normalized.filter { it.kind == AgentSlashKind.Command }.forEach { cmd ->
+                if (seen.add(cmd.name.lowercase())) add(cmd)
+            }
+            normalized.filter { it.kind != AgentSlashKind.Command }.forEach { cmd ->
                 if (seen.add(cmd.name.lowercase())) add(cmd)
             }
             appCommands(hasWorkspace, externalAgent).forEach { cmd ->
@@ -94,10 +103,10 @@ object SlashCommandRules {
         val match = INVOCATION_RE.matchEntire(trimmed) ?: return SlashInvocation.None
         val name = match.groupValues[1].lowercase()
         val args = match.groupValues[2].trim()
-        val cmd = catalog.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return SlashInvocation.None
+        val cmd = catalog.firstOrNull { it.name.trim().removePrefix("/").equals(name, ignoreCase = true) } ?: return SlashInvocation.None
         return when (cmd.kind) {
             AgentSlashKind.App -> if (args.isEmpty()) SlashInvocation.App(name) else SlashInvocation.None
-            AgentSlashKind.Command, AgentSlashKind.Skill -> SlashInvocation.Agent(cmd, args)
+            AgentSlashKind.Command, AgentSlashKind.Skill -> SlashInvocation.Agent(cmd.copy(name = cmd.name.trim().removePrefix("/")), args)
         }
     }
 }

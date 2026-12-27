@@ -708,6 +708,44 @@ export function apply(ctx, config) {
       ...(spec ? { spec } : {}), ...(requestId ? { requestId } : {}) }),
     "plugins.remove": ({ name }) => pm().removeBundle(name),
     "plugins.versions": ({ name }) => pm().listVersions(name),
+    commands: async ({ cwd, sessionId }) => {
+      const agent = (sessionId && ctx.agents.get(sessionId)) || ctx.agents.list()[0];
+      const cmdSvc = service("commands");
+      let cmds = [];
+      if (cmdSvc && typeof cmdSvc.list === "function") {
+        try {
+          cmds = (cmdSvc.list(agent) || []).map((d) => ({
+            name: d.name,
+            description: d.description || "",
+            argumentHint: (d.input && d.input.hint) || "",
+            definitionId: d.definitionId || "",
+          }));
+        } catch {}
+      }
+      const skillSvc = service("skills");
+      let skills = [];
+      if (skillSvc && typeof skillSvc.list === "function") {
+        try {
+          const list = await skillSvc.list({ cwd: cwd || process.cwd(), scope: agent });
+          skills = (list || [])
+            .filter((s) => !s.invocation || s.invocation.userInvocable !== false)
+            .map((s) => ({
+              name: s.name,
+              description: s.description || "",
+            }));
+        } catch {}
+      }
+      return { commands: cmds, skills };
+    },
+    executeCommand: async ({ sessionId, line }) => {
+      const cmdSvc = service("commands");
+      if (!cmdSvc || typeof cmdSvc.execute !== "function") throw new Error("dsh has no commands service");
+      const agent = agentOf(sessionId);
+      const ac = new AbortController();
+      const exec = await cmdSvc.execute(agent, line, [], ac.signal);
+      if (!exec) throw new Error("command not available: " + line);
+      return exec;
+    },
     models: async () => {
       const llm = service("llm");
       if (!llm) return [];

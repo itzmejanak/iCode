@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentsState
 import java.util.concurrent.ConcurrentHashMap
@@ -18,12 +19,53 @@ internal class AgentCatalogLoader(
     private val update: ((CodingAgentsState) -> CodingAgentsState) -> Unit,
 ) {
     private val lastLoadedCwd = ConcurrentHashMap<CodingAgentKind, String>()
+    private val slashCache = ConcurrentHashMap<Pair<CodingAgentKind, String>, List<AgentSlashCommand>>()
 
-    fun needsWorkspaceReload(kind: CodingAgentKind, cwd: String): Boolean {
+    fun needsWorkspaceReload(kind: CodingAgentKind, cwd: String, workspaceKey: String = cwd): Boolean {
         val state = currentState()
         return lastLoadedCwd[kind] != cwd ||
             state.models[kind].isNullOrEmpty() ||
-            state.modes[kind].isNullOrEmpty()
+            state.modes[kind].isNullOrEmpty() ||
+            state.slashCommandsWorkspace[kind] != workspaceKey
+    }
+
+    /** Applies cached commands for [cwd] immediately, or clears stale previous-workspace commands while reloading. */
+    fun onWorkspaceChanged(kind: CodingAgentKind, cwd: String, workspaceKey: String) {
+        val cached = slashCache[kind to cwd]
+        if (cached != null) {
+            update {
+                it.copy(
+                    slashCommands = it.slashCommands + (kind to cached),
+                    slashCommandsWorkspace = it.slashCommandsWorkspace + (kind to workspaceKey),
+                )
+            }
+        } else if (currentState().slashCommandsWorkspace[kind] != workspaceKey) {
+            update {
+                it.copy(
+                    slashCommands = it.slashCommands - kind,
+                    slashCommandsWorkspace = it.slashCommandsWorkspace - kind,
+                )
+            }
+        }
+    }
+
+    /** Updates the per-(agent, cwd) cache and pushes live commands straight to state when [workspaceKey] is active. */
+    fun updateSlashCommands(
+        kind: CodingAgentKind,
+        cwd: String,
+        workspaceKey: String,
+        commands: List<AgentSlashCommand>,
+        activeWorkspaceKey: () -> String,
+    ) {
+        slashCache[kind to cwd] = commands
+        if (workspaceKey == activeWorkspaceKey()) {
+            update {
+                it.copy(
+                    slashCommands = it.slashCommands + (kind to commands),
+                    slashCommandsWorkspace = it.slashCommandsWorkspace + (kind to workspaceKey),
+                )
+            }
+        }
     }
 
     /** Saves the chosen model and clears any stored reasoning effort that the new model does not support. */
@@ -68,11 +110,12 @@ internal class AgentCatalogLoader(
         ensureReady: suspend () -> AgentdEndpoint,
         refreshStatus: suspend (AgentdEndpoint, CodingAgentKind) -> Unit,
         onAfterLoad: (suspend (AgentdEndpoint, CodingAgentKind) -> Unit)? = null,
+        workspaceKey: String = cwd,
     ) {
         runCatching {
             val ep = ensureReady()
             if (!currentState().statusOf(kind).installed) refreshStatus(ep, kind)
-            if (currentState().statusOf(kind).installed) load(ep, kind, cwd, force, onAfterLoad)
+            if (currentState().statusOf(kind).installed) load(ep, kind, cwd, force, onAfterLoad, workspaceKey)
         }.onFailure { if (it is CancellationException) throw it }
     }
 
@@ -82,26 +125,28 @@ internal class AgentCatalogLoader(
         cwd: String,
         force: Boolean = false,
         onAfterLoad: (suspend (AgentdEndpoint, CodingAgentKind) -> Unit)? = null,
+        workspaceKey: String = cwd,
     ) {
         val driver = drivers[kind] ?: return
         val snapshot = currentState()
-        if (!force && lastLoadedCwd[kind] == cwd && !snapshot.models[kind].isNullOrEmpty() && !snapshot.modes[kind].isNullOrEmpty()) return
+        if (!force && lastLoadedCwd[kind] == cwd && snapshot.slashCommandsWorkspace[kind] == workspaceKey && !snapshot.models[kind].isNullOrEmpty() && !snapshot.modes[kind].isNullOrEmpty()) return
         update { it.copy(loadingCatalog = it.loadingCatalog + kind) }
         try {
             val (models, modes, commands) = coroutineScope {
                 if (kind.hasSharedDaemon && !snapshot.statusOf(kind).running) {
                     val warmedModels = runCatching { driver.listModels(endpoint, cwd) }.getOrNull()
                     val modesJob = async { runCatching { driver.listModes(endpoint, cwd) }.getOrNull() }
-                    val cmdsJob = async { runCatching { driver.listSlashCommands(endpoint, cwd) }.getOrNull() }
+                    val cmdsJob = async { runCatching { driver.listSlashCommands(endpoint, cwd, forceRefresh = force) }.getOrNull() }
                     Triple(warmedModels, modesJob.await(), cmdsJob.await())
                 } else {
                     val modelsJob = async { runCatching { driver.listModels(endpoint, cwd) }.getOrNull() }
                     val modesJob = async { runCatching { driver.listModes(endpoint, cwd) }.getOrNull() }
-                    val cmdsJob = async { runCatching { driver.listSlashCommands(endpoint, cwd) }.getOrNull() }
+                    val cmdsJob = async { runCatching { driver.listSlashCommands(endpoint, cwd, forceRefresh = force) }.getOrNull() }
                     Triple(modelsJob.await(), modesJob.await(), cmdsJob.await())
                 }
             }
             if (!models.isNullOrEmpty() && !modes.isNullOrEmpty()) lastLoadedCwd[kind] = cwd
+            if (commands != null) slashCache[kind to cwd] = commands
             val prev = currentState()
             val chosenModelId = models?.let { list ->
                 val cur = prev.selectedModel[kind]
@@ -124,6 +169,7 @@ internal class AgentCatalogLoader(
                     models = if (!models.isNullOrEmpty() || state.models[kind] == null) models?.let { state.models + (kind to it) } ?: state.models else state.models,
                     modes = if (!modes.isNullOrEmpty() || state.modes[kind] == null) modes?.let { state.modes + (kind to it) } ?: state.modes else state.modes,
                     slashCommands = if (commands != null) state.slashCommands + (kind to commands) else state.slashCommands,
+                    slashCommandsWorkspace = if (commands != null) state.slashCommandsWorkspace + (kind to workspaceKey) else state.slashCommandsWorkspace,
                     selectedModel = if (!chosenModelId.isNullOrBlank()) state.selectedModel + (kind to chosenModelId) else state.selectedModel,
                     selectedMode = if (!chosenModeId.isNullOrBlank()) state.selectedMode + (kind to chosenModeId) else state.selectedMode,
                     selectedEffort = if (clearEffort) state.selectedEffort + (kind to "") else state.selectedEffort,

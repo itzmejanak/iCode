@@ -2,9 +2,11 @@ package dev.icode.mobile.data.agents
 
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.domain.AgentPolicy
+import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AssistantAttachment
 import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantPermission
+import dev.icode.mobile.domain.SlashInvocation
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -90,23 +92,56 @@ internal object AgentExecutionPolicy {
         isNewSession: Boolean,
         policy: AgentPolicy,
         superpowerTools: List<AssistantTool> = emptyList(),
-    ): String = buildString {
-        if (isNewSession && policy.customInstructions.isNotBlank()) {
-            appendLine("<icode_rules>").appendLine(policy.customInstructions.trim()).appendLine("</icode_rules>").appendLine()
+        slash: SlashInvocation.Agent? = null,
+    ): String {
+        val textFiles = attachments.filter { it.kind == AssistantAttachmentKind.Text && it.text.isNotEmpty() }
+        if (slash != null) {
+            return buildString {
+                append('/').append(slash.command.name)
+                if (slash.args.isNotBlank()) append(' ').append(slash.args)
+                if (textFiles.isNotEmpty()) {
+                    appendLine().appendLine()
+                    textFiles.forEach { file ->
+                        appendLine("<attached_file path=\"${file.name}\">").appendLine(file.text).appendLine("</attached_file>")
+                    }
+                }
+            }.trimEnd()
         }
-        if (isNewSession && superpowerTools.isNotEmpty()) {
-            val names = superpowerTools.map { it.name }
-            appendLine("<icode_capabilities>")
-            appendLine("You have live access to iCode's `icode` MCP server tools: ${names.joinToString(", ")}.")
-            appendLine("Use these tools directly when the user asks to inspect/operate the phone, terminals, processes, IDE/LSP, run commands, settings, connected MCP servers, or ask structured questions (`ask_user`).")
-            if ("phone_hand_over" in names) {
-                appendLine("Call `phone_hand_over` before passwords, payments, CAPTCHAs, or system permission prompts.")
+        return buildString {
+            if (isNewSession && policy.customInstructions.isNotBlank()) {
+                appendLine("<icode_rules>").appendLine(policy.customInstructions.trim()).appendLine("</icode_rules>").appendLine()
             }
-            appendLine("</icode_capabilities>").appendLine()
+            if (isNewSession && superpowerTools.isNotEmpty()) {
+                val names = superpowerTools.map { it.name }
+                appendLine("<icode_capabilities>")
+                appendLine("You have live access to iCode's `icode` MCP server tools: ${names.joinToString(", ")}.")
+                appendLine("Use these tools directly when the user asks to inspect/operate the phone, terminals, processes, IDE/LSP, run commands, settings, connected MCP servers, or ask structured questions (`ask_user`).")
+                if ("phone_hand_over" in names) {
+                    appendLine("Call `phone_hand_over` before passwords, payments, CAPTCHAs, or system permission prompts.")
+                }
+                appendLine("</icode_capabilities>").appendLine()
+            }
+            textFiles.forEach { file ->
+                appendLine("<attached_file path=\"${file.name}\">").appendLine(file.text).appendLine("</attached_file>").appendLine()
+            }
+            append(input.ifBlank { "See the attached file." })
         }
-        attachments.filter { it.kind == AssistantAttachmentKind.Text && it.text.isNotEmpty() }.forEach { file ->
-            appendLine("<attached_file path=\"${file.name}\">").appendLine(file.text).appendLine("</attached_file>").appendLine()
-        }
-        append(input.ifBlank { "See the attached file." })
+    }
+
+    /** Formats clean task text for structured skill APIs (without duplicating `/skill` or adding preambles). */
+    fun skillPromptText(
+        slash: AgentSlashCommand,
+        args: String,
+        attachments: List<AssistantAttachment> = emptyList(),
+    ): String {
+        val textFiles = attachments.filter { it.kind == AssistantAttachmentKind.Text && it.text.isNotEmpty() }
+        val base = args.ifBlank { "Use the ${slash.name} skill." }
+        if (textFiles.isEmpty()) return base
+        return buildString {
+            appendLine(base).appendLine()
+            textFiles.forEach { file ->
+                appendLine("<attached_file path=\"${file.name}\">").appendLine(file.text).appendLine("</attached_file>")
+            }
+        }.trimEnd()
     }
 }

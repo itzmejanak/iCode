@@ -55,10 +55,7 @@ internal class CodingAgentsCoordinator(
         OpenCodeDriver(client), CodexDriver(client), ClaudeDriver(client), DshDriver(client), AntigravityDriver(client),
     ).associateBy { it.kind }
     private val pollJobs = ConcurrentHashMap<CodingAgentKind, Job>()
-    private val runner = AgentTurnRunner(
-        host, stateHolder, scope, chats, page, paths, management, ledger, mcpBridge,
-        attachments, toolsForTurn, handOver, policy, drivers, attention, ::update, assistantTools, questions,
-    )
+    private val runner: AgentTurnRunner
     private val catalog = AgentCatalogLoader(drivers, ledger, { stateHolder.current.codingAgents }, ::update)
     private val authCoord = AgentAuthCoordinator(
         auth, catalog, scope, ::ensureReady, { (host.state.value as? AgentdState.Running)?.endpoint },
@@ -67,6 +64,11 @@ internal class CodingAgentsCoordinator(
     )
 
     init {
+        runner = AgentTurnRunner(
+            host, stateHolder, scope, chats, page, paths, management, ledger, mcpBridge,
+            attachments, toolsForTurn, handOver, policy, drivers, attention, ::update, assistantTools, questions,
+            onSlashCommandsUpdated = { k, c, wsKey, cmds -> catalog.updateSlashCommands(k, c, wsKey, cmds) { page.current.workspace.orEmpty() } },
+        )
         val s = ledger.snapshot()
         val initialStatuses = CodingAgentKind.entries.associateWith { CodingAgentStatus(it, mcpEnabled = !ledger.isMcpDisabled(it)) }
         update { it.copy(activeAgent = s.activeAgent, selectedModel = s.selectedModel, selectedMode = s.selectedMode, selectedEffort = s.selectedEffort, queued = s.queued, statuses = initialStatuses) }
@@ -80,8 +82,10 @@ internal class CodingAgentsCoordinator(
     fun onWorkspaceOpened(workspace: String?) {
         val kind = stateHolder.current.codingAgents.activeAgent ?: return
         val cwd = guestDirOf(workspace)
-        if (catalog.needsWorkspaceReload(kind, cwd)) {
-            scope.launch { catalog.ensureLoaded(kind, cwd, false, ::ensureReady, ::refreshOne) }
+        val wsKey = workspace.orEmpty()
+        catalog.onWorkspaceChanged(kind, cwd, wsKey)
+        if (catalog.needsWorkspaceReload(kind, cwd, wsKey)) {
+            scope.launch { catalog.ensureLoaded(kind, cwd, false, ::ensureReady, ::refreshOne, workspaceKey = wsKey) }
         }
     }
 
@@ -124,15 +128,19 @@ internal class CodingAgentsCoordinator(
             is CodingAgentIntent.ChooseAgent -> {
                 ledger.setActiveAgent(intent.kind)
                 update { it.copy(activeAgent = intent.kind) }
-                intent.kind?.let { catalog.ensureLoaded(it, cwdNow(), false, ::ensureReady, ::refreshOne, ::maybeProbeStatus) }
+                intent.kind?.let {
+                    catalog.onWorkspaceChanged(it, cwdNow(), wsKeyNow())
+                    catalog.ensureLoaded(it, cwdNow(), false, ::ensureReady, ::refreshOne, ::maybeProbeStatus, wsKeyNow())
+                }
             }
             is CodingAgentIntent.ChooseAgentAndModel -> {
                 catalog.chooseAgentAndModel(intent.kind, intent.modelId)
-                catalog.ensureLoaded(intent.kind, cwdNow(), false, ::ensureReady, ::refreshOne, ::maybeProbeStatus)
+                catalog.onWorkspaceChanged(intent.kind, cwdNow(), wsKeyNow())
+                catalog.ensureLoaded(intent.kind, cwdNow(), false, ::ensureReady, ::refreshOne, ::maybeProbeStatus, wsKeyNow())
             }
             is CodingAgentIntent.RefreshAgentStatus -> refreshOne(ensureReady(), intent.kind, intent.probeAccount)
             is CodingAgentIntent.RefreshAgentCatalog ->
-                catalog.ensureLoaded(intent.kind, cwdNow(), intent.force, ::ensureReady, ::refreshOne, ::maybeProbeStatus)
+                catalog.ensureLoaded(intent.kind, cwdNow(), intent.force, ::ensureReady, ::refreshOne, ::maybeProbeStatus, wsKeyNow())
             is CodingAgentIntent.ChooseAgentModel -> catalog.chooseModel(intent.kind, intent.modelId)
             is CodingAgentIntent.ChooseAgentMode -> { ledger.setMode(intent.kind, intent.mode); update { it.copy(selectedMode = it.selectedMode + (intent.kind to intent.mode)) } }
             is CodingAgentIntent.ChooseAgentEffort -> { ledger.setEffort(intent.kind, intent.effort); update { it.copy(selectedEffort = it.selectedEffort + (intent.kind to intent.effort)) } }
@@ -231,7 +239,8 @@ internal class CodingAgentsCoordinator(
         attention.sync(ep)
         val active = stateHolder.current.codingAgents.activeAgent
         if (active != null && statuses[active]?.installed == true) {
-            scope.launch { runCatching { catalog.load(ep, active, guestDirOf(page.current.workspace), false) }.onFailure { if (it is CancellationException) throw it } }
+            val wsKey = wsKeyNow()
+            scope.launch { runCatching { catalog.load(ep, active, guestDirOf(page.current.workspace), false, workspaceKey = wsKey) }.onFailure { if (it is CancellationException) throw it } }
         }
     }
 
@@ -270,6 +279,7 @@ internal class CodingAgentsCoordinator(
 
     private suspend fun ensureReady(): AgentdEndpoint = host.ensureRunning().also { update { s -> s.copy(hostRunning = true, hostError = null) } }
     private fun cwdNow(): String = guestDirOf(page.current.workspace)
+    private fun wsKeyNow(): String = page.current.workspace.orEmpty()
     private fun guestDirOf(workspace: String?): String = workspace?.let { paths.guestOf(it) } ?: RuntimeLayout.GUEST_HOME
     private fun update(change: (CodingAgentsState) -> CodingAgentsState) = stateHolder.update { it.copy(codingAgents = change(it.codingAgents)) }
 

@@ -216,6 +216,7 @@ data class CodingAgentsState(
     val selectedMode: Map<CodingAgentKind, String> = emptyMap(),
     val selectedEffort: Map<CodingAgentKind, String> = emptyMap(),
     val slashCommands: Map<CodingAgentKind, List<AgentSlashCommand>> = emptyMap(),
+    val slashCommandsWorkspace: Map<CodingAgentKind, String> = emptyMap(),
     val queued: Map<String, List<AgentQueuedMessage>> = emptyMap(),
     val runningCommands: List<AgentRunningCommand> = emptyList(),
     val pendingActions: List<AgentPendingAction> = emptyList(),

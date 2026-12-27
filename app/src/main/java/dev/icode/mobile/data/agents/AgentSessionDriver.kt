@@ -25,6 +25,7 @@ internal data class TurnRequest(
     val effort: String? = null,
     val lastSeq: Long = 0L,
     val attachments: List<AssistantAttachment> = emptyList(),
+    val textAttachments: List<AssistantAttachment> = emptyList(),
     val slashCommand: AgentSlashCommand? = null,
     val slashArgs: String = "",
     val permission: AssistantPermission = AssistantPermission.AskFirst,
@@ -43,6 +44,7 @@ internal interface AgentTurnListener {
     fun onQuestionNeeded(request: AgentQuestionRequest) = onApprovalNeeded(request.action)
     fun onApprovalResolved(actionId: String) = Unit
     fun onUsage(contextTokens: Long) = Unit
+    fun onSlashCommandsUpdated(commands: List<AgentSlashCommand>) = Unit
     fun onRunningCommands(commands: List<AgentRunningCommand>)
     fun onComplete(finalText: String, reasoning: String)
     fun onError(message: String)
@@ -59,7 +61,7 @@ internal interface AgentSessionDriver {
 
     suspend fun listModels(endpoint: AgentdEndpoint, cwd: String): List<AgentModelOption>
 
-    suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> =
+    suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String, forceRefresh: Boolean = false): List<AgentSlashCommand> =
         emptyList()
 
     suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> =

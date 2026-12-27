@@ -44,6 +44,8 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.handleRPC(w, r)
 	case path == "/requests" && r.Method == http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "requests": m.PendingRequests()})
+	case path == "/commands" && r.Method == http.MethodGet:
+		m.handleCommands(w, r)
 	case strings.HasPrefix(path, "/requests/") && strings.HasSuffix(path, "/reply") && r.Method == http.MethodPost:
 		m.handleReply(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "/requests/"), "/reply"))
 	case path == "/usage" && r.Method == http.MethodGet:
@@ -109,6 +111,17 @@ func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	resp["logs"] = m.recentLogs(20)
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (m *Manager) handleCommands(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	cmds, err := m.AvailableCommands(ctx, r.URL.Query().Get("cwd"), r.URL.Query().Get("refresh") == "1")
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "commands": cmds})
 }
 
 func (m *Manager) handleRPC(w http.ResponseWriter, r *http.Request) {

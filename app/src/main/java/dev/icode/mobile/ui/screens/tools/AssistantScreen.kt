@@ -105,9 +105,10 @@ fun AssistantScreen(actions: NavigationActions) {
     val attach = { files: List<DraftFile> -> attached = attachedWith(attached, files, gateway::dispatch) }
     val pickers = rememberAssistantPickers(onPicked = attach)
     val agents = snapshot.codingAgents
-    LaunchedEffect(agents.activeAgent) {
+    LaunchedEffect(agents.activeAgent, state.workspace) {
         val active = agents.activeAgent
-        if (active != null && (agents.models[active].isNullOrEmpty() || agents.modes[active].isNullOrEmpty()) && active !in agents.loadingCatalog) {
+        val wsKey = state.workspace.orEmpty()
+        if (active != null && (agents.models[active].isNullOrEmpty() || agents.modes[active].isNullOrEmpty() || agents.slashCommandsWorkspace[active] != wsKey) && active !in agents.loadingCatalog) {
             gateway.dispatch(CodingAgentIntent.RefreshAgentCatalog(active))
         }
     }
@@ -199,7 +200,7 @@ fun AssistantScreen(actions: NavigationActions) {
                 AgentQueueStrip(agents, state.workspace, state.session, Modifier.padding(horizontal = IcodeSpacing.Gutter))
                 AssistantSlashPopup(
                     agents = agents,
-                    hasWorkspace = state.workspace != null,
+                    workspace = state.workspace,
                     draft = draft,
                     modifier = Modifier.padding(horizontal = IcodeSpacing.Gutter),
                     onPickInsert = { draft = it },

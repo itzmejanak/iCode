@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1366,5 +1367,82 @@ func TestMemoryTranscriptDropsToolPayloadsAndKeepsCursor(t *testing.T) {
 				t.Fatal("wrong memory event")
 			}
 		}
+	}
+}
+
+func TestCommandsAndExecuteCommandRoutes(t *testing.T) {
+	home := t.TempDir()
+	m := NewManager(home, home, "")
+	p, _ := fakeProc(m)
+	p.fingerprint = m.fingerprint(m.cfg.load())
+	p.loadedMu.Lock()
+	p.loaded["s-cmd"] = true
+	p.loadedMu.Unlock()
+	if err := os.MkdirAll(chatDir(home, "s-cmd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(m.l.controlSocket()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("unix", m.l.controlSocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				dec := json.NewDecoder(c)
+				var req struct {
+					ID     int64                  `json:"id"`
+					Method string                 `json:"method"`
+					Params map[string]interface{} `json:"params"`
+				}
+				if dec.Decode(&req) != nil {
+					return
+				}
+				var res interface{}
+				switch req.Method {
+				case "commands":
+					res = map[string]interface{}{
+						"commands": []map[string]string{{"name": "compact", "description": "Compact history"}, {"name": "feedback", "description": "Send feedback", "argumentHint": "<text>"}},
+						"skills":   []map[string]string{{"name": "lint-check", "description": "Run lint for " + fmt.Sprint(req.Params["cwd"])}},
+					}
+				case "executeCommand":
+					res = map[string]interface{}{
+						"commandId": "cmd-1",
+						"result":    map[string]string{"kind": "success", "text": "ran:" + fmt.Sprint(req.Params["line"])},
+					}
+				}
+				_ = json.NewEncoder(c).Encode(map[string]interface{}{"id": req.ID, "result": res})
+			}(conn)
+		}
+	}()
+
+	rec := httptest.NewRecorder()
+	m.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/dsh/commands?cwd=/proj/a", nil))
+	var listResp map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listResp); err != nil || listResp["success"] != true {
+		t.Fatalf("GET /api/dsh/commands failed: %s %v", rec.Body.String(), err)
+	}
+	cmds, _ := listResp["commands"].([]interface{})
+	skills, _ := listResp["skills"].([]interface{})
+	if len(cmds) != 2 || len(skills) != 1 || !strings.Contains(fmt.Sprint(skills[0]), "/proj/a") {
+		t.Fatalf("unexpected commands/skills: %v %v", cmds, skills)
+	}
+
+	execRec := httptest.NewRecorder()
+	m.ServeHTTP(execRec, httptest.NewRequest(http.MethodPost, "/api/dsh/command", strings.NewReader(`{"session_id":"s-cmd","line":"/feedback nice"}`)))
+	var execResp map[string]interface{}
+	if err := json.Unmarshal(execRec.Body.Bytes(), &execResp); err != nil || execResp["success"] != true {
+		t.Fatalf("POST /api/dsh/command failed: %s %v", execRec.Body.String(), err)
+	}
+	if !strings.Contains(execRec.Body.String(), "ran:/feedback nice") {
+		t.Fatalf("unexpected execution body: %s", execRec.Body.String())
 	}
 }

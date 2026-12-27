@@ -106,18 +106,21 @@ internal object OpenCodeWire {
     fun parseCommands(data: JsonArray?): List<AgentSlashCommand> =
         data.orEmpty().mapNotNull { el ->
             val obj = el.asObj() ?: return@mapNotNull null
-            val name = obj.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            AgentSlashCommand(name = name, description = obj.str("description").orEmpty(), kind = AgentSlashKind.Command)
-        }
+            val name = obj.str("name")?.trim()?.removePrefix("/")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val hint = obj.str("argumentHint") ?: obj.str("argument_hint") ?: obj.obj("input")?.str("hint")
+                ?: obj.arr("hints")?.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) }?.joinToString(" ").orEmpty()
+            AgentSlashCommand(name = name, description = obj.str("description").orEmpty(), argumentHint = hint, kind = AgentSlashKind.Command)
+        }.distinctBy { it.name.lowercase() }
 
     fun parseSkills(data: JsonArray?, cmdNames: Set<String>): List<AgentSlashCommand> =
         data.orEmpty().mapNotNull { el ->
             val obj = el.asObj() ?: return@mapNotNull null
-            val id = (obj.str("id") ?: obj.str("name"))?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val id = (obj.str("id") ?: obj.str("name"))?.trim()?.removePrefix("/")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             if (id.lowercase() in cmdNames) return@mapNotNull null
             val desc = obj.str("description").orEmpty().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
-            AgentSlashCommand(name = id, description = desc, argumentHint = "what to do", kind = AgentSlashKind.Skill)
-        }.sortedBy { it.name.lowercase() }
+            val hint = obj.str("argumentHint") ?: obj.str("argument_hint") ?: obj.obj("input")?.str("hint") ?: "what to do"
+            AgentSlashCommand(name = id, description = desc, argumentHint = hint, kind = AgentSlashKind.Skill)
+        }.distinctBy { it.name.lowercase() }.sortedBy { it.name.lowercase() }
 
     fun contentText(content: JsonArray?): String =
         content?.mapNotNull { it.asObj()?.str("text") }?.joinToString("\n").orEmpty()

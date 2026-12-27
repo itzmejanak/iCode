@@ -160,6 +160,12 @@ type Manager struct {
 
 	logMu sync.Mutex
 	logs  []string
+
+	cmdMu             sync.Mutex
+	sessionCwd        map[string]string
+	commandsBySession map[string]json.RawMessage
+	commandsByCwd     map[string]json.RawMessage
+	cmdWaiters        map[string][]chan json.RawMessage
 }
 
 // NewManager creates an Antigravity manager scoped to homeDir and workspaceDir.
@@ -168,12 +174,16 @@ func NewManager(homeDir, workspaceDir, binPath string) *Manager {
 		homeDir = "/root"
 	}
 	return &Manager{
-		HomeDir:      homeDir,
-		WorkspaceDir: workspaceDir,
-		BinPath:      strings.TrimSpace(binPath),
-		subs:         map[*subscriber]struct{}{},
-		pending:      map[string]*PendingRequest{},
-		attnFinal:    map[string]string{},
+		HomeDir:           homeDir,
+		WorkspaceDir:      workspaceDir,
+		BinPath:           strings.TrimSpace(binPath),
+		subs:              map[*subscriber]struct{}{},
+		pending:           map[string]*PendingRequest{},
+		attnFinal:         map[string]string{},
+		sessionCwd:        map[string]string{},
+		commandsBySession: map[string]json.RawMessage{},
+		commandsByCwd:     map[string]json.RawMessage{},
+		cmdWaiters:        map[string][]chan json.RawMessage{},
 	}
 }
 
@@ -470,11 +480,143 @@ func (m *Manager) handleLine(p *process, raw []byte) {
 		m.attnRequestLocked(req)
 		m.evMu.Unlock()
 	case msg.Method != "":
+		m.recordAvailableCommands(msg.Method, msg.Params)
 		m.evMu.Lock()
 		m.appendLocked(raw, "")
 		m.attnNotificationLocked(msg.Method, msg.Params)
 		m.evMu.Unlock()
 	}
+}
+
+func (m *Manager) normalizeCwd(cwd string) string {
+	cwd = strings.TrimSpace(cwd)
+	if cwd == "" {
+		if m.WorkspaceDir != "" {
+			cwd = m.WorkspaceDir
+		} else {
+			cwd = m.HomeDir
+		}
+	}
+	if cwd != "" {
+		cwd = filepath.Clean(cwd)
+	}
+	return cwd
+}
+
+func (m *Manager) recordAvailableCommands(method string, params json.RawMessage) {
+	if method != "session/update" {
+		return
+	}
+	var p struct {
+		SessionID string `json:"sessionId"`
+		Update    struct {
+			SessionUpdate     string          `json:"sessionUpdate"`
+			AvailableCommands json.RawMessage `json:"availableCommands"`
+		} `json:"update"`
+	}
+	if json.Unmarshal(params, &p) != nil || p.Update.SessionUpdate != "available_commands_update" {
+		return
+	}
+	cmds := bytes.TrimSpace(p.Update.AvailableCommands)
+	if len(cmds) == 0 {
+		cmds = json.RawMessage("[]")
+	}
+	copied := append(json.RawMessage(nil), cmds...)
+	m.cmdMu.Lock()
+	if p.SessionID != "" {
+		m.commandsBySession[p.SessionID] = copied
+		if cwd := m.sessionCwd[p.SessionID]; cwd != "" {
+			m.commandsByCwd[cwd] = copied
+		}
+	}
+	m.commandsByCwd[""] = copied
+	waiters := m.cmdWaiters[p.SessionID]
+	delete(m.cmdWaiters, p.SessionID)
+	m.cmdMu.Unlock()
+	for _, ch := range waiters {
+		select {
+		case ch <- copied:
+		default:
+		}
+	}
+}
+
+func (m *Manager) recordSessionCwd(sid, cwd string) {
+	if sid == "" {
+		return
+	}
+	norm := m.normalizeCwd(cwd)
+	m.cmdMu.Lock()
+	m.sessionCwd[sid] = norm
+	if cmds := m.commandsBySession[sid]; len(cmds) > 0 {
+		m.commandsByCwd[norm] = cmds
+	}
+	m.cmdMu.Unlock()
+}
+
+// AvailableCommands returns the ACP slash commands announced for cwd, probing a temporary session when needed.
+func (m *Manager) AvailableCommands(ctx context.Context, cwd string, refresh bool) (json.RawMessage, error) {
+	norm := m.normalizeCwd(cwd)
+	if !refresh {
+		m.cmdMu.Lock()
+		cached := m.commandsByCwd[norm]
+		m.cmdMu.Unlock()
+		if len(cached) > 0 {
+			return append(json.RawMessage(nil), cached...), nil
+		}
+	}
+	params, _ := json.Marshal(map[string]interface{}{
+		"cwd":        norm,
+		"mcpServers": []interface{}{},
+	})
+	res, err := m.Call(ctx, "session/new", params)
+	if err != nil {
+		return nil, err
+	}
+	var created struct {
+		SessionID string `json:"sessionId"`
+	}
+	_ = json.Unmarshal(res, &created)
+	sid := created.SessionID
+	if sid == "" {
+		return json.RawMessage("[]"), nil
+	}
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		closeParams, _ := json.Marshal(map[string]string{"sessionId": sid})
+		_, _ = m.Call(closeCtx, "session/close", closeParams)
+	}()
+
+	ch := make(chan json.RawMessage, 1)
+	m.cmdMu.Lock()
+	if fresh := m.commandsBySession[sid]; len(fresh) > 0 {
+		m.commandsByCwd[norm] = fresh
+		m.cmdMu.Unlock()
+		return append(json.RawMessage(nil), fresh...), nil
+	}
+	m.cmdWaiters[sid] = append(m.cmdWaiters[sid], ch)
+	m.cmdMu.Unlock()
+
+	timer := time.NewTimer(2500 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case cmds := <-ch:
+		return append(json.RawMessage(nil), cmds...), nil
+	case <-timer.C:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	m.cmdMu.Lock()
+	defer m.cmdMu.Unlock()
+	if fresh := m.commandsBySession[sid]; len(fresh) > 0 {
+		m.commandsByCwd[norm] = fresh
+		return append(json.RawMessage(nil), fresh...), nil
+	}
+	if cached := m.commandsByCwd[norm]; len(cached) > 0 {
+		return append(json.RawMessage(nil), cached...), nil
+	}
+	return json.RawMessage("[]"), nil
 }
 
 func (m *Manager) onProcExit(p *process) {
@@ -526,6 +668,36 @@ func (m *Manager) Call(ctx context.Context, method string, params json.RawMessag
 		}
 	}
 	res, err := m.callProc(ctx, p, method, params)
+	if err == nil {
+		switch method {
+		case "session/new":
+			var p struct {
+				Cwd string `json:"cwd"`
+			}
+			var r struct {
+				SessionID string `json:"sessionId"`
+			}
+			_ = json.Unmarshal(params, &p)
+			_ = json.Unmarshal(res, &r)
+			m.recordSessionCwd(r.SessionID, p.Cwd)
+		case "session/resume":
+			var p struct {
+				SessionID string `json:"sessionId"`
+				Cwd       string `json:"cwd"`
+			}
+			_ = json.Unmarshal(params, &p)
+			m.recordSessionCwd(p.SessionID, p.Cwd)
+		case "session/close":
+			sidClose := extractSessionID(params)
+			if sidClose != "" {
+				m.cmdMu.Lock()
+				delete(m.sessionCwd, sidClose)
+				delete(m.commandsBySession, sidClose)
+				delete(m.cmdWaiters, sidClose)
+				m.cmdMu.Unlock()
+			}
+		}
+	}
 	if method == "session/prompt" && sid != "" {
 		m.evMu.Lock()
 		final := m.attnFinal[sid]

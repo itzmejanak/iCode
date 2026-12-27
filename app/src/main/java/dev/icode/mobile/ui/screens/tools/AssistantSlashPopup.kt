@@ -41,7 +41,7 @@ import dev.icode.mobile.ui.LocalICodeGateway
 @Composable
 internal fun AssistantSlashPopup(
     agents: CodingAgentsState,
-    hasWorkspace: Boolean,
+    workspace: String?,
     draft: String,
     modifier: Modifier = Modifier,
     onPickInsert: (String) -> Unit,
@@ -49,15 +49,18 @@ internal fun AssistantSlashPopup(
 ) {
     val trigger = SlashCommandRules.trigger(draft) ?: return
     val active = agents.activeAgent
+    val hasWorkspace = workspace != null
+    val workspaceKey = workspace.orEmpty()
     val gateway = LocalICodeGateway.current
-    LaunchedEffect(active) {
-        if (active != null && agents.slashCommands[active].isNullOrEmpty() && active !in agents.loadingCatalog) {
+    LaunchedEffect(active, workspace) {
+        if (active != null && active !in agents.loadingCatalog && (agents.slashCommands[active].isNullOrEmpty() || agents.slashCommandsWorkspace[active] != workspaceKey)) {
             gateway.dispatch(CodingAgentIntent.RefreshAgentCatalog(active))
         }
     }
-    val catalog = remember(active, agents.slashCommands, hasWorkspace) {
+    val activeCommands = active?.let { agents.slashCommands[it] }
+    val catalog = remember(active, workspace, activeCommands, hasWorkspace) {
         SlashCommandRules.catalog(
-            agentCommands = active?.let { agents.slashCommands[it] }.orEmpty(),
+            agentCommands = activeCommands.orEmpty(),
             hasWorkspace = hasWorkspace,
             externalAgent = active != null,
         )
@@ -106,7 +109,7 @@ internal fun AssistantSlashPopup(
                             )
                         }
                     }
-                    itemsIndexed(list, key = { _, cmd -> "${cmd.kind.name}:${cmd.name}" }) { idx, cmd ->
+                    itemsIndexed(list, key = { _, cmd -> "${cmd.kind.name}:${cmd.name.lowercase()}" }) { idx, cmd ->
                         if (idx > 0) Divider()
                         SlashCommandRow(cmd) {
                             when (cmd.kind) {

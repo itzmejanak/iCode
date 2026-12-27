@@ -71,22 +71,28 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
         AgentModeOption("plan", "Plan", "Read-only planning before changing files"),
     )
 
-    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> {
-        val raw = runCatching { client.getJson(endpoint, "/api/claude/info?cwd=${AgentdJson.encodeQuery(cwd)}", timeoutMs = INFO_TIMEOUT_MS) }.getOrNull() ?: return emptyList()
-        val cmds = raw.obj("info")?.arr("commands") ?: raw.obj("response")?.arr("commands") ?: raw.arr("commands") ?: return emptyList()
-        return cmds.mapNotNull { el ->
+    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String, forceRefresh: Boolean): List<AgentSlashCommand> {
+        val q = "cwd=${AgentdJson.encodeQuery(cwd)}${if (forceRefresh) "&refresh=1" else ""}"
+        val raw = runCatching { client.getJson(endpoint, "/api/claude/info?$q", timeoutMs = INFO_TIMEOUT_MS) }.getOrNull() ?: return emptyList()
+        val root = raw.obj("info") ?: raw.obj("response") ?: raw
+        val cmds = root.arr("commands").orEmpty().mapNotNull { el ->
             val obj = el.asObj()
-            val name = obj?.str("name") ?: (el as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val name = (obj?.str("name") ?: (el as? JsonPrimitive)?.content)?.trim()?.removePrefix("/")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val desc = obj?.str("description").orEmpty()
             if (desc.startsWith("(removed)")) return@mapNotNull null
-            val builtin = obj?.bool("builtin") ?: true
-            AgentSlashCommand(
-                name = name,
-                description = desc,
-                argumentHint = obj?.str("argumentHint").orEmpty(),
-                kind = if (builtin && !name.contains(':')) AgentSlashKind.Command else AgentSlashKind.Skill,
-            )
+            val isSkill = obj?.bool("builtin") == false || name.contains(':') ||
+                obj?.str("kind").equals("skill", true) || obj?.str("type").equals("skill", true)
+            AgentSlashCommand(name, desc, obj?.str("argumentHint") ?: obj?.str("argument_hint").orEmpty(), if (isSkill) AgentSlashKind.Skill else AgentSlashKind.Command)
         }
+        val skills = root.arr("skills").orEmpty().mapNotNull { el ->
+            val obj = el.asObj()
+            val name = (obj?.str("name") ?: (el as? JsonPrimitive)?.content)?.trim()?.removePrefix("/")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val desc = obj?.str("description").orEmpty()
+            if (desc.startsWith("(removed)")) return@mapNotNull null
+            AgentSlashCommand(name, desc, obj?.str("argumentHint") ?: obj?.str("argument_hint").orEmpty(), AgentSlashKind.Skill)
+        }
+        return (cmds.filter { it.kind == AgentSlashKind.Command } + cmds.filter { it.kind == AgentSlashKind.Skill } + skills)
+            .distinctBy { it.name.lowercase() }
     }
 
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String =
@@ -172,12 +178,9 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                                         acc.recordToolResult(id, "tool", resultText(block), block.bool("is_error") == true, block.arr("structuredPatch"))
                                     }
                                 }
-                                "system" -> if (data.str("subtype") == "local_command") {
-                                    val raw = data.str("content").orEmpty()
-                                    if ("<local-command-stdout>" in raw) {
-                                        val cleaned = raw.substringAfter("<local-command-stdout>").substringBefore("</local-command-stdout>").trim()
-                                        if (cleaned.isNotEmpty()) acc.appendText(cleaned)
-                                    }
+                                "system" -> when (data.str("subtype")) {
+                                    "local_command" -> extractLocalCommandOutput(data.str("content").orEmpty())?.let(acc::appendText)
+                                    "compact_boundary" -> if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
                                 }
                                 "control_request" -> {
                                     val req = data.obj("request") ?: return@collectSequencedWebSocket
@@ -259,6 +262,14 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
         val u = usage ?: return
         val tokens = (u.long("input_tokens") ?: 0L) + (u.long("cache_read_input_tokens") ?: 0L) + (u.long("cache_creation_input_tokens") ?: 0L)
         if (tokens > 0L) listener.onUsage(tokens)
+    }
+
+    private fun extractLocalCommandOutput(raw: String): String? {
+        val stdout = if ("<local-command-stdout>" in raw) raw.substringAfter("<local-command-stdout>").substringBefore("</local-command-stdout>").trim() else ""
+        val stderr = if ("<local-command-stderr>" in raw) raw.substringAfter("<local-command-stderr>").substringBefore("</local-command-stderr>").trim() else ""
+        return listOf(stdout, stderr).filter { it.isNotEmpty() }.joinToString("\n").ifEmpty {
+            if ("<local-command-" in raw) null else raw.trim().ifEmpty { null }
+        }
     }
 
     private fun resultText(block: JsonObject): String {

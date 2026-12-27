@@ -56,13 +56,8 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
         AgentModeOption("plan", "Plan", "Read-only planning before changing files"),
     )
 
-    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> {
-        val builtins = listOf(
-            AgentSlashCommand("compact", "Summarize the chat so far", kind = AgentSlashKind.Command),
-            AgentSlashCommand("review", "Review uncommitted changes or custom target", argumentHint = "[instructions]", kind = AgentSlashKind.Command),
-            AgentSlashCommand("plan", "Plan before changing anything", argumentHint = "[task]", kind = AgentSlashKind.Command),
-            AgentSlashCommand("stop", "Stop the running turn", kind = AgentSlashKind.Command),
-        )
+    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String, forceRefresh: Boolean): List<AgentSlashCommand> {
+        val builtins = DECLARED_COMMANDS
         val skillsRes = runCatching {
             rpc(endpoint, "skills/list", buildJsonObject {
                 if (cwd.isNotBlank()) put("cwds", buildJsonArray { add(JsonPrimitive(cwd)) })
@@ -71,21 +66,13 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
         }.getOrNull()
         val entries = (skillsRes?.obj("result")?.arr("data") ?: skillsRes?.arr("data")).orEmpty()
         val builtinNames = builtins.map { it.name.lowercase() }.toSet()
-        val skills = entries.mapNotNull { it.asObj() }
-            .flatMap { e -> e.arr("skills").orEmpty().mapNotNull { it.asObj() } }
+        val skills = entries.mapNotNull { it.asObj() }.flatMap { it.arr("skills").orEmpty().mapNotNull { s -> s.asObj() } }
             .filter { it.str("enabled") != "false" }
             .mapNotNull { sk ->
-                val name = sk.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val name = sk.str("name")?.trim()?.removePrefix("/")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 if (name.lowercase() in builtinNames) return@mapNotNull null
-                AgentSlashCommand(
-                    name = name,
-                    description = sk.str("shortDescription")?.ifBlank { null } ?: sk.str("description").orEmpty(),
-                    argumentHint = "what to do",
-                    kind = AgentSlashKind.Skill,
-                    path = sk.str("path").orEmpty(),
-                )
-            }
-            .distinctBy { it.name.lowercase() }
+                AgentSlashCommand(name, sk.str("shortDescription")?.ifBlank { null } ?: sk.str("description").orEmpty(), "what to do", AgentSlashKind.Skill, sk.str("path").orEmpty())
+            }.distinctBy { it.name.lowercase() }
         return builtins + skills.sortedBy { it.name.lowercase() }
     }
 
@@ -175,14 +162,16 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                                     val id = item.str("id") ?: return@collectSequencedWebSocket
                                     val type = item.str("type") ?: return@collectSequencedWebSocket
                                     if (type == "agentMessage") {
-                                        if (acc.currentText().isEmpty()) {
-                                            item.str("text")?.takeIf { it.isNotBlank() }?.let { acc.finalizeStep(it, acc.currentReasoning()) }
-                                        }
+                                        if (acc.currentText().isEmpty()) item.str("text")?.takeIf { it.isNotBlank() }?.let { acc.finalizeStep(it, acc.currentReasoning()) }
+                                    } else if (type == "contextCompaction") {
+                                        if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
                                     } else if (type != "reasoning" && type != "userMessage") {
-                                        val failed = AgentEventParser.isMcpToolFailed(item)
-                                        val out = AgentEventParser.extractMcpToolOutput(item)
-                                        acc.recordToolResult(id, type, out, failed)
+                                        acc.recordToolResult(id, type, AgentEventParser.extractMcpToolOutput(item), AgentEventParser.isMcpToolFailed(item))
                                     }
+                                }
+                                "thread/compacted" -> {
+                                    if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
+                                    if (slash?.kind == AgentSlashKind.Command && slash.name.equals("compact", true) && !finished.isCompleted) finished.complete(null)
                                 }
                                 "serverRequest/resolved" -> {
                                     val resolvedId = params.str("requestId") ?: params.str("id")
@@ -201,6 +190,9 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                                     val turn = params.obj("turn")
                                     val expectedTurn = activeTurnId.get()
                                     if (expectedTurn != null && turn?.str("id") != null && turn.str("id") != expectedTurn) return@collectSequencedWebSocket
+                                    if (slash?.kind == AgentSlashKind.Command && slash.name.equals("compact", true) && acc.currentText().isEmpty() && turn?.str("status") != "failed") {
+                                        acc.appendText("Conversation compacted.")
+                                    }
                                     finished.complete(turn?.obj("error")?.str("message") ?: if (turn?.str("status") == "failed") (lastRpcError.get() ?: "Codex turn failed") else null)
                                 }
                             }
@@ -217,11 +209,7 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                 withTimeoutOrNull(WS_CONNECT_TIMEOUT_MS) { wsReady.await() }
                 val started = dispatchCodexTurn(endpoint, sessionId, request)
                 recordTurnId(started.obj("result")?.obj("turn")?.str("id"))
-                if (started.bool("success") == false) {
-                    finished.complete(started.str("error") ?: "Codex did not start turn")
-                } else if (slash?.kind == AgentSlashKind.Command && slash.name.equals("compact", true)) {
-                    finished.complete(null)
-                }
+                if (started.bool("success") == false) finished.complete(started.str("error") ?: "Codex did not start turn")
                 val err = finished.await()
                 if (err != null) listener.onError(err)
                 else listener.onComplete(acc.currentText(), acc.currentReasoning())
@@ -266,13 +254,18 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                 })
             else -> {
                 val isPlan = AgentExecutionPolicy.isPlanMode(request.mode, slash?.takeIf { it.kind == AgentSlashKind.Command }?.name)
+                val promptText = when {
+                    slash?.kind == AgentSlashKind.Command && slash.name.equals("plan", true) ->
+                        request.slashArgs.ifBlank { "Create a step-by-step plan before making any changes." }
+                    slash?.kind == AgentSlashKind.Skill && slash.path.isNotBlank() ->
+                        AgentExecutionPolicy.skillPromptText(slash, request.slashArgs, request.textAttachments)
+                    else -> request.prompt
+                }
                 val input = buildJsonArray {
-                    val promptText = if (slash?.kind == AgentSlashKind.Command && slash.name.equals("plan", true)) request.slashArgs else request.prompt
                     if (promptText.isNotBlank()) add(buildJsonObject { put("type", "text"); put("text", promptText) })
                     if (slash?.kind == AgentSlashKind.Skill && slash.path.isNotBlank()) add(buildJsonObject { put("type", "skill"); put("name", slash.name); put("path", slash.path) })
                     request.attachments.forEach { file ->
-                        val b64 = AgentAttachmentEncoder.readBase64Image(file) ?: return@forEach
-                        add(buildJsonObject { put("type", "image"); put("url", "data:${file.mimeType};base64,$b64") })
+                        AgentAttachmentEncoder.readBase64Image(file)?.let { b64 -> add(buildJsonObject { put("type", "image"); put("url", "data:${file.mimeType};base64,$b64") }) }
                     }
                 }
                 rpc(endpoint, "turn/start", buildJsonObject {
@@ -292,5 +285,11 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
 
     companion object {
         private const val WS_CONNECT_TIMEOUT_MS = 4_000L
+        private val DECLARED_COMMANDS = listOf(
+            AgentSlashCommand("compact", "Summarize the chat so far", kind = AgentSlashKind.Command),
+            AgentSlashCommand("review", "Review uncommitted changes or custom target", "[instructions]", AgentSlashKind.Command),
+            AgentSlashCommand("plan", "Plan before changing anything", "[task]", AgentSlashKind.Command),
+            AgentSlashCommand("stop", "Stop the running turn", kind = AgentSlashKind.Command),
+        )
     }
 }

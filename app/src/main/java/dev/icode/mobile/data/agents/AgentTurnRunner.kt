@@ -48,68 +48,63 @@ internal class AgentTurnRunner(
     private val update: ((CodingAgentsState) -> CodingAgentsState) -> Unit,
     private val assistantTools: AssistantTools? = null,
     private val questions: AssistantQuestions? = null,
+    private val onSlashCommandsUpdated: (CodingAgentKind, String, String, List<AgentSlashCommand>) -> Unit = { _, _, _, _ -> },
 ) {
     private data class ActiveTurn(val kind: CodingAgentKind, val workspace: String?, val session: String, val remoteId: String)
 
-    private val lock = Any()
+    private val runnerLock = Any()
     private var activeJob: Job? = null
     private var activeTurn: ActiveTurn? = null
     @Volatile private var suppressDrain = false
-
-    val isRunning: Boolean get() = synchronized(lock) { activeJob?.isActive == true }
-
+    val isRunning: Boolean get() = synchronized(runnerLock) { activeJob?.isActive == true }
     fun send(workspace: String?, session: String, input: String, attachmentLocations: List<String>, aloud: Boolean): Boolean {
         val kind = stateHolder.current.codingAgents.activeAgent ?: return false
         val driver = drivers[kind] ?: return false
-        synchronized(lock) {
-            if (activeJob?.isActive == true) { enqueueLocked(workspace, session, input, attachmentLocations, aloud); return true }
+        synchronized(runnerLock) {
+            if (activeJob?.isActive == true) {
+                val inv = SlashCommandRules.parseInvocation(input, stateHolder.current.codingAgents.slashCommands[kind].orEmpty())
+                if (inv is SlashInvocation.Agent && inv.command.name.equals("stop", true)) { stop(); return true }
+                enqueueLocked(workspace, session, input, attachmentLocations, aloud); return true
+            }
             suppressDrain = false
             activeJob = scope.launch { execute(kind, driver, workspace, session, input, attachmentLocations, aloud) }
         }
         return true
     }
-
     fun retry(workspace: String?, session: String): Boolean {
         val kind = stateHolder.current.codingAgents.activeAgent ?: return false
         val driver = drivers[kind] ?: return false
         val previous = chats.withdraw(workspace, session) ?: return false
-        synchronized(lock) {
+        synchronized(runnerLock) {
             if (activeJob?.isActive == true) { chats.append(workspace, session, previous); return true }
             suppressDrain = false
             activeJob = scope.launch { execute(kind, driver, workspace, session, previous.text, emptyList(), false, previous.attachments) }
         }
         return true
     }
-
     fun steer(workspace: String?, session: String, queuedId: String) {
         val next = removeQueued(session, queuedId) ?: return
         val kind = stateHolder.current.codingAgents.activeAgent ?: return
         val driver = drivers[kind] ?: return
         scope.launch {
-            val prev = synchronized(lock) { suppressDrain = true; activeJob to activeTurn }
+            val prev = synchronized(runnerLock) { suppressDrain = true; activeJob to activeTurn }
             val ep = (host.state.value as? AgentdState.Running)?.endpoint
             if (ep != null && prev.second != null) runCatching { drivers[prev.second!!.kind]?.abortTurn(ep, prev.second!!.remoteId) }
             prev.first?.cancelAndJoin()
-            synchronized(lock) {
-                suppressDrain = false
-                activeJob = scope.launch { execute(kind, driver, next.workspace ?: workspace, session, next.text, next.attachments, next.aloud) }
-            }
+            synchronized(runnerLock) { suppressDrain = false; activeJob = scope.launch { execute(kind, driver, next.workspace ?: workspace, session, next.text, next.attachments, next.aloud) } }
         }
     }
-
     fun cancelQueued(session: String, queuedId: String) { removeQueued(session, queuedId) }
-
     fun stop() {
-        val (job, turn) = synchronized(lock) { suppressDrain = true; activeJob to activeTurn }
+        val (job, turn) = synchronized(runnerLock) { suppressDrain = true; activeJob to activeTurn }
         if (turn != null) scope.launch {
             val ep = (host.state.value as? AgentdState.Running)?.endpoint ?: return@launch
             drivers[turn.kind]?.abortTurn(ep, turn.remoteId)
         }
         job?.cancel()
     }
-
     suspend fun stopIn(workspace: String) {
-        val job = synchronized(lock) { if (activeTurn?.workspace != workspace) return; suppressDrain = true; activeJob }
+        val job = synchronized(runnerLock) { if (activeTurn?.workspace != workspace) return; suppressDrain = true; activeJob }
         job?.cancelAndJoin()
     }
 
@@ -148,8 +143,12 @@ internal class AgentTurnRunner(
             update { it.copy(hostRunning = true, hostError = null) }
             runCatching { management.createTurnCheckpoint(ep, cwd, "$session-$began", input) }
             val state = stateHolder.current.codingAgents
+            val workspaceKey = workspace.orEmpty()
             val activeModel = state.models[kind]?.firstOrNull { it.id == state.selectedModel[kind] }
-            val slash = SlashCommandRules.parseInvocation(input, state.slashCommands[kind].orEmpty()) as? SlashInvocation.Agent
+            val knownSlash = if (input.trimStart().startsWith("/") && (state.slashCommands[kind].isNullOrEmpty() || state.slashCommandsWorkspace[kind] != workspaceKey)) {
+                runCatching { driver.listSlashCommands(ep, cwd) }.getOrNull()?.also { onSlashCommandsUpdated(kind, cwd, workspaceKey, it) } ?: state.slashCommands[kind].orEmpty()
+            } else state.slashCommands[kind].orEmpty()
+            val slash = SlashCommandRules.parseInvocation(input, knownSlash) as? SlashInvocation.Agent
             val assistantMode = if (AgentExecutionPolicy.isPlanMode(state.selectedMode[kind], slash?.command?.name)) AssistantMode.Plan else AssistantMode.Code
             val step = AssistantStep(
                 progress = { text -> page.state { it.copy(turn = it.turn?.copy(step = text)) } },
@@ -172,16 +171,17 @@ internal class AgentTurnRunner(
             val remoteId = driver.ensureSession(ep, cwd, existing?.remoteSessionId)
             activeRemoteId = remoteId
             ledger.saveSession(kind, workspace, session, remoteId, existing?.lastSeq ?: 0L)
-            synchronized(lock) { activeTurn = ActiveTurn(kind, workspace, session, remoteId) }
+            synchronized(runnerLock) { activeTurn = ActiveTurn(kind, workspace, session, remoteId) }
 
             val superpowers = if (mcpEnabled) AgentMcpBridge.filterSuperpowerTools(turnTools) else emptyList()
-            val promptText = if (slash?.command?.kind == AgentSlashKind.Command) input
-            else AgentExecutionPolicy.composePrompt(input, resolved, existing == null, policy(), superpowers)
+            val promptText = AgentExecutionPolicy.composePrompt(input, resolved, existing == null, policy(), superpowers, slash)
             val req = TurnRequest(
                 sessionId = remoteId, cwd = cwd, prompt = promptText, modelId = state.selectedModel[kind],
                 mode = state.selectedMode[kind], effort = state.selectedEffort[kind], lastSeq = existing?.lastSeq ?: 0L,
-                attachments = resolved.filter { it.kind == AssistantAttachmentKind.Image }, slashCommand = slash?.command,
-                slashArgs = slash?.args.orEmpty(), permission = stateHolder.current.assistant.permission,
+                attachments = resolved.filter { it.kind == AssistantAttachmentKind.Image },
+                textAttachments = resolved.filter { it.kind == AssistantAttachmentKind.Text },
+                slashCommand = slash?.command, slashArgs = slash?.args.orEmpty(),
+                permission = stateHolder.current.assistant.permission,
                 onSeq = { seq -> ledger.updateSeq(kind, workspace, session, seq) },
                 toolLookup = turnTools.associateBy { it.name }::get,
             )
@@ -226,6 +226,7 @@ internal class AgentTurnRunner(
                     attention?.resolve(actionId) ?: update { it.copy(pendingActions = it.pendingActions.filterNot { a -> a.id == actionId }) }
                 }
                 override fun onUsage(contextTokens: Long) { if (contextTokens > 0L) { chats.used(workspace, session, contextTokens); page.refresh(workspace, session) } }
+                override fun onSlashCommandsUpdated(commands: List<AgentSlashCommand>) = onSlashCommandsUpdated(kind, cwd, workspaceKey, commands)
                 override fun onRunningCommands(commands: List<AgentRunningCommand>) = update { it.copy(runningCommands = commands) }
                 override fun onComplete(finalText: String, reasoning: String) {
                     val replyText = finalText.ifBlank { latestText }; val replyReasoning = reasoning.ifBlank { latestReasoning }
@@ -253,7 +254,7 @@ internal class AgentTurnRunner(
                 questionJobs.keys.toList().forEach { id -> questionJobs.remove(id)?.cancel(); attention?.releaseQuestion(id) }
                 questions?.clear(); assistantTools?.done()
                 chats.close(workspace, session); page.clearLive()
-                synchronized(lock) { activeJob = null; activeTurn = null }
+                synchronized(runnerLock) { activeJob = null; activeTurn = null }
                 attention?.clearForChat(kind, activeRemoteId)
                 update { it.copy(runningCommands = emptyList()) }
                 page.listed(workspace); page.refresh(workspace, session)

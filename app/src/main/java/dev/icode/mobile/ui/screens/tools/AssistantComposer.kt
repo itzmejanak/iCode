@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -19,12 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.IcodeCard
@@ -74,7 +73,6 @@ internal fun AssistantComposer(
     val agents = snapshot.codingAgents
     val externalAgent = agents.activeAgent != null
     var pendingVoice by rememberSaveable { mutableStateOf<String?>(null) }
-    var focused by remember { mutableStateOf(false) }
 
     LaunchedEffect(gateway) {
         gateway.effects.collect { effect ->
@@ -114,11 +112,10 @@ internal fun AssistantComposer(
     ) {
         IcodeCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = if (focused) IcodeColors.Accent else IcodeColors.Outline,
             padding = PaddingValues(horizontal = IcodeSpacing.Space3, vertical = IcodeSpacing.Space2),
         ) {
             ComposerAttachments(attached, unreadable, onDetach)
-            ComposerInputField(state, agents, draft, onDraft) { focused = it }
+            ComposerInputField(state, agents, draft, onDraft)
             HeardLine(voice, VoiceFrom.Chat, Modifier.padding(horizontal = IcodeSpacing.Space1))
             Row(
                 Modifier.fillMaxWidth(),
@@ -134,7 +131,7 @@ internal fun AssistantComposer(
                     IcodeCard(
                         modifier = Modifier.weight(1f, fill = false),
                         elevated = true,
-                        shape = IcodeShapes.Pill,
+                        shape = IcodeShapes.Small,
                         padding = PaddingValues(horizontal = IcodeSpacing.Space2, vertical = IcodeSpacing.Space1),
                         onClick = onModels,
                     ) {
@@ -192,7 +189,6 @@ private fun ComposerInputField(
     agents: CodingAgentsState,
     draft: String,
     onDraft: (String) -> Unit,
-    onFocusChange: (Boolean) -> Unit,
 ) {
     val active = agents.activeAgent
     val settings = state.settings
@@ -214,7 +210,7 @@ private fun ComposerInputField(
         BasicTextField(
             value = draft,
             onValueChange = onDraft,
-            modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = IcodeSizes.BadgeSm),
             textStyle = IcodeType.Body,
             maxLines = MAX_LINES,
             cursorBrush = SolidColor(IcodeColors.Accent),

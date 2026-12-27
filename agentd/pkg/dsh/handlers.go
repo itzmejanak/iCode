@@ -85,6 +85,10 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.handleTestProvider(w, r)
 	case path == "/models" && r.Method == http.MethodGet:
 		m.handleModels(w, r)
+	case path == "/commands" && r.Method == http.MethodGet:
+		m.handleCommands(w, r)
+	case path == "/command" && r.Method == http.MethodPost:
+		m.handleExecuteCommand(w, r)
 	case (path == "/cancel" || path == "/cancel-turn") && r.Method == http.MethodPost:
 		m.handleCancel(w, r, path == "/cancel-turn")
 	case path == "/jobs" && r.Method == http.MethodGet:
@@ -427,6 +431,72 @@ func (m *Manager) handleModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "models": res})
+}
+
+func (m *Manager) handleCommands(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	if r.URL.Query().Get("start") == "1" {
+		if _, err := m.Ensure(ctx); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	params := map[string]string{
+		"cwd":       r.URL.Query().Get("cwd"),
+		"sessionId": r.URL.Query().Get("session_id"),
+	}
+	res, err := m.control(ctx, "commands", params)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error(), "running": m.Running()})
+		return
+	}
+	var payload struct {
+		Commands json.RawMessage `json:"commands"`
+		Skills   json.RawMessage `json:"skills"`
+	}
+	_ = json.Unmarshal(res, &payload)
+	if len(payload.Commands) == 0 {
+		payload.Commands = json.RawMessage("[]")
+	}
+	if len(payload.Skills) == 0 {
+		payload.Skills = json.RawMessage("[]")
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "commands": payload.Commands, "skills": payload.Skills})
+}
+
+func (m *Manager) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		SessionID string `json:"session_id"`
+		Line      string `json:"line"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || body.SessionID == "" || strings.TrimSpace(body.Line) == "" {
+		badRequest(w, `expected {"session_id", "line"}`)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	p, err := m.Ensure(ctx)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := m.ensureLoaded(ctx, p, body.SessionID, false); err != nil {
+		fail(w, err)
+		return
+	}
+	if m.sessionDir(body.SessionID) == "" {
+		if _, err := m.call(ctx, p, "session/working-directory/get", map[string]string{"sessionId": body.SessionID}); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	res, err := m.control(ctx, "executeCommand", map[string]string{"sessionId": body.SessionID, "line": body.Line})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "execution": res})
 }
 
 func (m *Manager) handleCancel(w http.ResponseWriter, r *http.Request, turnOnly bool) {

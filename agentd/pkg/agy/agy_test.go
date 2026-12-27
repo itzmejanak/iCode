@@ -564,3 +564,85 @@ sys.exit(1)
 		}
 	}
 }
+
+func TestAvailableCommandsDiscoveryAndCaching(t *testing.T) {
+	home := t.TempDir()
+	wsA := filepath.Join(t.TempDir(), "proj-a")
+	wsB := filepath.Join(t.TempDir(), "proj-b")
+	countFile := filepath.Join(t.TempDir(), "probe_count.txt")
+	script := `#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+if args[:1] == ["acp"]:
+    sessions = {}
+    counter = 0
+    for line in sys.stdin:
+        msg = json.loads(line)
+        mid = msg.get("id")
+        method = msg.get("method")
+        params = msg.get("params") or {}
+        if method == "initialize":
+            print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1}}), flush=True)
+        elif method == "session/new":
+            counter += 1
+            with open("COUNT_FILE", "w") as f:
+                f.write(str(counter))
+            sid = "probe-" + str(counter)
+            cwd = params.get("cwd", "")
+            sessions[sid] = cwd
+            base = os.path.basename(cwd)
+            print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": sid}}), flush=True)
+            print(json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": {
+                "sessionId": sid,
+                "update": {
+                    "sessionUpdate": "available_commands_update",
+                    "availableCommands": [
+                        {"name": "plan", "description": "Plan in " + base},
+                        {"name": base + "-skill", "description": "Workspace skill " + str(counter)}
+                    ]
+                }
+            }}), flush=True)
+        elif method == "session/close":
+            print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": {}}), flush=True)
+    sys.exit(0)
+sys.exit(1)
+`
+	bin := filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(bin, []byte(strings.ReplaceAll(script, "COUNT_FILE", countFile)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(home, wsA, bin)
+	defer m.StopAll()
+
+	_, resA1 := doJSON(t, m, http.MethodGet, "/api/agy/commands?cwd="+wsA, "")
+	if resA1["success"] != true {
+		t.Fatalf("commands wsA failed: %v", resA1)
+	}
+	cmdsA1, _ := resA1["commands"].([]interface{})
+	if len(cmdsA1) != 2 || cmdsA1[1].(map[string]interface{})["name"] != "proj-a-skill" {
+		t.Fatalf("unexpected wsA commands: %v", cmdsA1)
+	}
+	// Cached hit must not spawn another session/new
+	_, resA2 := doJSON(t, m, http.MethodGet, "/api/agy/commands?cwd="+wsA, "")
+	if raw, _ := os.ReadFile(countFile); string(raw) != "1" {
+		t.Fatalf("expected cache hit (probe count 1), got %q", string(raw))
+	}
+	if len(resA2["commands"].([]interface{})) != 2 {
+		t.Fatalf("cached wsA commands mismatch: %v", resA2)
+	}
+	// Distinct cwd triggers its own probe & isolated cache
+	_, resB := doJSON(t, m, http.MethodGet, "/api/agy/commands?cwd="+wsB, "")
+	cmdsB, _ := resB["commands"].([]interface{})
+	if len(cmdsB) != 2 || cmdsB[1].(map[string]interface{})["name"] != "proj-b-skill" {
+		t.Fatalf("unexpected wsB commands: %v", cmdsB)
+	}
+	if raw, _ := os.ReadFile(countFile); string(raw) != "2" {
+		t.Fatalf("expected wsB probe count 2, got %q", string(raw))
+	}
+	// refresh=1 bypasses cache
+	_, resA3 := doJSON(t, m, http.MethodGet, "/api/agy/commands?cwd="+wsA+"&refresh=1", "")
+	cmdsA3, _ := resA3["commands"].([]interface{})
+	if cmdsA3[1].(map[string]interface{})["description"] != "Workspace skill 3" {
+		t.Fatalf("expected refreshed wsA commands, got %v", cmdsA3)
+	}
+}

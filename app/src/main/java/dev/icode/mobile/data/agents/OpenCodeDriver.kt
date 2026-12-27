@@ -62,7 +62,7 @@ internal class OpenCodeDriver(private val client: AgentdClient) : AgentSessionDr
         return emptyList()
     }
 
-    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String): List<AgentSlashCommand> {
+    override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String, forceRefresh: Boolean): List<AgentSlashCommand> {
         val q = if (cwd.isNotBlank()) "?directory=${AgentdJson.encodeQuery(cwd)}" else ""
         val commands = OpenCodeWire.parseCommands(runCatching { client.getJson(endpoint, "/api/opencode/x/command$q").arr("data") }.getOrNull())
         val cmdNames = commands.map { it.name.lowercase() }.toSet()
@@ -214,9 +214,14 @@ internal class OpenCodeDriver(private val client: AgentdClient) : AgentSessionDr
                 if (files.isNotEmpty()) put("files", files)
             })
         } else {
+            val text = if (slash?.kind == AgentSlashKind.Skill) {
+                AgentExecutionPolicy.skillPromptText(slash, request.slashArgs, request.textAttachments)
+            } else {
+                request.prompt.ifBlank { "See the attached file." }
+            }
             client.postJson(endpoint, "/api/opencode/x/session/$sessionId/prompt", buildJsonObject {
                 put("id", OpenCodeWire.newId("msg", descending = false))
-                put("text", request.prompt.ifBlank { "See the attached file." })
+                put("text", text)
                 if (files.isNotEmpty()) put("files", files)
                 if (slash?.kind == AgentSlashKind.Skill) {
                     put("skills", buildJsonArray { add(buildJsonObject { put("id", slash.name) }) })
