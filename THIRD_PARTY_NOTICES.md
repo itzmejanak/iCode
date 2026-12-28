@@ -29,13 +29,12 @@ This table names the principal direct dependencies. `app/build.gradle.kts` is th
 | Termux terminal-view | 0.118.3 | Apache-2.0 |
 | Sora Editor and TextMate module | 0.24.6 | LGPL-2.1-or-later in the bundled Sora grammar/catalog records; verify artifact terms for release |
 | Sora `oniguruma-native` native Oniguruma binding | 0.24.6 | The locally resolved POM declares LGPL-2.1; the cached AAR contains no embedded license text, so native-engine notices require release-audit verification |
-| Koog | 1.3.0 | Apache-2.0 |
 | Ktor and OkHttp | Gradle-managed | Apache-2.0 |
-| MCP Kotlin SDK client | 0.16.0 | Apache-2.0, with earlier contributions identified under MIT by the upstream project |
+| MCP Kotlin SDK client and server | 0.17.0 | Apache-2.0, with earlier contributions identified under MIT by the upstream project |
 | JetBrains Markdown | 0.7.17 | Apache-2.0 |
 | Apache Commons Compress | 1.27.1 | Apache-2.0 |
 | XZ for Java | 1.10 | 0BSD |
-| colorpicker-compose | 1.1.4 | Apache-2.0 |
+| colorpicker-compose | 1.3.0 | Apache-2.0 |
 | Shizuku API and provider | 13.1.5 | MIT, as declared by the locally resolved module POMs |
 | AndroidSVG | 1.4 | Apache-2.0 |
 | `desugar_jdk_libs` | 2.1.5 | GPL-2.0-only with the Classpath Exception, as declared by the locally resolved POM |

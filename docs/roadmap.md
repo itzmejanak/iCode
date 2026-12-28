@@ -98,7 +98,7 @@ Each item records four things:
 
 **Current implementation:** `data/runtime/GuestContext.kt`, `GuestEnvironment.kt`, `GuestPaths.kt`, and `RuntimeLayout.kt` implement the shared login environment, one complete `/workspace` bind, runtime-wide path handling, visible iCode-managed guest files, login-shell behavior, and no iCode process cap. Some declaration-only design tokens and helpers remain, the guard allowlists still contain grandfathered debt, and the guest time zone remains its own Ubuntu setting.
 
-**Remaining scope:** Recheck and remove only declaration-only candidates that remain unused, including `IcodeSizes.DotMd`, `HiddenInput`, `LineNumberGutter`, `MarkIcon*`, `IcodeType.TerminalBase`, and `KoogFailures.isTransient`. Reduce guard allowlists only where the underlying ownership debt is actually removed. Decide whether the guest time zone should remain explicitly user-managed or gain a supported synchronization path; document and test the chosen behavior without adding filesystem or process restrictions.
+**Remaining scope:** Recheck and remove only declaration-only candidates that remain unused, including `IcodeSizes.DotMd`, `HiddenInput`, `LineNumberGutter`, `MarkIcon*`, and `IcodeType.TerminalBase`. Reduce guard allowlists only where the underlying ownership debt is actually removed. Decide whether the guest time zone should remain explicitly user-managed or gain a supported synchronization path; document and test the chosen behavior without adding filesystem or process restrictions.
 
 **Verification evidence needed:** Before/after symbol and resource searches; compile and full unit tests; `tools/check-backend-consistency.sh`, `tools/check-ui-consistency.sh`, and `tools/runtime-lab.sh`; debug and release builds; and a device check of the chosen time-zone behavior.
 
@@ -128,7 +128,7 @@ Each item records four things:
 
 **Status:** **Partially Done**
 
-**Current implementation:** `data/assistant/mcp/` implements configured and workspace servers, trust, encrypted values, local stdio, remote Streamable HTTP and HTTP+SSE behavior, sign-in, tools, prompts/resources, questions, registry results, and idle shutdown. `app/build.gradle.kts` pins official Kotlin SDK client `0.16.0`, whose active client behavior is from the legacy protocol era.
+**Current implementation:** `data/assistant/mcp/` implements configured and workspace servers, trust, encrypted values, local stdio, remote Streamable HTTP and HTTP+SSE behavior, sign-in, tools, prompts/resources, questions, registry results, and idle shutdown. `app/build.gradle.kts` pins official Kotlin SDK client `0.17.0`, whose active client behavior is from the legacy protocol era.
 
 **Remaining scope:** Keep the protocol seam inside `data/assistant/mcp/` and adopt modern protocol behavior only when the official SDK client supplies dual-era discovery, stateless request metadata/headers, subscriptions, and multi-round-trip requests. Do not build a parallel MCP client. Reassess deprecated dynamic client registration when the website's client-metadata document is deployed.
 
@@ -138,7 +138,7 @@ Each item records four things:
 
 **Status:** **Needs Verification**
 
-**Current implementation:** `data/assistant/AssistantCoordinator.kt`, `AssistantEngine.kt`, `data/assistant/koog/`, `AssistantChatStore.kt`, and `data/assistant/tools/` implement provider configuration, chats, attachments, tools, approvals, questions, background turns, managed work, retries, context handling, and persisted messages.
+**Current implementation:** `data/assistant/AssistantCoordinator.kt`, `AssistantEngine.kt`, `data/assistant/engine/`, `AssistantChatStore.kt`, and `data/assistant/tools/` implement provider configuration, chats, attachments, tools, approvals, questions, background turns, managed work, retries, context handling, and persisted messages.
 
 **Remaining scope:** Validate real provider/model combinations and network failures, streaming and whole responses, reasoning/output termination, context compaction, attachments, approval modes, unsaved-edit protection, cancellation, process death, no-workspace chats, and commit-message generation. Validate assistant terminal rendering, interactive input, command marks, timeout/Ctrl-C behavior, explicit use of user-owned tabs, and shell-environment continuity on a physical device. Confirm secrets and transmitted content match the Privacy policy.
 

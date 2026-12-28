@@ -8,7 +8,7 @@ This page uses the four canonical labels defined in the documentation index: [Do
 
 | Area | Status | Scope |
 |---|---|---|
-| Repository implementation of the built-in Koog assistant, providers, chats, four modes, native tools, approvals, retry, compaction, attachments, and commit messages | **Done** | The stated code paths and automated coverage exist. Real providers and Android lifecycle acceptance remain separate. |
+| Repository implementation of the built-in native assistant engine, providers, chats, four modes, native tools, approvals, retry, compaction, attachments, and commit messages | **Done** | The stated code paths and automated coverage exist. Real providers and Android lifecycle acceptance remain separate. |
 | Repository implementation of local MCP, legacy remote MCP, workspace declarations, trust, secrets, sign-in, prompts, resources, elicitation, and tools | **Done** | The supported legacy protocol implementation and automated coverage exist. Real-server and device acceptance remain separate. |
 | Modern MCP protocol compatibility | **Partially Done** | iCode uses the official Kotlin SDK's active legacy client. Support for newer protocol behavior remains blocked until that SDK's client implements it. |
 | Real-provider assistant acceptance | **Needs Verification** | Provider, network, lifecycle, privacy, and process-death checks remain. |
@@ -19,11 +19,11 @@ This page uses the four canonical labels defined in the documentation index: [Do
 The assistant has two layers:
 
 1. iCode owns chat state, persistence, provider settings, instructions, tool definitions, permission checks, background coordination, and UI state.
-2. Koog runs the model → tool call → tool result → model loop behind iCode's `AssistantEngine` interface.
+2. iCode's direct Ktor `3.6.3`-native engine (`data/assistant/engine/`) runs the model → tool call → tool result → model loop behind iCode's `AssistantEngine` interface, with no third-party agent framework lock-in.
 
-Only `data/assistant/koog` imports Koog. The rest of the app uses iCode's domain models and interfaces. This keeps provider-library details out of the coordinator, tools, stores, and screens. iCode uses a small adjustment to Koog's standard graph so a response containing both text and tool calls executes the calls before treating the text as the final answer.
+Only `data/assistant/engine/` owns the provider wire protocols. The rest of the app uses iCode's domain models and interfaces. A response containing both text and tool calls executes the calls before treating the text as the final answer.
 
-The engine reports streamed text where the provider path supports it, reasoning where the provider returns it, tool calls and results, and token use. Stopping the turn cancels the model request and the active tool path.
+The engine streams text, reasoning, tool calls, and usage across all supported providers (SSE for OpenAI Chat/Responses, Anthropic, Google Gemini, DeepSeek, OpenRouter, and OpenAI-compatible servers; NDJSON for Ollama), with automatic whole-reply fallback if an OpenAI-compatible server refuses streaming before the first frame. Stopping the turn cancels the model request and the active tool path.
 
 ## Providers, models, and keys
 
@@ -31,14 +31,15 @@ The engine reports streamed text where the provider path supports it, reasoning 
 
 iCode supports these assistant provider types:
 
-- OpenAI
+- OpenAI (Chat Completions and Responses API)
 - Anthropic
 - Google Gemini
+- DeepSeek
 - OpenRouter
 - Ollama
 - an OpenAI-compatible endpoint, including a user-entered server address and model ID
 
-A provider can expose catalogued models or user-entered models. For a model that Koog does not know, iCode stores the limits and capabilities the user enters, such as context window, output limit, image input, and reasoning. Available reasoning choices depend on the provider and model.
+A provider can expose catalogued models or user-entered models. For a model outside iCode's built-in catalogue, iCode stores the limits and capabilities the user enters, such as context window, output limit, image input, and reasoning. Available reasoning choices depend on the provider and model.
 
 Provider metadata, model choices, assistant mode, approval mode, and the commit-message model are stored in app-private preferences. Each provider API key is stored separately and encrypted with an Android Keystore-backed key. A key is decrypted only when iCode creates a provider connection. It is not returned in UI state or included in connection descriptions. If the device can no longer decrypt a saved key, iCode removes the unusable encrypted value and treats the key as missing.
 
@@ -239,7 +240,7 @@ MCP prompts and resources can be inserted into the composer for the user to insp
 
 **Status: Partially Done**
 
-iCode currently uses version 0.16.0 of the official Kotlin MCP SDK. Its active client supports protocol versions through 2025-11-25 and uses the initialize/session flow. Its 2026-07-28 types are experimental and are not active in the SDK client. iCode therefore does not yet implement modern discovery, stateless request metadata, modern subscription listening, or modern multi-round-trip `input_required` handling.
+iCode currently uses version 0.17.0 of the official Kotlin MCP SDK. Its active client supports protocol versions through 2025-11-25 and uses the initialize/session flow. Its 2026-07-28 types are experimental and are not active in the SDK client. iCode therefore does not yet implement modern discovery, stateless request metadata, modern subscription listening, or modern multi-round-trip `input_required` handling.
 
 iCode will add dual-era behavior when the official SDK's client supports it instead of maintaining a second protocol client. Legacy stdio, Streamable HTTP, HTTP+SSE fallback, prompts, resources, tools, sign-in, and elicitation remain available. A modern-only server may not connect today. The [modern MCP roadmap](roadmap.md#mcp-modern-protocol-support) is the sole owner of the missing protocol scope and acceptance evidence.
 

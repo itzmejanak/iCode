@@ -254,7 +254,7 @@ Android's package installer owns user confirmation. The current source does not 
 
 ### Assistant
 
-`data/assistant/AssistantCoordinator.kt` owns assistant state, provider configuration, chats, turns, questions, commit-message generation, tools, background behavior, and MCP connection to the assistant. `data/assistant/AssistantEngine.kt` is the application seam; `data/assistant/koog/KoogAssistantEngine.kt` is the current Koog adapter.
+`data/assistant/AssistantCoordinator.kt` owns assistant state, provider configuration, chats, turns, questions, commit-message generation, tools, background behavior, and MCP connection to the assistant. `data/assistant/AssistantEngine.kt` is the application seam; `data/assistant/engine/NativeAssistantEngine.kt` is the direct Ktor-native engine.
 
 `data/assistant/tools/AssistantToolbox.kt` adapts the same file, search, Git, runtime process, Run, language, voice, and phone owners used by the UI. It does not create parallel repositories or shells. `AssistantGate` and domain permission rules control assistant-requested changes and commands. Those approvals are an assistant interaction boundary, not a restriction on commands the user launches directly in a terminal.
 
