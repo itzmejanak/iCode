@@ -17,6 +17,9 @@ __pycache__/
 .kotlin/
 .freebuff/
 
+# Gradle-fetched verified AAR caches (app/build.gradle.kts).
+app/libs/*.aar
+
 # Screenshots: only the canonical set that tools/capture-figma-screens.sh writes is versioned.
 
 .agent/

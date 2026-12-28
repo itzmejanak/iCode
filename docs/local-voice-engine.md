@@ -1,6 +1,6 @@
 # Local Voice Engine (Issue #80)
 
-Status: **Phase 0 Complete** (baseline fixes, audio hardening, telemetry harness, and physical-device baseline recorded).
+Status: **Phase 1 Complete** (`sherpa-onnx` v2.0.2 + `libicodeturn.so` integrated & 16 KB verified, `V-10` fixed, `FullDuplexAudioSession` + `DualStageBargeIn` + `TurnEndRules` verified on `Infinix X6881`).
 
 This document records the architecture audit, defect register, technology & license comparison (including proven components adapted from [`AlexanderDetkov/droid`](https://github.com/AlexanderDetkov/droid)), and real-device P50/P90/P95 baseline measurements for Issue #80.
 
@@ -22,14 +22,14 @@ Retained iCode foundations reused directly:
 |---|---|---|---|---|
 | V-01 | **P0** | Circular deadlock after first TTS sentence: `VoiceState.playbackActive` included `live.phase == Speaking`, while `PipelineLiveSession` awaited `!voice.playbackActive` after setting `Speaking`. | `domain/voice/Voice.kt`, `data/voice/live/PipelineLiveSession.kt` | **Fixed** (split `ttsPlaybackActive` from `playbackActive`; regression test added). |
 | V-02 | **P0** | Broken hardware AEC in `StreamingPipeline`: `LiveVoiceCoordinator` entered `MODE_IN_COMMUNICATION`, but `SpeechEngines` and `AndroidVoice` emitted `USAGE_ASSISTANT` instead of `USAGE_VOICE_COMMUNICATION`. | `data/voice/speech/VoiceEngine.kt`, `SpeechEngines.kt`, `AndroidVoice.kt`, `VoiceCoordinator.kt` | **Fixed** (`communication = true` propagates to `VoicePlayer` and `AndroidVoice`). |
-| V-03 | **P0** | 560–900 ms speech clipping on barge-in and turn switch (discarded 240 ms trigger frames, slept 120 ms, cold-opened recognizer). | `data/voice/live/PipelineLiveSession.kt`, `LiveMicrophone.kt` | **Planned (Phase 1)** (persistent 16 kHz `FullDuplexAudioSession` + 600 ms pre-roll ring buffer). |
+| V-03 | **P0** | 560–900 ms speech clipping on barge-in and turn switch (discarded 240 ms trigger frames, slept 120 ms, cold-opened recognizer). | `data/voice/live/PipelineLiveSession.kt`, `FullDuplexAudioSession.kt`, `PcmRingBuffer.kt` | **Partially Fixed (Phase 1)** (600 ms pre-roll ring buffer live; Phase 2 feeds it directly into persistent local STT). |
 | V-04 | **P1** | `PipelineLiveSession` read previous turn's `AssistantMessage.Reply` when `assistant.failure != null`, masking errors as stale answers. | `data/voice/live/PipelineLiveSession.kt` | **Fixed** (checks `failure` first, tracks `repliesBefore`, exits loop on error; regression test added). |
 | V-05 | **P1** | `VoiceFocus` lacked `OnAudioFocusChangeListener`; no `AudioDeviceCallback`, `ACTION_AUDIO_BECOMING_NOISY`, or API 31+ `setCommunicationDevice` routing. | `data/voice/speech/VoicePlayer.kt`, `data/voice/live/LiveAudioRouter.kt` | **Fixed** (added focus-loss callbacks + `LiveAudioRouter` preferring Bluetooth → Wired → Speaker). |
 | V-06 | **P1** | Unbounded TTS channels (`Channel.UNLIMITED`), cold track teardown on every sentence, and click-prone hard flush. | `data/voice/speech/SentenceVoice.kt`, `SocketVoice.kt`, `VoicePlayer.kt` | **Fixed** (bounded capacities 64/128/32, warm `AudioTrack` reuse across `drain()`, mute-before-pause flush, live output RMS tap). |
-| V-07 | **P1** | Energy-only barge-in with no non-AEC fallback and no soft-duck false-trigger recovery. | `data/voice/live/LiveMicrophone.kt` | **Planned (Phase 1)** (Silero VAD v6.2 + dual-stage duck-then-cancel barge-in). |
+| V-07 | **P1** | Energy-only barge-in with no non-AEC fallback and no soft-duck false-trigger recovery. | `domain/voice/DualStageBargeIn.kt`, `data/voice/live/PipelineLiveSession.kt`, `VoiceCoordinator.kt` | **Fixed (Phase 1)** (dual-stage duck→interrupt/restore with AEC + non-AEC echo ratio gate and Silero context-window VAD interface). |
 | V-08 | **P1** | No offline local STT, natural local TTS, or embedded local LLM runtime. | `data/voice/speech/`, `data/assistant/engine/` | **Planned (Phases 2–4)** (`sherpa-onnx` v2.0.2 + `llama.cpp` JNI). |
 | V-09 | **P2** | Sentence splitter broke on abbreviations (`Dr.`, `e.g.`, `a.m.`) and dotted terms; no early opening-clause chunking or speech token normalization. | `domain/voice/SpokenText.kt`, `SpokenTurn.kt` | **Fixed** (abbreviation-safe splitting, `firstClause` emit on long opening clauses, `normalizeForSpeech`). |
-| V-10 | **P2** | `LiveVoiceDeviceTest` observed `audioMode=0` immediately after `LiveVoiceIntent.Start` entered `Listening` on Android 14. | `data/voice/live/LiveVoiceCoordinator.kt` / `LiveAudioRouter.kt` | **Open — verify in Phase 1** (race vs OEM/mode timing during instrumentation run). |
+| V-10 | **P2** | `LiveVoiceDeviceTest` observed `audioMode=0` immediately after `LiveVoiceIntent.Start` entered `Listening` on Android 14. | `app/src/main/AndroidManifest.xml`, `LiveAudioRouter.kt` | **Fixed & Verified (Phase 1)** (added `MODIFY_AUDIO_SETTINGS`; both `FullDuplexAudioDeviceTest` and `LiveVoiceDeviceTest` now verify `audioMode=3` / `MODE_IN_COMMUNICATION`, restoring to `0` on close). |
 
 ---
 
@@ -72,14 +72,27 @@ Attribution: proven VAD, Smart Turn, and ASR-scheduling designs below will be ad
 
 ---
 
-## 5. Verification Status
+## 5. Phase 1 Real-Device Verification (`Infinix X6881`, Android 14)
+
+- **Native libraries loaded on ARM64 & verified 16 KB ELF aligned (`checkDebugPageAlignment`):** `libonnxruntime.so`, `libsherpa-onnx-jni.so`, `libicodeturn.so` (unused `libsherpa-onnx-c-api.so` and `libsherpa-onnx-cxx-api.so` excluded).
+- **`sherpa-onnx-2.0.2.aar` SHA-256 verified:** `6420cfb86c2ef8462dadd77b2202b7430487bdfb2bc715e9ce2864871209a80e` (cached under ignored `app/libs/`). Note: Gradle's `DownloadVerifiedFile` JVM fetch hit a transient `ConnectException` on GitHub CDN, so `curl` populated the verified cache; adding retry/fallback in `DownloadVerifiedFile` is optional follow-up.
+- **Audio mode (`V-10`):** `FullDuplexAudioTest`: `AudioManager mode=3 route=Speaker (MODE_IN_COMMUNICATION=3)`, restored to `audioMode=0` after `router.close()`. `LiveVoiceDeviceTest`: `LiveVoice started phase=Listening audioMode=3 error=null`, restored to `audioMode=0` on stop.
+- **`FullDuplexAudioSession` (30 × 32 ms @ 16 kHz, `THREAD_PRIORITY_URGENT_AUDIO`):**
+  - Pre-roll captured: **9,600 samples (600 ms)**
+  - Hardware DSP: **`aec=true, ns=true, agc=true`**
+  - Frame interval (`n=29`): **P50=38 ms, P90=41 ms, P95=41 ms** (**3 ms P50→P95 spread**, down from **20 ms** spread in Phase 0 `AndroidLiveMicrophone` `19→39 ms`).
+- **Phase 1 `LocalVoiceBaseline` snapshot (same run):** `playerWrite` P50=1 ms / P90=10 ms / P95=188 ms; `playerFlush` P50=0 ms / P90=1 ms / P95=3 ms; `androidTtsFirstAudio` (warm OS TTS) P50=186 ms / P90=281 ms / P95=281 ms; `androidTtsStop` P50=6 ms / P90=7 ms / P95=7 ms; PSS **149→150 MB**, heap **16 MB**.
+
+---
+
+## 6. Verification Status
 
 - `./tools/check-ui-consistency.sh` — **PASSED**
 - `./tools/check-backend-consistency.sh` — **PASSED**
-- `./gradlew :app:testDebugUnitTest` — **330 files, 2,042 tests, 0 failures, 0 errors, 1 skipped**
+- `./gradlew :app:testDebugUnitTest` — **334 files, 2,053 tests, 0 failures, 0 errors, 1 skipped** (includes `TurnEndRulesTest` matching `turn_features.txt` reference within `< 2e-3f`, `DualStageBargeInTest`, `PcmRingBufferTest`, `SileroVadDetectorTest`)
 - `./gradlew :app:lintDebug :app:checkDebugPageAlignment :app:assembleDebug` — **PASSED**
-- `./gradlew :app:connectedDebugAndroidTest` (`LocalVoiceBaselineDeviceTest`, `LiveVoiceDeviceTest`, `VoiceMutualExclusionDeviceTest`) — **PASSED** on `Infinix X6881` (Android 14)
+- `./gradlew :app:connectedDebugAndroidTest` (`FullDuplexAudioDeviceTest`, `LiveVoiceDeviceTest`, `VoiceMutualExclusionDeviceTest`, `LocalVoiceBaselineDeviceTest`) — **PASSED** on `Infinix X6881` (Android 14)
 
-## 6. Next Phase
+## 7. Next Phase
 
-**Phase 1:** Integrate `sherpa-onnx` v2.0.2 AAR (verified 16 KB aligned), port `libturn.so` (`turn.c` + `Turn.kt`) + Silero VAD v6.2 (`Detector` with 64-sample context), investigate `V-10` (`audioMode=0` log during live start), and build `FullDuplexAudioSession` with `THREAD_PRIORITY_URGENT_AUDIO`, 600 ms pre-roll ring buffer, Bluetooth headset routing, and dual-stage duck-then-cancel barge-in.
+**Phase 2:** Build `LocalModelCatalog` / `LocalModelStore` (atomic SHA-256 + `tar.bz2` installer under `filesDir/local-models/` with RAM-tier badges and idle eviction) and `LocalSpeechEngine : SpeechEngine` (`SpeechProviderKind.Local`) with Droid's adaptive non-overlapping partial scheduler across both *Compact* (`Streaming Zipformer` / `Parakeet 110M` / `SenseVoice Small`) and *High-Accuracy* (`Parakeet Unified EN 0.6B` / `Parakeet v3` / `Qwen3-ASR 0.6B`) profiles, wired directly to `FullDuplexAudioSession`'s pre-roll + Silero VAD v6.2 + Smart Turn v3.2 (`SmartTurnEngine`).

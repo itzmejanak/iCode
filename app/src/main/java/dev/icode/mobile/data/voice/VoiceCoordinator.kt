@@ -8,36 +8,14 @@ import androidx.core.content.edit
 import dev.icode.mobile.data.assistant.SharedPreferencesAssistantProviderStore
 import dev.icode.mobile.data.phone.PhoneForegroundService
 import dev.icode.mobile.data.runtime.TerminalSessionManager
+import dev.icode.mobile.data.voice.live.FullDuplexAudioSession
 import dev.icode.mobile.data.voice.live.LiveAssistantBridge
 import dev.icode.mobile.data.voice.live.LiveVoiceCoordinator
-import dev.icode.mobile.data.voice.speech.SpeechEngines
-import dev.icode.mobile.data.voice.speech.SpeechHearings
-import dev.icode.mobile.data.voice.speech.SpeechProviderStore
-import dev.icode.mobile.data.voice.speech.SpeechProviders
-import dev.icode.mobile.data.voice.speech.SpeechRequest
-import dev.icode.mobile.data.voice.speech.SpeechUse
-import dev.icode.mobile.data.voice.speech.VoiceFocus
-import dev.icode.mobile.data.voice.speech.VoiceRequest
-import dev.icode.mobile.data.voice.speech.VoiceSessions
-import dev.icode.mobile.data.voice.speech.VoiceUse
-import dev.icode.mobile.data.voice.speech.words
+import dev.icode.mobile.data.voice.speech.*
 import dev.icode.mobile.data.workspace.ICodeStateHolder
-import dev.icode.mobile.domain.AssistantProviderKind
+import dev.icode.mobile.domain.*
 import dev.icode.mobile.domain.notices.VoiceNotices
-import dev.icode.mobile.domain.LiveVoiceIntent
-import dev.icode.mobile.domain.SpeechIntent
-import dev.icode.mobile.domain.VoiceIntent
-import dev.icode.mobile.domain.voice.LiveVoicePhase
-import dev.icode.mobile.domain.voice.SpeechWay
-import dev.icode.mobile.domain.voice.VoiceChoices
-import dev.icode.mobile.domain.voice.SpokenReplies
-import dev.icode.mobile.domain.voice.SpokenText
-import dev.icode.mobile.domain.voice.SpokenTurn
-import dev.icode.mobile.domain.voice.VoiceCue
-import dev.icode.mobile.domain.voice.VoiceFrom
-import dev.icode.mobile.domain.voice.VoiceMetrics
-import dev.icode.mobile.domain.voice.VoiceRules
-import dev.icode.mobile.domain.voice.VoiceState
+import dev.icode.mobile.domain.voice.*
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -81,10 +59,13 @@ internal class VoiceCoordinator(
 
     /** The assistant's providers' keys, read only: an OpenAI speech provider may use one (docs/voice-and-phone-control.md). */
     private val assistantKeys by lazy { SharedPreferencesAssistantProviderStore(app) }
+    @Volatile private var activeOutput: VoiceOutput? = null
+    @Volatile private var outputLevel = 0f
     private var listenRequest: Job? = null
     private val engines = SpeechEngines(app, scope, onLevel = { _level.value = it }, onOutputLevel = { lvl ->
+        outputLevel = lvl
         if (voice.speaking || voice.live.phase == LiveVoicePhase.Speaking) _level.value = lvl
-    })
+    }, onOutputCreated = { activeOutput = it })
     private val hearings: SpeechHearings = SpeechHearings(
         scope,
         refusal = ::refusal,
@@ -128,7 +109,7 @@ internal class VoiceCoordinator(
             update { it.copy(speaking = playing) }
         },
         ended = { failure ->
-            focus.hold(false)
+            activeOutput = null; outputLevel = 0f; focus.hold(false)
             update { it.copy(speaking = false, ttsActive = false, reading = null) }
             failure?.let { words -> scope.launch { stateHolder.tell(VoiceNotices.notReadAloud(words)) } }
         },
@@ -145,6 +126,8 @@ internal class VoiceCoordinator(
         stopAssistant = { assistantBridge.stop() },
         recordVoiceExchange = { u, a -> assistantBridge.recordExchange(u, a) },
         onLevel = { _level.value = it },
+        setPlaybackVolume = { gain -> activeOutput?.setVolume(gain) },
+        playbackLevel = { PcmRingBuffer.linearRmsFromLevel(outputLevel) },
     )
 
     fun start() {

@@ -47,6 +47,8 @@ internal class LiveVoiceCoordinator(
     private val stopAssistant: () -> Unit,
     private val recordVoiceExchange: (userText: String, assistantText: String) -> Unit,
     private val onLevel: (Float) -> Unit,
+    private val setPlaybackVolume: (Float) -> Unit = {},
+    private val playbackLevel: () -> Float = { 0f },
 ) {
     val metrics = VoiceMetrics()
     private val focus = VoiceFocus(context, communication = true) { _, mayDuck ->
@@ -148,6 +150,7 @@ internal class LiveVoiceCoordinator(
             null -> realtimeConfig != null && preferOpenAiRealtime()
         }
         val mic = AndroidLiveMicrophone(muted = { muted }, onLevel = onLevel)
+        val fullDuplex = FullDuplexAudioSession(context, muted = { muted }, onLevel = onLevel)
         if (useRealtime && realtimeConfig != null) {
             return OpenAiRealtimeSession(
                 http = http(),
@@ -176,6 +179,9 @@ internal class LiveVoiceCoordinator(
             bargeInAudio = mic,
             muted = { muted },
             onLevel = onLevel,
+            bargeInFrames = fullDuplex::captureFrames,
+            playbackLevel = playbackLevel,
+            setPlaybackVolume = setPlaybackVolume,
         )
     }
 

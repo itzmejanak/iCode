@@ -15,6 +15,7 @@
     <!-- Voice (docs/voice-and-phone-control.md): the microphone, only while listening; from the bubble
          through phone control's service, which holds it while iCode is away. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- The notification's wakelock toggle: keeps the CPU running for long
          terminal work with the screen off, only while the user asks. -->

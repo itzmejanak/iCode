@@ -4,6 +4,8 @@ import dev.icode.mobile.data.voice.speech.SpeechMicrophone
 import dev.icode.mobile.domain.AssistantLiveState
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.voice.BargeInAction
+import dev.icode.mobile.domain.voice.DualStageBargeIn
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceTransport
 import dev.icode.mobile.domain.voice.VoiceFrom
@@ -14,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -43,6 +46,9 @@ internal class PipelineLiveSession(
     private val bargeInAudio: LiveAudioSource,
     private val muted: () -> Boolean,
     private val onLevel: (Float) -> Unit = {},
+    private val bargeInFrames: (() -> Flow<LiveAudioFrame>)? = null,
+    private val playbackLevel: () -> Float = { 0f },
+    private val setPlaybackVolume: (Float) -> Unit = {},
 ) : LiveTransport {
     override val kind = LiveVoiceTransport.StreamingPipeline
 
@@ -230,6 +236,24 @@ internal class PipelineLiveSession(
         )
 
     private fun CoroutineScope.launchBargeInWatcher(events: LiveTransportEvents, onDetected: () -> Unit): Job = launch {
+        val frameSource = bargeInFrames
+        if (frameSource != null) {
+            val bargeIn = DualStageBargeIn()
+            try {
+                frameSource().catch { failure -> if (failure is CancellationException) throw failure; events.onAecState(false) }.collect { frame ->
+                    events.onAecState(frame.aecActive)
+                    if (muted()) return@collect
+                    onLevel(frame.level)
+                    when (bargeIn.observe(frame.vadProb, frame.rms, playbackLevel(), frame.aecActive)) {
+                        BargeInAction.Duck -> setPlaybackVolume(DualStageBargeIn.DUCK_VOLUME)
+                        BargeInAction.RestoreVolume -> setPlaybackVolume(DualStageBargeIn.FULL_VOLUME)
+                        BargeInAction.Interrupt -> { onDetected(); interrupts.trySend(Unit) }
+                        BargeInAction.None -> Unit
+                    }
+                }
+            } finally { setPlaybackVolume(DualStageBargeIn.FULL_VOLUME) }
+            return@launch
+        }
         val detector = BargeInDetector()
         var aecActive = false
         bargeInAudio.frames(BARGE_IN_RATE, onAec = { aecActive = it; events.onAecState(it) })

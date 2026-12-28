@@ -37,3 +37,11 @@
 -keep class * extends androidx.work.ListenableWorker { <init>(...); }
 -keep class * extends androidx.work.InputMerger { <init>(); }
 -keep class io.ktor.client.engine.** implements io.ktor.client.HttpClientEngineContainer { *; }
+
+# sherpa-onnx native JNI reflection & TTS callback (#80)
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keepclassmembers class * implements kotlin.jvm.functions.Function1 {
+    public java.lang.Integer invoke(float[]);
+}
+# libicodeturn JNI entry points (#80)
+-keep class dev.icode.mobile.data.voice.local.SmartTurnNative { *; }

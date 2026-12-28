@@ -1,4 +1,5 @@
 import java.io.File
+import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -145,6 +146,8 @@ android {
             // CMake builds from the same source is 16 KB aligned and must be the
             // one packaged (third_party/termux-terminal-jni/README.md).
             pickFirsts += "lib/*/libtermux.so"
+            // sherpa-onnx JNI binds directly; its standalone C/C++ API libs are unused (#80).
+            excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         }
     }
 }
@@ -153,6 +156,55 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
+}
+
+/**
+ * Downloads a release archive once into [output], skipping network access when the cached file's
+ * SHA-256 already matches [sha256]. Used for `sherpa-onnx`, which ships its Android AAR on GitHub.
+ */
+abstract class DownloadVerifiedFile : DefaultTask() {
+    @get:Input abstract val url: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:OutputFile abstract val output: RegularFileProperty
+
+    @TaskAction
+    fun run() {
+        val out = output.get().asFile
+        if (out.isFile && fileSha256(out) == sha256.get()) return
+        out.parentFile?.mkdirs()
+        val tmp = File(out.parentFile, "${out.name}.part")
+        try {
+            URI(url.get()).toURL().openStream().use { input ->
+                tmp.outputStream().use { outputStream -> input.copyTo(outputStream) }
+            }
+            val got = fileSha256(tmp)
+            check(got == sha256.get()) { "${url.get()}: SHA-256 is $got, expected ${sha256.get()}" }
+            if (out.exists()) out.delete()
+            check(tmp.renameTo(out)) { "Failed to move ${tmp.path} to ${out.path}" }
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun fileSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
+
+val downloadSherpaOnnx = tasks.register<DownloadVerifiedFile>("downloadSherpaOnnx") {
+    val version = "2.0.2"
+    url.set("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$version/sherpa-onnx-$version.aar")
+    sha256.set("6420cfb86c2ef8462dadd77b2202b7430487bdfb2bc715e9ce2864871209a80e")
+    output.set(layout.projectDirectory.file("libs/sherpa-onnx-$version.aar"))
 }
 
 dependencies {
@@ -212,6 +264,8 @@ dependencies {
     // iCode's own in a shell process. Apache-2.0 / MIT, on Maven Central.
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // On-device VAD, STT, and TTS runtime (Apache-2.0, #80); models download on demand.
+    implementation(files(downloadSherpaOnnx))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

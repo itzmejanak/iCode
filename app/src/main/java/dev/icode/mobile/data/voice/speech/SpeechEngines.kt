@@ -22,6 +22,7 @@ internal class SpeechEngines(
     private val onLevel: (Float) -> Unit = {},
     private val audio: SpeechAudio = SpeechMicrophone(onLevel),
     private val onOutputLevel: (Float) -> Unit = {},
+    private val onOutputCreated: (VoiceOutput) -> Unit = {},
 ) {
     private val android by lazy { AndroidSpeech(context.applicationContext, onLevel) }
     private val androidVoice by lazy { AndroidVoice(context.applicationContext, scope) }
@@ -48,7 +49,7 @@ internal class SpeechEngines(
 
     /** [provider]'s voice; [key] is its key, decrypted for this speech session alone. */
     fun voiceOf(provider: SpeechProvider, key: String?, communication: Boolean = false): VoiceEngine {
-        val player = { VoicePlayer(communication = communication, onLevel = onOutputLevel) }
+        val player = { VoicePlayer(communication = communication, onLevel = onOutputLevel).also(onOutputCreated) }
         return when (provider.kind) {
             SpeechProviderKind.Android -> androidVoice
             SpeechProviderKind.Google -> SentenceVoice(GoogleVoice(http, requireNotNull(key)), player)

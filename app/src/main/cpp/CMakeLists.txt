@@ -67,6 +67,11 @@ icode_patched_copy(libandroid-shmem "${SHM_ROOT}" SHM_PATCHED)
 add_library(icodespawn SHARED icode_spawn.c)
 target_link_libraries(icodespawn PRIVATE log)
 
+# Smart Turn v3.2 JNI bridge (loads sherpa-onnx's libonnxruntime.so at runtime, #80).
+add_library(icodeturn SHARED icode_turn.c)
+target_compile_options(icodeturn PRIVATE -Wall -Wextra -O2)
+target_link_libraries(icodeturn PRIVATE dl)
+
 # ---------------------------------------------------------------------------
 # Terminal JNI: Termux's, built here for 16 KB pages (third_party/termux-terminal-jni)
 # ---------------------------------------------------------------------------
@@ -217,6 +222,6 @@ add_executable_carrier(prootloader-carrier prootloader)
 
 # 16 KB memory pages are required on recent Android releases.
 # The loader is an executable, not a library, but the kernel maps it too.
-foreach(target icodespawn termux talloc android-shmem proot prootloader proot-carrier prootloader-carrier)
+foreach(target icodespawn icodeturn termux talloc android-shmem proot prootloader proot-carrier prootloader-carrier)
     target_link_options(${target} PRIVATE "-Wl,-z,max-page-size=16384")
 endforeach()

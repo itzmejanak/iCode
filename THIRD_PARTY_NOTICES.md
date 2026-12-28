@@ -15,6 +15,8 @@ Versions and identifiers below reflect the current source and local artifact met
 | Termux terminal emulator 0.118.3, including iCode changes | `third_party/termux-terminal-emulator` | `third_party/termux-terminal-emulator/LICENSE-termux-app.md` and `README.md` (Apache-2.0 exception for terminal libraries) |
 | RaTeX 0.1.15 native library | `third_party/ratex` | `app/src/main/resources/licenses/RaTeX.txt` |
 | AntiGem coding-agent bridge Go packages (trimmed) | `agentd/pkg/`; <https://github.com/antigem/antigem> | `agentd/NOTICE` and `LICENSE` (GPL-3.0) |
+| ONNX Runtime 1.28 C API headers (`libicodeturn.so` bridge) | `app/src/main/cpp/onnxruntime/` | MIT |
+| Adapted voice turn/VAD/Smart Turn bridge (`icode_turn.c`, `TurnEndRules.kt`, `SileroVadDetector.kt`) | Adapted from <https://github.com/AlexanderDetkov/droid> | GPL-3.0 |
 
 The native build copies PRoot and libandroid-shmem into the build directory and applies `third_party/patches/<component>/*.patch`. The checked-out submodules remain unchanged.
 
@@ -37,6 +39,7 @@ This table names the principal direct dependencies. `app/build.gradle.kts` is th
 | colorpicker-compose | 1.3.0 | Apache-2.0 |
 | Shizuku API and provider | 13.1.5 | MIT, as declared by the locally resolved module POMs |
 | AndroidSVG | 1.4 | Apache-2.0 |
+| `sherpa-onnx` Android AAR (with bundled ONNX Runtime 1.28) | 2.0.2 | Apache-2.0 (ONNX Runtime: MIT) |
 | `desugar_jdk_libs` | 2.1.5 | GPL-2.0-only with the Classpath Exception, as declared by the locally resolved POM |
 
 The Android package configuration excludes dependency `META-INF/LICENSE*` and `META-INF/NOTICE*` resources to avoid merge conflicts. A release audit must therefore confirm that required notices and license texts are supplied through appropriate bundled or accompanying materials.
