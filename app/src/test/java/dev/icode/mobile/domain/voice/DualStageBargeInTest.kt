@@ -49,5 +49,15 @@ class DualStageBargeInTest {
         assertEquals(BargeInAction.None, bargeIn.observe(0.88f, 0.35f, 0.18f, aecActive = false))
         assertEquals(BargeInAction.None, bargeIn.observe(0.88f, 0.35f, 0.18f, aecActive = false))
         assertEquals(BargeInAction.Interrupt, bargeIn.observe(0.88f, 0.35f, 0.18f, aecActive = false))
+
+        // Unclamped high playback RMS (0.54f) rejects 0.50f echo without AEC, accepts 0.85f human speech.
+        repeat(10) {
+            assertEquals(BargeInAction.None, bargeIn.observe(0.95f, 0.50f, 0.54f, aecActive = false))
+        }
+        assertEquals(BargeInAction.None, bargeIn.observe(0.95f, 0.85f, 0.54f, aecActive = false))
+        assertEquals(BargeInAction.Duck, bargeIn.observe(0.95f, 0.85f, 0.54f, aecActive = false))
+        assertEquals(BargeInAction.None, bargeIn.observe(0.95f, 0.85f, 0.54f, aecActive = false))
+        assertEquals(BargeInAction.None, bargeIn.observe(0.95f, 0.85f, 0.54f, aecActive = false))
+        assertEquals(BargeInAction.Interrupt, bargeIn.observe(0.95f, 0.85f, 0.54f, aecActive = false))
     }
 }

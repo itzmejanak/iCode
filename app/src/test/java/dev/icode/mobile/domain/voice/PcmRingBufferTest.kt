@@ -35,7 +35,6 @@ class PcmRingBufferTest {
         val rms = PcmRingBuffer.rms(speechSamples)
         val level = PcmRingBuffer.perceptualLevel(rms)
         assertTrue(level in 0.01f..0.99f)
-        assertEquals(rms, PcmRingBuffer.linearRmsFromLevel(level), 1e-3f)
-        assertEquals(0f, PcmRingBuffer.linearRmsFromLevel(0f), 0f)
+        assertEquals(0f, PcmRingBuffer.perceptualLevel(0f), 0f)
     }
 }

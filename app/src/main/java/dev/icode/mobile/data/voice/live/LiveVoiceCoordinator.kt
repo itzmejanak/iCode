@@ -49,6 +49,7 @@ internal class LiveVoiceCoordinator(
     private val onLevel: (Float) -> Unit,
     private val setPlaybackVolume: (Float) -> Unit = {},
     private val playbackLevel: () -> Float = { 0f },
+    private val fullDuplexFactory: () -> FullDuplexAudioSession = { FullDuplexAudioSession(context, muted = { false }, onLevel = onLevel) },
 ) {
     val metrics = VoiceMetrics()
     private val focus = VoiceFocus(context, communication = true) { _, mayDuck ->
@@ -65,6 +66,7 @@ internal class LiveVoiceCoordinator(
     @Volatile private var muted = false
 
     val active: Boolean get() = stateHolder.current.voice.live.active
+    val isMuted: Boolean get() = muted
 
     fun handle(intent: LiveVoiceIntent) {
         when (intent) {
@@ -150,7 +152,7 @@ internal class LiveVoiceCoordinator(
             null -> realtimeConfig != null && preferOpenAiRealtime()
         }
         val mic = AndroidLiveMicrophone(muted = { muted }, onLevel = onLevel)
-        val fullDuplex = FullDuplexAudioSession(context, muted = { muted }, onLevel = onLevel)
+        val fullDuplex = fullDuplexFactory()
         if (useRealtime && realtimeConfig != null) {
             return OpenAiRealtimeSession(
                 http = http(),

@@ -28,6 +28,12 @@ enum class SpeechProviderKind(
         speaking = SpeakingKind(host = null, voices = Voices.Android),
     ),
 
+    /** On-device neural speech recognition (Silero VAD + Smart Turn + sherpa-onnx ASR, #80). */
+    Local(
+        "On-device (Local)", live = true, needsKey = false, asksAddress = false,
+        models = LocalModelCatalog.sttModels().map { it.id }, host = null, speaking = null,
+    ),
+
     /** AssemblyAI's streaming speech-to-text (v3); its own examples stream with `universal-3-5-pro`. Its text-to-speech streams too, in the US or the EU. */
     AssemblyAI(
         "AssemblyAI", live = true, needsKey = true, asksAddress = false,
@@ -216,6 +222,7 @@ object SpeechRules {
     /** What a page and the agent say of [provider]: where its audio goes, or what it reads aloud, for [way]. */
     fun where(provider: SpeechProvider, way: SpeechWay = SpeechWay.Listening): String = when {
         provider.kind == SpeechProviderKind.Android -> if (way == SpeechWay.Listening) "On this phone, or its recognition service" else "Android's text-to-speech"
+        provider.kind == SpeechProviderKind.Local -> "On this phone (offline)"
         provider.kind.asksAddress -> provider.address?.substringAfter("://")?.substringBefore('/').orEmpty()
         way == SpeechWay.Listening -> provider.kind.host.orEmpty()
         else -> VoiceRules.host(provider)

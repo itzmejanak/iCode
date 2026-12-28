@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import dev.icode.mobile.domain.voice.PcmRingBuffer
 import dev.icode.mobile.domain.voice.SpeechFailure
 import kotlinx.coroutines.delay
 
@@ -22,6 +23,9 @@ internal interface VoiceOutput {
 
     /** Sets playback gain (`0f..1f`) for smooth ducking and fade-out (#80). */
     fun setVolume(gain: Float) {}
+
+    /** Linear RMS amplitude (`0f..1f`) of the latest played chunk for unclamped echo gating (#80). */
+    val currentRms: Float get() = 0f
 
     /** Silence at once, and what is queued goes; the output is not used again. */
     fun close()
@@ -41,6 +45,8 @@ internal class VoicePlayer(
     private var rate = 0
     private var closed = false
     private var volumeGain = 1f
+    @Volatile override var currentRms: Float = 0f
+        private set
 
     /** Frames written since the track last started or flushed. */
     private var written = 0L
@@ -63,6 +69,7 @@ internal class VoicePlayer(
             runCatching { current.flush() }
             written = 0L
         }
+        currentRms = 0f
         onLevel(0f)
     }
 
@@ -75,7 +82,9 @@ internal class VoicePlayer(
             runCatching { current.setVolume(volumeGain) }
             if (current.playState != AudioTrack.PLAYSTATE_PLAYING) current.play()
         }
-        onLevel(SpeechMicrophone.pcmLevel(pcm))
+        val rms = PcmRingBuffer.rms(PcmRingBuffer.pcm16ToFloat(pcm))
+        currentRms = rms
+        onLevel(PcmRingBuffer.perceptualLevel(rms))
         while (offset < pcm.size) {
             val wrote = synchronized(trackLock) {
                 if (closed || track !== current) return
@@ -110,6 +119,7 @@ internal class VoicePlayer(
                 written = 0L
             }
         }
+        currentRms = 0f
         onLevel(0f)
     }
 
@@ -118,6 +128,7 @@ internal class VoicePlayer(
             closed = true
             releaseTrackLocked()
         }
+        currentRms = 0f
         onLevel(0f)
     }
 

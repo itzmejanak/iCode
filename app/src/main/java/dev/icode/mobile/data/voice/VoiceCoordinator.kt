@@ -11,6 +11,10 @@ import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.voice.live.FullDuplexAudioSession
 import dev.icode.mobile.data.voice.live.LiveAssistantBridge
 import dev.icode.mobile.data.voice.live.LiveVoiceCoordinator
+import dev.icode.mobile.data.voice.local.LocalModelManager
+import dev.icode.mobile.data.voice.local.LocalModelStore
+import dev.icode.mobile.data.voice.local.LocalSpeechEngine
+import dev.icode.mobile.data.voice.local.LocalSpeechRuntime
 import dev.icode.mobile.data.voice.speech.*
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.*
@@ -60,12 +64,18 @@ internal class VoiceCoordinator(
     /** The assistant's providers' keys, read only: an OpenAI speech provider may use one (docs/voice-and-phone-control.md). */
     private val assistantKeys by lazy { SharedPreferencesAssistantProviderStore(app) }
     @Volatile private var activeOutput: VoiceOutput? = null
-    @Volatile private var outputLevel = 0f
     private var listenRequest: Job? = null
-    private val engines = SpeechEngines(app, scope, onLevel = { _level.value = it }, onOutputLevel = { lvl ->
-        outputLevel = lvl
-        if (voice.speaking || voice.live.phase == LiveVoicePhase.Speaking) _level.value = lvl
-    }, onOutputCreated = { activeOutput = it })
+    val localModelStore: LocalModelStore by lazy { LocalModelStore(app) }
+    val localRuntime: LocalSpeechRuntime by lazy { LocalSpeechRuntime(localModelStore) }
+    private val localModels: LocalModelManager by lazy { LocalModelManager(localModelStore, localRuntime, stateHolder, scope) }
+    private val fullDuplex: FullDuplexAudioSession by lazy { FullDuplexAudioSession(app, detectorFactory = localRuntime::openVad, muted = { live.isMuted }, onLevel = { _level.value = it }) }
+    private val engines: SpeechEngines = SpeechEngines(
+        app, scope,
+        onLevel = { _level.value = it },
+        onOutputLevel = { lvl -> if (voice.speaking || voice.live.phase == LiveVoicePhase.Speaking) _level.value = lvl },
+        onOutputCreated = { activeOutput = it },
+        localSpeech = { LocalSpeechEngine(localModelStore, localRuntime, frameSource = fullDuplex::captureFrames, preRollSupplier = fullDuplex::snapshotPreRoll) },
+    )
     private val hearings: SpeechHearings = SpeechHearings(
         scope,
         refusal = ::refusal,
@@ -109,7 +119,7 @@ internal class VoiceCoordinator(
             update { it.copy(speaking = playing) }
         },
         ended = { failure ->
-            activeOutput = null; outputLevel = 0f; focus.hold(false)
+            activeOutput = null; focus.hold(false)
             update { it.copy(speaking = false, ttsActive = false, reading = null) }
             failure?.let { words -> scope.launch { stateHolder.tell(VoiceNotices.notReadAloud(words)) } }
         },
@@ -127,13 +137,15 @@ internal class VoiceCoordinator(
         recordVoiceExchange = { u, a -> assistantBridge.recordExchange(u, a) },
         onLevel = { _level.value = it },
         setPlaybackVolume = { gain -> activeOutput?.setVolume(gain) },
-        playbackLevel = { PcmRingBuffer.linearRmsFromLevel(outputLevel) },
+        playbackLevel = { activeOutput?.currentRms ?: 0f },
+        fullDuplexFactory = { fullDuplex },
     )
 
     fun start() {
         providers.start()
         scope.launch {
             forgetModels()
+            localModels.refresh()
             update { it.copy(spoken = SpokenReplies.of(preferences.getString(REPLIES, null)), microphone = microphone()) }
         }
         scope.launch {
@@ -157,6 +169,7 @@ internal class VoiceCoordinator(
         when (intent) {
             VoiceIntent.Refresh -> update { it.copy(microphone = microphone()) }
             is LiveVoiceIntent -> live.handle(intent)
+            is LocalModelIntent -> localModels.handle(intent)
             is VoiceIntent.Listen -> startListening(intent.from, provider = null, interrupt = intent.interrupt)
             VoiceIntent.FinishListening -> hearings.finish()
             VoiceIntent.CancelListening -> stopListening()

@@ -1,7 +1,6 @@
 package dev.icode.mobile.domain.voice
 
 import kotlin.math.log10
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -92,9 +91,5 @@ class PcmRingBuffer(val capacitySamples: Int = DEFAULT_CAPACITY_SAMPLES) {
             val dbfs = 20.0 * log10(rms.toDouble().coerceAtLeast(1e-5))
             return ((dbfs - FLOOR_DBFS) / (CEIL_DBFS - FLOOR_DBFS)).toFloat().coerceIn(0f, 1f)
         }
-
-        /** Inverse of [perceptualLevel] to compare playback loudness against linear mic RMS. */
-        fun linearRmsFromLevel(level: Float): Float =
-            if (level <= 0f) 0f else 10.0.pow((level.coerceIn(0f, 1f) * (CEIL_DBFS - FLOOR_DBFS) + FLOOR_DBFS) / 20.0).toFloat()
     }
 }

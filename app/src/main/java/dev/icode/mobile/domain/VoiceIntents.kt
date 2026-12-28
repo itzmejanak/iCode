@@ -74,3 +74,12 @@ sealed interface LiveVoiceIntent : VoiceIntent {
     /** Explicitly interrupts active speech/thinking (manual barge-in) and returns to listening. */
     data object Interrupt : LiveVoiceIntent
 }
+
+/** On-device voice model store actions (#80). */
+sealed interface LocalModelIntent : VoiceIntent {
+    data class Download(val modelId: String) : LocalModelIntent
+    data object CancelDownload : LocalModelIntent
+    data class Remove(val modelId: String) : LocalModelIntent
+    data class SelectStt(val modelId: String) : LocalModelIntent
+    data object Refresh : LocalModelIntent
+}

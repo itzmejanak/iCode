@@ -66,6 +66,8 @@ data class VoiceState(
     val choices: Map<String, VoiceChoices> = emptyMap(),
     /** Active real-time voice conversation session state (#67). */
     val live: LiveVoiceState = LiveVoiceState(),
+    /** Downloaded on-device voice models and active local selections (#80). */
+    val localModels: LocalVoiceInventory = LocalVoiceInventory(),
 ) {
     /** The provider that serves [way], by its ID. */
     fun chosenId(way: SpeechWay): String = when (way) {

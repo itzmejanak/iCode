@@ -60,7 +60,7 @@ object AiIconResolver {
         SpeechProviderKind.Google -> "googlecloud"
         SpeechProviderKind.Azure -> "azure"
         SpeechProviderKind.ElevenLabs -> "elevenlabs"
-        SpeechProviderKind.OpenAICompatible -> null
+        SpeechProviderKind.OpenAICompatible, SpeechProviderKind.Local -> null
     }
 
     /** Canonical icon ID for a configured speech provider. */

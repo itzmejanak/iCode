@@ -31,9 +31,11 @@ internal object SmartTurnNative {
     @JvmStatic external fun close(handle: Long)
 }
 
-/** Owns one loaded Smart Turn v3.2 ONNX session (#80). */
+/** Owns one loaded Smart Turn v3.2 ONNX session with synchronized inference and idempotent close (#80). */
 internal class SmartTurnEngine(model: File, threads: Int = 2) : AutoCloseable {
+    private val lock = Any()
     private val handle: Long
+    private var closed = false
 
     init {
         check(SmartTurnNative.ensureLoaded()) { "Native Smart Turn library unavailable" }
@@ -41,11 +43,17 @@ internal class SmartTurnEngine(model: File, threads: Int = 2) : AutoCloseable {
         check(handle != 0L) { "Unable to open Smart Turn model: ${model.name}" }
     }
 
-    /** Probability (`0f..1f`) that [audio] (16 kHz mono float) ends a complete spoken turn. */
-    fun completeProbability(audio: FloatArray): Float =
-        SmartTurnNative.run(handle, WhisperMelFeatures.extract(audio))
+    /** Probability (`0f..1f`) that [audio] (16 kHz mono float) ends a complete spoken turn, or -1f if closed. */
+    fun completeProbability(audio: FloatArray): Float {
+        val features = WhisperMelFeatures.extract(audio)
+        return synchronized(lock) {
+            if (closed) -1f else SmartTurnNative.run(handle, features)
+        }
+    }
 
-    override fun close() {
+    override fun close() = synchronized(lock) {
+        if (closed) return@synchronized
+        closed = true
         SmartTurnNative.close(handle)
     }
 }
