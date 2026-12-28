@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/itzmejanak/iCode/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/itzmejanak/iCode/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/itzmejanak/iCode/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/itzmejanak/iCode/compare/v1.0.0...v1.1.0
@@ -19,6 +20,17 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [1.3.0] - 2026-12-29
+
+### Added
+
+- Added accuracy-first on-device speech recognition with automatic language routing across Parakeet, SenseVoice, and Qwen3-ASR, backed by resumable, SHA-256-verified model downloads (#80).
+- Added offline streaming speech with Kokoro and Piper, full-duplex voice input, and a redesigned Voice settings flow for provider, model, and microphone testing (#80).
+
+### Fixed
+
+- Kept installed speech-recognition models available when switching languages, surfaced local TTS synthesis failures after partial playback, and removed voice choices unsupported by single-speaker Piper (#80).
 
 ## [1.2.1] - 2026-12-28
 

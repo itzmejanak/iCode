@@ -10,7 +10,7 @@ body:
     attributes:
       label: iCode version
       description: Settings › Application
-      placeholder: "1.2.1"
+      placeholder: "1.3.0"
     validations: { required: true }
   - type: input
     id: device
