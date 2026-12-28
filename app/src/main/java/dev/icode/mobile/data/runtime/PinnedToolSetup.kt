@@ -38,21 +38,23 @@ internal class PinnedToolSetup(
     private val check: List<String>,
     private val expect: String,
 ) : RuntimeToolSetup {
-    private val manifest by lazy { readManifest(context) }
-    private val archive by lazy { manifest.archive(pin) }
+    private fun archive() = readManifest(context).archive(pin)
     private val folder = File(layout.home, "$SHARE/$id")
     private val bin = File(layout.home, BIN)
     private val guest = GuestCommand(layout, GuestContext.Command)
 
-    override val receipt: String by lazy { "$pin ${archive.checksum.hex}\n" }
+    override val receipt: String get() = "$pin ${archive().checksum.hex}\n"
 
-    override fun measure(): Map<String, Long> =
-        mapOf(archive.fileName to (archive.bytes ?: error("The runtime manifest pins no size for ${archive.fileName}")))
+    override fun measure(): Map<String, Long> {
+        val current = archive()
+        return mapOf(current.fileName to (current.bytes ?: error("The runtime manifest pins no size for ${current.fileName}")))
+    }
 
     override suspend fun install(onProgress: (ToolSetupProgress) -> Unit, onLine: (String) -> Unit) {
+        val current = archive()
         // Kept until the whole setup has succeeded: a retry after a later step downloads nothing again.
-        val download = File(context.cacheDir, archive.fileName)
-        fetchPinned(archive, download, "Downloading $name", onProgress)
+        val download = File(context.cacheDir, current.fileName)
+        fetchPinned(current, download, "Downloading $name", onProgress)
         withContext(NonCancellable) {
             onProgress(ToolSetupProgress("Setting up $name", cancellable = false))
             deleteTree(folder)

@@ -42,27 +42,36 @@ internal class AndroidSdkSetup(private val layout: RuntimeLayout, private val co
     private val guest = GuestCommand(layout, GuestContext.Command)
     private val sdkmanager = SdkManager(guest)
     private val sdk = AndroidSdk.host(layout)
-    private val manifest by lazy { readManifest(context) }
-    private val commandLineTools by lazy { manifest.archive(COMMAND_LINE_TOOLS) }
-    private val hostTools by lazy { manifest.archive(HOST_TOOLS) }
+    private fun manifest() = readManifest(context)
     private val licenceHash by lazy { licenceHash(RuntimeLicences.text(context, AndroidSdk.LICENCE)) }
     private val gradleBlock by lazy { GradleSettings.block(GradleSettings.heapMegabytes(totalMemory())) }
 
-    override val receipt: String by lazy {
-        (
-            listOf(
-                "${AndroidSdk.LICENCE} $licenceHash",
-                "cmdline-tools ${commandLineTools.checksum.hex}",
-                "host-tools ${hostTools.checksum.hex}",
-            ) + AndroidSdk.PACKAGES + "settings ${Sha256.hex(gradleBlock + GradleSettings.INIT_SCRIPT + PROFILE)}"
-        ).joinToString("\n", postfix = "\n")
+    override val receipt: String
+        get() {
+            val m = manifest()
+            val commandLineTools = m.archive(COMMAND_LINE_TOOLS)
+            val hostTools = m.archive(HOST_TOOLS)
+            return (
+                listOf(
+                    "${AndroidSdk.LICENCE} $licenceHash",
+                    "cmdline-tools ${commandLineTools.checksum.hex}",
+                    "host-tools ${hostTools.checksum.hex}",
+                ) + AndroidSdk.PACKAGES + "settings ${Sha256.hex(gradleBlock + GradleSettings.INIT_SCRIPT + PROFILE)}"
+            ).joinToString("\n", postfix = "\n")
+        }
+
+    override fun measure(): Map<String, Long> {
+        val m = manifest()
+        val commandLineTools = m.archive(COMMAND_LINE_TOOLS)
+        val hostTools = m.archive(HOST_TOOLS)
+        return listOf(commandLineTools, hostTools).associate { it.fileName to (it.bytes ?: error("The runtime manifest pins no size for ${it.fileName}")) } +
+            AndroidSdk.PACKAGES.associateWith { m.packageBytes[it] ?: error("The runtime manifest pins no size for $it") }
     }
 
-    override fun measure(): Map<String, Long> =
-        listOf(commandLineTools, hostTools).associate { it.fileName to (it.bytes ?: error("The runtime manifest pins no size for ${it.fileName}")) } +
-            AndroidSdk.PACKAGES.associateWith { manifest.packageBytes[it] ?: error("The runtime manifest pins no size for $it") }
-
     override suspend fun install(onProgress: (ToolSetupProgress) -> Unit, onLine: (String) -> Unit) {
+        val m = manifest()
+        val commandLineTools = m.archive(COMMAND_LINE_TOOLS)
+        val hostTools = m.archive(HOST_TOOLS)
         // Kept until the whole setup has succeeded: a retry after a later step fails downloads nothing again.
         val toolsZip = File(context.cacheDir, "$COMMAND_LINE_TOOLS.zip")
         val hostZip = File(context.cacheDir, "$HOST_TOOLS.zip")

@@ -20,6 +20,10 @@ class NativeToolSetupsTest {
             assertTrue(pin.url.startsWith("https://github.com/HomuHomu833/android-ndk-custom/releases/download/"))
             assertTrue(pin.fileName.endsWith("-aarch64-linux-musl.tar.xz"))
         }
+        assertEquals(132_470_148L, manifest.archive("android-ndk-28").bytes)
+        assertEquals("971302c1f7d00bcab9479fa9e27a4d366efcbfb6514635decb054dac7fdac328", manifest.archive("android-ndk-28").checksum.hex)
+        assertEquals(126_167_780L, manifest.archive("android-ndk-27").bytes)
+        assertEquals("82ccd6c10a1aa45e56097a1fa06e957d9d7d41a3bd3b19b66f7f006445ca1dee", manifest.archive("android-ndk-27").checksum.hex)
         assertEquals(46_757_098L, manifest.archive(CmakeSetup.CMAKE_ARCHIVE).bytes)
         assertEquals(121_787L, manifest.archive(CmakeSetup.NINJA_ARCHIVE).bytes)
         assertEquals(22_308_647L, manifest.packageBytes[CmakeSetup.PACKAGE])

@@ -32,20 +32,24 @@ internal class AndroidNdkSetup(private val layout: RuntimeLayout, private val co
 
     private val guest = GuestCommand(layout, GuestContext.Command)
     private val folder = File(AndroidSdk.host(layout), AndroidSdk.ndk(revision))
-    private val pin by lazy { readManifest(context).archive(id) }
+    private fun pin() = readManifest(context).archive(id)
 
     /** Downloaded, and unpacked first, beside it in the guest home, where the runtime's tar reads and writes. */
     private val archive = File(folder.parentFile, ".$revision.tar.xz")
     private val staging = File(folder.parentFile, ".$revision-unpacking")
 
-    override val receipt: String by lazy { "ndk;$revision ${pin.checksum.hex}\n" }
+    override val receipt: String get() = "ndk;$revision ${pin().checksum.hex}\n"
 
-    override fun measure(): Map<String, Long> = mapOf(pin.fileName to (pin.bytes ?: error("The runtime manifest pins no size for ${pin.fileName}")))
+    override fun measure(): Map<String, Long> {
+        val current = pin()
+        return mapOf(current.fileName to (current.bytes ?: error("The runtime manifest pins no size for ${current.fileName}")))
+    }
 
     override suspend fun install(onProgress: (ToolSetupProgress) -> Unit, onLine: (String) -> Unit) {
+        val current = pin()
         // Kept until the whole setup has succeeded: a retry after a later step fails downloads nothing again.
         archive.parentFile?.mkdirs()
-        fetchPinned(pin, archive, "Downloading NDK $revision", onProgress)
+        fetchPinned(current, archive, "Downloading NDK $revision", onProgress)
         unpack(onProgress)
         onProgress(ToolSetupProgress("Verifying NDK $revision", cancellable = true))
         verify()

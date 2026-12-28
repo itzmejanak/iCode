@@ -27,6 +27,7 @@ internal object PinnedDownload {
             connectTimeout = CONNECT_TIMEOUT_MILLIS
             readTimeout = READ_TIMEOUT_MILLIS
             instanceFollowRedirects = true
+            setRequestProperty("Accept-Encoding", "identity")
         }
         var received = 0L
         try {

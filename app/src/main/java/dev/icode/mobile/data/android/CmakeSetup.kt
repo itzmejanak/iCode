@@ -32,19 +32,28 @@ internal class CmakeSetup(private val layout: RuntimeLayout, private val context
     private val guest = GuestCommand(layout, GuestContext.Command)
     private val sdkmanager = SdkManager(guest)
     private val folder = File(AndroidSdk.host(layout), AndroidSdk.cmake(RuntimeTools.CMAKE_VERSION))
-    private val manifest by lazy { readManifest(context) }
-    private val cmake by lazy { manifest.archive(CMAKE_ARCHIVE) }
-    private val ninja by lazy { manifest.archive(NINJA_ARCHIVE) }
+    private fun manifest() = readManifest(context)
 
-    override val receipt: String by lazy {
-        listOf(PACKAGE, "$CMAKE_ARCHIVE ${cmake.checksum.hex}", "$NINJA_ARCHIVE ${ninja.checksum.hex}").joinToString("\n", postfix = "\n")
+    override val receipt: String
+        get() {
+            val m = manifest()
+            val cmake = m.archive(CMAKE_ARCHIVE)
+            val ninja = m.archive(NINJA_ARCHIVE)
+            return listOf(PACKAGE, "$CMAKE_ARCHIVE ${cmake.checksum.hex}", "$NINJA_ARCHIVE ${ninja.checksum.hex}").joinToString("\n", postfix = "\n")
+        }
+
+    override fun measure(): Map<String, Long> {
+        val m = manifest()
+        val cmake = m.archive(CMAKE_ARCHIVE)
+        val ninja = m.archive(NINJA_ARCHIVE)
+        return listOf(cmake, ninja).associate { it.fileName to (it.bytes ?: error("The runtime manifest pins no size for ${it.fileName}")) } +
+            (PACKAGE to (m.packageBytes[PACKAGE] ?: error("The runtime manifest pins no size for $PACKAGE")))
     }
 
-    override fun measure(): Map<String, Long> =
-        listOf(cmake, ninja).associate { it.fileName to (it.bytes ?: error("The runtime manifest pins no size for ${it.fileName}")) } +
-            (PACKAGE to (manifest.packageBytes[PACKAGE] ?: error("The runtime manifest pins no size for $PACKAGE")))
-
     override suspend fun install(onProgress: (ToolSetupProgress) -> Unit, onLine: (String) -> Unit) {
+        val m = manifest()
+        val cmake = m.archive(CMAKE_ARCHIVE)
+        val ninja = m.archive(NINJA_ARCHIVE)
         // Kept until the whole setup has succeeded: a retry after a later step fails downloads nothing again.
         val cmakeArchive = File(context.cacheDir, cmake.fileName)
         val ninjaArchive = File(context.cacheDir, ninja.fileName)
