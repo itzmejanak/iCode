@@ -1,10 +1,5 @@
 # The rest of iCode is Compose and plain Kotlin and needs no project-specific keep rules.
 
-# The assistant (docs/assistant-and-mcp.md). Koog's AARs ship no consumer rules, and parts of
-# it are reflective (tool schemas, serializers found at run time). Kept whole until a release build
-# has been checked on a device; then trimmed to what is reflective.
--keep class ai.koog.** { *; }
-
 # Code the assistant's libraries carry for the JVM only, never reached on Android: Typesafe Config
 # (through ktor-server-core) reads java.beans; the coroutines debug agent uses java.lang.management
 # and java.lang.instrument; kotlin-logging can bind to Logback; OkHttp has Conscrypt and OpenJSSE
@@ -18,7 +13,7 @@
 -dontwarn org.openjsse.**
 
 # The MCP SDK (docs/assistant-and-mcp.md): its protocol types are kotlinx.serialization classes, their
-# serializers found at run time. Kept whole, as Koog is, until a release build is checked.
+# serializers found at run time. Kept whole until a release build is checked.
 -keep class io.modelcontextprotocol.** { *; }
 
 # Shizuku starts iCode's shell service by its class name, with either constructor

@@ -39,7 +39,7 @@ jobs:
           cache-dependency-path: agentd/go.sum
       - uses: gradle/actions/setup-gradle@v5
       - name: Install SDK parts
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-37.1" "build-tools;36.0.0" > /dev/null
 
       - name: Read the build from the tag
         id: build

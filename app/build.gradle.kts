@@ -5,7 +5,6 @@ import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -20,12 +19,11 @@ val releaseStage = mapOf("preview" to 1, "beta" to 2, "stable" to 9)[releaseChan
 
 // One version for the editor engine: the dependency, and what About reports.
 val soraEditorVersion = "0.24.6"
-// One version for the assistant's Koog modules; an upgrade repeats docs/assistant-and-mcp.md.
-val koogVersion = "1.3.0"
 
 android {
     namespace = "dev.icode.mobile"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 1
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
@@ -70,12 +68,12 @@ android {
 
     // EditorColours runs on the JVM and on the phone (native Oniguruma): one source for both.
     sourceSets {
-        getByName("test").java.srcDir("src/sharedTest/java")
-        getByName("androidTest").java.srcDir("src/sharedTest/java")
+        getByName("test").kotlin.directories.add("src/sharedTest/java")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
         // RaTeX's prebuilt native library, with its provenance (third_party/ratex/README.md).
-        getByName("main").jniLibs.srcDir("../third_party/ratex/jniLibs")
+        getByName("main").jniLibs.directories.add("../third_party/ratex/jniLibs")
         // Termux's emulator, with iCode's output tap (third_party/termux-terminal-emulator/README.md).
-        getByName("main").java.srcDir("../third_party/termux-terminal-emulator/src/main/java")
+        getByName("main").java.directories.add("../third_party/termux-terminal-emulator/src/main/java")
     }
 
     buildFeatures {
@@ -117,7 +115,7 @@ android {
 
     // Only development carries the screenshot tools; every other build has release's stand-in.
     sourceSets {
-        listOf("staging", "preview", "beta").forEach { getByName(it).java.srcDir("src/release/java") }
+        listOf("staging", "preview", "beta").forEach { getByName(it).kotlin.directories.add("src/release/java") }
     }
 
     compileOptions {
@@ -132,7 +130,7 @@ android {
             "/META-INF/{AL2.0,LGPL2.1}",
             "/META-INF/LICENSE*",
             "/META-INF/NOTICE*",
-            // Seventeen of the assistant's libraries (Koog, Ktor, kotlinx, Jackson) carry one each;
+            // Several assistant and networking libraries (Ktor, kotlinx, MCP) carry one each;
             // an Android app has no Java module path (docs/assistant-and-mcp.md).
             "/META-INF/versions/9/module-info.class",
         )
@@ -158,7 +156,7 @@ kotlin {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.04.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     val soraBom = platform("io.github.rosemoe:editor-bom:$soraEditorVersion")
 
     implementation(composeBom)
@@ -166,9 +164,8 @@ dependencies {
     androidTestImplementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.17.0")
-    // Accent colour picker. 1.1.4 is the newest release built for Kotlin 2.3 and
-    // Compose 1.10+; later ones need Kotlin 2.4 (docs/design-and-navigation.md).
-    implementation("com.github.skydoves:colorpicker-compose:1.1.4")
+    // Accent colour picker (docs/design-and-navigation.md).
+    implementation("com.github.skydoves:colorpicker-compose:1.3.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Commons Compress's own optional dependency for .7z and .xz (0BSD, pure Java;
     // docs/workspaces-and-files.md).
@@ -201,29 +198,13 @@ dependencies {
     // Markdown as GitHub reads it, math included, for the preview and the assistant's answers
     // (docs/editor-and-language-services.md). Pure Kotlin; depends only on kotlin-stdlib.
     implementation("org.jetbrains:markdown:0.7.17")
-    // The assistant's agent runtime (docs/assistant-and-mcp.md): the modules it uses,
-    // not the koog-agents umbrella (Bedrock's AWS SDK, OpenTelemetry…). Not the DeepSeek client:
-    // its Android build calls List.removeLast(), which Android 11–14 lack; DeepSeek is reached as
-    // an OpenAI-compatible server instead.
-    implementation("ai.koog:agents-core:$koogVersion")
-    implementation("ai.koog:agents-tools:$koogVersion")
-    // The standard agent's events: each reply, tool call and result as it happens.
-    implementation("ai.koog:agents-features-event-handler:$koogVersion")
-    implementation("ai.koog:prompt-executor-openai-client:$koogVersion")
-    implementation("ai.koog:prompt-executor-anthropic-client:$koogVersion")
-    implementation("ai.koog:prompt-executor-google-client:$koogVersion-beta")
-    implementation("ai.koog:prompt-executor-openrouter-client:$koogVersion")
-    implementation("ai.koog:prompt-executor-ollama-client:$koogVersion")
-    implementation("ai.koog:http-client-ktor:$koogVersion")
-    // The HTTP engine Koog's clients and the MCP client run on, handed to them explicitly. 3.5.2 is
-    // the Ktor the MCP SDK needs; Koog 1.3.0 was built with 3.3.3 (docs/assistant-and-mcp.md).
-    implementation("io.ktor:ktor-client-okhttp:3.5.2")
+    // Unified Ktor 3.6.3 HTTP engine shared by the native assistant engine, MCP, voice, and agentd.
+    implementation("io.ktor:ktor-client-okhttp:3.6.3")
     // MCP servers' tools for the assistant (docs/assistant-and-mcp.md): client + local Streamable HTTP server bridge for coding agents.
-    implementation("io.modelcontextprotocol:kotlin-sdk-client:0.16.0")
-    implementation("io.modelcontextprotocol:kotlin-sdk-server:0.16.0")
-    implementation("io.ktor:ktor-server-cio:3.6.1")
-    // JSON for the language servers' protocol (docs/editor-and-language-services.md): the version Koog and the MCP SDK
-    // already resolve, declared because the language client uses it directly.
+    implementation("io.modelcontextprotocol:kotlin-sdk-client:0.17.0")
+    implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.0")
+    implementation("io.ktor:ktor-server-cio:3.6.3")
+    // JSON for the native assistant engine, MCP, and language servers (docs/editor-and-language-services.md).
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     // The coroutines the MCP SDK runs on; Android's dispatcher at the same version.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
@@ -238,7 +219,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // Speech providers' WebSockets, served on this machine for their adapters' tests (docs/voice-and-phone-control.md).
-    testImplementation("io.ktor:ktor-server-websockets:3.6.1")
+    testImplementation("io.ktor:ktor-server-websockets:3.6.3")
     // Android provides org.json in production; this supplies the same API to local JVM parser tests.
     testImplementation("org.json:json:20260814")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
@@ -397,6 +378,11 @@ abstract class BuildAgentd : DefaultTask() {
 }
 
 androidComponents {
+    beforeVariants { variant ->
+        if (variant.buildType == "release") {
+            variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+        }
+    }
     val buildAgentd = tasks.register<BuildAgentd>("buildAgentd") {
         moduleDir.set(rootProject.layout.projectDirectory.dir("agentd"))
         sources.from(rootProject.fileTree("agentd") { include("**/*.go", "go.mod", "go.sum") })
