@@ -52,6 +52,15 @@ enum class AssistantToolName(val id: String, val title: String, private val one:
     FormatFile("format_file", "Format file", "formatted a file", "formatted %d files"),
     GetAgentPolicy("get_agent_policy", "Assistant rules", "read the assistant rules", "read the assistant rules %d times"),
     SetAgentPolicy("set_agent_policy", "Update rules", "updated the assistant rules", "updated the assistant rules %d times"),
+    PhoneCapabilities("phone_capabilities", "Phone capabilities", "checked phone capabilities", "checked phone capabilities %d times"),
+    PhoneForeground("phone_foreground", "Foreground app", "checked the foreground app", "checked the foreground app %d times"),
+    PhonePackages("phone_packages", "Installed apps", "queried installed apps", "queried installed apps %d times"),
+    PhoneLaunch("phone_launch", "Open app or intent", "launched an app or intent", "launched apps or intents %d times"),
+    PhoneClipboard("phone_clipboard", "Clipboard", "used the clipboard", "used the clipboard %d times"),
+    PhoneSettings("phone_settings", "Device settings", "checked or updated device settings", "used device settings %d times"),
+    PhoneNotifications("phone_notifications", "Notifications", "checked active notifications", "used notifications %d times"),
+    PhoneMedia("phone_media", "Media & files", "queried media or documents", "queried media or documents %d times"),
+    PhonePackageOps("phone_package_ops", "Package management", "managed an app package", "managed app packages %d times"),
     AskUser("ask_user", "Question", "asked you", "asked you %d times"),
     ;
 
@@ -88,8 +97,11 @@ val AssistantStepStatus.word: String get() = when (this) {
 }
 
 /** User-facing status label distinguishing interrupted/unanswered steps from real tool errors. */
-fun AssistantEntry.Step.statusLabel(): String =
-    if (status == AssistantStepStatus.Failed && output == AssistantRules.STOPPED) "Stopped" else status.word
+fun AssistantEntry.Step.statusLabel(): String = when {
+    status == AssistantStepStatus.Failed && output?.startsWith("[USER_INTERRUPTED]") == true -> "Interrupted"
+    status == AssistantStepStatus.Failed && output == AssistantRules.STOPPED -> "Stopped"
+    else -> status.word
+}
 
 /** How a run of steps is drawn and said (docs/assistant-and-mcp.md). */
 object AssistantStepRules {
@@ -124,12 +136,16 @@ object AssistantStepRules {
         }.replaceFirstChar(Char::uppercaseChar)
     }
 
-    /** A run's status label, showing "Stopped" when every failed step ended without running. */
+    /** A run's status label, distinguishing "Interrupted" and "Stopped" from tool errors. */
     fun statusLabel(steps: List<AssistantEntry.Step>): String {
         val st = status(steps)
         if (st != AssistantStepStatus.Failed) return st.word
         val failed = steps.filter { it.status == AssistantStepStatus.Failed }
-        return if (failed.isNotEmpty() && failed.all { it.output == AssistantRules.STOPPED }) "Stopped" else st.word
+        return when {
+            failed.isNotEmpty() && failed.all { it.output?.startsWith("[USER_INTERRUPTED]") == true } -> "Interrupted"
+            failed.isNotEmpty() && failed.all { it.output == AssistantRules.STOPPED } -> "Stopped"
+            else -> st.word
+        }
     }
 
     /** Appends or updates a tool [call], grouping parallel calls with no prose between them in one [AssistantMessage.Reply]. */

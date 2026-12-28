@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantAnswer
 import dev.icode.mobile.domain.AssistantAsk
 import dev.icode.mobile.domain.AssistantCall
@@ -9,6 +10,10 @@ import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantReach
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.LineChanges
+import dev.icode.mobile.domain.phone.ControlTier
+import dev.icode.mobile.domain.phone.PhoneCapabilityMatrix
+import dev.icode.mobile.domain.phone.PhoneErrorCode
+import dev.icode.mobile.domain.phone.PhoneStepOutcome
 import org.json.JSONObject
 
 /**
@@ -30,6 +35,8 @@ internal class AssistantGate(
     private val permission: () -> AssistantPermission,
     /** The call running now: what an approval is about. */
     private val calling: () -> AssistantCall?,
+    /** Shared assistant & phone-control policy tiers (#82). */
+    private val policy: () -> AgentPolicy = { AgentPolicy() },
     /** A file change's lines, counted by the call that made them. */
     private val counted: (AssistantCall, LineChanges) -> Unit,
 ) : AssistantTool by tool {
@@ -45,6 +52,26 @@ internal class AssistantGate(
     }
 
     private suspend fun runGated(arguments: JSONObject): String {
+        val category = PhoneCapabilityMatrix.policyCategoryForTool(
+            toolName = tool.name,
+            action = arguments.optString("action").takeIf { it.isNotBlank() },
+            hasIntent = arguments.has("link") || arguments.has("action") || arguments.has("data_uri") || arguments.has("file_path"),
+            resolveOnly = arguments.optBoolean("resolve_only", false),
+        )
+        val tier = category?.let { policy().tierFor(it) }
+        if (category != null && tier == ControlTier.Never) {
+            throw AssistantToolException(
+                PhoneStepOutcome.Error(
+                    code = PhoneErrorCode.PERMISSION_DENIED,
+                    message = "${category.label} is disabled (Never) in Settings › Assistant › Phone Control",
+                    layer = category.layer,
+                    recovery = "Ask the user to adjust this category tier in Settings › Assistant › Phone Control",
+                ).format(),
+            )
+        }
+        val opAction = arguments.optString("action").trim().lowercase()
+        val destructivePkgOp = tool.name == "phone_package_ops" && opAction in setOf("install", "uninstall", "force_stop")
+        val forceConfirm = tool.asksAlways || tier == ControlTier.Confirm || destructivePkgOp
         val opened = chats.roots(workspace, session)
         val outside = place.outside(tool.reach(arguments)).filterNot { path -> opened.any { AssistantPermissions.within(path, it) } }
         val actor = tool as? AssistantPlaceActor
@@ -56,7 +83,7 @@ internal class AssistantGate(
             actsIn != null -> AssistantToolKind.Read
             else -> actor.placeless
         }
-        val asks = AssistantPermissions.ask(permission(), kind, outside.isNotEmpty() || elsewhere != null, tool.asksAlways)
+        val asks = AssistantPermissions.ask(permission(), kind, outside.isNotEmpty() || elsewhere != null, forceConfirm)
         if (asks != null) {
             val call = calling() ?: throw AssistantToolException("Nothing to ask about")
             val reach = when {
@@ -64,7 +91,7 @@ internal class AssistantGate(
                 elsewhere != null -> AssistantReach(listOf(elsewhere.name), listOf(elsewhere.root), place = elsewhere)
                 else -> AssistantReach(outside, outside.mapNotNull(place::rootOf).distinct())
             }
-            when (questions.approve(call, tool.detail(arguments), tool.code(arguments), reach, tool.asksAlways)) {
+            when (questions.approve(call, tool.detail(arguments), tool.code(arguments), reach, forceConfirm)) {
                 AssistantAnswer.Allow -> Unit
                 AssistantAnswer.AllowInChat -> {
                     if (reach != null) chats.open(workspace, session, reach.roots) else chats.allowInWorkspace(workspace, session)

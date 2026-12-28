@@ -51,6 +51,7 @@ internal object AssistantInstructions {
         aloud: Boolean = false,
         seesPictures: Boolean = true,
         policy: AgentPolicy = AgentPolicy(),
+        internalPhoneTools: Boolean = phoneTools,
     ): String = buildString {
         appendLine("You are the assistant built into iCode, a code editor on an Android phone.")
         appendLine()
@@ -58,6 +59,9 @@ internal object AssistantInstructions {
         appendLine()
         if (phoneTools) {
             appendLine(phoneGuidance(seesPictures, policy))
+            appendLine()
+        } else if (internalPhoneTools) {
+            appendLine(internalPhoneGuidance())
             appendLine()
         }
         appendLine(operatingGuidance(policy, phoneTools))
@@ -211,8 +215,12 @@ internal object AssistantInstructions {
         val batch = policy.phoneBatch
         appendLine("## The phone")
         appendLine("You can see and operate the user's phone (native apps and installed browsers like Chrome, Firefox, Brave, Edge) with the phone_ tools, as the user would by hand.")
+        appendLine("- Prefer Internal tools first (`phone_capabilities`, `phone_foreground`, `phone_packages`, `phone_launch`, `phone_clipboard`, `phone_settings`, `phone_notifications`, `phone_media`, `phone_package_ops`) before UI scraping. Never silently substitute layers.")
+        appendLine("- Multi-swipe/large `phone_scroll` captures deduplicated read-only intermediate items automatically (`Scrolled past`). Never act on scrolled-past items; act only on the current landing screen.")
+        appendLine("- Pass `snapshot_version` on UI actions; on `SCREEN_CHANGED`, re-read before retrying. On `AMBIGUOUS` labels, specify `package_name`/`component` or `probe_duplicates=true`. Honor `BACKGROUND_RESTRICTED` / `PERMISSION_DENIED` honestly and redact clipboard/notification bodies.")
+        appendLine("- On `USER_INTERRUPTED`, never repeat steps already listed as completed and verified.")
         appendLine("- Read the screen with phone_screen: elements are numbered for that screen only. Act on them by number (including webpage text/icon items and custom wheel/picker values).")
-        appendLine("- Go straight there: phone_open_app and phone_open (links, Settings pages) instead of tapping through the launcher.")
+        appendLine("- Go straight there: phone_launch (preferred), phone_open_app, and phone_open instead of tapping through the launcher.")
         if (batch.smartBatching) {
             appendLine("- Smart Batching is ON (shared policy): use phone_fill for visible form fields (up to ${batch.maxFields} + optional tap_after), phone_scroll with distance=\"small\"/\"medium\"/\"large\" and count (1..5), or phone_actions (up to ${batch.maxSteps} ordered steps) — batch tools automatically abort and return the live screen on any unexpected modal, dialog, or window change.")
         } else {
@@ -226,6 +234,13 @@ internal object AssistantInstructions {
         appendLine("- If an action reports no change or fails, adapt strategy immediately (e.g. try phone_scroll on a wheel/picker instead of repeating phone_tap) — never repeat the same failing call.")
         appendLine("- Follow the shared hand-over boundaries above with phone_hand_over (say what to do and wait). Do not hand over routine scrolling or picker tasks you can do yourself.")
         appendLine("- To finish without an extra turn, pass finish=\"app\" or finish=\"answer\" on your final phone action (or call phone_done once before your last reply): \"app\" leaves the app on screen with a short note; \"answer\" opens iCode's panel with your reply.")
+    }.trimEnd()
+
+    /** Compact guidance when Phone Control accessibility service is off and only Ready Internal tools are offered. */
+    private fun internalPhoneGuidance(): String = buildString {
+        appendLine("## Phone (Internal tools only — Accessibility Service is off)")
+        appendLine("- Available now: `phone_capabilities`, `phone_packages`, `phone_launch`, `phone_clipboard`, `phone_settings`, `phone_notifications`, `phone_media`, `phone_package_ops`. Screen reading and UI interaction tools require enabling Phone Control in Settings › Assistant › Phone Control.")
+        appendLine("- Never guess on `AMBIGUOUS` labels (specify `package_name`/`component`), never silently substitute layers, honor `BACKGROUND_RESTRICTED` honestly, and keep clipboard values redacted.")
     }.trimEnd()
 
     /**

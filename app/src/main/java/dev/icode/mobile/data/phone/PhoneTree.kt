@@ -61,7 +61,12 @@ internal object PhoneTree {
                 )
             }
         }
-        val screen = PhoneReading.screen(id, windows, display = display, ownPackage = ownPackage)
+        val phoneSvc = service as? PhoneService
+        val screen = PhoneReading.screen(
+            id, windows, display = display, ownPackage = ownPackage,
+            snapshotVersion = phoneSvc?.snapshotVersion ?: 0L,
+            windowVersion = phoneSvc?.windowVersion ?: 0L,
+        )
         return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap())
     }
 

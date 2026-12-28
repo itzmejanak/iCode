@@ -37,11 +37,37 @@ internal class PhoneCoordinator(
     private val shizuku = ShizukuShell(app)
     private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val launcher = PhoneLauncher(app)
+    private val catalog = PhonePackageCatalog(app, launcher, shizuku)
+    private val observer = PhoneSnapshotObserver(app, launcher, shizuku, app.packageName)
+    private val intentLauncher = PhoneIntentLauncher(app, catalog, observer)
+    private val clipboard = PhoneClipboard(app, app.packageName) {
+        TerminalSessionManager.get(app).screenVisible.value ||
+            PhoneService.current.value?.rootInActiveWindow?.packageName?.toString() == app.packageName
+    }
+    private val deviceSettings = PhoneDeviceSettings(app)
+    private val notifications = PhoneNotifications(app, launcher)
+    private val mediaLibrary = PhoneMediaLibrary(app)
+    private val packageOps = PhonePackageOps(app, catalog, shizuku)
+    private val deviceServices = object : PhoneDeviceServices {
+        override suspend fun settings(request: dev.icode.mobile.domain.phone.DeviceSettingsRequest) = deviceSettings.execute(request)
+        override suspend fun notifications(request: dev.icode.mobile.domain.phone.NotificationRequest) = notifications.execute(request)
+        override suspend fun media(request: dev.icode.mobile.domain.phone.MediaRequest) = mediaLibrary.execute(request)
+        override suspend fun packageOp(request: dev.icode.mobile.domain.phone.PackageOpRequest) = packageOps.execute(request)
+    }
+    private val auditLog = PhoneAuditLog { entries ->
+        stateHolder.update { it.copy(phone = it.phone.copy(recentAudit = entries)) }
+    }
     val control: PhoneControl = AndroidPhoneControl(
         launcher = launcher,
         shizuku = shizuku,
         own = app.packageName,
         batchCapacity = batchCapacity,
+        audit = auditLog,
+        observer = observer,
+        catalog = catalog,
+        intentLauncher = intentLauncher,
+        clipboard = clipboard,
+        devices = deviceServices,
         onLastAppChanged = { pkg ->
             val label = pkg?.let(launcher::label)
             stateHolder.update { it.copy(phone = it.phone.copy(lastAppLabel = label)) }
@@ -56,6 +82,7 @@ internal class PhoneCoordinator(
      * the foreground service runs, started again with the microphone each time iCode is on screen.
      */
     fun start() {
+        catalog.registerReceiver()
         scope.launch { PhoneService.current.collect { refresh() } }
         Shizuku.addBinderReceivedListenerSticky { refresh() }
         Shizuku.addBinderDeadListener { refresh() }
@@ -85,11 +112,15 @@ internal class PhoneCoordinator(
             }
             PhoneIntent.TurnOff -> PhoneService.current.value?.disableSelf()
             PhoneIntent.OpenAccessibility -> openAccessibility()
+            PhoneIntent.OpenNotificationAccess -> runCatching {
+                app.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             is PhoneIntent.ShowBubble -> {
                 preferences.edit { putBoolean(BUBBLE, intent.shown) }
                 refresh()
             }
             PhoneIntent.ShowLastApp -> showLastApp()
+            PhoneIntent.ClearAuditLog -> auditLog.clear()
         }
     }
 
@@ -114,6 +145,8 @@ internal class PhoneCoordinator(
             bubble = service && preferences.getBoolean(BUBBLE, true),
             systemButton = onSystemButton(),
             lastAppLabel = control.lastApp?.let(control::label),
+            recentAudit = auditLog.entries(),
+            notificationAccess = PhoneNotificationListener.isAccessGranted(app),
         )
         stateHolder.update { it.copy(phone = access) }
     }

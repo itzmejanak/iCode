@@ -2,12 +2,15 @@ package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.data.assistant.tools.TestRuntime
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantAnswer
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantElsewhere
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.phone.ControlTier
+import dev.icode.mobile.domain.phone.PhonePolicyCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -165,5 +168,50 @@ class AssistantGateTest {
             until { stateHolder.current.assistant.approval == null }
         }
         assertEquals(2, ran.size)
+    }
+
+    @Test fun `phone control policy tier Never blocks and Confirm asks even under Full access`() = runBlocking {
+        permission = AssistantPermission.FullAccess
+        val clipboardRead = object : AssistantTool {
+            override val name = "phone_clipboard"
+            override val description = "Clipboard"
+            override val parameters = emptyList<AssistantParameter>()
+            override val kind = AssistantToolKind.Read
+            override fun summary(arguments: JSONObject) = "Read clipboard"
+            override suspend fun run(arguments: JSONObject) = "secret-len".also { ran += it }
+        }
+        val neverPolicy = AgentPolicy(phoneTiers = PhonePolicyCategory.defaults() + (PhonePolicyCategory.ClipboardRead to ControlTier.Never))
+        val neverGate = AssistantGate(clipboardRead, runtime.workspace, chats, page, questions, runtime.root.path, "s10", { permission }, { tap.copy(tool = "phone_clipboard") }, { neverPolicy }) { _, _ -> }
+        val denied = runCatching { neverGate.run(JSONObject().put("action", "get")) }.exceptionOrNull()
+        assertTrue(denied is AssistantToolException && denied.message!!.startsWith("[PERMISSION_DENIED]"))
+        assertTrue(ran.isEmpty())
+
+        val confirmPolicy = AgentPolicy(phoneTiers = PhonePolicyCategory.defaults() + (PhonePolicyCategory.ClipboardRead to ControlTier.Confirm))
+        val confirmGate = AssistantGate(clipboardRead, runtime.workspace, chats, page, questions, runtime.root.path, "s11", { permission }, { tap.copy(tool = "phone_clipboard", kind = AssistantToolKind.Read) }, { confirmPolicy }) { _, _ -> }
+        val asked = scope.async { confirmGate.run(JSONObject().put("action", "get")) }
+        until { stateHolder.current.assistant.approval != null }
+        assertTrue(stateHolder.current.assistant.approval!!.always)
+        questions.answer("c1", AssistantAnswer.Allow)
+        assertEquals("secret-len", asked.await())
+        assertEquals(listOf("secret-len"), ran)
+    }
+
+    @Test fun `destructive phone_package_ops actions always force confirmation even under FullAccess and Free tier`() = runBlocking {
+        permission = AssistantPermission.FullAccess
+        val pkgTool = object : AssistantTool {
+            override val name = "phone_package_ops"
+            override val description = "Package ops"
+            override val parameters = emptyList<AssistantParameter>()
+            override val kind = AssistantToolKind.Change
+            override fun summary(arguments: JSONObject) = "Uninstall com.example.test"
+            override suspend fun run(arguments: JSONObject) = "opened".also { ran += it }
+        }
+        val freePolicy = AgentPolicy(phoneTiers = PhonePolicyCategory.defaults() + (PhonePolicyCategory.PackageManagement to ControlTier.Free))
+        val gate = AssistantGate(pkgTool, runtime.workspace, chats, page, questions, runtime.root.path, "s12", { permission }, { tap.copy(tool = "phone_package_ops") }, { freePolicy }) { _, _ -> }
+        val job = scope.async { gate.run(JSONObject().put("action", "uninstall").put("package_name", "com.example.test")) }
+        until { stateHolder.current.assistant.approval != null }
+        assertTrue(stateHolder.current.assistant.approval!!.always)
+        questions.answer("c1", AssistantAnswer.Allow)
+        assertEquals("opened", job.await())
     }
 }

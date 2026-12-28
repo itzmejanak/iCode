@@ -25,11 +25,26 @@ internal object PhoneBatchTools {
         required = false,
     )
 
+    val snapshotVersionParam = AssistantParameter(
+        name = "snapshot_version",
+        description = "Optional snapshot_version from phone_screen/phone_foreground; rejects stale actions with SCREEN_CHANGED before touching the screen",
+        type = AssistantParameterType.Integer,
+        required = false,
+    )
+
+    fun parseSnapshotVersion(arguments: JSONObject): Long? =
+        if (arguments.has("snapshot_version") && !arguments.isNull("snapshot_version")) {
+            arguments.optLong("snapshot_version", -1L).takeIf { it > 0L }
+        } else {
+            null
+        }
+
     val scrollParams: List<AssistantParameter> = listOf(
         AssistantParameter("direction", "up, down, left or right", AssistantParameterType.Text, required = true),
         AssistantParameter("element", "Element number to scroll/swipe (list, webpage, wheel picker, carousel; omit for screen)", AssistantParameterType.Integer, required = false),
         AssistantParameter("distance", "small (fine 1-2 tick picker nudge), medium (default), or large (fast jump)", AssistantParameterType.Choice(listOf("small", "medium", "large")), required = false),
         AssistantParameter("count", "Repeat 1..5 times locally in one call (default 1)", AssistantParameterType.Integer, required = false),
+        AssistantParameter("capture_along", "Capture deduplicated read-only intermediate items passed during scroll (default true for count > 1 or distance=\"large\")", AssistantParameterType.Boolean, required = false),
         finishParam,
     )
 
@@ -70,6 +85,7 @@ internal object PhoneBatchTools {
             required = true,
         ),
         AssistantParameter("tap_after", "Optional element number to tap after all fields succeed (e.g. checkbox or Submit)", AssistantParameterType.Integer, required = false),
+        snapshotVersionParam,
         finishParam,
     )
 
@@ -101,6 +117,7 @@ internal object PhoneBatchTools {
             ),
             required = true,
         ),
+        snapshotVersionParam,
         finishParam,
     )
 
@@ -122,7 +139,7 @@ internal object PhoneBatchTools {
         } else {
             null
         }
-        return phone.fill(entries, tapAfter).format()
+        return phone.fill(entries, tapAfter, parseSnapshotVersion(arguments)).format()
     }
 
     suspend fun runActions(phone: PhoneControl, arguments: JSONObject): String {
@@ -130,7 +147,7 @@ internal object PhoneBatchTools {
             ?: throw AssistantToolException("Give a \"steps\" array of step objects")
         if (raw.length() == 0) throw AssistantToolException("Give at least one step in \"steps\"")
         val steps = (0 until raw.length()).map { i -> parseStep(i, raw.optJSONObject(i) ?: throw AssistantToolException("steps[$i] must be an object")) }
-        return phone.runSteps(steps).format()
+        return phone.runSteps(steps, parseSnapshotVersion(arguments)).format()
     }
 
     /** Applies optional inline `finish: "app" | "answer"` when present and valid. */

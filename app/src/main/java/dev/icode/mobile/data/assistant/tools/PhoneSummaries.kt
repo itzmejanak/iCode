@@ -1,5 +1,11 @@
 package dev.icode.mobile.data.assistant.tools
 
+import dev.icode.mobile.domain.phone.ClipboardAction
+import dev.icode.mobile.domain.phone.ClipboardRequest
+import dev.icode.mobile.domain.phone.NotificationActionKind
+import dev.icode.mobile.domain.phone.NotificationRequest
+import dev.icode.mobile.domain.phone.PhoneClipboardRules
+import dev.icode.mobile.domain.phone.PhoneNotificationRules
 import dev.icode.mobile.domain.phone.PhoneScreen
 import org.json.JSONObject
 
@@ -14,6 +20,32 @@ internal object PhoneSummaries {
         val named = element?.let { number -> "[$number]" + (screen?.elements?.firstOrNull { it.number == number }?.label?.takeIf { it.isNotEmpty() }?.let { " “${it.take(LABEL)}”" } ?: "") }
         when (tool) {
             "phone_open_app" -> "Open ${arguments.optString("name")}"
+            "phone_clipboard" -> PhoneClipboardRules.redactedSummary(
+                action = ClipboardAction.fromId(arguments.optString("action")) ?: ClipboardAction.Get,
+                mimeType = arguments.optString("mime_type").ifBlank { ClipboardRequest.DEFAULT_MIME },
+                charCount = arguments.optString("text").length,
+                sensitive = arguments.optBoolean("sensitive", false),
+            )
+            "phone_notifications" -> PhoneNotificationRules.redactedSummary(
+                NotificationRequest(
+                    action = NotificationActionKind.fromId(arguments.optString("action")) ?: NotificationActionKind.Status,
+                    replyText = arguments.optString("reply_text").takeIf { arguments.has("reply_text") && !arguments.isNull("reply_text") },
+                    includeText = !arguments.has("include_text") || arguments.optBoolean("include_text", true),
+                ),
+            )
+            "phone_settings" -> "Device settings (${arguments.optString("action").ifBlank { "get" }})"
+            "phone_media" -> "Media & files (${arguments.optString("action").ifBlank { "status" }})"
+            "phone_package_ops" -> "Package ${arguments.optString("action").ifBlank { "inspect" }} ${arguments.optString("package_name")}".trim()
+            "phone_launch" -> when {
+                arguments.optBoolean("probe_duplicates", false) -> "Probe duplicates for “${arguments.optString("label").ifBlank { arguments.optString("package_name") }}”"
+                arguments.optBoolean("resolve_only", false) -> "Resolve ${arguments.optString("action").ifBlank { arguments.optString("package_name").ifBlank { arguments.optString("component") } }}"
+                arguments.optString("component").isNotBlank() -> "Launch ${arguments.optString("component")}"
+                arguments.optString("package_name").isNotBlank() -> "Open ${arguments.optString("package_name")}"
+                arguments.optString("label").isNotBlank() -> "Open ${arguments.optString("label")}"
+                arguments.optString("file_path").isNotBlank() -> "Share ${arguments.optString("file_path").substringAfterLast('/')}"
+                arguments.optString("data_uri").isNotBlank() -> "Open ${arguments.optString("data_uri")}"
+                else -> "Launch ${arguments.optString("action").ifBlank { arguments.optString("settings") }}"
+            }
             "phone_open" -> arguments.optString("link").takeIf { it.isNotBlank() }?.let { "Open $it" }
                 ?: arguments.optString("app").takeIf { it.isNotBlank() }?.let { "Open App info of $it" }
                 ?: "Open Settings › ${arguments.optString("settings")}"

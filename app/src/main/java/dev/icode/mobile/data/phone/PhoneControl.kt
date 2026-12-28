@@ -1,8 +1,18 @@
 package dev.icode.mobile.data.phone
 
+import dev.icode.mobile.domain.phone.ClipboardRequest
+import dev.icode.mobile.domain.phone.ClipboardResult
+import dev.icode.mobile.domain.phone.ControlLayer
+import dev.icode.mobile.domain.phone.ForegroundSnapshot
+import dev.icode.mobile.domain.phone.LaunchRequest
+import dev.icode.mobile.domain.phone.LaunchResult
+import dev.icode.mobile.domain.phone.PackageCatalogQuery
+import dev.icode.mobile.domain.phone.PackageCatalogResult
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneBatchReport
+import dev.icode.mobile.domain.phone.PhoneControlException
 import dev.icode.mobile.domain.phone.PhoneDirection
+import dev.icode.mobile.domain.phone.PhoneErrorCode
 import dev.icode.mobile.domain.phone.PhoneFieldEntry
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
@@ -10,6 +20,7 @@ import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
 import dev.icode.mobile.domain.phone.PhoneStep
+import dev.icode.mobile.domain.phone.PhoneStepOutcome
 
 /**
  * The phone as the assistant's tools reach it (docs/voice-and-phone-control.md): read, act, go somewhere,
@@ -19,6 +30,18 @@ import dev.icode.mobile.domain.phone.PhoneStep
 internal interface PhoneControl {
     /** Phone control is on: iCode's accessibility service is connected. */
     val on: Boolean
+
+    /** True when Shizuku is installed, running, and allowed by the user. */
+    val shizukuReady: Boolean get() = false
+
+    /** Android application ID owning this PhoneControl instance (disambiguates debug vs release installs). */
+    val ownPackage: String get() = ""
+
+    /** Bounded, redacted execution audit log owned by [PhoneCoordinator]; null in unit fakes. */
+    val audit: PhoneAuditLog? get() = null
+
+    /** P1/P2 Android system services (Settings, Notifications, Media/Files, Package Ops). */
+    val devices: PhoneDeviceServices? get() = null
 
     /** The latest screen read; null before the first. */
     val latest: PhoneScreen?
@@ -44,6 +67,26 @@ internal interface PhoneControl {
     /** Fast, zero-settle snapshot of the foreground app beneath iCode (null if off or iCode itself). */
     suspend fun peekScreen(): PhoneScreen? = null
 
+    /** Instant foreground package, activity, lock state, and monotonic snapshot version (#83). */
+    suspend fun foreground(): ForegroundSnapshot = throw PhoneControlException(
+        PhoneStepOutcome.Error(PhoneErrorCode.UNAVAILABLE, "Foreground observer unavailable", ControlLayer.Internal),
+    )
+
+    /** General Android package catalog query with honest visibility reporting (#84). */
+    suspend fun packages(query: PackageCatalogQuery): PackageCatalogResult = throw PhoneControlException(
+        PhoneStepOutcome.Error(PhoneErrorCode.UNAVAILABLE, "Package catalog unavailable", ControlLayer.Internal),
+    )
+
+    /** Single authoritative launcher & intent resolver (#85). */
+    suspend fun launch(request: LaunchRequest): LaunchResult = throw PhoneControlException(
+        PhoneStepOutcome.Error(PhoneErrorCode.UNAVAILABLE, "Intent launcher unavailable", ControlLayer.Internal),
+    )
+
+    /** Typed Android clipboard operations with redaction and background honesty (#86). */
+    suspend fun clipboard(request: ClipboardRequest): ClipboardResult = throw PhoneControlException(
+        PhoneStepOutcome.Error(PhoneErrorCode.UNAVAILABLE, "Clipboard control unavailable", ControlLayer.Internal),
+    )
+
     /**
      * Bounded re-read called ONLY when a change-expecting action initially reports no visible delta
      * (catches slow OEM spring/wheel animations or late DOM flushes with zero cost on normal actions).
@@ -51,21 +94,21 @@ internal interface PhoneControl {
     suspend fun recheckScreen(): PhoneScreen = screen(settle = false)
 
     /** Fills multiple visible fields locally with safety & surprise guards, then settles once. */
-    suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int? = null): PhoneBatchReport =
+    suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int? = null, expectedVersion: Long? = null): PhoneBatchReport =
         throw UnsupportedOperationException("Batch fill not implemented")
 
     /** Executes an adaptive guarded micro-sequence locally, aborting immediately on unexpected UI. */
-    suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport =
+    suspend fun runSteps(steps: List<PhoneStep>, expectedVersion: Long? = null): PhoneBatchReport =
         throw UnsupportedOperationException("Batch steps not implemented")
 
     /** Element [number] of the latest screen read, acted on; then the screen settles. What happened, in words. */
-    suspend fun act(number: Int, act: PhoneAct): String
+    suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long? = null): String
 
     /** A point of the screen, in its pixels: tapped, held, or double-tapped. */
-    suspend fun tapAt(x: Int, y: Int, hold: Boolean = false, doubleTap: Boolean = false): String
+    suspend fun tapAt(x: Int, y: Int, hold: Boolean = false, doubleTap: Boolean = false, expectedVersion: Long? = null): String
 
     /** Types into whichever input field currently has focus, without needing an element number. */
-    suspend fun typeFocused(text: String, replace: Boolean = true, submit: Boolean = false): String
+    suspend fun typeFocused(text: String, replace: Boolean = true, submit: Boolean = false, expectedVersion: Long? = null): String
 
     /** The screen itself scrolled, by a swipe across its middle (with optional reach & repeat count). */
     suspend fun swipe(
@@ -73,6 +116,14 @@ internal interface PhoneControl {
         distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
         count: Int = 1,
     ): String
+
+    /** Scrolls an element or screen while capturing deduplicated intermediate read-only items (#81). */
+    suspend fun scrollWithCapture(
+        element: Int?,
+        direction: PhoneDirection,
+        distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
+        count: Int = 1,
+    ): String = if (element != null) act(element, PhoneAct.Scroll(direction, distance, count)) else swipe(direction, distance, count)
 
     /** A custom drag or swipe between two screen points; [holdStartMillis] > 0 long-presses before dragging. */
     suspend fun drag(

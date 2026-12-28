@@ -101,7 +101,7 @@ internal class AssistantToolbox(
             ProcessStatusTool(processes, execution.layout.paths),
             SendProcessInputTool(processes, execution.layout.paths),
             StopProcessTool(processes, execution.layout.paths),
-        ) + (if (phone.on) PhoneTools(phone, step, policy.current.phoneBatch).all(includeVision = step.seesPictures) else emptyList())
+        ) + (if (phone.on) PhoneTools(phone, step, policy.current.phoneBatch, policy::current).all(includeVision = step.seesPictures) else PhoneInternalTools(phone, step, policy::current).readyTools())
         return core + AskUserTool(step)
     }
 }

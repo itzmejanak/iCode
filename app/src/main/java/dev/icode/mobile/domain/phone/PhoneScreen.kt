@@ -130,6 +130,10 @@ data class PhoneScreen(
     /** Screen size in pixels when read on a device; 0 when unknown. */
     val displayWidth: Int = 0,
     val displayHeight: Int = 0,
+    /** Monotonic structural snapshot version captured when this screen was read (#83). */
+    val snapshotVersion: Long = 0L,
+    /** Monotonic top-level window version captured when this screen was read (#83). */
+    val windowVersion: Long = 0L,
 ) {
     /** True when any visible element on screen is a terminal emulator view. */
     val hasTerminal: Boolean get() = elements.any { it.terminal }

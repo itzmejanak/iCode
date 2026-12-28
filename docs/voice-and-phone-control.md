@@ -221,6 +221,46 @@ The primary implementation is in:
 - `app/src/main/java/dev/icode/mobile/data/assistant/tools/PhoneTools.kt` — model-facing phone-tool allowlist and app-place integration
 - `app/src/main/java/dev/icode/mobile/ui/phone/` — bubble, panel, edge glow, and accessibility-overlay windows
 
+## Authoritative Internal / UI / Cooperative architecture (#81–#86)
+
+Phone control uses one shared capability matrix, deterministic router, policy store, and redacted audit trail across the native assistant and all six coding agents (`OpenCode`, `Claude Code`, `Codex`, `DeepSeek Harness`, `Antigravity`, `LarpCode`) via `AgentMcpBridge`:
+
+- **Internal layer (`ControlLayer.Internal`):** Uses Android system APIs directly with zero screen observations — `phone_capabilities`, `phone_foreground`, `phone_packages`, `phone_launch` (also backing `phone_open_app` / `phone_open`), and `phone_clipboard`. Ready Internal tools (`phone_capabilities`, `phone_packages`, `phone_launch`, `phone_clipboard`) remain available even when Accessibility Service is off.
+- **UI layer (`ControlLayer.Ui`):** Accessibility tree + Set-of-Mark screenshots bound to monotonic `snapshot_version` (`#83`); stale actions are rejected with `[SCREEN_CHANGED]` before touching the screen.
+- **Cooperative layer (`ControlLayer.Cooperative`):** Combines Internal addressing and UI observation (read-only duplicate probe, cross-app clipboard transfer, build/install/launch/verify, and FileProvider file sharing).
+- **No silent fallback & no guessed identity:** Internal failures return typed errors (`NOT_FOUND`, `AMBIGUOUS`, `PERMISSION_DENIED`, `BACKGROUND_RESTRICTED`, `NOT_EXPORTED`, `UNSUPPORTED_TYPE`, `UNAVAILABLE`, `SCREEN_CHANGED`, `VERIFY_FAILED`, `TIMEOUT`, `USER_INTERRUPTED`, `HAND_OVER`). Ambiguous app labels return canonical candidates without launching.
+- **Shared policy & audit (`#82`):** Per-category tiers (`Free`, `Notify`, `Confirm`, `Never`) live in `AgentPolicy.phoneTiers` (persisted by `AgentPolicyCoordinator` and editable in `Settings › Assistant › Phone Control`, cross-linked from `Settings › Assistant › Rules`). `AssistantGate` enforces `Never` (`[PERMISSION_DENIED]`) and `Confirm` even under Full access. `PhoneAuditLog` keeps bounded, redacted execution entries.
+- **Package visibility honesty (`#84`):** `PhonePackageCatalog` uses `PackageManager` with `<queries>` only — `QUERY_ALL_PACKAGES` is **not** declared — reporting `visibility_complete: false` unless Shizuku is already `Ready` and the caller explicitly sets `use_shizuku=true`.
+- **Launch & intent safety (`#85`):** `PhoneIntentLauncher` enforces `android:exported` checks (`NOT_EXPORTED`), blocks raw `file://` URIs (`UNSUPPORTED_TYPE`), grants workspace/storage files exclusively via `FileProvider` (`${applicationId}.files`) with `FLAG_GRANT_READ_URI_PERMISSION`, verifies foreground matches via `#83`, and supports read-only `probe_duplicates`.
+- **Clipboard privacy (`#86`):** `PhoneClipboard` returns `[BACKGROUND_RESTRICTED]` honestly on Android 10+ background reads (never empty success), marks sensitive writes with `ClipDescription.EXTRA_IS_SENSITIVE` (explicitly documented as a visual privacy hint, not access control), performs read-back verification, supports in-memory `undo`, and redacts content to MIME type + character count across summaries, narration, logs, and audits.
+
+### Capability status table (P0 vs Deferred P1/P2)
+
+| Capability | Layer | Tool(s) | Status | Honest note |
+|---|---|---|---|---|
+| Capability matrix & redacted audit | Internal | `phone_capabilities` | **Done** (unit-tested) | Works with Accessibility Service on or off. |
+| Foreground & versioned snapshot observer | Internal | `phone_foreground` | **Done** (unit-tested) | Requires Phone Control service; monotonic `snapshot_version` ignores cosmetic updates. |
+| General Android package catalog | Internal | `phone_packages` | **Done** (unit-tested) | `PackageManager` `<queries>` only (`visibility_complete: false`); optional Shizuku `pm list packages`. |
+| Typed launch, intent resolve & duplicate probe | Internal / Cooperative | `phone_launch` (`phone_open_app`, `phone_open` aliases) | **Done** (unit-tested) | Exported check, `FileProvider` grants, foreground verify when service is on. |
+| Typed clipboard get/set/clear/undo | Internal / Cooperative | `phone_clipboard` | **Done** (unit-tested) | Read default `Confirm`; write default `Notify`; always redacted; `BACKGROUND_RESTRICTED` honest. |
+| Screen reading & UI interaction | UI | `phone_screen`, `phone_look`, `phone_tap`, `phone_type`, `phone_fill`, `phone_actions`, `phone_scroll`, `phone_drag`, `phone_pinch`, `phone_key`, `phone_wait`, `phone_hand_over`, `phone_done` | **Done** / **Needs Verification** | Real-device OEM/secure-window limits remain documented below. |
+| Settings & device state read/write (`settings_device_state`) | Internal | `phone_settings` | **Done** (unit-tested) | Battery/display/audio reads; brightness/rotation require `WRITE_SETTINGS`, read-back verified. |
+| Active notifications (`notifications_access`) | Internal | `phone_notifications` | **Done** (unit-tested) | Requires user-enabled Notification Access; active notifications only (no history); bodies redacted from audits. |
+| Scoped media & SAF documents (`media_file_query`) | Internal | `phone_media` | **Done** (unit-tested) | API-scoped `READ_MEDIA_*` / `READ_EXTERNAL_STORAGE` (<=32) + persisted SAF document URIs; no unrestricted storage added. |
+| Package management (`package_management_ops`) | Internal | `phone_package_ops` | **Done** (unit-tested) | Inspect/App info/verify; system-confirmed `PackageInstaller`/`ACTION_DELETE`; Shizuku-only `force_stop`; always confirms mutating ops. |
+
+### Structural operation-cost comparison (matrix design vs UI-only baseline)
+
+These figures reflect the **structural contract** declared in `PhoneCapabilityMatrix` and enforced in unit tests (not fabricated wall-clock benchmarks):
+
+| Task | Legacy UI-only baseline | Routed Internal / Cooperative design | Structural guarantee |
+|---|---|---|---|
+| Identify foreground app / activity | 1 `phone_screen` tree read (full DOM/accessibility text) | 0 screen observations (`phone_foreground`, 1 round trip) | Exact package/activity + monotonic `snapshot_version` |
+| List/inspect installed apps & duplicates | Launcher scrolling + screenshots (multi-step) | 0 screen observations (`phone_packages`, 1 round trip) | Canonical package IDs, duplicate list, honest `visibility_complete` |
+| Open known app / deep link / share file | Launcher tap + settle + visual confirmation | 0 screen observations (`phone_launch`, 1 round trip) | `AMBIGUOUS` refuses to guess; `NOT_EXPORTED` enforced; `#83` foreground check |
+| Read/write/clear/undo clipboard | Focus app + long-press menu + paste/copy UI taps | 0 screen observations (`phone_clipboard`, 1 round trip) | Redacted narration/audit; `BACKGROUND_RESTRICTED` honest; read-back verify |
+| Stale UI tap after dialog/navigation | Hits wrong element silently | Rejected pre-action (`[SCREEN_CHANGED]`, 0 wrong taps) | `snapshot_version` + window/element freshness check |
+
 ## Automated coverage and verification gaps
 
 **Status: Partially Done**

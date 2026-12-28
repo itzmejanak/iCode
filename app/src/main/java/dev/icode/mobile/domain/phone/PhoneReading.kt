@@ -21,12 +21,7 @@ object PhoneReading {
     const val MAX_WEB_TEXT = 280
 
     /** [windows], top-most first as Android lists them, read as screen [id]. */
-    fun screen(
-        id: Int,
-        windows: List<PhoneWindow>,
-        display: PhoneBounds? = null,
-        ownPackage: String? = null,
-    ): PhoneScreen {
+    fun screen(id: Int, windows: List<PhoneWindow>, display: PhoneBounds? = null, ownPackage: String? = null, snapshotVersion: Long = 0L, windowVersion: Long = 0L): PhoneScreen {
         val elements = mutableListOf<PhoneElement>()
         val front = windows.firstOrNull { it.active && it.kind == PhoneWindow.Kind.App }
             ?: windows.firstOrNull { it.kind == PhoneWindow.Kind.App }
@@ -61,12 +56,16 @@ object PhoneReading {
             loading = loading,
             displayWidth = display?.width ?: 0,
             displayHeight = display?.height ?: 0,
+            snapshotVersion = snapshotVersion,
+            windowVersion = windowVersion,
         )
     }
 
     /** [screen] as the model reads it. */
     fun text(screen: PhoneScreen): String = buildString {
-        append("Screen ${screen.id} · ")
+        append("Screen ${screen.id}")
+        if (screen.snapshotVersion > 0L) append(" · v${screen.snapshotVersion}")
+        append(" · ")
         append(screen.title?.let { "$it (${screen.app})" } ?: screen.app.ifEmpty { "nothing in front" })
         appendLine()
         if (screen.loading) appendLine("The page is still loading.")
@@ -89,12 +88,7 @@ object PhoneReading {
         if (element.abilities.isNotEmpty()) append(" · " + PhoneAbility.entries.filter { it in element.abilities }.joinToString("/") { it.word })
     }
 
-    private class Flags(
-        val windowTitle: String? = null,
-        val terminalCue: Boolean = false,
-        var web: Boolean = false,
-        var loading: Boolean = false,
-    )
+    private class Flags(val windowTitle: String? = null, val terminalCue: Boolean = false, var web: Boolean = false, var loading: Boolean = false)
 
     private fun read(
         node: PhoneNode,

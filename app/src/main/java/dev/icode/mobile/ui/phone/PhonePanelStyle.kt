@@ -256,6 +256,15 @@ internal fun humanizeStepsSummary(steps: List<AssistantEntry.Step>): String {
 }
 
 private fun phoneToolPhrase(tool: String, count: Int): String? = when (tool) {
+    "phone_capabilities" -> if (count == 1) "checked phone capabilities" else "checked phone capabilities $count times"
+    "phone_foreground" -> if (count == 1) "checked the foreground app" else "checked the foreground app $count times"
+    "phone_packages" -> if (count == 1) "queried installed apps" else "queried installed apps $count times"
+    "phone_launch" -> if (count == 1) "launched an app or intent" else "launched apps or intents $count times"
+    "phone_clipboard" -> if (count == 1) "used the clipboard" else "used the clipboard $count times"
+    "phone_settings" -> if (count == 1) "used device settings" else "used device settings $count times"
+    "phone_notifications" -> if (count == 1) "checked notifications" else "checked notifications $count times"
+    "phone_media" -> if (count == 1) "queried media or files" else "queried media or files $count times"
+    "phone_package_ops" -> if (count == 1) "managed a package" else "managed packages $count times"
     "phone_screen" -> if (count == 1) "read the screen" else "read the screen $count times"
     "phone_look" -> if (count == 1) "looked at the screen" else "looked at the screen $count times"
     "phone_open_app" -> if (count == 1) "opened an app" else "opened $count apps"

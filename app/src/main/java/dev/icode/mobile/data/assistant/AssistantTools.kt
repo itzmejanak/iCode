@@ -39,7 +39,7 @@ internal interface AssistantTools {
             override suspend fun of(place: AssistantWorkspace, chat: String, step: AssistantStep, mode: AssistantMode, aloud: Boolean): Offered {
                 val mine = (own(place, chat, step) + allCapabilities.toolsFor(place, chat, step)).filter { offers(mode, it) }
                 val theirs = mcp?.offer(place.place, step, mine.map { it.name }.toSet(), McpRules.MAX_TOOLS - mine.size) { offers(mode, it) }
-                val liveScreen = if (aloud && mine.any { it.name.startsWith("phone_") }) phoneSnapshot() else ""
+                val liveScreen = if (aloud && mine.any { it.name == "phone_screen" }) phoneSnapshot() else ""
                 return Offered(mine + theirs?.tools.orEmpty(), theirs?.instructions.orEmpty() + liveScreen)
             }
 

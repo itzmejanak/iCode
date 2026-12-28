@@ -22,6 +22,14 @@ internal class PhoneLauncher(private val context: Context) {
     private val labels = ConcurrentHashMap<String, String>()
     @Volatile private var homePackages: Set<String>? = null
 
+    /** Clears cached launcher entries and labels after install/remove/change/replace broadcasts. */
+    fun invalidate() = synchronized(cacheLock) {
+        cachedApps = null
+        cachedAtMillis = 0L
+        labels.clear()
+        homePackages = null
+    }
+
     /** True when [packageName] is a home launcher app (not a target app to reopen via "Show app"). */
     fun isHomePackage(packageName: String): Boolean {
         val known = homePackages ?: runCatching {

@@ -1,5 +1,8 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.phone.ControlTier
+import dev.icode.mobile.domain.phone.PhonePolicyCategory
+
 /**
  * Active capacity for local phone batches (`phone_fill`, `phone_actions`) derived from
  * [AgentPolicy.smartBatching] (#70). Exposed identically to Settings, tool schemas, instructions,
@@ -57,7 +60,12 @@ data class AgentPolicy(
     val extraHandOvers: Set<HandOverBoundary> = emptySet(),
     /** Free-form user operating instructions shared between Rules settings and every turn (#71). */
     val customInstructions: String = "",
+    /** Per-category phone-control permission tiers shared between Settings and all agents (#82). */
+    val phoneTiers: Map<PhonePolicyCategory, ControlTier> = PhonePolicyCategory.defaults(),
 ) {
+    /** Active enforcement tier for [category], falling back to its safe default. */
+    fun tierFor(category: PhonePolicyCategory): ControlTier = phoneTiers[category] ?: category.defaultTier
+
     /** System-managed context compaction threshold (80%): automatic so long chats never overflow. */
     val autoCompactPercent: Int get() = AUTO_COMPACT_PERCENT
     val autoCompactShare: Float get() = AUTO_COMPACT_PERCENT / 100f

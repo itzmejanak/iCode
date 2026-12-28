@@ -175,6 +175,7 @@ internal class AgentMcpBridge(
         if (name.startsWith("phone_")) binding.onPhoneUsed()
         val call = AgentEventParser.buildToolCall(UUID.randomUUID().toString(), name, arguments, "", toolLookup = { n -> binding.tools.firstOrNull { it.name == n } })
         binding.step.current = call
+        if (name.startsWith("phone_")) binding.step.progress(call.summary)
         return try {
             val output = tool.run(JSONObject(arguments?.toString() ?: "{}"))
             val picture = binding.step.take()

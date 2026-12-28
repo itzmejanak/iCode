@@ -26,6 +26,10 @@ data class PhoneAccess(
     val systemButton: Boolean = false,
     /** Human-readable name of the last third-party app operated in the active/latest turn (#75). */
     val lastAppLabel: String? = null,
+    /** Bounded, redacted trail of recent phone-control executions (#82, #86). */
+    val recentAudit: List<PhoneAuditEntry> = emptyList(),
+    /** True when Android's Notification Access grant is enabled for this package (`phone_notifications`). */
+    val notificationAccess: Boolean = false,
 ) {
     val shizukuReady: Boolean get() = shizuku == ShizukuState.Ready
 }

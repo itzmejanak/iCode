@@ -4,16 +4,11 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.icode.mobile.domain.PhoneBatchCapacity
-import dev.icode.mobile.domain.phone.PhoneAct
-import dev.icode.mobile.domain.phone.PhoneBatchReport
-import dev.icode.mobile.domain.phone.PhoneException
-import dev.icode.mobile.domain.phone.PhoneFieldEntry
-import dev.icode.mobile.domain.phone.PhoneKey
-import dev.icode.mobile.domain.phone.PhonePoint
-import dev.icode.mobile.domain.phone.PhoneRefusals
-import dev.icode.mobile.domain.phone.PhoneStep
-import dev.icode.mobile.domain.phone.PhoneSwipes
+import dev.icode.mobile.domain.phone.*
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /**
  * Guarded local execution engine for predictable multi-field form fills (`phone_fill`) and short
@@ -28,13 +23,9 @@ internal class PhoneActionBatch(
     private val input: PhoneInput,
     private val stage: PhoneActionStage,
     private val batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
+    private val audit: PhoneAuditLog? = null,
 ) {
-    suspend fun fillFields(
-        service: PhoneService,
-        read: PhoneTree.Read,
-        fields: List<PhoneFieldEntry>,
-        tapAfter: Int?,
-    ): Pair<PhoneBatchReport, Long> {
+    suspend fun fillFields(service: PhoneService, read: PhoneTree.Read, fields: List<PhoneFieldEntry>, tapAfter: Int?): Pair<PhoneBatchReport, Long> {
         if (fields.isEmpty()) throw PhoneException("Give at least one field to fill")
         val capacity = batchCapacity()
         if (fields.size > capacity.maxFields) {
@@ -58,19 +49,29 @@ internal class PhoneActionBatch(
         var completed = 0
         var stoppedReason: String? = null
         val startWindowChange = service.lastWindowChange
+        val startWindowVersion = service.windowVersion
         val startApp = read.screen.app
         var lastStarted = SystemClock.uptimeMillis()
 
         for ((idx, entry) in fields.withIndex()) {
+            try { coroutineContext.ensureActive() } catch (cancelled: CancellationException) { recordInterrupted("phone_fill", completed, total); throw cancelled }
             if (idx > 0) {
-                surpriseReason(service, startApp, startWindowChange, checkWebDialog = false, hadDialog = false)?.let { reason ->
+                surpriseReason(service, startApp, startWindowChange, startWindowVersion, checkWebDialog = false, hadDialog = false)?.let { reason ->
                     stoppedReason = "before [${entry.element}]: $reason"
                     break
                 }
             }
             val el = read.screen.elements.first { it.number == entry.element }
-            val node = read.nodes[el.path]?.takeIf { it.refresh() }
-            if (node == null) {
+            val node = read.nodes[el.path]?.takeIf { candidate ->
+                if (!candidate.refresh()) return@takeIf false
+                if (!candidate.isVisibleToUser) {
+                    candidate.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+                    delay(SHOW_ON_SCREEN_MS)
+                    candidate.refresh()
+                }
+                true
+            }
+            if (node == null || !node.isVisibleToUser) {
                 stoppedReason = "element [${entry.element}] disappeared"
                 break
             }
@@ -94,7 +95,7 @@ internal class PhoneActionBatch(
         }
 
         if (stoppedReason == null && afterEl != null) {
-            val surprise = surpriseReason(service, startApp, startWindowChange, checkWebDialog = false, hadDialog = false)
+            val surprise = surpriseReason(service, startApp, startWindowChange, startWindowVersion, checkWebDialog = false, hadDialog = false)
             if (surprise != null) {
                 stoppedReason = "before tap [${afterEl.number}]: $surprise"
             } else {
@@ -138,17 +139,12 @@ internal class PhoneActionBatch(
         }
         PhoneRefusals.refusalForScreen(read.screen, own)?.let { throw PhoneException(it) }
         steps.forEach { step ->
-            val num = when (step) {
-                is PhoneStep.Tap -> step.element
-                is PhoneStep.Type -> step.element
-                is PhoneStep.Scroll -> step.element
-                else -> null
-            }
-            if (num != null) {
-                val el = read.screen.elements.firstOrNull { it.number == num }
-                    ?: throw PhoneException("Screen ${read.screen.id} has no element $num: read the screen again")
-                PhoneRefusals.refusal(read.screen, el, own)?.let { throw PhoneException(it) }
-            }
+        val num = when (step) { is PhoneStep.Tap -> step.element; is PhoneStep.Type -> step.element; is PhoneStep.Scroll -> step.element; else -> null }
+        if (num != null) {
+            val el = read.screen.elements.firstOrNull { it.number == num }
+                ?: throw PhoneException("Screen ${read.screen.id} has no element $num: read the screen again")
+            PhoneRefusals.refusal(read.screen, el, own)?.let { throw PhoneException(it) }
+        }
         }
 
         val trace = mutableListOf<String>()
@@ -156,12 +152,14 @@ internal class PhoneActionBatch(
         var stoppedReason: String? = null
         val startApp = read.screen.app
         val startWindowChange = service.lastWindowChange
+        val startWindowVersion = service.windowVersion
         val initialDialog = if (read.screen.web) hasVisibleWebDialog(service.rootInActiveWindow) else false
         var lastStarted = SystemClock.uptimeMillis()
         var finalProfile = PhoneSettler.Profile.Action
         var navigatedAway = false
 
         for ((idx, step) in steps.withIndex()) {
+            try { coroutineContext.ensureActive() } catch (cancelled: CancellationException) { recordInterrupted("phone_actions", completed, steps.size); throw cancelled }
             val moreAfter = idx < steps.lastIndex
             if (idx > 0 && navigatedAway && stepTargetsElement(step)) {
                 stoppedReason = "step ${idx + 1} references an element from before navigation"
@@ -241,7 +239,7 @@ internal class PhoneActionBatch(
             if (moreAfter && !navigatedAway) {
                 val mayOpenDialog = step is PhoneStep.Tap || (step is PhoneStep.Type && step.submit)
                 if (mayOpenDialog) PhoneSettler.settle(lastStarted, if (read.screen.web) PhoneSettler.Profile.Navigation else PhoneSettler.Profile.Action)
-                surpriseReason(service, startApp, startWindowChange, checkWebDialog = mayOpenDialog && read.screen.web, hadDialog = initialDialog)?.let { reason ->
+                surpriseReason(service, startApp, startWindowChange, startWindowVersion, checkWebDialog = mayOpenDialog && read.screen.web, hadDialog = initialDialog)?.let { reason ->
                     stoppedReason = "after step ${idx + 1}: $reason"
                     break
                 }
@@ -251,19 +249,13 @@ internal class PhoneActionBatch(
         return PhoneBatchReport(completed, steps.size, trace, stoppedReason) to settledAt
     }
 
-    private fun surpriseReason(
-        service: PhoneService,
-        startApp: String,
-        startWindowChange: Long,
-        checkWebDialog: Boolean,
-        hadDialog: Boolean,
-    ): String? {
+    private fun surpriseReason(service: PhoneService, startApp: String, @Suppress("UNUSED_PARAMETER") startWindowChange: Long, startWindowVersion: Long, checkWebDialog: Boolean, hadDialog: Boolean): String? {
         val activeRoot = service.rootInActiveWindow
         val activePkg = activeRoot?.packageName?.toString().orEmpty()
         if (activePkg.isNotEmpty() && activePkg != own && startApp.isNotEmpty() && activePkg != startApp) {
             return "switched to $activePkg"
         }
-        if (service.lastWindowChange > startWindowChange) {
+        if (service.windowVersion > startWindowVersion) {
             return "unexpected dialog or window change"
         }
         if (checkWebDialog && !hadDialog && hasVisibleWebDialog(activeRoot)) {
@@ -291,8 +283,13 @@ internal class PhoneActionBatch(
 
     private fun stepTargetsElement(step: PhoneStep): Boolean =
         step is PhoneStep.Tap || step is PhoneStep.Type || (step is PhoneStep.Scroll && step.element != null)
+
+    private fun recordInterrupted(tool: String, completed: Int, total: Int) {
+        if (completed > 0) audit?.record(ControlLayer.Ui, tool, "$completed/$total verified", ControlTier.Notify, VerificationClass.ScreenDelta, "interrupted", PhoneErrorCode.USER_INTERRUPTED.wire)
+    }
     private companion object {
         const val DIALOG_SCAN_DEPTH = 28
+        const val SHOW_ON_SCREEN_MS = 120L
         const val EXTRA_CHROME_ROLE = "AccessibilityNodeInfo.chromeRole"
         const val EXTRA_ROLE_DESCRIPTION = "AccessibilityNodeInfo.roleDescription"
         const val REFUSED = "Android refused that action: hand this step to the user with phone_hand_over"

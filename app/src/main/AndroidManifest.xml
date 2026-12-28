@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- All Files Access: Import reads a folder on phone storage, and only reads it. Asked where
          Import needs it, never at onboarding (docs/workspaces-and-files.md). -->
@@ -27,6 +28,14 @@
          the user to allow it once, and confirms each install (docs/runtime-and-terminal.md).
          Distribution through Google Play requires declaring this use. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Optional special-access permission requested only in Android Settings for brightness/rotation (#81). -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <!-- Scoped media permissions requested on demand for phone_media queries (no unrestricted storage added). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- Phone control (docs/voice-and-phone-control.md): the apps the launcher lists, opened by name;
          Shizuku, found to say its state. -->
@@ -109,6 +118,14 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- On-demand SAF document picker & scoped media permission host for phone_media. -->
+        <activity
+            android:name=".ui.phone.PhoneDocumentPickActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- The workspaces in Android's Files app, and to any app the user picks them for;
              only the system's documents UI binds it (docs/workspaces-and-files.md). -->
         <provider
@@ -149,6 +166,17 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/phone_service" />
+        </service>
+
+        <!-- Optional user-authorized notification listener backing phone_notifications (active notifications only). -->
+        <service
+            android:name="dev.icode.mobile.data.phone.PhoneNotificationListener"
+            android:exported="true"
+            android:label="@string/phone_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <!-- Shizuku hands iCode its binder through this provider; only system-level callers reach it

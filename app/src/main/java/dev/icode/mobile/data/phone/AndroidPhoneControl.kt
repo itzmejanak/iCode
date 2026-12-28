@@ -5,45 +5,32 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.domain.PhoneBatchCapacity
-import dev.icode.mobile.domain.phone.PhoneAct
-import dev.icode.mobile.domain.phone.PhoneBatchReport
-import dev.icode.mobile.domain.phone.PhoneDirection
-import dev.icode.mobile.domain.phone.PhoneException
-import dev.icode.mobile.domain.phone.PhoneFieldEntry
-import dev.icode.mobile.domain.phone.PhoneFinish
-import dev.icode.mobile.domain.phone.PhoneKey
-import dev.icode.mobile.domain.phone.PhonePlaces
-import dev.icode.mobile.domain.phone.PhonePoint
-import dev.icode.mobile.domain.phone.PhoneRefusals
-import dev.icode.mobile.domain.phone.PhoneScreen
-import dev.icode.mobile.domain.phone.PhoneScrollDistance
-import dev.icode.mobile.domain.phone.PhoneShot
-import dev.icode.mobile.domain.phone.PhoneStep
-import dev.icode.mobile.domain.phone.PhoneSwipes
+import dev.icode.mobile.domain.phone.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/**
- * The phone through iCode's accessibility service (docs/voice-and-phone-control.md):
- * coordinates screen reading, safety refusals, visual cursor staging, native-vs-browser node
- * execution ([PhoneNodeActions]), physical gestures ([PhoneGestures]), IME/text input
- * ([PhoneInput]), adaptive settling ([PhoneSettler]), and Set-of-Mark capture ([PhoneMarks]).
- */
+/** The phone through iCode's accessibility service (docs/voice-and-phone-control.md). */
 internal class AndroidPhoneControl(
     private val launcher: PhoneLauncher,
     private val shizuku: ShizukuShell,
     private val own: String,
     private val stage: PhoneActionStage = PhoneActionStage(),
     batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
+    override val audit: PhoneAuditLog? = null,
+    private val observer: PhoneSnapshotObserver? = null,
+    private val catalog: PhonePackageCatalog? = null,
+    private val intentLauncher: PhoneIntentLauncher? = null,
+    private val clipboard: PhoneClipboard? = null,
+    override val devices: PhoneDeviceServices? = null,
     private val onLastAppChanged: (String?) -> Unit = {},
 ) : PhoneControl {
     private val gestures = PhoneGestures(shizuku)
     private val nodeActions = PhoneNodeActions(gestures)
     private val input = PhoneInput(gestures, shizuku)
-    private val batch = PhoneActionBatch(own, gestures, nodeActions, input, stage, batchCapacity)
+    private val batch = PhoneActionBatch(own, gestures, nodeActions, input, stage, batchCapacity, audit)
     private val lock = Mutex()
     @Volatile private var lastRead: PhoneTree.Read? = null
     @Volatile private var turnApp: String? = null
@@ -51,6 +38,8 @@ internal class AndroidPhoneControl(
     private var reads = 0
 
     override val on: Boolean get() = PhoneService.current.value != null
+    override val shizukuReady: Boolean get() = shizuku.state() == dev.icode.mobile.domain.phone.ShizukuState.Ready
+    override val ownPackage: String get() = own
     override val latest: PhoneScreen? get() = lastRead?.screen
     override val lastApp: String? get() = turnApp
     override fun resetTurnApp() { if (turnApp != null) { turnApp = null; onLastAppChanged(null) } }
@@ -88,32 +77,40 @@ internal class AndroidPhoneControl(
         read.screen
     }
 
+    override suspend fun foreground(): ForegroundSnapshot = observer?.foreground() ?: super.foreground()
+    override suspend fun packages(query: PackageCatalogQuery): PackageCatalogResult = catalog?.query(query) ?: super.packages(query)
+    override suspend fun launch(request: LaunchRequest): LaunchResult = (intentLauncher?.launch(request) ?: super.launch(request)).also { recordApp(it.launchedPackage) }
+    override suspend fun clipboard(request: ClipboardRequest): ClipboardResult = clipboard?.execute(request) ?: super.clipboard(request)
     override suspend fun recheckScreen(): PhoneScreen { PhoneSettler.waitForLateAnimation(service()); return screen(settle = false) }
     override suspend fun waitFor(seconds: Int): String { service(); val c = seconds.coerceIn(1, MAX_WAIT_SECONDS); delay(c * 1_000L); return "Waited ${c}s" }
 
-    override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport {
+    override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?, expectedVersion: Long?): PhoneBatchReport {
         val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
         val svc = service()
+        observer?.verifyFreshness(svc, read, expectedVersion)
         val (report, settledAt) = svc.withKeyboardSuppressed { batch.fillFields(svc, read, fields, tapAfter) }
         lastSettledAt = settledAt
         return report
     }
 
-    override suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport {
+    override suspend fun runSteps(steps: List<PhoneStep>, expectedVersion: Long?): PhoneBatchReport {
         val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
         val svc = service()
+        observer?.verifyFreshness(svc, read, expectedVersion)
         val (report, settledAt) = svc.withKeyboardSuppressed { batch.runSequence(svc, read, steps, onGlobalKey = ::key) }
         lastSettledAt = settledAt
         return report
     }
 
-    override suspend fun act(number: Int, act: PhoneAct): String {
+    override suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long?): String {
         val service = service()
         val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
         val element = read.screen.elements.firstOrNull { it.number == number }
             ?: throw PhoneException("Screen ${read.screen.id} has no element $number: read the screen again")
         PhoneRefusals.refusal(read.screen, element, own)?.let { throw PhoneException(it) }
-        val node = read.nodes[element.path]?.takeIf { it.refresh() }
+        val rawNode = read.nodes[element.path]
+        observer?.verifyFreshness(service, read, expectedVersion, element, rawNode)
+        val node = rawNode?.takeIf { it.refresh() }
             ?: throw PhoneException("Element $number is no longer on the screen: read it again")
         val live = nodeActions.liveBounds(node, element.bounds, read.screen)
         val webContext = element.inWeb || read.screen.web
@@ -154,48 +151,29 @@ internal class AndroidPhoneControl(
         return done
     }
 
-    override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean): String {
+    override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean, expectedVersion: Long?): String {
         val service = service()
+        observer?.verifyFreshness(service, lastRead, expectedVersion)
         PhoneRefusals.refusalAt(lastRead?.screen, x, y, own)?.let { throw PhoneException(it) }
         stage.beforeTap(PhonePoint(x.toFloat(), y.toFloat()), bounds = null, holdMillis = if (hold) PhoneGestures.HOLD_MILLIS else 0L)
         val started = SystemClock.uptimeMillis()
         if (!gestures.tap(service, x, y, hold = hold, doubleTap = doubleTap)) throw PhoneException(REFUSED)
         lastSettledAt = PhoneSettler.settle(started, if (lastRead?.screen?.web == true) PhoneSettler.Profile.Navigation else PhoneSettler.Profile.Action)
-        return when {
-            doubleTap -> "Double-tapped ($x, $y)"
-            hold -> "Held ($x, $y)"
-            else -> "Tapped ($x, $y)"
-        }
+        return when { doubleTap -> "Double-tapped ($x, $y)"; hold -> "Held ($x, $y)"; else -> "Tapped ($x, $y)" }
     }
 
-    override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean): String = service().withKeyboardSuppressed {
-        val service = service()
-        val read = lastRead
+    override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?): String = service().withKeyboardSuppressed {
+        val service = service(); val read = lastRead
+        observer?.verifyFreshness(service, read, expectedVersion)
         PhoneRefusals.refusalForScreen(read?.screen, own)?.let { throw PhoneException(it) }
         val started = SystemClock.uptimeMillis()
-        // If no focusable view currently owns input focus, fall back to a visible terminal on screen.
-        val terminalElement = if (read != null && service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) == null) {
-            read.screen.elements.firstOrNull { it.terminal }
-        } else null
+        val terminalElement = if (read != null && service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) == null) read.screen.elements.firstOrNull { it.terminal } else null
         val terminalNode = if (read != null && terminalElement != null) read.nodes[terminalElement.path]?.takeIf { it.refresh() } else null
         val done = if (read != null && terminalElement != null && terminalNode != null) {
             val live = nodeActions.liveBounds(terminalNode, terminalElement.bounds, read.screen)
-            input.typeIntoNode(
-                service, terminalNode, live.centerX, live.centerY,
-                PhoneAct.Type(text, replace = replace, submit = submit),
-                inWeb = false, isTerminal = true, targetPackage = terminalElement.app,
-            )
-        } else {
-            input.typeFocused(service, text, replace, submit, targetPackage = read?.screen?.app)
-        }
-        lastSettledAt = PhoneSettler.settle(
-            started,
-            profile = when {
-                submit && read?.screen?.web == true -> PhoneSettler.Profile.Navigation
-                !submit -> PhoneSettler.Profile.Quick
-                else -> PhoneSettler.Profile.Action
-            },
-        )
+            input.typeIntoNode(service, terminalNode, live.centerX, live.centerY, PhoneAct.Type(text, replace = replace, submit = submit), inWeb = false, isTerminal = true, targetPackage = terminalElement.app)
+        } else input.typeFocused(service, text, replace, submit, targetPackage = read?.screen?.app)
+        lastSettledAt = PhoneSettler.settle(started, profile = when { submit && read?.screen?.web == true -> PhoneSettler.Profile.Navigation; !submit -> PhoneSettler.Profile.Quick; else -> PhoneSettler.Profile.Action })
         done
     }
 
@@ -216,6 +194,14 @@ internal class AndroidPhoneControl(
         if (done == 0) throw PhoneException(REFUSED)
         lastSettledAt = PhoneSettler.settle(started, profile = PhoneSettler.Profile.Action)
         return "Scrolled the screen ${direction.name.lowercase()}" + (if (distance != PhoneScrollDistance.Medium) " (${distance.word})" else "") + (if (done > 1) " ×$done" else "")
+    }
+    override suspend fun scrollWithCapture(element: Int?, direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String {
+        val svc = service()
+        val read = lastRead
+        observer?.verifyFreshness(svc, read, expectedVersion = null)
+        PhoneRefusals.refusalForScreen(read?.screen, own)?.let { throw PhoneException(it) }
+        return if (element != null && read != null) PhoneScrollCapture.scrollElementAndCapture(svc, own, read, element, nodeActions, stage, direction, distance, count, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it })
+        else PhoneScrollCapture.swipeAndCapture(svc, own, gestures, stage, direction, distance, count, read?.screen, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it }, REFUSED)
     }
 
     override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long): String {
@@ -265,9 +251,9 @@ internal class AndroidPhoneControl(
         return done
     }
 
-    override suspend fun openApp(name: String): String = opened { launcher.openAppWithPackage(name).also { recordApp(it.second) }.first }
-    override suspend fun openLink(link: String): String = opened { launcher.openLink(link) }.also { recordApp(PhoneService.current.value?.rootInActiveWindow?.packageName?.toString()) }
-    override suspend fun openSettings(name: String, app: String?): String = opened { recordApp(SETTINGS_PKG); launcher.openSettings(name, app) }
+    override suspend fun openApp(name: String): String = opened { intentLauncher?.openApp(name)?.also { recordApp(it.launchedPackage) }?.summary ?: launcher.openAppWithPackage(name).also { recordApp(it.second) }.first }
+    override suspend fun openLink(link: String): String = opened { intentLauncher?.openLink(link)?.summary ?: launcher.openLink(link) }.also { recordApp(PhoneService.current.value?.rootInActiveWindow?.packageName?.toString()) }
+    override suspend fun openSettings(name: String, app: String?): String = opened { recordApp(SETTINGS_PKG); intentLauncher?.openSettings(name, app)?.summary ?: launcher.openSettings(name, app) }
     override suspend fun clear() { service().overlays?.clearScreen() }
     override fun finish(what: PhoneFinish) { PhoneService.current.value?.overlays?.finish(what) }
 
@@ -280,7 +266,7 @@ internal class AndroidPhoneControl(
         }
     }
 
-    private suspend fun opened(open: () -> String): String {
+    private suspend fun opened(open: suspend () -> String): String {
         service()
         stage.onScreenChange()
         val started = SystemClock.uptimeMillis()

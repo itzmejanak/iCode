@@ -6,6 +6,7 @@ import dev.icode.mobile.data.assistant.AssistantPage
 import dev.icode.mobile.data.assistant.AssistantQuestions
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantAnswer
 import dev.icode.mobile.domain.AssistantAsk
 import dev.icode.mobile.domain.AssistantCall
@@ -171,6 +172,7 @@ internal object AgentPermissionBroker {
         workspace: String?,
         session: String,
         setting: () -> AssistantPermission,
+        policy: () -> AgentPolicy = { AgentPolicy() },
         calling: () -> AssistantCall?,
     ): List<AssistantTool> {
         if (questions == null) return tools
@@ -178,7 +180,7 @@ internal object AgentPermissionBroker {
             AssistantPermissions.effective(setting(), chats.allowedInWorkspace(workspace, session), workspace != null)
         }
         return tools.map { tool ->
-            AssistantGate(tool, place, chats, page, questions, workspace, session, permission, calling) { _, _ -> }
+            AssistantGate(tool, place, chats, page, questions, workspace, session, permission, calling, policy) { _, _ -> }
         }
     }
 }

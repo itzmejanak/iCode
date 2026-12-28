@@ -7,6 +7,8 @@ import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AgentPolicyIntent
 import dev.icode.mobile.domain.HandOverBoundary
+import dev.icode.mobile.domain.phone.ControlTier
+import dev.icode.mobile.domain.phone.PhonePolicyCategory
 
 /**
  * Single owner of the persisted [AgentPolicy] shared across Settings UI, assistant turns, and the
@@ -37,6 +39,9 @@ internal class AgentPolicyCoordinator(
             is AgentPolicyIntent.SetSmartBatching -> setSmartBatching(intent.enabled)
             is AgentPolicyIntent.ToggleHandOverBoundary -> toggleHandOver(intent.boundary)
             is AgentPolicyIntent.SetCustomInstructions -> setCustomInstructions(intent.instructions)
+            is AgentPolicyIntent.SetPhoneCapabilityTier -> setPhoneTier(intent.category, intent.tier)
+            is AgentPolicyIntent.ApplyPhonePolicyPreset -> setPhoneTiers(intent.preset.tiers)
+            AgentPolicyIntent.ResetPhoneCapabilityTiers -> resetPhoneTiers()
         }
     }
 
@@ -68,6 +73,22 @@ internal class AgentPolicyCoordinator(
         publish(current.copy(customInstructions = cleaned))
     }
 
+    fun setPhoneTier(category: PhonePolicyCategory, tier: ControlTier): AgentPolicy =
+        setPhoneTiers(mapOf(category to tier))
+
+    fun setPhoneTiers(updates: Map<PhonePolicyCategory, ControlTier>): AgentPolicy = synchronized(lock) {
+        val merged = current.phoneTiers.toMutableMap().apply { putAll(updates) }
+        val encoded = PhonePolicyCategory.encodeTiers(merged)
+        preferences.edit { putString(KEY_PHONE_TIERS, encoded) }
+        publish(current.copy(phoneTiers = PhonePolicyCategory.parseTiers(encoded)))
+    }
+
+    fun resetPhoneTiers(): AgentPolicy = synchronized(lock) {
+        val defaults = PhonePolicyCategory.defaults()
+        preferences.edit { remove(KEY_PHONE_TIERS) }
+        publish(current.copy(phoneTiers = defaults))
+    }
+
     private fun read(): AgentPolicy = AgentPolicy(
         checkInSteps = AgentPolicy.clampCheckInSteps(
             preferences.getInt(KEY_CHECK_IN_STEPS, AgentPolicy.DEFAULT_CHECK_IN_STEPS),
@@ -75,6 +96,7 @@ internal class AgentPolicyCoordinator(
         smartBatching = preferences.getBoolean(KEY_SMART_BATCHING, true),
         extraHandOvers = AgentPolicy.parseHandOvers(preferences.getString(KEY_EXTRA_HAND_OVERS, "") ?: ""),
         customInstructions = AgentPolicy.cleanInstructions(preferences.getString(KEY_CUSTOM_INSTRUCTIONS, "") ?: ""),
+        phoneTiers = PhonePolicyCategory.parseTiers(preferences.getString(KEY_PHONE_TIERS, "") ?: ""),
     )
 
     private fun publish(next: AgentPolicy): AgentPolicy {
@@ -89,5 +111,6 @@ internal class AgentPolicyCoordinator(
         const val KEY_SMART_BATCHING = "smart_batching"
         const val KEY_EXTRA_HAND_OVERS = "extra_hand_overs"
         const val KEY_CUSTOM_INSTRUCTIONS = "custom_instructions"
+        const val KEY_PHONE_TIERS = "phone_tiers"
     }
 }

@@ -25,4 +25,10 @@ sealed interface PhoneIntent : ICodeIntent {
 
     /** Brings the app the assistant was last working in back to the foreground (#75). */
     data object ShowLastApp : PhoneIntent
+
+    /** Clears the in-memory redacted phone-control activity audit log (#82). */
+    data object ClearAuditLog : PhoneIntent
+
+    /** Opens Android's Notification access settings for `phone_notifications`. */
+    data object OpenNotificationAccess : PhoneIntent
 }

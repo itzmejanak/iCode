@@ -18,6 +18,8 @@ import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.phone.ControlTier
+import dev.icode.mobile.domain.phone.PhonePolicyCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -221,5 +223,50 @@ class AgentPolicyTest {
 
         assistant.handle(ICodeIntent.ContinueAssistant)
         withTimeout(5_000) { while (stateHolder.current.assistant.running) delay(10) }
+    }
+
+    @Test
+    fun `phone capability tiers persist in AgentPolicyCoordinator and round-trip via shared policy tools`() = runBlocking {
+        val prefs = InMemoryPreferences()
+        val stateHolder = ICodeStateHolder()
+        val coordinator = AgentPolicyCoordinator(prefs, stateHolder).also { it.start() }
+        val getTool = GetAgentPolicyTool(coordinator)
+        val setTool = SetAgentPolicyTool(coordinator)
+
+        assertEquals(ControlTier.Confirm, coordinator.current.tierFor(PhonePolicyCategory.ClipboardRead))
+        assertTrue(getTool.run(JSONObject()).contains("clipboard_read: confirm"))
+
+        coordinator.handle(AgentPolicyIntent.SetPhoneCapabilityTier(PhonePolicyCategory.PackageCatalog, ControlTier.Never))
+        val reopened = AgentPolicyCoordinator(prefs, ICodeStateHolder()).also { it.start() }
+        assertEquals(ControlTier.Never, reopened.current.tierFor(PhonePolicyCategory.PackageCatalog))
+
+        val bad = runCatching { setTool.run(JSONObject().put("phone_tiers", "nope=confirm")) }
+        assertTrue(bad.isFailure)
+        val updated = setTool.run(JSONObject().put("phone_tiers", "package_catalog=confirm,clipboard_read=free"))
+        assertEquals(ControlTier.Confirm, coordinator.current.tierFor(PhonePolicyCategory.PackageCatalog))
+        assertEquals(ControlTier.Free, coordinator.current.tierFor(PhonePolicyCategory.ClipboardRead))
+        assertTrue(updated.contains("clipboard_read: free"))
+
+        coordinator.handle(AgentPolicyIntent.ResetPhoneCapabilityTiers)
+        assertEquals(ControlTier.Confirm, coordinator.current.tierFor(PhonePolicyCategory.ClipboardRead))
+        assertEquals(ControlTier.Notify, coordinator.current.tierFor(PhonePolicyCategory.PackageCatalog))
+    }
+
+    @Test
+    fun `ApplyPhonePolicyPreset persists Strict and Reset restores Balanced`() {
+        val prefs = InMemoryPreferences()
+        val coordinator = AgentPolicyCoordinator(prefs, ICodeStateHolder()).also { it.start() }
+
+        coordinator.handle(AgentPolicyIntent.ApplyPhonePolicyPreset(dev.icode.mobile.domain.phone.PhonePolicyPreset.Strict))
+        val reopened = AgentPolicyCoordinator(prefs, ICodeStateHolder()).also { it.start() }
+        assertEquals(
+            dev.icode.mobile.domain.phone.PhonePolicyPreset.Strict,
+            dev.icode.mobile.domain.phone.PhonePolicyPresets.activePreset(reopened.current),
+        )
+        assertEquals(ControlTier.Never, reopened.current.tierFor(PhonePolicyCategory.PackageManagement))
+        assertEquals(ControlTier.Notify, reopened.current.tierFor(PhonePolicyCategory.UiObservation))
+
+        reopened.handle(AgentPolicyIntent.ResetPhoneCapabilityTiers)
+        assertTrue(dev.icode.mobile.domain.phone.PhonePolicyPresets.isDefault(reopened.current))
     }
 }

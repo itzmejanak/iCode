@@ -152,7 +152,7 @@ internal class AgentTurnRunner(
             val wsObj = AssistantWorkspace(workspace?.let(::File), paths, storageAccess)
             val turnTools = assistantTools?.of(wsObj, session, step, assistantMode, aloud)?.tools ?: toolsForTurn(workspace, session, step)
             val permissionSetting = { stateHolder.current.assistant.settings.permission }
-            val mcpTools = AgentPermissionBroker.wrapMcpTools(turnTools, wsObj, chats, page, questions, workspace, session, permissionSetting) { step.current }
+            val mcpTools = AgentPermissionBroker.wrapMcpTools(turnTools, wsObj, chats, page, questions, workspace, session, permissionSetting, policy) { step.current }
             val mcpEnabled = !ledger.isMcpDisabled(kind)
             if (mcpEnabled) {
                 mcpBridge?.syncTools(mcpTools)

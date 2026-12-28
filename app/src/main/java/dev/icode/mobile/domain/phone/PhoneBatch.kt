@@ -31,16 +31,23 @@ data class PhoneBatchReport(
     val total: Int,
     val steps: List<String>,
     val stoppedReason: String? = null,
+    /** True when the user interrupted execution cleanly mid-batch (#82). */
+    val interrupted: Boolean = false,
+    /** First unexecuted step when [interrupted] is true so resume never repeats verified steps. */
+    val pendingStep: String? = null,
 ) {
-    val aborted: Boolean get() = stoppedReason != null
+    val aborted: Boolean get() = stoppedReason != null || interrupted
 
     /** Concise human/model-readable execution trace returned above the settled live screen. */
-    fun format(): String = buildString {
-        append("Completed $completed/$total steps")
-        if (stoppedReason != null) append(" (stopped early: $stoppedReason)")
-        if (steps.isNotEmpty()) {
-            append(':')
-            steps.forEach { append('\n').append("- ").append(it) }
+    fun format(): String {
+        if (interrupted) return PhoneStepOutcome.Interrupted(steps, pendingStep).format()
+        return buildString {
+            append("Completed $completed/$total steps")
+            if (stoppedReason != null) append(" (stopped early: $stoppedReason)")
+            if (steps.isNotEmpty()) {
+                append(':')
+                steps.forEach { append('\n').append("- ").append(it) }
+            }
         }
     }
 }

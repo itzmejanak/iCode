@@ -6,6 +6,8 @@ import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.HandOverBoundary
+import dev.icode.mobile.domain.phone.ControlTier
+import dev.icode.mobile.domain.phone.PhonePolicyCategory
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -70,6 +72,12 @@ internal class SetAgentPolicyTool(private val policy: AgentPolicyCoordinator) : 
             type = AssistantParameterType.Text,
             required = false,
         ),
+        AssistantParameter(
+            name = "phone_tiers",
+            description = "Comma-separated phone-control tiers: category=tier (tiers: free, notify, confirm, never; categories: $VALID_PHONE_CATEGORY_IDS)",
+            type = AssistantParameterType.Text,
+            required = false,
+        ),
     )
     override val kind = AssistantToolKind.Change
     override val asksAlways = true
@@ -99,6 +107,10 @@ internal class SetAgentPolicyTool(private val policy: AgentPolicyCoordinator) : 
                 val cleaned = AgentPolicy.cleanInstructions(arguments.optString("custom_instructions", ""))
                 add(if (cleaned.isEmpty()) "clear custom instructions" else "update custom instructions")
             }
+            if (arguments.hasValue("phone_tiers")) {
+                val parsed = runCatching { parsePhoneTiersArg(arguments.optString("phone_tiers", "")) }.getOrNull()
+                add(if (parsed.isNullOrEmpty()) "phone control tiers" else "phone tiers: ${parsed.entries.joinToString(", ") { "${it.key.id}=${it.value.id}" }}")
+            }
         }
         return if (parts.isEmpty()) "Update assistant rules" else "Rules: ${parts.joinToString(" · ")}"
     }
@@ -108,9 +120,10 @@ internal class SetAgentPolicyTool(private val policy: AgentPolicyCoordinator) : 
         val hasBatch = arguments.hasValue("smart_batching")
         val hasHandOvers = arguments.hasValue("extra_hand_overs")
         val hasNotes = arguments.hasValue("custom_instructions")
-        if (!hasSteps && !hasBatch && !hasHandOvers && !hasNotes) {
+        val hasTiers = arguments.hasValue("phone_tiers")
+        if (!hasSteps && !hasBatch && !hasHandOvers && !hasNotes && !hasTiers) {
             throw AssistantToolException(
-                "Provide at least one field to update: check_in_steps, smart_batching, extra_hand_overs, or custom_instructions",
+                "Provide at least one field to update: check_in_steps, smart_batching, extra_hand_overs, custom_instructions, or phone_tiers",
             )
         }
         val nextSteps = if (hasSteps) {
@@ -125,17 +138,37 @@ internal class SetAgentPolicyTool(private val policy: AgentPolicyCoordinator) : 
             null
         }
         val nextHandOvers = if (hasHandOvers) parseBoundariesArg(arguments) else null
+        val nextTiers = if (hasTiers) parsePhoneTiersArg(arguments.optString("phone_tiers", "")) else null
 
         var updated = policy.current
         if (nextSteps != null) updated = policy.setCheckInSteps(nextSteps)
         if (hasBatch) updated = policy.setSmartBatching(arguments.optBoolean("smart_batching", true))
         if (nextHandOvers != null) updated = policy.setExtraHandOvers(nextHandOvers)
         if (hasNotes) updated = policy.setCustomInstructions(arguments.optString("custom_instructions", ""))
+        if (nextTiers != null) updated = policy.setPhoneTiers(nextTiers)
         return "Updated assistant rules.\n${formatPolicy(updated)}"
     }
 }
 
 private val VALID_BOUNDARY_IDS = HandOverBoundary.entries.joinToString(", ") { it.id }
+private val VALID_PHONE_CATEGORY_IDS = PhonePolicyCategory.entries.joinToString(", ") { it.id }
+private val VALID_TIER_IDS = ControlTier.entries.joinToString(", ") { it.id }
+
+private fun parsePhoneTiersArg(raw: String): Map<PhonePolicyCategory, ControlTier> {
+    val tokens = raw.split(',').map(String::trim).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) throw AssistantToolException("Provide category=tier entries (categories: $VALID_PHONE_CATEGORY_IDS; tiers: $VALID_TIER_IDS)")
+    val out = linkedMapOf<PhonePolicyCategory, ControlTier>()
+    tokens.forEach { token ->
+        val idx = token.indexOf('=')
+        if (idx <= 0) throw AssistantToolException("Invalid phone_tiers entry “$token”: expected category=tier")
+        val cat = PhonePolicyCategory.fromId(token.substring(0, idx))
+            ?: throw AssistantToolException("Unknown phone category “${token.substring(0, idx).trim()}”. Allowed: $VALID_PHONE_CATEGORY_IDS")
+        val tier = ControlTier.fromId(token.substring(idx + 1))
+            ?: throw AssistantToolException("Unknown tier “${token.substring(idx + 1).trim()}”. Allowed: $VALID_TIER_IDS")
+        out[cat] = tier
+    }
+    return out
+}
 
 private fun JSONObject.hasValue(key: String): Boolean = has(key) && !isNull(key)
 
@@ -176,6 +209,10 @@ private fun formatPolicy(policy: AgentPolicy): String = buildString {
     } else {
         val active = HandOverBoundary.entries.filter { it in policy.extraHandOvers }.joinToString(", ") { "${it.id} (${it.label})" }
         appendLine("- extra_hand_overs: $active")
+    }
+    appendLine("Phone control tiers:")
+    PhonePolicyCategory.entries.forEach { cat ->
+        appendLine("- ${cat.id}: ${policy.tierFor(cat).id} (${cat.layer.label} · ${cat.label})")
     }
     appendLine("Custom instructions:")
     appendLine(if (policy.customInstructions.isBlank()) "- (none)" else policy.customInstructions)

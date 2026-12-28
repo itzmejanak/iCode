@@ -45,7 +45,7 @@ internal class AssistantStep(
     fun takePrinted(callId: String): String? = printed.remove(callId)
 
     /** [call] is the last of this reply's calls to any of [tools]: the one after which the screen is read once. */
-    fun lastOf(call: String, tools: Set<String>): Boolean = calls.lastOrNull { it.tool in tools }?.id == call
+    fun lastOf(call: String, tools: Set<String>): Boolean = calls.isEmpty() || calls.lastOrNull { it.tool in tools }?.id == call
 
     /** [shown] goes to the model with this step's results, in place of any left before. */
     fun leave(shown: AssistantPicture) = picture.set(shown)

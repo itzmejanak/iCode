@@ -70,4 +70,4 @@ class PhoneShot(val jpeg: ByteArray, val width: Int, val height: Int, /** Pictur
 }
 
 /** What stopped an act on the phone, in the words the model reads: it can look again, or hand over. */
-class PhoneException(message: String) : Exception(message)
+open class PhoneException(message: String) : Exception(message)

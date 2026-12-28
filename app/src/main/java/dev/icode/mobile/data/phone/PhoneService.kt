@@ -17,6 +17,7 @@ import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneCue
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhonePoint
+import dev.icode.mobile.domain.phone.SnapshotEventImpact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,23 +32,20 @@ import kotlinx.coroutines.withContext
  */
 class PhoneService : AccessibilityService() {
     /** When a window of another app last changed: the screen has settled once this is quiet. */
-    @Volatile
     internal var lastEvent: Long = 0L
         private set
-
-    /** When another app's top-level window structure last changed (navigation, dialog, tab switch). */
-    @Volatile
     internal var lastWindowChange: Long = 0L
         private set
-
-    /** Last non-overlay package reported by a window-state change, used to filter status-bar ticks. */
-    @Volatile
-    internal var foregroundPackage: String = ""
-        private set
-
-    /** Cached window IDs of TYPE_ACCESSIBILITY_OVERLAY windows (iCode bubble/panel/glow/cursor). */
-    @Volatile
-    private var overlayWindowIds: Set<Int> = emptySet()
+    internal val tracker = PhoneSnapshotTracker()
+    internal val foregroundPackage: String get() = tracker.foregroundPackage
+    internal val foregroundActivity: String? get() = tracker.foregroundActivity
+    internal val snapshotVersion: Long get() = tracker.snapshotVersion
+    internal val windowVersion: Long get() = tracker.windowVersion
+    @Volatile private var overlayWindowIds: Set<Int> = emptySet()
+    @Volatile private var imeWindowIds: Set<Int> = emptySet()
+    @Volatile private var topAppPackage: String = ""
+    @Volatile private var activeSystemWindow: Boolean = false
+    @Volatile private var lastAppWindowSignature: String = ""
 
     /** Monotonic session counter incremented on every AccessibilityService.InputMethod.onStartInput (#58). */
     @Volatile
@@ -150,6 +148,7 @@ class PhoneService : AccessibilityService() {
 
     override fun onServiceConnected() {
         val now = SystemClock.uptimeMillis()
+        tracker.reset()
         lastEvent = now
         lastWindowChange = now
         eventClock.value = now
@@ -171,30 +170,31 @@ class PhoneService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString().orEmpty()
         val type = event?.eventType ?: 0
-        val isWindowEvent = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-        if (isWindowEvent) {
-            overlayWindowIds = runCatching {
-                windows.filter { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.mapTo(HashSet()) { it.id }
-            }.getOrDefault(overlayWindowIds)
+        var sigChanged = true
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            val all = runCatching { windows.orEmpty() }.getOrDefault(emptyList())
+            overlayWindowIds = all.filter { it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }.mapTo(HashSet()) { it.id }
+            imeWindowIds = all.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }.mapTo(HashSet()) { it.id }
+            activeSystemWindow = all.any { it.type == AccessibilityWindowInfo.TYPE_SYSTEM && (it.isActive || it.isFocused) }
+            topAppPackage = all.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) }?.root?.packageName?.toString().orEmpty()
+            val sig = all.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION || (it.type == AccessibilityWindowInfo.TYPE_SYSTEM && (it.isActive || it.isFocused)) }
+                .joinToString("|") { "${it.id}:${it.type}:${it.root?.packageName?.toString().orEmpty()}:${it.isActive || it.isFocused}" }
+            sigChanged = sig != lastAppWindowSignature
+            if (sigChanged) lastAppWindowSignature = sig
         }
-        // Ignore iCode's floating accessibility overlays (bubble/panel/glow/cursor), while keeping
-        // iCode's own foreground activity windows reactive (#59).
         val winId = event?.windowId ?: -1
-        if (pkg == packageName && (winId == -1 || winId in overlayWindowIds)) return
-        // Ignore background status-bar ticks (clock, live network K/S meter, battery) while another app is active.
-        if (pkg == SYSTEM_UI && !isWindowEvent && foregroundPackage.isNotEmpty() && foregroundPackage != SYSTEM_UI &&
-            type != AccessibilityEvent.TYPE_VIEW_CLICKED && type != AccessibilityEvent.TYPE_VIEW_SCROLLED
-        ) {
-            return
-        }
+        val isOwnOverlay = winId in overlayWindowIds || (pkg == packageName && topAppPackage.isNotEmpty() && topAppPackage != packageName)
+        val isOverlayOrIme = isOwnOverlay || (winId != -1 && winId in imeWindowIds) || (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && winId == -1 && pkg.isEmpty())
+        val impact = tracker.onEvent(
+            eventType = type, contentChangeTypes = event?.contentChangeTypes ?: 0, packageName = pkg,
+            className = event?.className?.toString(), windowId = winId, windowTitle = event?.text?.firstOrNull()?.toString(),
+            ownPackage = packageName, isOwnOverlay = isOwnOverlay, isOverlayOrImeEvent = isOverlayOrIme,
+            appWindowSignatureChanged = sigChanged, activeSystemWindow = activeSystemWindow,
+        )
+        if (impact == SnapshotEventImpact.Ignore) return
         val now = SystemClock.uptimeMillis()
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg.isNotEmpty()) {
-            foregroundPackage = pkg
-        }
         lastEvent = now
-        if (isWindowEvent) {
-            lastWindowChange = now
-        }
+        if (impact == SnapshotEventImpact.WindowStructural) lastWindowChange = now
         eventClock.value = now
     }
 
@@ -216,6 +216,7 @@ class PhoneService : AccessibilityService() {
         runOnMain { syncKeyboardShowMode() }
         imeActive = false
         imeInputType = InputType.TYPE_NULL
+        tracker.reset()
         overlays?.detach()
         overlays = null
         connected.compareAndSet(this, null)

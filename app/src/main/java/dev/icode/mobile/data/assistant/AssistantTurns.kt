@@ -185,11 +185,11 @@ internal class AssistantTurns(
                 connection = setup.connection,
                 model = setup.model,
                 effort = AssistantRules.effortFor(setup.settings.effort, setup.model),
-                instructions = AssistantInstructions.of(setup.place, setup.settings.mode, permission(), history.summary, offered.any { it.name.startsWith(PHONE_TOOLS) }, aloud, setup.model.images, activePolicy) + offer.instructions,
+                instructions = AssistantInstructions.of(setup.place, setup.settings.mode, permission(), history.summary, offered.any { it.name == "phone_screen" }, aloud, setup.model.images, activePolicy, internalPhoneTools = offered.any { it.name.startsWith(PHONE_TOOLS) }) + offer.instructions,
                 history = history.messages,
                 input = message,
                 tools = offered.map { tool ->
-                    AssistantGate(tool, setup.place, chats, page, questions, workspace, session, ::permission, { synchronized(lock) { calling } }) { call, changes ->
+                    AssistantGate(tool, setup.place, chats, page, questions, workspace, session, ::permission, { synchronized(lock) { calling } }, policy) { call, changes ->
                         synchronized(lock) { counted[call.id] = changes }
                     }
                 },

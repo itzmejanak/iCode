@@ -1,28 +1,10 @@
 package dev.icode.mobile.data.assistant.tools
 
-import dev.icode.mobile.data.assistant.AssistantParameter
-import dev.icode.mobile.data.assistant.AssistantParameterType
-import dev.icode.mobile.data.assistant.AssistantPicture
-import dev.icode.mobile.data.assistant.AssistantPlaceActor
-import dev.icode.mobile.data.assistant.AssistantStep
-import dev.icode.mobile.data.assistant.AssistantTool
-import dev.icode.mobile.data.assistant.AssistantToolException
+import dev.icode.mobile.data.assistant.*
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.data.phone.PhoneGestures
-import dev.icode.mobile.domain.AssistantElsewhere
-import dev.icode.mobile.domain.AssistantPermissions
-import dev.icode.mobile.domain.AssistantToolKind
-import dev.icode.mobile.domain.PhoneBatchCapacity
-import dev.icode.mobile.domain.phone.PhoneAct
-import dev.icode.mobile.domain.phone.PhoneDiff
-import dev.icode.mobile.domain.phone.PhoneDirection
-import dev.icode.mobile.domain.phone.PhoneException
-import dev.icode.mobile.domain.phone.PhoneFinish
-import dev.icode.mobile.domain.phone.PhoneKey
-import dev.icode.mobile.domain.phone.PhoneReading
-import dev.icode.mobile.domain.phone.PhoneScreen
-import dev.icode.mobile.domain.phone.PhoneShot
-import dev.icode.mobile.domain.phone.PhoneWeb
+import dev.icode.mobile.domain.*
+import dev.icode.mobile.domain.phone.*
 import org.json.JSONObject
 
 /**
@@ -31,9 +13,16 @@ import org.json.JSONObject
  * a reply reads the settled screen into its own result, verifies whether the UI changed, and attaches a
  * Set-of-Mark picture whenever visual grounding is requested or needed for recovery.
  */
-internal class PhoneTools(private val phone: PhoneControl, private val step: AssistantStep, private val batchCapacity: PhoneBatchCapacity = PhoneBatchCapacity.Auto) {
+internal class PhoneTools(
+    private val phone: PhoneControl,
+    private val step: AssistantStep,
+    private val batchCapacity: PhoneBatchCapacity = PhoneBatchCapacity.Auto,
+    private val policy: () -> AgentPolicy = { AgentPolicy() },
+) {
+    private val internal = PhoneInternalTools(phone, step, policy)
     init { phone.resetTurnApp() }
     fun all(includeVision: Boolean = true): List<AssistantTool> = buildList {
+        addAll(internal.all())
         add(Read("phone_screen", "Reads the phone's screen now: its app, loading state, and each visible element numbered. Numbers are good for this screen only.", picture = false))
         if (includeVision) add(Read("phone_look", "Reads the screen with a Set-of-Mark picture (numbered boxes matching element numbers) for icons, custom JS controls, canvas, maps, or layout.", picture = true))
         add(Act("phone_open_app", "Opens an app by its name, straight from its launch intent — faster than the launcher's pages.", listOf(text("name", "The app's name, as the launcher shows it"), PhoneBatchTools.finishParam)) { a -> phone.openApp(a.text("name")) })
@@ -47,13 +36,13 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         val tapParams = buildList {
             add(int("element", "The element's number", required = !includeVision))
             if (includeVision) { add(int("x", "A point of the picture", required = false)); add(int("y", "A point of the picture", required = false)) }
-            add(flag("hold", "A long press")); add(flag("double_tap", "A double tap")); add(PhoneBatchTools.finishParam)
+            add(flag("hold", "A long press")); add(flag("double_tap", "A double tap")); add(PhoneBatchTools.snapshotVersionParam); add(PhoneBatchTools.finishParam)
         }
         add(Act("phone_tap", if (includeVision) "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap. Or tap a point (x, y) of the last picture." else "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap.", tapParams) { a -> tap(a) })
         val typeParams = buildList {
             add(text("text", "The text")); add(int("element", "The field's number (omit for focused field)", required = false))
             if (includeVision) { add(int("x", "Optional picture x to tap before typing", required = false)); add(int("y", "Optional picture y to tap before typing", required = false)) }
-            add(flag("replace", "Replace existing text (default true)")); add(flag("submit", "Then press the keyboard's action or Enter")); add(PhoneBatchTools.finishParam)
+            add(flag("replace", "Replace existing text (default true)")); add(flag("submit", "Then press the keyboard's action or Enter")); add(PhoneBatchTools.snapshotVersionParam); add(PhoneBatchTools.finishParam)
         }
         add(Act("phone_type", "Types text into a field or terminal by its number or into whichever input is already focused; submit presses the keyboard's action or Enter.", typeParams) { a -> type(a) })
         add(Act("phone_fill", "Fills visible form fields locally (active capacity: up to ${batchCapacity.maxFields}; optional tap_after), aborting immediately on any unexpected dialog or refusal, then returns the settled screen.", PhoneBatchTools.fillParams(batchCapacity)) { a -> PhoneBatchTools.runFill(phone, a) })
@@ -65,7 +54,10 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
                 PhoneBatchTools.scrollParams,
             ) { a ->
                 val dir = direction(a.text("direction")); val dist = PhoneBatchTools.parseDistance(a); val cnt = PhoneBatchTools.parseCount(a)
-                if (a.has("element")) phone.act(a.number("element"), PhoneAct.Scroll(dir, dist, cnt)) else phone.swipe(dir, dist, cnt)
+                val captureAlong = if (a.has("capture_along")) a.flag("capture_along") else (cnt > 1 || dist == PhoneScrollDistance.Large)
+                val el = if (a.has("element")) a.number("element") else null
+                if (captureAlong) phone.scrollWithCapture(el, dir, dist, cnt)
+                else if (el != null) phone.act(el, PhoneAct.Scroll(dir, dist, cnt)) else phone.swipe(dir, dist, cnt)
             },
         )
         add(
@@ -123,29 +115,30 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
         }.getOrNull()
 
         override suspend fun run(arguments: JSONObject): String = guarded {
-            phone.clear()
-            val before = phone.latest
-            val done = act(arguments)
-            PhoneBatchTools.applyFinish(phone, arguments)
-            val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
-            if (!last) return@guarded done
-            var after = phone.screen(settle = false)
-            var diff = PhoneDiff.summarize(before, after)
-            // Late-animation re-check ONLY on suspected no-op (catches OEM wheel/spring animations with 0 ms cost on normal actions).
-            if (before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed) {
-                after = phone.recheckScreen()
-                diff = PhoneDiff.summarize(before, after)
+            internal.narrateAndAudit(name, arguments, summary(arguments)) {
+                phone.clear()
+                val before = phone.latest
+                val done = act(arguments)
+                PhoneBatchTools.applyFinish(phone, arguments)
+                val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
+                if (!last) return@narrateAndAudit done
+                var after = phone.screen(settle = false)
+                var diff = PhoneDiff.summarize(before, after)
+                if (before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed) {
+                    after = phone.recheckScreen()
+                    diff = PhoneDiff.summarize(before, after)
+                }
+                val unchanged = before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed
+                val opaquePopup = PhoneWeb.expandedWithoutPopup(before, after)
+                val autoLook = step.seesPictures && (after.elements.isEmpty() || unchanged || opaquePopup || (after.web && name == "phone_open" && arguments.has("link")))
+                val notice = when {
+                    unchanged -> PhoneBatchTools.unchangedHint(step.seesPictures)
+                    opaquePopup -> "\n(Note: a dropdown expanded without exposing options in the tree — check the attached picture and tap the desired option by x, y.)"
+                    diff.line.isNotEmpty() -> "\n${diff.line}"
+                    else -> ""
+                }
+                "$done$notice\n\n${formatScreen(after, picture = autoLook)}"
             }
-            val unchanged = before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed
-            val opaquePopup = PhoneWeb.expandedWithoutPopup(before, after)
-            val autoLook = step.seesPictures && (after.elements.isEmpty() || unchanged || opaquePopup || (after.web && name == "phone_open" && arguments.has("link")))
-            val notice = when {
-                unchanged -> PhoneBatchTools.unchangedHint(step.seesPictures)
-                opaquePopup -> "\n(Note: a dropdown expanded without exposing options in the tree — check the attached picture and tap the desired option by x, y.)"
-                diff.line.isNotEmpty() -> "\n${diff.line}"
-                else -> ""
-            }
-            "$done$notice\n\n${formatScreen(after, picture = autoLook)}"
         }
     }
 
@@ -211,22 +204,24 @@ internal class PhoneTools(private val phone: PhoneControl, private val step: Ass
     private suspend fun tap(arguments: JSONObject): String {
         val hold = arguments.flag("hold")
         val doubleTap = arguments.flag("double_tap")
-        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Tap(hold = hold, doubleTap = doubleTap))
+        val expected = PhoneBatchTools.parseSnapshotVersion(arguments)
+        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Tap(hold = hold, doubleTap = doubleTap), expected)
         if (!arguments.has("x") || !arguments.has("y")) throw AssistantToolException("Give an element's number, or x and y of the picture")
         val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
-        return phone.tapAt(x, y, hold = hold, doubleTap = doubleTap)
+        return phone.tapAt(x, y, hold = hold, doubleTap = doubleTap, expectedVersion = expected)
     }
 
     private suspend fun type(arguments: JSONObject): String {
         val text = arguments.text("text")
         val replace = !arguments.has("replace") || arguments.flag("replace")
         val submit = arguments.flag("submit")
-        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Type(text, replace = replace, submit = submit))
+        val expected = PhoneBatchTools.parseSnapshotVersion(arguments)
+        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Type(text, replace = replace, submit = submit), expected)
         if (arguments.has("x") && arguments.has("y")) {
             val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
-            phone.tapAt(x, y)
+            phone.tapAt(x, y, expectedVersion = expected)
         }
-        return phone.typeFocused(text, replace = replace, submit = submit)
+        return phone.typeFocused(text, replace = replace, submit = submit, expectedVersion = expected)
     }
 
     private suspend fun drag(arguments: JSONObject): String {
