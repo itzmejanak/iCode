@@ -25,7 +25,7 @@ class ContextBudgetRulesTest {
         assertEquals(160_000L, ContextBudgetRules.compactThresholdTokens(200_000L, agent = CodingAgentKind.DeepSeekHarness))
         assertEquals(160_000L, ContextBudgetRules.compactThresholdTokens(200_000L, agent = CodingAgentKind.Antigravity))
 
-        // Native Koog: policy share capped by (window - maxOutput) floored at window/2
+        // Built-in iCode Assistant: policy share capped by (window - maxOutput) floored at window/2
         assertEquals(160_000L, ContextBudgetRules.compactThresholdTokens(200_000L, maxOutput = 16_000L, agent = null, policyShare = 0.80f))
         assertEquals(136_000L, ContextBudgetRules.compactThresholdTokens(200_000L, maxOutput = 64_000L, agent = null, policyShare = 0.80f))
 

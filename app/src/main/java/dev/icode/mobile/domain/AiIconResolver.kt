@@ -14,6 +14,7 @@ object AiIconResolver {
         AssistantProviderKind.OpenAI -> "openai"
         AssistantProviderKind.Anthropic -> "anthropic"
         AssistantProviderKind.Google -> "gemini"
+        AssistantProviderKind.DeepSeek -> "deepseek"
         AssistantProviderKind.OpenRouter -> "openrouter"
         AssistantProviderKind.Ollama -> "ollama"
         AssistantProviderKind.OpenAICompatible -> null

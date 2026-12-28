@@ -37,7 +37,7 @@ data class ContextMeterModel(
 
 /**
  * Single source of truth for context fill, effective window, auto-compaction threshold, and
- * cross-agent isolation across every external harness and native iCode Assistant (Koog).
+ * cross-agent isolation across every external harness and built-in iCode Assistant.
  */
 object ContextBudgetRules {
     private const val OPENCODE_RESERVE_MIN = 16_000L
@@ -52,7 +52,7 @@ object ContextBudgetRules {
     fun usageKey(kind: CodingAgentKind, sessionId: String): String = "${kind.id}:$sessionId"
 
     /**
-     * Estimates the context fill at which [agent] (`null` for native Koog) auto-compacts.
+     * Estimates the context fill at which [agent] (`null` for built-in iCode Assistant) auto-compacts.
      * Returns `null` when [window] is unknown or non-positive.
      */
     fun compactThresholdTokens(
@@ -90,7 +90,7 @@ object ContextBudgetRules {
         }
     }
 
-    /** True when native Koog should auto-compact before sending the next turn. */
+    /** True when built-in iCode Assistant should auto-compact before sending the next turn. */
     fun shouldAutoCompactNative(
         contextTokens: Long?,
         window: Long?,

@@ -3,7 +3,7 @@ package dev.icode.mobile.data.assistant
 import android.content.Context
 import android.os.Environment
 import dev.icode.mobile.data.agents.AgentSessionLedger
-import dev.icode.mobile.data.assistant.koog.KoogAssistantEngine
+import dev.icode.mobile.data.assistant.engine.NativeAssistantEngine
 import dev.icode.mobile.data.assistant.mcp.McpServers
 import dev.icode.mobile.data.assistant.mcp.mcpServerCapability
 import dev.icode.mobile.data.agents.CodingAgentsCoordinator
@@ -269,7 +269,7 @@ internal class AssistantCoordinator(
             }
             val openText: (String) -> String? = { loc -> icode.current.openDocuments.firstOrNull { it.location == loc }?.text }
             val questions = AssistantQuestions(page)
-            val engine = KoogAssistantEngine.create()
+            val engine = NativeAssistantEngine.create()
             var agentsRef: CodingAgentsCoordinator? = null
             val settings = AssistantProviders(icode, scope, engine, providerStore, page) { saved, removed -> agentsRef?.onIcodeProvidersChanged(saved, removed) }
             val mcp = McpServers.create(context, icode, scope, toolbox.execution, toolbox.runtimeInstalled, activeRoot)

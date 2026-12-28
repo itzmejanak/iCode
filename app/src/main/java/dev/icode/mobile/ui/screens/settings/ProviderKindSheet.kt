@@ -49,6 +49,6 @@ internal fun ProviderKindSheet(
 internal val AssistantProviderKind.description: String
     get() = when (this) {
         AssistantProviderKind.Ollama -> "A model server; on this phone by default"
-        AssistantProviderKind.OpenAICompatible -> "DeepSeek, Groq, LM Studio and other servers"
+        AssistantProviderKind.OpenAICompatible -> "Groq, LM Studio, vLLM and other servers"
         else -> "Needs an API key"
     }

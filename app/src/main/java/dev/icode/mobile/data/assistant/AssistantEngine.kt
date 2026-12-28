@@ -14,8 +14,8 @@ import java.io.File
 import org.json.JSONObject
 
 /**
- * What runs the assistant's turns (docs/assistant-and-mcp.md): Koog today
- * ([dev.icode.mobile.data.assistant.koog.KoogAssistantEngine]); an external agent or another
+ * What runs the assistant's turns (docs/assistant-and-mcp.md): iCode's direct Ktor-native engine
+ * ([dev.icode.mobile.data.assistant.engine.NativeAssistantEngine]); an external agent or another
  * framework could be another. Nothing but this boundary's own types crosses it, so the coordinator,
  * the tools, the stores and the screens never change with the engine.
  */
@@ -166,7 +166,7 @@ internal interface AssistantFileChanger {
 }
 
 /**
- * A parameter's type: the JSON Schema shapes Koog carries to every provider (docs/assistant-and-mcp.md).
+ * A parameter's type: the JSON Schema shapes carried to every provider (docs/assistant-and-mcp.md).
  * iCode's own tools use the first three; an MCP server's tool may use any of them, nested.
  */
 internal sealed interface AssistantParameterType {

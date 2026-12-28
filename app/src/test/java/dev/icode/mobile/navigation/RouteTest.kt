@@ -32,7 +32,7 @@ class RouteTest {
         Route.ChooseDestination, // 2026-10-01: the file explorer choosing where a project goes (docs/workspaces-and-files.md)
         Route.RepositorySelector, // 2026-10-01: the repository chosen as the branch is (docs/workspaces-and-files.md)
         Route.GitHistory, // 2026-10-22: HEAD's history from Last Commit's corner (docs/source-control.md)
-        Route.Assistant, // 2026-10-01: iCode's own assistant, on Koog (docs/assistant-and-mcp.md)
+        Route.Assistant, // 2026-10-01: iCode's own assistant (docs/assistant-and-mcp.md)
         Route.AssistantSettings, // 2026-10-01: the assistant's providers (docs/assistant-and-mcp.md)
         Route.AssistantProvider, // 2026-10-01: one provider — its key, address and models (docs/assistant-and-mcp.md)
         Route.SourceControlSettings, // 2026-10-08: Git's credentials and the commit messages' model (docs/assistant-and-mcp.md)

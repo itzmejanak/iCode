@@ -1,7 +1,7 @@
 package dev.icode.mobile.data.assistant.mcp
 
 import dev.icode.mobile.data.assistant.InMemoryPreferences
-import dev.icode.mobile.data.assistant.koog.LocalHttpServer
+import dev.icode.mobile.data.assistant.engine.LocalHttpServer
 import dev.icode.mobile.data.io.Sha256
 import dev.icode.mobile.domain.McpServer
 import dev.icode.mobile.domain.McpTransport

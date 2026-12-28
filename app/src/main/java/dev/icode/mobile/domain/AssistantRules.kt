@@ -140,7 +140,7 @@ object AssistantRules {
         "PDFs".takeIf { model.documents },
     ).joinToString(" · ")
 
-    /** The same of a model Koog does not know, from what the user said of it. */
+    /** The same of a model outside the built-in catalogue, from what the user said of it. */
     fun modelSummary(spec: AssistantModelSpec): String = listOfNotNull(
         spec.contextWindow?.let { "${tokenCount(it)} context" },
         "reasons".takeIf { spec.reasoning },
@@ -201,8 +201,7 @@ object AssistantRules {
 
     /**
      * Advice past what blocks saving a provider: OpenRouter's address on an OpenAI-compatible server
-     * loses what only the OpenRouter type reads — the models' reasoning, which OpenRouter sends as
-     * `reasoning` and Koog's OpenAI client reads as `reasoning_content` (docs/runtime-and-terminal.md).
+     * loses what only the OpenRouter type sends — OpenRouter's nested `reasoning.effort` field.
      */
     fun providerHint(kind: AssistantProviderKind, baseUrl: String): String? {
         if (kind != AssistantProviderKind.OpenAICompatible) return null
