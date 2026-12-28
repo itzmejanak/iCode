@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redesign · Settings › Assistant › Voice (iCode)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ───────── Proposal page (paper) ───────── */
+  :root {
+    --page-bg: #f4f3ee; --page-surface: #ffffff; --page-ink: #1b1b19; --page-sub: #64635f; --page-line: rgba(27, 27, 25, 0.10);
+
+    /* IcodePalette.Dark — the app's own tokens */
+    --accent: #FF6B2C; --accent-rgb: 255, 107, 44; --on-accent: #000000;
+    --bg: #0A0D0B; --bg-deep: #060807; --surface: #131812; --surface-el: #1C231B; --track: #232B22; --outline: #2A332A;
+    --amber: #FFC24B; --amber-rgb: 255, 194, 75; --green: #43D9A3; --green-rgb: 67, 217, 163;
+    --blue: #6AA9FF; --blue-rgb: 106, 169, 255; --error: #FF5449; --error-rgb: 255, 84, 73;
+    --text-primary: #E9EFE7; --text-secondary: #9AA69A; --text-muted: #5F6C60;
+    --scrim: rgba(6, 8, 7, 0.5);
+  }
+  [data-theme="amoled"] {
+    --bg: #000000; --bg-deep: #000000; --surface: #0B0B0B; --surface-el: #151915; --track: #1E241D; --outline: #3A463A;
+    --text-primary: #F2F6F0; --text-secondary: #AAB5A8; --text-muted: #7C8B7C; --scrim: rgba(0, 0, 0, 0.62);
+  }
+  [data-theme="light"] {
+    --bg: #F5F7F3; --bg-deep: #ECEFE9; --surface: #FFFFFF; --surface-el: #E7EBE5; --track: #DCE3DA; --outline: #C3CCC2;
+    --on-accent: #FFFFFF; --amber: #7A5100; --amber-rgb: 122, 81, 0; --green: #106B4B; --green-rgb: 16, 107, 75;
+    --blue: #235B9B; --blue-rgb: 35, 91, 155; --error: #B42318; --error-rgb: 180, 35, 24;
+    --text-primary: #172018; --text-secondary: #425247; --text-muted: #647467; --scrim: rgba(23, 32, 24, 0.32);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--page-bg); color: var(--page-ink); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 34px 24px 80px; }
+  header.hero { padding-bottom: 18px; border-bottom: 1px solid var(--page-line); margin-bottom: 18px; }
+  .eyebrow { font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #c84b18; font-weight: 600; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tag-pill { background: rgba(16, 107, 75, .12); color: #106B4B; padding: 2px 9px; border-radius: 99px; font-size: 10px; letter-spacing: .08em; }
+  h1 { font-family: 'Chakra Petch', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+  .subtitle { color: var(--page-sub); font-size: 14px; max-width: 940px; margin-top: 8px; }
+  .subtitle code, .c-desc code, table.mx code, .spec code, .tree code { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; color: #c84b18; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 14px; padding: 10px 16px; margin-bottom: 22px; position: sticky; top: 10px; z-index: 60; box-shadow: 0 8px 28px rgba(0,0,0,.06); }
+  .tb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tb-label { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--page-sub); margin-right: 4px; }
+  .chip { border: 1px solid var(--page-line); background: transparent; color: var(--page-ink); font-size: 12px; font-weight: 500; padding: 5px 11px; border-radius: 99px; cursor: pointer; transition: all .14s ease; }
+  .chip:hover { background: rgba(27,27,25,.05); }
+  .chip.active { background: #1b1b19; color: #fff; border-color: #1b1b19; }
+  .chip.state.active { background: #c84b18; border-color: #c84b18; }
+  .swatches { display: inline-flex; gap: 6px; align-items: center; padding-left: 4px; }
+  .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform .12s; }
+  .swatch.active { border-color: #1b1b19; transform: scale(1.14); }
+
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 30px 0 14px; }
+  .sec-head h2 { font-family: 'Chakra Petch', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+  .sec-head span { font-size: 12.5px; color: var(--page-sub); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 20px; align-items: start; }
+  @media (max-width: 460px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 20px; padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.04); min-width: 0; }
+  .card.hero-card { border-color: rgba(255,107,44,.42); box-shadow: 0 12px 34px rgba(255,107,44,.07); }
+  .card.before { border-style: dashed; }
+  .c-head { display: flex; flex-direction: column; gap: 5px; }
+  .c-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .badge { font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: rgba(27,27,25,.07); color: var(--page-ink); }
+  .badge.accent { background: rgba(255,107,44,.13); color: #c84b18; }
+  .badge.green { background: rgba(16,107,75,.12); color: #106B4B; }
+  .c-title { font-family: 'Chakra Petch', sans-serif; font-size: 16.5px; font-weight: 700; }
+  .c-desc { font-size: 12.5px; color: var(--page-sub); line-height: 1.45; }
+  .situ { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .situ:empty { display: none; }
+  .situ .tb-label { margin: 0 2px 0 0; }
+  .situ .chip { font-size: 11px; padding: 4px 9px; }
+
+  .ph-wrap { display: flex; justify-content: center; overflow: hidden; min-width: 0; width: 100%; }
+  .ph-holder { position: relative; transform-origin: top center; flex-shrink: 0; display: flex; justify-content: center; }
+
+  .trees { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
+  .tree { background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 16px; padding: 16px 18px; }
+  .tree.after { border-color: rgba(255,107,44,.42); }
+  .tree h4 { font: 700 13.5px 'Chakra Petch', sans-serif; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .tree ul { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .tree li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tree li.sub { padding-left: 18px; position: relative; color: var(--page-sub); }
+  .tree li.sub::before { content: "›"; position: absolute; left: 4px; color: #b0aea6; }
+  .tree li small { color: var(--page-sub); font-size: 12px; }
+  .bar-pill { font: 600 11px 'Chakra Petch', sans-serif; color: #c84b18; background: rgba(255,107,44,.10); border: 1px solid rgba(255,107,44,.3); border-radius: 4px; padding: 2px 8px; white-space: nowrap; }
+
+  .mx-wrap { background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 16px; overflow-x: auto; box-shadow: 0 4px 16px rgba(0,0,0,.03); }
+  table.mx { width: 100%; border-collapse: collapse; }
+  table.mx th { text-align: left; font: 600 10.5px 'IBM Plex Mono', monospace; letter-spacing: .07em; text-transform: uppercase; color: var(--page-sub); background: rgba(27,27,25,.03); padding: 11px 14px; border-bottom: 1px solid var(--page-line); }
+  table.mx td { padding: 11px 14px; border-bottom: 1px solid var(--page-line); vertical-align: top; font-size: 12.5px; line-height: 1.45; }
+  table.mx tr:last-child td { border-bottom: 0; }
+  td.before-col { color: #7b4a2a; width: 34%; } td.after-col { color: #16593f; width: 40%; font-weight: 500; } td.why-col { color: var(--page-sub); width: 26%; }
+  .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .spec { background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 14px; padding: 15px 16px; }
+  .spec h3 { font-size: 13.5px; font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 7px; }
+  .spec ul { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--page-sub); }
+  .spec li strong { color: var(--page-ink); }
+  .spec code { font: 500 11px 'IBM Plex Mono', monospace; background: #f2f1ec; color: var(--page-ink); padding: 1px 5px; border-radius: 4px; }
+
+  /* ───────── Phone: 1 dp = 1 px, IcodeSpacing / IcodeType / IcodeShapes ───────── */
+  .ph { width: 376px; height: 760px; border-radius: 34px; padding: 8px; background: #1b1e1b; box-shadow: 0 20px 50px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.06); }
+  .scr { width: 360px; height: 744px; border-radius: 27px; overflow: hidden; position: relative; display: flex; flex-direction: column; background: var(--bg); color: var(--text-primary); font-family: 'Chakra Petch', system-ui, sans-serif; user-select: none; }
+  .sb { height: 24px; padding: 4px 16px 0; display: flex; justify-content: space-between; font: 500 10px 'IBM Plex Mono', monospace; color: var(--text-muted); flex-shrink: 0; }
+  .tb { min-height: 64px; padding: 0 6px; display: flex; align-items: center; border-bottom: 1px solid var(--outline); flex-shrink: 0; }
+  .tb.nosub { min-height: 56px; }
+  .tb .ibtn { width: 48px; height: 48px; border: 0; background: transparent; color: var(--text-primary); display: grid; place-items: center; cursor: pointer; border-radius: 50%; flex-shrink: 0; }
+  .tb .ibtn:hover { background: var(--surface-el); }
+  .tb .ttl { flex: 1; min-width: 0; padding-left: 12px; }
+  .tb .ttl b { display: block; font: 700 22px/1.15 'Chakra Petch', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tb .ttl small { display: block; font: 400 11px/1.3 'Chakra Petch', sans-serif; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .tb .tact { font: 700 14px 'Chakra Petch', sans-serif; color: var(--accent); background: transparent; border: 0; padding: 8px 12px; margin-right: 6px; cursor: pointer; white-space: nowrap; }
+  .tb .tact.off { color: var(--text-muted); cursor: default; }
+  .pg { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; scrollbar-width: none; }
+  .pg::-webkit-scrollbar { display: none; }
+  .pg.behind { filter: blur(2px); opacity: .55; pointer-events: none; }
+
+  /* IcodeBottomBar: a flat surface band, plain labels, the active one in the accent, each with an optional count */
+  .bbar { height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 20px; background: var(--surface); border-top: 1px solid var(--outline); flex-shrink: 0; }
+  .bitem { border: 0; background: transparent; padding: 8px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: 400 14px 'Chakra Petch', sans-serif; color: var(--text-secondary); }
+  .bitem:hover { color: var(--text-primary); }
+  .bitem.active { color: var(--accent); }
+  .bitem.alert { color: var(--error); font-weight: 600; }
+  .bcount { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface-el); color: var(--text-primary); font: 700 12px 'Chakra Petch', sans-serif; display: inline-grid; place-items: center; }
+  .bcount.lit { background: var(--error); color: #fff; }
+  .tb.behind, .bbar.behind { filter: blur(2px); opacity: .55; pointer-events: none; }
+
+  svg.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
+  svg.ic.sm { width: 16px; height: 16px; } svg.ic.xs { width: 12px; height: 12px; }
+
+  .sec { display: flex; flex-direction: column; gap: 8px; }
+  .slbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 700 12px 'Chakra Petch', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
+  .inuse { display: inline-flex; align-items: center; gap: 6px; font: 700 12px 'Chakra Petch', sans-serif; color: var(--green); }
+  .inuse::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: var(--green); }
+  .route { display: flex; align-items: center; gap: 6px; font: 400 11px 'IBM Plex Mono', monospace; color: var(--text-muted); padding: 0 2px; margin-top: -4px; }
+  .route svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .card-i { background: var(--surface); border: 1px solid var(--outline); border-radius: 4px; padding: 12px; }
+  .card-i.click { cursor: pointer; } .card-i.click:hover { border-color: var(--text-muted); }
+  .card-i.amber { border-color: rgba(var(--amber-rgb), .6); }
+  .card-i.err { border-color: rgba(var(--error-rgb), .6); }
+  .card-i.sel { border-color: rgba(var(--accent-rgb), .6); }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+  .row.static { min-height: 0; }
+  .ibadge { width: 32px; height: 32px; border-radius: 4px; background: var(--surface-el); color: var(--accent); display: grid; place-items: center; flex-shrink: 0; }
+  .ibadge.mono { font: 700 10.5px 'IBM Plex Mono', monospace; }
+  .ibadge.hl { border: 1px solid rgba(var(--accent-rgb), .6); background: rgba(var(--accent-rgb), .12); color: var(--accent); }
+  .ibadge.muted { color: var(--text-secondary); }
+  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .rt { font: 600 14px/1.25 'Chakra Petch', sans-serif; color: var(--text-primary); }
+  .rt .tag { margin-left: 6px; vertical-align: 1px; }
+  .rs { font: 400 11px/1.35 'Chakra Petch', sans-serif; color: var(--text-secondary); }
+  .rs.mono { font: 400 11px/1.35 'IBM Plex Mono', monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rs.err { color: var(--error); }
+  .chev { color: var(--text-secondary); display: grid; place-items: center; }
+  .access { font: 700 11px 'Chakra Petch', sans-serif; letter-spacing: .02em; text-transform: uppercase; }
+  .access.ok { color: var(--green); } .access.no { color: var(--amber); }
+  .tag { font: 700 10px 'Chakra Petch', sans-serif; padding: 2px 6px; border-radius: 3px; background: rgba(128,128,128,.14); color: var(--text-secondary); white-space: nowrap; display: inline-flex; align-items: center; }
+  .tag.on { background: rgba(var(--green-rgb), .16); color: var(--green); }
+  .tag.amber { background: rgba(var(--amber-rgb), .16); color: var(--amber); }
+  .tag.err { background: rgba(var(--error-rgb), .16); color: var(--error); }
+  .tag.acc { background: rgba(var(--accent-rgb), .16); color: var(--accent); }
+  .tags { display: flex; gap: 4px; flex-shrink: 0; align-items: center; }
+  .ibtn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
+  .ibtn:hover { background: var(--surface-el); color: var(--text-primary); }
+  .ibtn.acc { color: var(--accent); } .ibtn.on { background: var(--surface-el); color: var(--accent); }
+  .ibtn:disabled { opacity: .35; cursor: default; }
+  .tgl { width: 46px; height: 26px; border-radius: 13px; background: var(--track); border: 1px solid var(--outline); position: relative; cursor: pointer; flex-shrink: 0; transition: background .16s, border-color .16s; }
+  .tgl::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-secondary); transition: transform .16s, width .16s, height .16s, background .16s, top .16s, left .16s; }
+  .tgl.on { background: var(--accent); border-color: var(--accent); }
+  .tgl.on::after { transform: translateX(20px); width: 20px; height: 20px; top: 2px; left: 2px; background: var(--text-primary); }
+
+  .btn { height: 44px; border-radius: 4px; font: 600 14px 'Chakra Petch', sans-serif; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; width: 100%; white-space: nowrap; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.sec { background: var(--surface-el); border-color: var(--outline); color: var(--text-primary); }
+  .btn.sec.on { border-color: rgba(var(--green-rgb), .5); background: rgba(var(--green-rgb), .10); color: var(--green); cursor: default; }
+  .btn.dan.fill { background: var(--error); border-color: var(--error); color: #fff; }
+  .btn:disabled { opacity: .38; cursor: default; }
+  .btn.compact { height: 34px; font-size: 12px; width: auto; padding: 0 12px; }
+  .btn.sm { height: 30px; font-size: 12px; width: auto; padding: 0 10px; }
+  .txtact { font: 700 12px 'Chakra Petch', sans-serif; color: var(--accent); background: transparent; border: 0; cursor: pointer; padding: 6px 0; white-space: nowrap; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .danger-link { font: 600 13px 'Chakra Petch', sans-serif; color: var(--error); background: transparent; border: 0; cursor: pointer; padding: 8px 2px; text-align: left; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field .flbl { font: 700 12px 'Chakra Petch', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
+  .fbox { background: var(--surface); border: 1px solid var(--outline); border-radius: 4px; padding: 12px; min-height: 44px; display: flex; align-items: center; gap: 8px; }
+  .fbox:focus-within { border-color: var(--accent); }
+  .fbox.err { border-color: rgba(var(--error-rgb), .7); }
+  .fbox input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: 400 14px 'IBM Plex Mono', monospace; }
+  .fbox input::placeholder { color: var(--text-muted); }
+  .ph-txt { color: var(--text-muted); font: 400 14px 'IBM Plex Mono', monospace; }
+  .selval { font: 600 14px 'Chakra Petch', sans-serif; color: var(--text-primary); }
+  .keydots { font: 500 13px 'IBM Plex Mono', monospace; letter-spacing: .08em; color: var(--text-primary); margin-right: 6px; }
+
+  .liq { position: relative; overflow: hidden; }
+  .liq canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .liq > .inner { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; }
+  .liq-head { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+  .liq-foot { display: flex; align-items: center; gap: 8px; }
+  .liq-foot .sp { flex: 1; }
+
+  .bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; margin-right: 6px; vertical-align: -3px; }
+  .bars i { width: 3px; border-radius: 2px; background: var(--accent); animation: wv .9s ease-in-out infinite; }
+  .bars i:nth-child(1) { height: 6px; animation-delay: 0s; } .bars i:nth-child(2) { height: 12px; animation-delay: .15s; }
+  .bars i:nth-child(3) { height: 8px; animation-delay: .3s; } .bars i:nth-child(4) { height: 11px; animation-delay: .45s; }
+  @keyframes wv { 0%,100% { transform: scaleY(.45); } 50% { transform: scaleY(1); } }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--track); border-top-color: var(--accent); animation: spin .85s linear infinite; display: inline-block; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-line { display: flex; align-items: center; gap: 8px; padding: 10px 2px; font: 400 11px 'Chakra Petch', sans-serif; color: var(--text-secondary); }
+
+  .scrim { position: absolute; inset: 0; background: var(--scrim); display: flex; flex-direction: column; justify-content: flex-end; z-index: 10; animation: fade .16s ease-out; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  .sheet { background: var(--surface); border-top: 1px solid var(--outline); border-radius: 12px 12px 0 0; padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 12px; animation: up .2s cubic-bezier(.2,.8,.2,1); }
+  @keyframes up { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+  .handle { width: 34px; height: 4px; border-radius: 4px; background: var(--text-muted); opacity: .6; margin: 0 auto; flex-shrink: 0; }
+  .sh { display: flex; align-items: center; gap: 8px; }
+  .sh .ttl { flex: 1; min-width: 0; } .sh b { display: block; font: 700 18px/1.2 'Chakra Petch', sans-serif; } .sh small { display: block; font: 400 11px 'Chakra Petch', sans-serif; color: var(--text-secondary); margin-top: 2px; }
+  .sheet .card-i { background: var(--surface-el); }
+  .sheet-foot { border-top: 1px solid var(--outline); padding-top: 10px; display: flex; justify-content: center; }
+  .sheet p.msg { font: 400 14px/1.45 'Chakra Petch', sans-serif; color: var(--text-secondary); }
+
+  .sysdlg { position: absolute; inset: 0; background: rgba(0,0,0,.5); z-index: 20; display: grid; place-items: center; padding: 24px; }
+  .sysbox { width: 100%; background: #262a26; color: #eef2ee; border-radius: 22px; padding: 18px 16px 14px; display: flex; flex-direction: column; gap: 12px; text-align: center; box-shadow: 0 18px 46px rgba(0,0,0,.55); }
+  [data-theme="light"] .sysbox { background: #e6e9e3; color: #1b211b; }
+  .sysbox p { font: 400 13px/1.4 system-ui, sans-serif; }
+  .sysbox strong { font-weight: 600; }
+  .sys-act { height: 36px; border-radius: 99px; border: 0; background: rgba(138,180,248,.22); color: #a8c7fa; font: 600 12.5px system-ui, sans-serif; cursor: pointer; }
+  [data-theme="light"] .sys-act { background: rgba(30,90,180,.14); color: #1d4fa6; }
+  .sys-act.dim { background: transparent; color: #b5bdb5; } [data-theme="light"] .sys-act.dim { color: #556055; }
+  .toast { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 15; background: var(--surface-el); color: var(--text-primary); border: 1px solid var(--outline); border-radius: 4px; padding: 8px 12px; font: 600 12px 'Chakra Petch', sans-serif; white-space: nowrap; opacity: 0; transition: opacity .18s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow">Settings › Assistant › Voice · Redesign <span class="tag-pill">PROPOSED · EXISTING COMPONENTS ONLY</span></div>
+    <h1>Voice Settings — Two Screens, Bottom-Bar Navigation, Far Less on Each</h1>
+    <p class="subtitle">
+      Covers every screen and state under <code>VoiceSettingsScreen.kt</code>, <code>SpeechProvidersScreen.kt</code> and <code>SpeechProviderScreen.kt</code>.
+      The hierarchy changes: the separate providers page becomes a tab of the Voice screen, and the long provider form splits into tabs, both on the
+      native <code>IcodeBottomBar</code> the Phone Control Policy page uses. Nothing the code does is removed.
+    </p>
+  </header>
+
+  <div class="toolbar">
+    <div class="tb-group"><span class="tb-label">Theme</span>
+      <button class="chip active" data-theme-set="dark">Dark</button>
+      <button class="chip" data-theme-set="amoled">AMOLED</button>
+      <button class="chip" data-theme-set="light">Light</button>
+    </div>
+    <div class="tb-group"><span class="tb-label">Accent</span>
+      <div class="swatches">
+        <button class="swatch active" style="background:#FF6B2C" data-accent="#FF6B2C" data-rgb="255,107,44" data-on="#000000" title="Signal Orange"></button>
+        <button class="swatch" style="background:#43D9A3" data-accent="#43D9A3" data-rgb="67,217,163" data-on="#000000" title="Emerald"></button>
+        <button class="swatch" style="background:#6AA9FF" data-accent="#6AA9FF" data-rgb="106,169,255" data-on="#000000" title="Sky"></button>
+        <button class="swatch" style="background:#A78BFA" data-accent="#A78BFA" data-rgb="167,139,250" data-on="#000000" title="Violet"></button>
+      </div>
+    </div>
+    <div class="tb-group"><span class="tb-label">Try it</span><span style="font-size:12px;color:var(--page-sub)">Tap the bottom bars, rows and icons inside a phone. Choices carry across frames.</span></div>
+  </div>
+
+  <div class="sec-head"><h2>1 · Voice screen</h2><span>One screen, two tabs on the bottom bar: <em>Voice</em> and <em>Providers</em>.</span></div>
+  <section class="grid">
+    <div class="card before">
+      <div class="c-head"><div class="c-badges"><span class="badge">Now</span><span class="badge">VoiceSettingsScreen.kt</span></div>
+        <div class="c-title">Current Voice page</div>
+        <p class="c-desc">Three labelled sections for five cards, a dropdown with a sentence under it, a sample player with its own card, and the microphone state as plain text. Providers sit one level deeper.</p></div>
+      <div class="ph-wrap"><div class="ph-holder" data-phone="before"></div></div>
+    </div>
+    <div class="card hero-card">
+      <div class="c-head"><div class="c-badges"><span class="badge accent">Proposed</span><span class="badge green">IcodeBottomBar · Voice | Providers</span></div>
+        <div class="c-title">Voice screen, redesigned</div>
+        <p class="c-desc">The <strong>Voice</strong> tab holds the two choices, Listening and Speaking. The <strong>Providers</strong> tab is the list that was a separate page, with the add action in its top bar.</p></div>
+      <div class="situ"><span class="tb-label">Tab</span>
+        <button class="chip state active" data-vtab="voice">Voice</button>
+        <button class="chip state" data-vtab="providers">Providers</button>
+      </div>
+      <div class="situ"><span class="tb-label">Microphone</span>
+        <button class="chip state active" data-mic="ok">Allowed</button>
+        <button class="chip state" data-mic="no">Not allowed</button>
+      </div>
+      <div class="situ"><span class="tb-label">Deepgram key</span>
+        <button class="chip state active" data-fail="ok">Accepted</button>
+        <button class="chip state" data-fail="no">Refused</button>
+      </div>
+      <div class="ph-wrap"><div class="ph-holder" data-phone="voice"></div></div>
+    </div>
+  </section>
+
+  <div class="sec-head"><h2>2 · Chooser sheets</h2><span>Opened from the Voice tab's rows. Named after the tabs they serve.</span></div>
+  <section class="grid">
+    <div class="card">
+      <div class="c-head"><div class="c-badges"><span class="badge accent">Sheet</span></div><div class="c-title">Listening</div>
+        <p class="c-desc">Only providers that can listen are offered. Tap a row to choose it.</p></div>
+      <div class="ph-wrap"><div class="ph-holder" data-phone="sheetL"></div></div>
+    </div>
+    <div class="card">
+      <div class="c-head"><div class="c-badges"><span class="badge accent">Sheet</span></div><div class="c-title">Speaking</div>
+        <p class="c-desc">Speaking-only providers (ElevenLabs, Azure) appear here and not in the Listening sheet.</p></div>
+      <div class="ph-wrap"><div class="ph-holder" data-phone="sheetS"></div></div>
+    </div>
+  </section>
+
+  <div class="sec-head"><h2>3 · Provider screen · cloud provider</h2><span>Three tabs, one job each: General, Listening, Speaking.</span></div>
+  <section class="grid">
+    <div class="card hero-card">
+      <div class="c-head"><div class="c-badges"><span class="badge accent">Proposed</span><span class="badge">SpeechProviderScreen.kt</span></div><div class="c-title">OpenAI</div>
+        <p class="c-desc">Saved, edited, new and invalid, plus both confirm sheets. Save sits in the top bar while something changed; a problem marks its tab. Test and Hear it are icons on their rows.</p></div>
+      <div class="situ"><span class="tb-label">Tab</span>
+        <button class="chip state active" data-ptab="general">General</button>
+        <button class="chip state" data-ptab="listening">Listening</button>
+        <button class="chip state" data-ptab="speaking">Speaking</button>
+      </div>
+      <div class="situ"><span class="tb-label">Page</span>
+        <button class="chip state active" data-ppm="saved">Saved</button>
+        <button class="chip state" data-ppm="edited">Edited</button>
+        <button class="chip state" data-ppm="new">New · invalid</button>
+        <button class="chip state" data-ppm="remove">Remove?</button>
+        <button class="chip state" data-ppm="discard">Discard?</button>
+      </div>
+      <div class="situ"><span class="tb-label">Test</span>
+        <button class="chip state active" data-ppt="idle">Idle</button>
+        <button class="chip state" data-ppt="listening">Listening</button>
+        <button class="chip state" data-ppt="heard">Heard</button>
+        <button class="chip state" data-ppt="failed">Failed</button>
+      </div>
+      <div class="ph-wrap"><div class="ph-holder" data-phone="pp"></div></div>
+    </div>
+    <div class="card">
+      <div class="c-head"><div class="c-badges"><span class="badge accent">Proposed</span></div><div class="c-title">Other kinds</div>
+        <p class="c-desc">The same three tabs, holding only what each kind has: the on-device model download, Android's links, a speaking-only provider with listed voices, a typed region, and a server address that fails validation.</p></div>
+      <div class="situ"><span class="tb-label">Kind</span>
+        <button class="chip state active" data-ppk="local">On-device</button>
+        <button class="chip state" data-ppk="android">Android</button>
+        <button class="chip state" data-ppk="eleven">ElevenLabs</button>
+        <button class="chip state" data-ppk="azure">Azure</button>
+        <button class="chip state" data-ppk="compat">OpenAI-compat.</button>
+      </div>
+      <div class="situ" id="tabSitu"></div>
+      <div class="situ" id="subSitu"></div>
+      <div class="ph-wrap"><div class="ph-holder" data-phone="pp2"></div></div>
+    </div>
+  </section>
+
+  <div class="sec-head"><h2>4 · The hierarchy, before and after</h2></div>
+  <div class="trees">
+    <div class="tree">
+      <h4><span class="badge">Now</span> Three levels, long pages</h4>
+      <ul>
+        <li>Settings › Assistant › Voice <small>5 cards in 3 sections</small></li>
+        <li class="sub">Speech Providers <small>a list and a paragraph</small></li>
+        <li class="sub">Provider <small>one scrolling form: account, listening, speaking, test, hear, use ×2, save, remove</small></li>
+      </ul>
+    </div>
+    <div class="tree after">
+      <h4><span class="badge accent">Proposed</span> Two screens, bottom-bar navigation</h4>
+      <ul>
+        <li>Settings › Assistant › Voice <span class="bar-pill">Voice | Providers</span></li>
+        <li class="sub">Provider <span class="bar-pill">General | Listening | Speaking</span> <small>only the tabs its kind has</small></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-head"><h2>5 · What changed, and why</h2></div>
+  <div class="mx-wrap">
+    <table class="mx">
+      <thead><tr><th>Now</th><th>Proposed</th><th>Rule</th></tr></thead>
+      <tbody>
+        <tr><td class="before-col">Speech Providers is a page pushed from the Voice page and from the chooser sheets</td><td class="after-col">A <strong>Providers</strong> tab on the Voice screen, with its count in the bar</td><td class="why-col">One level fewer; the bar is the map</td></tr>
+        <tr><td class="before-col">One provider form that scrolls through account, both roles, test, hear, use, save and remove</td><td class="after-col">Tabs: <strong>General</strong> (account), <strong>Listening</strong>, <strong>Speaking</strong></td><td class="why-col">A tab holds one job</td></tr>
+        <tr><td class="before-col">Three sections, five cards on the Voice page</td><td class="after-col">The Voice tab: two groups, three cards</td><td class="why-col">Group by what the user is choosing</td></tr>
+        <tr><td class="before-col">"ALLOWED / NOT ALLOWED" on a card that is always shown</td><td class="after-col">Nothing while allowed; one amber card with <strong>Allow</strong> while not</td><td class="why-col">A blocked state appears only when it needs action</td></tr>
+        <tr><td class="before-col">"Answers" dropdown with a sentence under it</td><td class="after-col">One toggle, <strong>Read aloud</strong></td><td class="why-col">Two options is a switch</td></tr>
+        <tr><td class="before-col">"Play Sample" card of its own</td><td class="after-col">▶ inside the Voice row; ■ while it plays</td><td class="why-col">An action sits on the thing it acts on</td></tr>
+        <tr><td class="before-col">Subtitles such as "Android · Android's text-to-speech"</td><td class="after-col">Provider, then a short destination: "This phone"</td><td class="why-col">Say where audio goes in three words</td></tr>
+        <tr><td class="before-col">Providers list with a paragraph underneath</td><td class="after-col">Role tags per row; a failure as the row's red subtitle</td><td class="why-col">A fact lives on the row it is about</td></tr>
+        <tr><td class="before-col">Full-width "Use for Listening" buttons and "In use: it hears the microphone"</td><td class="after-col">At the end of its own tab: <strong>Use for listening</strong>, or ● In use</td><td class="why-col">The action lives with the fields it acts on</td></tr>
+        <tr><td class="before-col">"Where it goes" captions all over the form</td><td class="after-col">One mono line at the top of its tab: <code>Audio → api.openai.com</code></td><td class="why-col">Keep the privacy fact, drop the sentence</td></tr>
+        <tr><td class="before-col">"Test" and "Hear It" buttons with results typed between fields</td><td class="after-col">Icons on the Model and Voice rows; what it heard shows under the row</td><td class="why-col">State changes in place</td></tr>
+        <tr><td class="before-col">Save and Remove always at the foot of the form</td><td class="after-col"><strong>Save</strong> in the top bar while something changed, a count on the tab with a problem; Remove a quiet last row of General</td><td class="why-col">Nothing to tap until there is something to save</td></tr>
+        <tr><td class="before-col">Local model card with a status word and a text percentage</td><td class="after-col"><code>IcodeLiquidCard</code>; the Download button says "not downloaded" by itself</td><td class="why-col">Progress uses the one progress card; nothing says the same thing twice</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="sec-head"><h2>6 · Made consistent, built from what exists</h2></div>
+  <div class="spec-grid">
+    <div class="spec"><h3>Made consistent</h3><ul>
+      <li><strong>One pair of role words everywhere:</strong> <em>Listening</em> and <em>Speaking</em> name the tabs, the groups and the chooser sheets (the sheets were "Speech Recognition" and "Voice").</li>
+      <li><strong>One bar:</strong> every second-level screen navigates with <code>IcodeBottomBar</code>, as the Phone Control Policy page does; the active tab in the accent, a count where there is one.</li>
+      <li><strong>Top bars behave alike:</strong> a subtitle per tab, and the tab's one action at the right (add, save).</li>
+      <li><strong>One set of tags:</strong> Hears, Speaks, a key for "needs an API key", a server for "you name the server"; green only while in use.</li>
+      <li><strong>Status colours mean one thing:</strong> green ready or in use, red failed or refused, amber blocked.</li>
+      <li><strong>Sentence case</strong> for every label and button (the code mixes "Add Provider", "Try Again", "Save").</li>
+    </ul></div>
+    <div class="spec"><h3>Components</h3><ul>
+      <li><strong>Navigation:</strong> <code>IcodeBottomBar</code> with <code>BottomBarItem(label, active, count, countTone, alert)</code></li>
+      <li><strong>Page:</strong> <code>IcodeTopBar</code> (per-tab subtitle and action), <code>IcodePageColumn</code>, <code>IcodeSection</code>, <code>SettingRow</code>, <code>IcodeToggle</code></li>
+      <li><strong>Choices:</strong> <code>IcodeSelect</code> (Card), <code>LabeledTextField</code></li>
+      <li><strong>State:</strong> <code>IcodeTag</code>, <code>StatusLabel</code>, <code>IcodeLoadingLine</code>, <code>IcodeLiquidCard</code></li>
+      <li><strong>Overlays:</strong> <code>IcodeBottomSheet</code>, <code>IcodeConfirmSheet</code>; no new window types</li>
+    </ul></div>
+    <div class="spec"><h3>Behaviour kept as coded</h3><ul>
+      <li>Listening and speaking are chosen separately; Android is the default for both.</li>
+      <li>Test and Hear it work only once a provider is saved and unchanged.</li>
+      <li>Azure and ElevenLabs are offered for Speaking only, so they have no Listening tab.</li>
+      <li>OpenAI may link to the assistant's key; a saved key is never shown again.</li>
+      <li>Back with unsaved edits asks first; Remove says what Android takes over.</li>
+      <li>Kind labels lose their plumbing: <code>On-device (Local)</code> becomes <em>On-device</em>.</li>
+    </ul></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ── Icons: Material-style outlines at the kit's 1.8 stroke ──
+  const svg = (d, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24">${d}</svg>`;
+  const I = {
+    back: svg('<path d="M19 12H5m0 0 6 6m-6-6 6-6"/>'),
+    close: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
+    add: svg('<path d="M12 5v14M5 12h14"/>'),
+    mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+    speak: svg('<circle cx="9" cy="8" r="3"/><path d="M4 19c0-2.8 2.2-5 5-5s5 2.2 5 5"/><path d="M17 8h4M17 12h4M17 16h3"/>'),
+    play: svg('<path d="M8 5v14l11-7z"/>'),
+    stop: svg('<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/>'),
+    check: svg('<path d="M5 12l4 4L19 7"/>', 'ic sm'),
+    chev: svg('<path d="m9 18 6-6-6-6"/>', 'ic sm'),
+    down: svg('<path d="m6 9 6 6 6-6"/>', 'ic sm'),
+    key: svg('<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l2 2M14 9l2 2"/>'),
+    keyTag: svg('<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l2 2M14 9l2 2"/>', 'ic xs'),
+    hostTag: svg('<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/>', 'ic xs'),
+    android: svg('<path d="M6 14a6 6 0 0 1 12 0v4H6z"/><path d="M7.5 8.5 6 6M16.5 8.5 18 6"/><path d="M9.5 12h.01M14.5 12h.01" stroke-width="2.6"/>'),
+    chip: svg('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),
+    warn: svg('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/>', 'ic sm'),
+    refresh: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>', 'ic sm'),
+  };
+  const arrow = '<svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+
+  // ── Providers, from SpeechProviderKind ──
+  const P = {
+    android: { name: 'Android', hears: true, speaks: true, destL: 'This phone', destS: 'This phone', builtin: true },
+    local: { name: 'On-device', initials: 'OD', hears: true, speaks: true, destL: 'Offline', destS: 'Offline' },
+    openai: { name: 'OpenAI', initials: 'OA', hears: true, speaks: true, destL: 'api.openai.com', destS: 'api.openai.com', key: true },
+    deepgram: { name: 'Deepgram', initials: 'DG', hears: true, speaks: true, destL: 'api.deepgram.com', destS: 'api.deepgram.com', key: true },
+    eleven: { name: 'ElevenLabs', initials: 'EL', hears: false, speaks: true, destS: 'api.elevenlabs.io', key: true },
+    azure: { name: 'Azure AI Speech', initials: 'AZ', hears: false, speaks: true, destS: 'eastus.tts.speech.microsoft.com', key: true },
+    compat: { name: 'OpenAI-compatible', initials: 'OC', hears: true, speaks: true, destL: 'Your server', destS: 'Your server', addr: true },
+    google: { name: 'Google Cloud', initials: 'GC', hears: true, speaks: true, destL: 'speech.googleapis.com', destS: 'texttospeech.googleapis.com', key: true },
+    assembly: { name: 'AssemblyAI', initials: 'AA', hears: true, speaks: true, destL: 'streaming.assemblyai.com', destS: 'tts.us.assemblyai.com', key: true },
+  };
+  const added = ['openai', 'deepgram', 'eleven']; // providers on this phone besides Android
+
+  // ── What each kind's tabs hold (SpeechProviderKind) ──
+  const KOKORO = ['af_heart', 'af_bella', 'af_nicole', 'af_sarah', 'af_sky', 'am_adam', 'am_michael', 'bf_emma', 'bf_isabella', 'bm_george', 'bm_lewis'];
+  const FORMS = {
+    openai: {
+      key: 'assistant',
+      listening: { models: ['gpt-live-transcribe', 'gpt-transcribe'] },
+      speaking: { voices: ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'], models: ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1'], speed: true, note: 'A conversational model reads each sentence word for word; now and then it may stray from the text.' },
+    },
+    local: {
+      listening: { localModel: true },
+      speaking: { voices: KOKORO, models: ['tts-kokoro-en', 'tts-kokoro-multi', 'tts-piper-ljspeech'], speed: true },
+    },
+    android: {
+      listening: { androidLink: ['Voice input', "Android's speech recognition"] },
+      speaking: { androidLink: ['Voice and language', "Android's text-to-speech"] },
+    },
+    eleven: {
+      key: 'own', servers: true,
+      speaking: { voices: 'listed', models: 'listed' },
+    },
+    azure: {
+      key: 'own', region: true,
+      speaking: { voices: 'listed' },
+    },
+    compat: {
+      key: 'optional', address: true,
+      listening: { modelTyped: true },
+      speaking: { voicesTyped: true, modelTyped: true, speed: true },
+    },
+  };
+
+  // ── Shared state: one choice, seen on every frame ──
+  const S = {
+    mic: true, readAloud: true, listener: 'android', speaker: 'android', sample: false, sheet: null, sysdlg: false,
+    tab: 'voice', provSheet: false, fail: false,
+    pp: { mode: 'saved', test: 'idle', hear: false, keyFrom: 'assistant', ptab: 'general' },
+    pp2: { kind: 'local', model: 'needs', voices: 'loaded', hear: false, test: 'idle', ptab: 'general' },
+  };
+
+  // ── Small builders ──
+  const badge = (p, hl) => p.initials
+    ? `<span class="ibadge mono${hl ? ' hl' : ''}">${p.initials}</span>`
+    : `<span class="ibadge${hl ? ' hl' : ''}">${I.android}</span>`;
+  const roleTags = (p, on) => `<span class="tags">${p.hears ? `<span class="tag${on ? ' on' : ''}">Hears</span>` : ''}${p.speaks ? `<span class="tag${on ? ' on' : ''}">Speaks</span>` : ''}</span>`;
+  const needTags = p => `<span class="tags">${p.hears ? '<span class="tag">Hears</span>' : ''}${p.speaks ? '<span class="tag">Speaks</span>' : ''}${p.key ? `<span class="tag acc" title="Needs an API key">${I.keyTag}</span>` : ''}${p.addr ? `<span class="tag amber" title="You name the server">${I.hostTag}</span>` : ''}</span>`;
+  const chev = `<span class="chev">${I.chev}</span>`;
+  const field = (label, value, ph, problem) => `<div class="field"><div class="flbl">${label}</div><div class="fbox${problem ? ' err' : ''}">${value ? `<input value="${value}" readonly>` : `<span class="ph-txt">${ph}</span>`}</div>${problem ? `<div class="rs err">${problem}</div>` : ''}</div>`;
+  const sel = (label, value, desc, act, trail) => `<div class="field"><div class="flbl">${label}</div><div class="card-i${act ? ' click' : ''} row static" ${act ? `data-act="${act}"` : ''} style="min-height:44px;padding:10px 12px"><div class="txt"><div class="selval">${value}</div>${desc ? `<div class="rs${desc[0] === '!' ? ' err' : ''}">${desc[0] === '!' ? desc.slice(1) : desc}</div>` : ''}</div>${trail || `<span class="chev">${I.down}</span>`}</div></div>`;
+  const savedKey = () => `<div class="field"><div class="flbl">API key</div><div class="card-i row static" style="min-height:44px;padding:6px 8px 6px 12px"><div class="txt"><div class="selval"><span class="keydots">••••••••</span></div><div class="rs">Saved, never shown again</div></div><button class="txtact" data-act="replaceKey">Replace</button></div></div>`;
+  const link = (t, s) => `<div class="card-i click row" data-act="openAndroid"><span class="ibadge">${I.android}</span><div class="txt"><div class="rt">${t}</div><div class="rs">${s}</div></div>${chev}</div>`;
+  const routeLine = (what, dest) => `<div class="route">${what} ${arrow} ${dest}</div>`;
+  const sectionLabel = name => `<div class="slbl">${name}</div>`;
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const tabList = kind => ['general', ...(P[kind].hears ? ['listening'] : []), ...(P[kind].speaks ? ['speaking'] : [])];
+
+  /** IcodeBottomBar: plain labels, the active one in the accent, a count pill where there is one. */
+  const navBar = (items, active) => `<div class="bbar" role="tablist">${items.map(it => `<button class="bitem${it.id === active ? ' active' : ''}${it.alert ? ' alert' : ''}" role="tab" aria-selected="${it.id === active}" data-act="tab" data-tab="${it.id}">${it.icon || ''}${it.label}${it.count != null ? `<span class="bcount${it.alert ? ' lit' : ''}">${it.count}</span>` : ''}</button>`).join('')}</div>`;
+
+  /** The top bar and screen chrome. [action] is the tab's one top-bar action; [bar] the bottom navigation. */
+  function shell(inner, { title, sub, action = '', bar = '', dim = false } = {}) {
+    return `<div class="sb"><span>9:41</span><span>5G · 92%</span></div>
+      <div class="tb${sub ? '' : ' nosub'}${dim ? ' behind' : ''}"><button class="ibtn" aria-label="Back">${I.back}</button><div class="ttl"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${action}</div>${inner}${bar}`;
+  }
+  const page = (inner, dim) => `<div class="pg${dim ? ' behind' : ''}">${inner}</div>`;
+  const sysdlg = () => `<div class="sysdlg"><div class="sysbox"><p><strong>Allow iCode to record audio?</strong></p><button class="sys-act" data-act="sysAllow">While using the app</button><button class="sys-act dim" data-act="sysDeny">Don't allow</button></div></div>`;
+  const confirmSheet = (title, msg, label, act) => `<div class="scrim" data-act="closeConfirm"><div class="sheet">
+      <div class="handle"></div><div class="sh"><div class="ttl"><b>${title}</b></div><button class="ibtn" data-act="closeConfirm" aria-label="Close">${I.close}</button></div>
+      <p class="msg">${msg}</p><div class="two"><button class="btn sec" data-act="closeConfirm">Cancel</button><button class="btn dan fill" data-act="${act}">${label}</button></div>
+    </div></div>`;
+
+  // ── 1. Voice screen: Voice | Providers ──
+  const chooserRow = (p, dest, act) => `<div class="card-i click row" data-act="${act}">${badge(p, true)}<div class="txt"><div class="rt">${p.name}</div><div class="rs mono">${dest}</div></div>${chev}</div>`;
+  function voiceTab() {
+    const L = P[S.listener], V = P[S.speaker];
+    return `${!S.mic ? `<div class="card-i amber row"><span class="ibadge" style="color:var(--amber)">${I.mic}</span><div class="txt"><div class="rt">Microphone</div><div class="rs">Allow it to speak to the assistant</div></div><button class="btn pri compact" data-act="allowMic">Allow</button></div>` : ''}
+      <div class="sec">${sectionLabel('Listening')}${chooserRow(L, L.destL, 'sheetL')}</div>
+      <div class="sec">${sectionLabel('Speaking')}
+        <div class="card-i row"><span class="ibadge">${I.speak}</span><div class="txt"><div class="rt">Read aloud</div><div class="rs">Answers asked from the bubble</div></div><div class="tgl${S.readAloud ? ' on' : ''}" data-act="toggleRead" role="switch" aria-checked="${S.readAloud}"></div></div>
+        <div class="card-i click row" data-act="sheetS">${badge(V, true)}<div class="txt"><div class="rt">Voice</div><div class="rs mono">${S.sample ? 'Playing a sample…' : V.destS}</div></div><button class="ibtn acc${S.sample ? ' on' : ''}" data-act="sample" aria-label="${S.sample ? 'Stop the sample' : 'Play a sample'}">${S.sample ? I.stop : I.play}</button>${chev}</div>
+      </div>`;
+  }
+  const providerRow = (id, fail) => { const p = P[id], on = id === S.listener || id === S.speaker; return `<div class="card-i row" style="cursor:pointer" data-act="openProvider">${badge(p, on)}<div class="txt"><div class="rt">${p.name}</div><div class="rs mono${fail ? ' err' : ''}">${fail ? 'Refused the key' : (p.destL || p.destS)}</div></div>${roleTags(p, on)}${chev}</div>`; };
+  const providersTab = () => `<div class="sec">${sectionLabel('Providers')}${['android', ...added].map(id => providerRow(id, S.fail && id === 'deepgram')).join('')}</div>`;
+  function voiceScreen(tab = S.tab, sheet = null) {
+    const dim = S.sheet || sheet || S.sysdlg || S.provSheet;
+    const body = tab === 'voice' ? voiceTab() : providersTab();
+    return shell(page(body, dim), {
+      title: 'Voice',
+      sub: tab === 'voice' ? 'Who hears you and reads aloud' : 'Add one, or change one',
+      action: tab === 'providers' ? `<button class="ibtn" data-act="addsheet" aria-label="Add provider">${I.add}</button>` : '',
+      bar: navBar([{ id: 'voice', label: 'Voice' }, { id: 'providers', label: 'Providers', count: 1 + added.length }], tab),
+      dim,
+    }) + (tab === 'voice' && (S.sheet || sheet) ? chooser(S.sheet || sheet) : '')
+      + (S.sysdlg ? sysdlg() : '')
+      + (S.provSheet ? addSheet() : '')
+      + '<div class="toast"></div>';
+  }
+  function chooser(way) {
+    const L = way === 'L';
+    const ids = ['android', ...added].filter(id => (L ? P[id].hears : P[id].speaks));
+    const chosen = L ? S.listener : S.speaker;
+    return `<div class="scrim" data-act="closeSheet"><div class="sheet">
+      <div class="handle"></div>
+      <div class="sh"><div class="ttl"><b>${L ? 'Listening' : 'Speaking'}</b><small>${L ? 'Who hears you' : 'Who reads answers aloud'}</small></div><button class="ibtn" data-act="closeSheet" aria-label="Close">${I.close}</button></div>
+      ${ids.map(id => { const p = P[id]; const on = id === chosen; return `
+        <div class="card-i click row${on ? ' sel' : ''}" data-act="pick" data-way="${way}" data-id="${id}">${badge(p, on)}<div class="txt"><div class="rt"${on ? ' style="color:var(--accent)"' : ''}>${p.name}</div><div class="rs mono">${L ? p.destL : p.destS}</div></div>${on ? `<span style="color:var(--accent)">${I.check}</span>` : ''}</div>`; }).join('')}
+      <div class="sheet-foot"><button class="txtact" data-act="providersLink">Add or change providers</button></div>
+    </div></div>`;
+  }
+  function addSheet() {
+    const kind = (id, p) => `<div class="card-i click row" data-act="pickKind" data-id="${id}">${badge(p, false)}<div class="txt"><div class="rt">${p.name}</div></div>${needTags(p)}${chev}</div>`;
+    return `<div class="scrim" data-act="closeAdd"><div class="sheet">
+      <div class="handle"></div><div class="sh"><div class="ttl"><b>Add provider</b><small>Choose a kind</small></div><button class="ibtn" data-act="closeAdd" aria-label="Close">${I.close}</button></div>
+      <div class="slbl" style="margin-top:2px">On this phone</div>${kind('local', P.local)}
+      <div class="slbl" style="margin-top:4px">Cloud</div>${['openai', 'deepgram', 'google', 'assembly', 'compat', 'eleven', 'azure'].map(id => kind(id, P[id])).join('')}
+    </div></div>`;
+  }
+
+  const beforePage = () => shell(`<div class="pg">
+    <div class="sec"><div class="slbl">Microphone</div>
+      <div class="card-i row"><span class="ibadge">${I.mic}</span><div class="txt"><div class="rt">Microphone</div><div class="rs">Used only while listening</div></div><span class="access ok">Allowed</span></div></div>
+    <div class="sec"><div class="slbl">Listening</div>
+      <div class="card-i row">${badge(P.android, true)}<div class="txt"><div class="rt">Speech Recognition</div><div class="rs">Android · On this phone, or its recognition service</div></div>${chev}</div></div>
+    <div class="sec"><div class="slbl">Read Aloud</div>
+      <div class="field"><div class="flbl">Answers</div><div class="card-i row static" style="min-height:44px"><div class="txt"><div class="selval">In the bubble</div><div class="rs">Answers to what is asked from the bubble</div></div><span class="chev">${I.down}</span></div></div>
+      <div class="card-i row">${badge(P.android, true)}<div class="txt"><div class="rt">Voice</div><div class="rs">Android · Android's text-to-speech</div></div>${chev}</div>
+      <div class="card-i row"><span class="ibadge">${I.play}</span><div class="txt"><div class="rt">Play Sample</div><div class="rs">Hear the voice</div></div></div>
+    </div></div>`, { title: 'Voice', sub: 'Microphone and spoken answers' });
+
+  // ── 2. Provider screen: General | Listening | Speaking ──
+  const useRow = (way, provId) => {
+    const on = way === 'listening' ? S.listener === provId : S.speaker === provId;
+    return on ? `<div class="btn sec on"><span class="inuse">In use</span></div>` : `<button class="btn sec" data-act="use" data-way="${way}" data-prov="${provId}">${way === 'listening' ? 'Use for listening' : 'Use for speaking'}</button>`;
+  };
+  /** Test lives on the Model row or the model card: what it hears shows there, and it goes nowhere. */
+  const testParts = ctx => {
+    if (ctx.test === 'listening') return { desc: `<span class="bars"><i></i><i></i><i></i><i></i></span>Listening… what the weather tomorrow`, trail: `<button class="btn pri sm" data-act="testDone">Done</button><button class="btn sec sm" style="margin-left:6px" data-act="testIdle">Stop</button>` };
+    if (ctx.test === 'heard') return { desc: `Heard: “What's the weather tomorrow?”`, trail: `<button class="ibtn" data-act="testStart" aria-label="Test again">${I.refresh}</button>` };
+    if (ctx.test === 'failed') return { desc: '!The key was refused', trail: `<button class="ibtn" data-act="testStart" aria-label="Test again" style="color:var(--error)">${I.refresh}</button>` };
+    return { desc: null, trail: `<button class="ibtn acc" data-act="testStart" aria-label="Test listening">${I.mic}</button>` };
+  };
+  const hearTrail = (ctx, act) => `<button class="ibtn acc${ctx.hear ? ' on' : ''}" data-act="${act}" aria-label="${ctx.hear ? 'Stop' : 'Hear it'}">${ctx.hear ? I.stop : I.play}</button>`;
+  const liq = (attrs, inner) => `<div class="card-i liq${attrs.err ? ' err' : ''}" data-frac="${attrs.frac}" data-tone="${attrs.tone || 'accent'}"${attrs.live ? ' data-live="1"' : ''}><canvas></canvas><div class="inner">${inner}</div></div>`;
+
+  function localModelCard(ctx) {
+    const st = ctx.model, t = testParts(ctx), name = 'Parakeet Unified EN 0.6B INT8', mb = 478;
+    const fb = ctx.test === 'listening' ? `<div class="rs" style="padding:0 2px">${t.desc}</div>` : ctx.test === 'heard' ? `<div class="rs" style="padding:0 2px">${t.desc}</div>` : '';
+    if (st === 'ready') return liq({ frac: 1, tone: 'done' }, `<div class="liq-head"><span class="ibadge" style="color:var(--green)">${I.chip}</span><div class="txt"><div class="rt">Speech model<span class="tag on">Ready</span></div><div class="rs">${name} · Offline</div></div>${t.trail}</div>${fb}`);
+    if (st === 'failed') return liq({ frac: .31, tone: 'err', err: true }, `<div class="liq-head"><span class="ibadge" style="color:var(--error)">${I.chip}</span><div class="txt"><div class="rt">Speech model<span class="tag err">Failed</span></div><div class="rs err">Connection reset while downloading</div></div></div><div class="liq-foot"><span class="sp"></span><button class="btn pri compact" data-act="dl">Try again</button></div>`);
+    return liq({ frac: st === 'downloading' ? .62 : 0, live: st === 'downloading' }, `<div class="liq-head"><span class="ibadge">${I.chip}</span><div class="txt"><div class="rt">Speech model</div><div class="rs">${name}</div></div>${t.trail}</div>${fb}<div class="liq-foot">${st === 'downloading'
+      ? `<span class="spin"></span><div class="rs mono" style="color:var(--accent)">296 of ${mb} MB</div><span class="sp"></span><button class="btn sec compact" data-act="dlCancel">Cancel</button>`
+      : `<div class="rs" style="white-space:nowrap">${mb} MB · For this phone's language</div><span class="sp"></span><button class="btn pri compact" data-act="dl">Download</button>`}</div>`);
+  }
+
+  function generalTab(kind, ctx, problem) {
+    const p = P[kind], f = FORMS[kind], isNew = ctx.mode === 'new', dirty = ctx.mode === 'edited';
+    let h = `<div class="sec">${sectionLabel('General')}`;
+    if (!p.builtin) h += field('Name', isNew ? '' : dirty ? `${p.name} (work)` : p.name, p.name);
+    if (f.key === 'assistant') h += isNew ? field('API key', '', 'Paste the key', problem && problem.field === 'key' ? problem.text : null) : ctx.keyFrom === 'assistant' ? sel('Key from', "The assistant's OpenAI", 'Linked, never copied', 'keyFrom') : savedKey();
+    else if (f.key === 'own') h += isNew ? field('API key', '', 'Paste the key', problem && problem.field === 'key' ? problem.text : null) : savedKey();
+    else if (f.key === 'optional') h += field('API key', '', 'Optional');
+    if (f.servers) h += sel('Servers', 'Worldwide');
+    if (f.region) h += field('Region', 'eastus', 'eastus');
+    if (f.address) { const a = ctx.model; h += field('Server address', a === 'http' ? 'http://192.168.1.20:8000' : a === 'ok' ? 'https://speech.example.com' : '', 'https://… or http://127.0.0.1:…', problem && problem.field === 'address' ? problem.text : null); }
+    h += field('Language', '', 'Automatic: the phone’s') + `</div>`;
+    if (!isNew && !p.builtin) h += `<button class="danger-link" data-act="removeAsk">Remove provider</button>`;
+    return h;
+  }
+  function listeningTab(kind, ctx, live, provId) {
+    const p = P[kind], f = FORMS[kind], l = f.listening;
+    let h = `<div class="sec">${sectionLabel('Listening')}${routeLine('Audio', p.destL)}`;
+    if (l.localModel) h += localModelCard(ctx);
+    else if (l.models) { const t = live ? testParts(ctx) : {}; h += sel('Model', l.models[0], live ? t.desc : null, null, live ? t.trail : undefined); }
+    else if (l.modelTyped) h += field('Model', '', "The server's model");
+    else if (l.androidLink) h += link(...l.androidLink);
+    h += `</div>`;
+    if (live) h += useRow('listening', provId);
+    return h;
+  }
+  function speakingTab(kind, ctx, live, provId) {
+    const p = P[kind], f = FORMS[kind], s = f.speaking;
+    let h = `<div class="sec">${sectionLabel('Speaking')}${routeLine('Text', p.destS)}`;
+    if (s.androidLink) h += link(...s.androidLink);
+    else {
+      const ht = live ? hearTrail(ctx, kind === 'openai' ? 'hear' : 'hear2') : undefined;
+      if (s.voices === 'listed') {
+        const v = ctx.voices;
+        h += v === 'loading' ? `<div class="loading-line"><span class="spin"></span>Asking ${p.name} for its voices…</div>`
+          : v === 'failed' ? `<div class="card-i err" style="padding:10px 12px"><div class="rs err">${p.name} did not answer</div><button class="btn sec compact" style="margin-top:8px" data-act="retryVoices">Try again</button></div>`
+          : sel('Voice', 'Sarah', `Listed by ${p.name}`, null, ht);
+      } else if (s.voicesTyped) h += field('Voice', '', 'alloy, or the server’s own');
+      else h += sel('Voice', s.voices[0], null, null, ht);
+      if (s.models === 'listed') h += ctx.voices === 'loaded' ? sel('Model', 'Default', `${p.name}'s own choice`) : '';
+      else if (s.models) h += sel('Model', s.models[0]);
+      else if (s.modelTyped) h += field('Model', '', "The server's model");
+      if (s.speed) h += sel('Speed', 'Normal');
+      if (s.note) h += `<div class="rs" style="padding:0 2px">${s.note}</div>`;
+    }
+    h += `</div>`;
+    if (live) h += useRow('speaking', provId);
+    return h;
+  }
+  /** The one provider screen, for every kind. */
+  function providerScreen(kind, ctx, provId) {
+    const p = P[kind], isNew = ctx.mode === 'new', dirty = ctx.mode === 'edited', live = !isNew && !dirty;
+    const tabs = tabList(kind), tab = tabs.includes(ctx.ptab) ? ctx.ptab : 'general';
+    let problem = null;
+    if (isNew) {
+      if (FORMS[kind].address) { const a = ctx.model; if (a === 'http') problem = { field: 'address', text: 'Use https:// (http only to this phone)' }; else if (a !== 'ok') problem = { field: 'address', text: "Enter the server's address" }; }
+      else if (FORMS[kind].key && FORMS[kind].key !== 'optional') problem = { field: 'key', text: `Enter ${p.name}'s API key` };
+    }
+    const changed = isNew || dirty;
+    const body = tab === 'general' ? generalTab(kind, ctx, problem) : tab === 'listening' ? listeningTab(kind, ctx, live, provId) : speakingTab(kind, ctx, live, provId);
+    const confirm = ctx.mode === 'remove' || ctx.mode === 'discard';
+    const bar = navBar(tabs.map(t => ({ id: t, label: cap(t), count: problem && t === 'general' ? 1 : null, alert: !!problem && t === 'general' })), tab);
+    return shell(page(body, confirm), {
+      title: isNew ? `Add ${p.name}` : p.name,
+      sub: p.builtin ? 'Built in' : p.hears && p.speaks ? 'Hears · Speaks' : 'Speaks',
+      action: changed ? `<button class="tact${problem ? ' off' : ''}" data-act="save"${problem ? ' aria-disabled="true"' : ''}>${isNew ? 'Add' : 'Save'}</button>` : '',
+      bar, dim: confirm,
+    }) + (ctx.mode === 'remove' ? confirmSheet(`Remove ${p.name}?`, `Its API key is forgotten on this phone. Android will listen and read aloud again.`, 'Remove', 'removeYes') : '')
+      + (ctx.mode === 'discard' ? confirmSheet('Discard changes?', `Your edits to ${p.name} are not saved.`, 'Discard', 'discardYes') : '')
+      + '<div class="toast"></div>';
+  }
+
+  // ── Frame table ──
+  const phones = {
+    before: () => beforePage(),
+    voice: () => voiceScreen(),
+    sheetL: () => voiceScreen('voice', 'L'),
+    sheetS: () => voiceScreen('voice', 'S'),
+    pp: () => providerScreen('openai', S.pp, 'openai'),
+    pp2: () => providerScreen(S.pp2.kind, { ...S.pp2, mode: S.pp2.kind === 'compat' ? 'new' : 'saved' }, S.pp2.kind),
+  };
+
+  let toastTimer = null, toastMsg = null;
+  function toast(msg) { toastMsg = msg; }
+  function render() {
+    document.querySelectorAll('[data-phone]').forEach(h => { h.innerHTML = `<div class="ph"><div class="scr">${phones[h.dataset.phone]()}</div></div>`; });
+    if (toastMsg) {
+      document.querySelectorAll('.scr .toast').forEach(t => { t.textContent = toastMsg; t.classList.add('show'); });
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => { document.querySelectorAll('.toast').forEach(t => t.classList.remove('show')); }, 1500);
+      toastMsg = null;
+    }
+    drawAll(); fit();
+  }
+
+  // ── IcodeLiquidCard fill (Calm Glass Wash) ──
+  const rgb = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  function drawLiq(cv, frac, tone) {
+    const w = cv.clientWidth, h = cv.clientHeight; if (w < 2 || h < 2) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    const p = Math.max(0, Math.min(1, frac)); if (p <= 0.002) return;
+    const col = tone === 'err' ? rgb('--error-rgb') : tone === 'done' ? rgb('--green-rgb') : rgb('--accent-rgb');
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const damp = (tone === 'err' || tone === 'done') ? 0 : Math.min(1, p * 7) * Math.min(1, (1 - p) * 7), amp = 2.6 * damp;
+    const edge = w * p, t = performance.now() / 1000, base = isLight ? .075 : .09, crest = isLight ? .30 : .36;
+    c.beginPath(); c.moveTo(0, 0);
+    for (let y = 0; y <= h; y += 3) c.lineTo(Math.max(0, Math.min(w, edge + Math.sin(y * 0.042 + t * 1.85) * amp)), y);
+    c.lineTo(0, h); c.closePath();
+    const g = c.createLinearGradient(0, 0, Math.max(1, edge + amp + 4), 0);
+    g.addColorStop(0, `rgba(${col},${base})`); g.addColorStop(.84, `rgba(${col},${base * 2})`); g.addColorStop(1, `rgba(${col},${base * 2.2})`);
+    c.fillStyle = g; c.fill();
+    if (damp > 0.02) {
+      c.beginPath();
+      for (let y = 0; y <= h; y += 3) { const x = Math.max(0, Math.min(w, edge + Math.sin(y * 0.042 + t * 1.85) * amp)); if (y === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+      c.strokeStyle = `rgba(${col},${crest})`; c.lineWidth = 1.5; c.stroke();
+    }
+  }
+  function drawAll() { document.querySelectorAll('.liq:not([data-live])').forEach(card => { const cv = card.querySelector('canvas'); if (cv) drawLiq(cv, Number(card.dataset.frac), card.dataset.tone); }); }
+  (function loop() {
+    document.querySelectorAll('.liq[data-live]').forEach(card => { const cv = card.querySelector('canvas'); if (cv) drawLiq(cv, Number(card.dataset.frac), card.dataset.tone); });
+    requestAnimationFrame(loop);
+  })();
+
+  // ── Scale each 376 px phone to its card ──
+  function fit() {
+    document.querySelectorAll('.ph-wrap').forEach(w => {
+      const ph = w.querySelector('.ph'); if (!ph) return;
+      const s = Math.min(1, w.clientWidth / 376);
+      ph.style.transform = `scale(${s})`;
+      const holder = w.querySelector('.ph-holder'); holder.style.height = (760 * s) + 'px'; holder.style.width = (376 * s) + 'px';
+    });
+  }
+  window.addEventListener('resize', fit);
+
+  // ── Actions ──
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el) return;
+    if (el.classList.contains('scrim') && e.target !== el) return; // only a tap on the scrim itself closes a sheet
+    const scr = el.closest('.scr'), frame = scr && scr.closest('[data-phone]').dataset.phone;
+    const way = el.dataset.way;
+    switch (el.dataset.act) {
+      case 'tab': if (frame === 'voice') S.tab = el.dataset.tab; else if (frame === 'pp') S.pp.ptab = el.dataset.tab; else S.pp2.ptab = el.dataset.tab; break;
+      case 'toggleRead': S.readAloud = !S.readAloud; break;
+      case 'sheetL': if (frame === 'voice') S.sheet = 'L'; else toast('Opens the Listening sheet'); break;
+      case 'sheetS': if (frame === 'voice') S.sheet = 'S'; else toast('Opens the Speaking sheet'); break;
+      case 'closeSheet': S.sheet = null; break;
+      case 'pick': if (way === 'L') S.listener = el.dataset.id; else S.speaker = el.dataset.id; S.sheet = null; break;
+      case 'sample': S.sample = !S.sample; if (S.sample) setTimeout(() => { S.sample = false; render(); }, 2600); break;
+      case 'allowMic': S.sysdlg = true; break;
+      case 'sysAllow': S.sysdlg = false; S.mic = true; syncChips(); toast('Microphone allowed'); break;
+      case 'sysDeny': S.sysdlg = false; toast('Microphone still not allowed'); break;
+      case 'providersLink': if (frame === 'voice' || frame === 'sheetL' || frame === 'sheetS') { S.sheet = null; S.tab = 'providers'; syncChips(); toast('Providers tab'); } else toast('Opens the Providers tab'); break;
+      case 'addsheet': S.provSheet = true; break;
+      case 'closeAdd': S.provSheet = false; break;
+      case 'pickKind': toast(`Opens a new ${P[el.dataset.id].name} provider`); S.provSheet = false; break;
+      case 'openProvider': toast('Opens the provider screen'); break;
+      case 'openAndroid': toast('Opens Android settings'); break;
+      case 'use': if (way === 'listening') S.listener = el.dataset.prov; else S.speaker = el.dataset.prov; toast(`Now used for ${way}`); break;
+      case 'testStart': { const o = frame === 'pp2' ? S.pp2 : S.pp; o.test = 'listening'; setTimeout(() => { if (o.test === 'listening') { o.test = 'heard'; render(); syncChips(); } }, 1800); break; }
+      case 'testDone': (frame === 'pp2' ? S.pp2 : S.pp).test = 'heard'; break;
+      case 'testIdle': (frame === 'pp2' ? S.pp2 : S.pp).test = 'idle'; break;
+      case 'hear': S.pp.hear = !S.pp.hear; if (S.pp.hear) setTimeout(() => { S.pp.hear = false; render(); }, 2600); break;
+      case 'hear2': S.pp2.hear = !S.pp2.hear; if (S.pp2.hear) setTimeout(() => { S.pp2.hear = false; render(); }, 2600); break;
+      case 'replaceKey': toast('Paste a new key, then Save'); break;
+      case 'keyFrom': S.pp.keyFrom = S.pp.keyFrom === 'assistant' ? 'own' : 'assistant'; break;
+      case 'removeAsk': if (frame === 'pp') S.pp.mode = 'remove'; else toast('Asks before removing'); break;
+      case 'closeConfirm': S.pp.mode = 'saved'; break;
+      case 'removeYes': S.pp.mode = 'saved'; toast('OpenAI removed'); break;
+      case 'discardYes': S.pp.mode = 'saved'; break;
+      case 'save': if (frame === 'pp2') toast('Provider added'); else { toast(S.pp.mode === 'new' ? 'Provider added' : 'Saved'); S.pp.mode = 'saved'; } break;
+      case 'dl': S.pp2.model = 'downloading'; setTimeout(() => { if (S.pp2.model === 'downloading') { S.pp2.model = 'ready'; render(); syncChips(); } }, 3200); break;
+      case 'dlCancel': S.pp2.model = 'needs'; break;
+      case 'retryVoices': S.pp2.voices = 'loading'; setTimeout(() => { S.pp2.voices = 'loaded'; render(); syncChips(); }, 1200); break;
+    }
+    syncChips(); render();
+  });
+
+  // ── Situation chips ──
+  function syncChips() {
+    const set = (sel, pred) => document.querySelectorAll(sel).forEach(b => b.classList.toggle('active', pred(b)));
+    set('[data-mic]', b => (b.dataset.mic === 'ok') === S.mic);
+    set('[data-fail]', b => (b.dataset.fail === 'no') === S.fail);
+    set('[data-vtab]', b => b.dataset.vtab === S.tab);
+    set('[data-ppm]', b => b.dataset.ppm === S.pp.mode);
+    set('[data-ppt]', b => b.dataset.ppt === S.pp.test);
+    set('[data-ptab]', b => b.dataset.ptab === S.pp.ptab);
+    set('[data-ppk]', b => b.dataset.ppk === S.pp2.kind);
+    set('[data-pps]', b => S.pp2.kind === 'eleven' ? b.dataset.pps === S.pp2.voices : b.dataset.pps === S.pp2.model);
+    set('[data-ptab2]', b => b.dataset.ptab2 === S.pp2.ptab);
+    const k = S.pp2.kind;
+    const groups = { local: ['Model', [['needs', 'Not downloaded'], ['downloading', 'Downloading'], ['failed', 'Failed'], ['ready', 'Ready']]], eleven: ['Voices', [['loading', 'Loading'], ['failed', 'Failed'], ['loaded', 'Loaded']]], compat: ['Address', [['empty', 'Missing'], ['http', 'Plain http'], ['ok', 'Valid']]], android: null, azure: null };
+    const g = groups[k];
+    document.getElementById('subSitu').innerHTML = g ? `<span class="tb-label">${g[0]}</span>` + g[1].map(([id, l]) => `<button class="chip state" data-pps="${id}">${l}</button>`).join('') : '';
+    document.getElementById('tabSitu').innerHTML = `<span class="tb-label">Tab</span>` + tabList(k).map(t => `<button class="chip state" data-ptab2="${t}">${cap(t)}</button>`).join('');
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-mic],[data-fail],[data-vtab],[data-ppm],[data-ppt],[data-ptab],[data-ppk],[data-pps],[data-ptab2],[data-theme-set],[data-accent]'); if (!b) return;
+    if (b.dataset.mic) S.mic = b.dataset.mic === 'ok';
+    if (b.dataset.fail) S.fail = b.dataset.fail === 'no';
+    if (b.dataset.vtab) S.tab = b.dataset.vtab;
+    if (b.dataset.ppm) { S.pp.mode = b.dataset.ppm; S.pp.test = 'idle'; if (b.dataset.ppm === 'new') S.pp.ptab = 'general'; }
+    if (b.dataset.ppt) { S.pp.test = b.dataset.ppt; S.pp.ptab = 'listening'; }
+    if (b.dataset.ptab) S.pp.ptab = b.dataset.ptab;
+    if (b.dataset.ptab2) S.pp2.ptab = b.dataset.ptab2;
+    if (b.dataset.ppk) { S.pp2.kind = b.dataset.ppk; S.pp2.voices = 'loaded'; S.pp2.model = { local: 'needs', compat: 'empty' }[b.dataset.ppk] || 'empty'; S.pp2.test = 'idle'; S.pp2.hear = false; S.pp2.ptab = 'general'; }
+    if (b.dataset.pps) { if (S.pp2.kind === 'eleven') S.pp2.voices = b.dataset.pps; else S.pp2.model = b.dataset.pps; S.pp2.ptab = S.pp2.kind === 'eleven' ? 'speaking' : 'listening'; }
+    if (b.dataset.themeSet) { document.documentElement.setAttribute('data-theme', b.dataset.themeSet); document.body.setAttribute('data-theme', b.dataset.themeSet); drawAll(); }
+    if (b.dataset.accent) { const r = document.documentElement.style; r.setProperty('--accent', b.dataset.accent); r.setProperty('--accent-rgb', b.dataset.rgb); r.setProperty('--on-accent', b.dataset.on); drawAll(); }
+    syncChips(); render();
+  });
+
+  syncChips();
+  render();
+})();
+</script>
+</body>
+</html>

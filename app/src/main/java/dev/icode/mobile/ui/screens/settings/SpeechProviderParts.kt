@@ -3,8 +3,16 @@ package dev.icode.mobile.ui.screens.settings
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -141,10 +149,10 @@ internal fun AndroidSettings(title: String, subtitle: String, icon: ImageVector,
 internal fun InUse(voice: VoiceState, provider: SpeechProvider, way: SpeechWay, enabled: Boolean) {
     val gateway = LocalICodeGateway.current
     if (voice.chosenId(way) == provider.id) {
-        StatusLabel(if (way == SpeechWay.Listening) "In use: it hears the microphone" else "In use: it reads the answers aloud", IcodeColors.Green)
+        StatusLabel("In use", IcodeColors.Green)
     } else {
         SecondaryButton(
-            if (way == SpeechWay.Listening) "Use for Listening" else "Use for Speaking",
+            if (way == SpeechWay.Listening) "Use for listening" else "Use for speaking",
             { gateway.dispatch(SpeechIntent.Use(provider.id, way)) },
             Modifier.fillMaxWidth(),
             enabled = enabled,
@@ -156,10 +164,16 @@ internal fun InUse(voice: VoiceState, provider: SpeechProvider, way: SpeechWay, 
 @Composable
 internal fun HearIt(voice: VoiceState, provider: SpeechProvider, enabled: Boolean) {
     val gateway = LocalICodeGateway.current
-    if (voice.speaking) {
-        SecondaryButton("Stop", { gateway.dispatch(VoiceIntent.Silence) }, Modifier.fillMaxWidth())
-    } else {
-        SecondaryButton("Hear It", { gateway.dispatch(SpeechIntent.Hear(provider.id)) }, Modifier.fillMaxWidth(), enabled = enabled)
+    SettingRow(
+        title = "Hear sample",
+        modifier = Modifier.fillMaxWidth(),
+        subtitle = if (voice.speaking) "Playing" else "Play this voice",
+        leadingIcon = if (voice.speaking) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
+        onClick = { gateway.dispatch(if (voice.speaking) VoiceIntent.Silence else SpeechIntent.Hear(provider.id)) }.takeIf { enabled || voice.speaking },
+    ) {
+        IconButton(enabled = enabled || voice.speaking, onClick = { gateway.dispatch(if (voice.speaking) VoiceIntent.Silence else SpeechIntent.Hear(provider.id)) }) {
+            Icon(if (voice.speaking) Icons.Outlined.Stop else Icons.Outlined.PlayArrow, contentDescription = if (voice.speaking) "Stop sample" else "Hear sample", tint = IcodeColors.Accent)
+        }
     }
 }
 
@@ -169,10 +183,33 @@ internal fun HearIt(voice: VoiceState, provider: SpeechProvider, enabled: Boolea
  */
 @Composable
 internal fun Test(voice: VoiceState, provider: SpeechProvider, enabled: Boolean) {
-    val gateway = LocalICodeGateway.current
     val heard = voice.heard?.takeIf { it.from == VoiceFrom.Test }
     val listening = voice.listening(VoiceFrom.Test)
     val failure = voice.failures[provider.id]
+    Column(verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
+        SettingRow(
+            title = "Test microphone",
+            modifier = Modifier.fillMaxWidth(),
+            subtitle = when {
+                listening -> heard?.text?.ifBlank { null } ?: "Listening · nothing is sent"
+                heard?.problem != null -> "Could not hear speech"
+                heard != null -> "Heard: ${heard.text} · sent nowhere"
+                failure != null -> "The last test failed"
+                else -> "Say something; it stays on this phone"
+            },
+            leadingIcon = Icons.Outlined.Mic,
+            leadingTint = if (heard?.problem != null || failure != null) IcodeColors.Error else IcodeColors.Accent,
+        ) {
+            SpeechTestActions(voice, provider, enabled)
+        }
+        SpeechTestFeedback(voice, provider)
+    }
+}
+
+@Composable
+internal fun SpeechTestActions(voice: VoiceState, provider: SpeechProvider, enabled: Boolean) {
+    val gateway = LocalICodeGateway.current
+    val listening = voice.listening(VoiceFrom.Test)
     var waitingForMic by rememberSaveable(provider.id) { mutableStateOf(false) }
     LaunchedEffect(gateway, provider.id) {
         gateway.effects.collect { effect ->
@@ -182,31 +219,35 @@ internal fun Test(voice: VoiceState, provider: SpeechProvider, enabled: Boolean)
             }
         }
     }
-    when {
-        listening -> Text(heard?.text?.ifBlank { null } ?: "Listening…", style = IcodeType.Body)
-        heard?.problem != null -> Text(heard.problem, style = IcodeType.Caption.copy(color = IcodeColors.Error))
-        heard != null -> Text(heard.text, style = IcodeType.Body)
-        failure != null -> Text("Last time: $failure", style = IcodeType.Caption.copy(color = IcodeColors.Error))
-        else -> Text("Test: say something. What it hears shows here, and is sent nowhere.", style = IcodeType.Caption.copy(color = IcodeColors.TextMuted))
+    fun startTest() {
+        if (voice.microphone) gateway.dispatch(SpeechIntent.Test(provider.id))
+        else {
+            waitingForMic = true
+            gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
+        }
     }
     if (listening) {
-        Row(horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2)) {
-            PrimaryButton("Done", { gateway.dispatch(VoiceIntent.FinishListening) }, Modifier.weight(1f))
-            SecondaryButton("Stop", { gateway.dispatch(VoiceIntent.CancelListening) }, Modifier.weight(1f))
+        IconButton(onClick = { gateway.dispatch(VoiceIntent.FinishListening) }) {
+            Icon(Icons.Outlined.Check, contentDescription = "Use heard words", tint = IcodeColors.Green)
+        }
+        IconButton(onClick = { gateway.dispatch(VoiceIntent.CancelListening) }) {
+            Icon(Icons.Outlined.Stop, contentDescription = "Stop test", tint = IcodeColors.TextSecondary)
         }
     } else {
-        SecondaryButton(
-            text = "Test",
-            onClick = {
-                if (voice.microphone) gateway.dispatch(SpeechIntent.Test(provider.id))
-                else {
-                    waitingForMic = true
-                    gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-        )
+        IconButton(enabled = enabled, onClick = ::startTest) {
+            Icon(Icons.Outlined.Mic, contentDescription = "Test microphone", tint = if (enabled) IcodeColors.Accent else IcodeColors.TextMuted)
+        }
+    }
+}
+
+@Composable
+internal fun SpeechTestFeedback(voice: VoiceState, provider: SpeechProvider) {
+    val heard = voice.heard?.takeIf { it.from == VoiceFrom.Test }
+    when {
+        voice.listening(VoiceFrom.Test) -> Text(heard?.text?.ifBlank { null } ?: "Listening…", style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary))
+        heard?.problem != null -> Text(heard.problem, style = IcodeType.Caption.copy(color = IcodeColors.Error))
+        heard != null -> Text("Heard: ${heard.text} · sent nowhere", style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary))
+        voice.failures[provider.id] != null -> Text(voice.failures.getValue(provider.id), style = IcodeType.Caption.copy(color = IcodeColors.Error))
     }
 }
 

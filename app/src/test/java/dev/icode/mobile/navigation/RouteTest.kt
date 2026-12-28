@@ -40,7 +40,6 @@ class RouteTest {
         Route.AssistantProviders, // 2026-11-03: the providers on their own page, from Settings › Assistant
         Route.CodingAgents, // 2026-12-25: first-party external coding agents managed from Settings › Assistant
         Route.VoiceSettings, // 2026-11-03: speech in and out (docs/voice-and-phone-control.md)
-        Route.SpeechProviders, // 2026-11-06: speech recognition with any provider (docs/voice-and-phone-control.md)
         Route.SpeechProvider, // 2026-11-06: one speech provider — its key, model, language, Test, and Speaking settings (docs/voice-and-phone-control.md)
         Route.PhoneControl, // 2026-11-03: phone control, off by default (docs/voice-and-phone-control.md)
         Route.PhoneControlPolicy, // 2026-12-28: dedicated phone control policy and redacted activity screen

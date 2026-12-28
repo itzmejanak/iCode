@@ -98,8 +98,6 @@ enum class Route(
     CodingAgents(null, "Coding agents", RouteGroup.SETTINGS),
     // Owner's request (2026-11-03): speak to the assistant, hear its answers (docs/voice-and-phone-control.md).
     VoiceSettings(null, "Voice", RouteGroup.SETTINGS),
-    // Owner's request (2026-11-06): speech recognition with any provider (docs/voice-and-phone-control.md).
-    SpeechProviders(null, "Speech providers", RouteGroup.SETTINGS),
     SpeechProvider(null, "Speech provider", RouteGroup.SETTINGS),
     // Owner's request (2026-11-03): the assistant on the whole phone (docs/voice-and-phone-control.md).
     PhoneControl(null, "Phone control", RouteGroup.SETTINGS),
