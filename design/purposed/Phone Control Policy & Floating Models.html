@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · Phone Control Policy &amp; Floating Switch Model (iCode UI/UX)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page-bg: #f5f4ef;
+    --page-surface: #ffffff;
+    --page-ink: #1f1e1d;
+    --page-sub: #6b6a68;
+    --page-line: rgba(31, 30, 29, 0.11);
+
+    /* Exact iCode Dark tokens */
+    --accent: #FF6B2C;
+    --accent-rgb: 255, 107, 44;
+    --on-accent: #0A0D0B;
+    --bg: #0A0D0B;
+    --surface: #121712;
+    --surface-elevated: #1A211A;
+    --surface-track: #252E25;
+    --text-primary: #E9EFE7;
+    --text-soft: #C7D1C5;
+    --text-secondary: #8F9B8F;
+    --text-muted: #5D6A5E;
+    --green: #43D9A3;
+    --green-rgb: 67, 217, 163;
+    --blue: #6AA9FF;
+    --blue-rgb: 106, 169, 255;
+    --amber: #FFC24B;
+    --amber-rgb: 255, 194, 75;
+    --error: #FF5449;
+    --error-rgb: 255, 84, 73;
+    --hairline: rgba(233, 239, 231, 0.08);
+    --border-subtle: rgba(233, 239, 231, 0.14);
+    --outline: rgba(233, 239, 231, 0.22);
+    --scrim: rgba(0, 0, 0, 0.62);
+    --panel-bg: rgba(26, 33, 26, 0.94);
+    --host-bg: #11161C;
+    --host-card: #19212A;
+    --host-ink: #E2E9F0;
+    --host-sub: #8C9BAC;
+  }
+  [data-theme="amoled"] {
+    --bg: #000000;
+    --surface: #0A0C0A;
+    --surface-elevated: #141914;
+    --surface-track: #1F251F;
+    --text-primary: #F2F6F0;
+    --text-soft: #CFD8CC;
+    --text-secondary: #98A597;
+    --text-muted: #667367;
+    --hairline: rgba(242, 246, 240, 0.09);
+    --border-subtle: rgba(242, 246, 240, 0.15);
+    --outline: rgba(242, 246, 240, 0.24);
+    --panel-bg: rgba(16, 20, 16, 0.96);
+    --host-bg: #0B0F14;
+    --host-card: #131920;
+  }
+  [data-theme="light"] {
+    --bg: #F6F8F4;
+    --surface: #FFFFFF;
+    --surface-elevated: #EAEFE8;
+    --surface-track: #D7DDD4;
+    --text-primary: #151E16;
+    --text-soft: #2D3B30;
+    --text-secondary: #536357;
+    --text-muted: #7A897D;
+    --green: #106B4B;
+    --green-rgb: 16, 107, 75;
+    --blue: #235B9B;
+    --blue-rgb: 35, 91, 155;
+    --amber: #8A5A00;
+    --amber-rgb: 138, 90, 0;
+    --error: #B42318;
+    --error-rgb: 180, 35, 24;
+    --on-accent: #FFFFFF;
+    --hairline: rgba(21, 30, 22, 0.09);
+    --border-subtle: rgba(21, 30, 22, 0.15);
+    --outline: rgba(21, 30, 22, 0.22);
+    --scrim: rgba(15, 22, 16, 0.42);
+    --panel-bg: rgba(255, 255, 255, 0.95);
+    --host-bg: #E6ECF2;
+    --host-card: #FFFFFF;
+    --host-ink: #1B2733;
+    --host-sub: #5B6B7C;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-ink);
+    font: 14px/1.45 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 26px 24px 80px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; }
+
+  /* Editorial Header */
+  .doc-head {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px;
+    padding-bottom: 18px; margin-bottom: 20px; border-bottom: 1px solid var(--page-line);
+  }
+  .eyebrow {
+    font: 600 10.5px "IBM Plex Mono", monospace; letter-spacing: .09em; text-transform: uppercase;
+    color: #c84b18; margin-bottom: 6px; display: inline-flex; align-items: center; gap: 8px;
+  }
+  .doc-head h1 { font: 700 24px/1.18 "Chakra Petch", sans-serif; letter-spacing: -0.01em; margin-bottom: 6px; }
+  .doc-head p { color: var(--page-sub); max-width: 800px; font-size: 13px; }
+  .doc-head code { font: 500 11.5px "IBM Plex Mono", monospace; color: #c84b18; background: rgba(200,75,24,0.08); padding: 1px 5px; border-radius: 3px; }
+
+  /* Sticky Controls Toolbar */
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--page-surface); border: 1px solid var(--page-line); border-radius: 12px;
+    padding: 10px 14px; margin-bottom: 26px; position: sticky; top: 10px; z-index: 60;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+  }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .tb-label { font: 600 10px "IBM Plex Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--page-sub); margin-right: 2px; }
+  .pill-group { display: inline-flex; background: rgba(31,30,29,0.07); border-radius: 999px; padding: 3px; gap: 2px; }
+  .pill-btn { border: 0; background: transparent; color: var(--page-sub); font: 600 11.5px "Inter", system-ui, sans-serif; padding: 5px 11px; border-radius: 999px; cursor: pointer; transition: all .12s ease; }
+  .pill-btn.active { background: #1f1e1d; color: #f5f4ef; }
+  .swatches { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform .12s ease; }
+  .swatch.active { border-color: #1f1e1d; transform: scale(1.14); }
+  .toolbar-hint { font: 500 11.5px "IBM Plex Mono", monospace; color: var(--page-sub); }
+
+  /* Section Bar */
+  .section-bar {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    margin: 34px 0 16px; padding-bottom: 9px; border-bottom: 1px solid var(--page-line);
+  }
+  .section-bar:first-of-type { margin-top: 8px; }
+  .section-bar h2 { font: 700 19px/1.2 "Chakra Petch", sans-serif; }
+  .section-bar span { font: 500 11.5px "IBM Plex Mono", monospace; color: var(--page-sub); }
+
+  /* 3-Column Grid */
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 22px; align-items: start; }
+  @media (max-width: 1220px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+
+  .frame-wrap { display: flex; flex-direction: column; gap: 9px; }
+  .frame-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; min-height: 24px; }
+  .frame-meta h3 { font: 700 14.5px "Chakra Petch", sans-serif; display: flex; align-items: center; gap: 7px; }
+  .rec-tag {
+    font: 600 9.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: .04em;
+    background: #1f1e1d; color: #f5f4ef; padding: 2px 7px; border-radius: 3px; white-space: nowrap;
+  }
+  .rec-tag.alt { background: rgba(31,30,29,0.09); color: #3d3c39; }
+  .frame-note { font-size: 12px; color: var(--page-sub); padding: 0 4px; line-height: 1.45; }
+  .frame-note code { font: 500 11px "IBM Plex Mono", monospace; color: #c84b18; }
+
+  /* Phone Shell: 392x760 */
+  .phone {
+    width: 100%; max-width: 392px; height: 760px; margin: 0 auto; border-radius: 34px; padding: 8px;
+    background: #1b1c1b; box-shadow: 0 18px 42px rgba(0,0,0,0.18), inset 0 0 0 1px rgba(255,255,255,0.08);
+  }
+  .screen {
+    position: relative; width: 100%; height: 100%; border-radius: 26px; overflow: hidden;
+    background: var(--bg); color: var(--text-primary); display: flex; flex-direction: column;
+  }
+  .status-bar {
+    height: 24px; padding: 5px 18px 0; display: flex; justify-content: space-between; align-items: center;
+    font: 500 10px "IBM Plex Mono", monospace; color: var(--text-muted); flex-shrink: 0;
+  }
+
+  /* Top Bar */
+  .topbar {
+    min-height: 54px; padding: 6px 12px; display: flex; align-items: center; gap: 8px;
+    background: var(--bg); border-bottom: 1px solid var(--hairline); flex-shrink: 0;
+  }
+  .topbar-main { flex: 1; min-width: 0; }
+  .topbar-title { font: 700 16.5px/1.15 "Chakra Petch", sans-serif; color: var(--text-primary); }
+  .topbar-sub { font: 400 10.5px/1.25 "IBM Plex Mono", monospace; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn {
+    width: 32px; height: 32px; border: 0; border-radius: 4px; background: transparent;
+    color: var(--text-primary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .icon-btn:hover { background: var(--surface-elevated); }
+  .icon-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .text-action {
+    border: 1px solid var(--border-subtle); background: transparent; color: var(--text-secondary);
+    font: 600 11px "IBM Plex Mono", monospace; padding: 5px 9px; border-radius: 4px; cursor: pointer; flex-shrink: 0;
+    transition: all .12s ease;
+  }
+  .text-action.active { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb), 0.10); }
+  .text-action:disabled { opacity: 0.42; cursor: default; }
+
+  /* State Bar inside Phone (for Before/After toggle) */
+  .state-bar {
+    display: flex; gap: 4px; padding: 6px 10px; background: var(--bg); border-bottom: 1px solid var(--hairline); flex-shrink: 0;
+  }
+  .state-tab {
+    flex: 1; border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+    font: 600 10.5px "IBM Plex Mono", monospace; padding: 5px 8px; border-radius: 4px; cursor: pointer;
+    white-space: nowrap; transition: all .12s ease;
+  }
+  .state-tab.active {
+    background: var(--surface-elevated); border-color: var(--accent); color: var(--accent);
+  }
+
+  /* Page Scroll Area */
+  .page-body {
+    flex: 1; overflow-y: auto; padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .page-body::-webkit-scrollbar, .sheet-body::-webkit-scrollbar, .rail::-webkit-scrollbar { width: 0; height: 0; }
+
+  /* Native IcodeBottomBar (flat surface band, plain labels, active in accent, optional count) */
+  .bottom-bar {
+    height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 20px;
+    background: var(--surface); border-top: 1px solid var(--hairline); flex-shrink: 0;
+  }
+  .bottom-bar-item {
+    border: 0; background: transparent; padding: 8px 0; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    font: 500 13px "Inter", system-ui, sans-serif; color: var(--text-secondary);
+    transition: color .12s ease;
+  }
+  .bottom-bar-item:hover { color: var(--text-primary); }
+  .bottom-bar-item.active { color: var(--accent); font-weight: 600; }
+  .bottom-bar-count {
+    font: 600 10px "IBM Plex Mono", monospace; padding: 1px 6px; border-radius: 99px;
+    background: var(--surface-elevated); color: var(--text-secondary); border: 1px solid var(--hairline);
+  }
+
+  /* Preset Strip */
+  .preset-block { display: flex; flex-direction: column; gap: 6px; }
+  .preset-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .preset-btn {
+    border: 1px solid var(--border-subtle); background: var(--surface); color: var(--text-secondary);
+    font: 600 12px "Inter", system-ui, sans-serif; padding: 7px 6px; border-radius: 4px; cursor: pointer;
+    text-align: center; transition: all .12s ease;
+  }
+  .preset-btn:hover { border-color: var(--outline); color: var(--text-primary); }
+  .preset-btn.active {
+    background: rgba(var(--accent-rgb), 0.12); border-color: var(--accent); color: var(--accent);
+  }
+  .tier-legend {
+    font: 400 10.5px/1.35 "IBM Plex Mono", monospace; color: var(--text-muted); padding: 0 2px;
+    display: flex; flex-wrap: wrap; gap: 4px 10px;
+  }
+  .tier-legend b { font-weight: 600; }
+  .tier-legend .t-free { color: var(--text-secondary); }
+  .tier-legend .t-notify { color: var(--green); }
+  .tier-legend .t-confirm { color: var(--amber); }
+  .tier-legend .t-never { color: var(--error); }
+
+  /* Grouped Section Card (single hairline-divided surface, zero box-in-box) */
+  .sec-group { display: flex; flex-direction: column; gap: 6px; }
+  .sec-lbl {
+    font: 600 10px "IBM Plex Mono", monospace; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--text-muted); padding: 0 2px;
+  }
+  .group-card {
+    background: var(--surface); border: 1px solid var(--hairline); border-radius: 4px; overflow: hidden;
+  }
+  .p-row { border-bottom: 1px solid var(--hairline); }
+  .p-row:last-child { border-bottom: 0; }
+  .p-row-main {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; cursor: pointer;
+    transition: background .1s ease;
+  }
+  .p-row-main:hover { background: rgba(255,255,255,0.02); }
+  .p-row.expanded .p-row-main { background: rgba(var(--accent-rgb), 0.04); }
+  .p-row-b { padding: 9px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .p-row-b-top { display: flex; align-items: center; gap: 10px; }
+
+  .sq-icon {
+    width: 30px; height: 30px; border-radius: 4px; background: var(--surface-elevated); border: 1px solid var(--hairline);
+    display: inline-flex; align-items: center; justify-content: center; color: var(--text-soft); flex-shrink: 0;
+  }
+  .sq-icon svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  .p-text { flex: 1; min-width: 0; }
+  .p-title { font: 600 12.5px/1.22 "Inter", system-ui, sans-serif; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-sub { font: 400 10.5px/1.3 "Inter", system-ui, sans-serif; color: var(--text-secondary); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* Tier Chip Button (crisp 4px, tap to cycle) */
+  .tier-chip {
+    min-width: 66px; border-radius: 4px; padding: 5px 8px; font: 600 10.5px "IBM Plex Mono", monospace;
+    border: 1px solid var(--border-subtle); background: var(--surface-elevated); color: var(--text-secondary);
+    cursor: pointer; text-align: center; flex-shrink: 0; transition: all .12s ease;
+  }
+  .tier-chip.free { border-color: var(--border-subtle); color: var(--text-secondary); background: var(--surface-elevated); }
+  .tier-chip.notify { border-color: rgba(var(--green-rgb), 0.55); color: var(--green); background: rgba(var(--green-rgb), 0.11); }
+  .tier-chip.confirm { border-color: rgba(var(--amber-rgb), 0.58); color: var(--amber); background: rgba(var(--amber-rgb), 0.11); }
+  .tier-chip.never { border-color: rgba(var(--error-rgb), 0.58); color: var(--error); background: rgba(var(--error-rgb), 0.11); }
+
+  /* Inline Expand Drawer (Variant A) */
+  .p-drawer {
+    padding: 0 10px 10px 50px; display: flex; flex-direction: column; gap: 6px;
+    background: rgba(var(--accent-rgb), 0.04);
+  }
+  .p-drawer-note { font: 400 10.5px/1.35 "IBM Plex Mono", monospace; color: var(--text-secondary); }
+
+  /* 4-Step Segmented Strip (Variant A drawer & Variant B always-visible) */
+  .seg4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .seg4 button {
+    border: 1px solid var(--hairline); background: var(--bg); color: var(--text-muted);
+    font: 600 10px "IBM Plex Mono", monospace; padding: 5px 2px; border-radius: 3px; cursor: pointer;
+    transition: all .1s ease;
+  }
+  .seg4 button:hover { color: var(--text-primary); border-color: var(--border-subtle); }
+  .seg4 button.sel-free { border-color: var(--outline); color: var(--text-primary); background: var(--surface-elevated); }
+  .seg4 button.sel-notify { border-color: var(--green); color: var(--green); background: rgba(var(--green-rgb), 0.12); }
+  .seg4 button.sel-confirm { border-color: var(--amber); color: var(--amber); background: rgba(var(--amber-rgb), 0.12); }
+  .seg4 button.sel-never { border-color: var(--error); color: var(--error); background: rgba(var(--error-rgb), 0.12); }
+
+  /* Activity / Audit Log */
+  .audit-card {
+    background: var(--surface); border: 1px solid var(--hairline); border-radius: 4px; padding: 10px 11px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .audit-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .audit-target { font: 600 12.5px "Inter", system-ui, sans-serif; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .audit-outcome {
+    font: 600 9.5px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: .04em;
+    padding: 2px 6px; border-radius: 3px; flex-shrink: 0; border: 1px solid transparent;
+  }
+  .audit-outcome.ok { color: var(--green); border-color: rgba(var(--green-rgb), 0.45); background: rgba(var(--green-rgb), 0.10); }
+  .audit-outcome.interrupted { color: var(--amber); border-color: rgba(var(--amber-rgb), 0.45); background: rgba(var(--amber-rgb), 0.10); }
+  .audit-outcome.blocked { color: var(--error); border-color: rgba(var(--error-rgb), 0.45); background: rgba(var(--error-rgb), 0.10); }
+  .audit-meta { font: 400 10.5px/1.35 "IBM Plex Mono", monospace; color: var(--text-secondary); }
+  .audit-detail { font: 400 10.5px/1.35 "Inter", system-ui, sans-serif; color: var(--text-muted); }
+
+  .page-foot {
+    padding: 10px 14px 14px; border-top: 1px solid var(--hairline); background: var(--bg); flex-shrink: 0;
+  }
+
+  /* Native SettingRow (for Phone Control After view) */
+  .setting-row {
+    background: var(--surface); border: 1px solid var(--hairline); border-radius: 4px; padding: 11px 12px;
+    display: flex; align-items: center; gap: 11px;
+  }
+  .setting-row.hl { border-color: rgba(var(--accent-rgb), 0.48); }
+  .setting-row .sq-icon { width: 32px; height: 32px; color: var(--accent); }
+  .setting-row .sq-icon.err { color: var(--error); }
+  .setting-row .sq-icon.muted { color: var(--text-secondary); }
+  .setting-txt { flex: 1; min-width: 0; }
+  .setting-title { font: 600 13px/1.25 "Inter", system-ui, sans-serif; color: var(--text-primary); }
+  .setting-title.err { color: var(--error); }
+  .setting-sub { font: 400 11px/1.32 "Inter", system-ui, sans-serif; color: var(--text-secondary); margin-top: 2px; }
+  .chev { color: var(--text-muted); font-size: 16px; flex-shrink: 0; }
+  .access-badge {
+    font: 600 9.5px "IBM Plex Mono", monospace; letter-spacing: .05em; padding: 3px 6px; border-radius: 3px;
+    background: var(--surface-elevated); color: var(--text-secondary); flex-shrink: 0;
+  }
+  .access-badge.on { background: rgba(var(--green-rgb), 0.14); color: var(--green); }
+  .switch {
+    width: 40px; height: 22px; border-radius: 99px; background: var(--surface-track);
+    border: 1px solid var(--border-subtle); position: relative; flex-shrink: 0; cursor: pointer;
+  }
+  .switch.on { background: var(--accent); border-color: var(--accent); }
+  .switch::after {
+    content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--text-secondary); top: 2px; left: 2px; transition: transform .14s ease;
+  }
+  .switch.on::after { transform: translateX(18px); background: var(--on-accent); }
+
+  /* Buttons */
+  .btn {
+    width: 100%; border-radius: 4px; border: 1px solid var(--border-subtle); background: var(--surface-elevated);
+    color: var(--text-primary); font: 600 12px "Inter", system-ui, sans-serif; padding: 8px 12px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.compact { padding: 6px 10px; font-size: 11.5px; }
+
+  /* Before Sheet (Legacy cramped PhoneControlTiersSheet) */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); display: flex; flex-direction: column; justify-content: flex-end; }
+  .sheet {
+    background: var(--surface); border-top: 1px solid var(--border-subtle); border-radius: 14px 14px 0 0;
+    max-height: 92%; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sheet.full { height: 88%; }
+  .handle { width: 36px; height: 4px; border-radius: 2px; background: var(--outline); margin: 9px auto 5px; flex-shrink: 0; }
+  .sheet-head { display: flex; align-items: center; gap: 8px; padding: 6px 14px 10px; flex-shrink: 0; }
+  .sheet-title-wrap { flex: 1; min-width: 0; }
+  .sheet-title { font: 700 16.5px/1.2 "Chakra Petch", sans-serif; color: var(--text-primary); }
+  .sheet-sub { font: 400 10.5px "IBM Plex Mono", monospace; color: var(--text-secondary); margin-top: 2px; }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 0 14px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .sheet-foot { padding: 10px 14px 14px; border-top: 1px solid var(--hairline); background: var(--surface); flex-shrink: 0; }
+
+  .legacy-card {
+    background: var(--bg); border: 1px solid var(--outline); border-radius: 4px; padding: 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .legacy-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .legacy-tag {
+    font: 600 9px "IBM Plex Mono", monospace; color: var(--text-secondary);
+    border: 1px solid var(--border-subtle); padding: 2px 6px; border-radius: 3px; flex-shrink: 0;
+  }
+  .legacy-select {
+    border: 1px solid var(--border-subtle); background: var(--surface-elevated); border-radius: 4px;
+    padding: 9px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .legacy-select-t { font: 600 12px "Inter", system-ui, sans-serif; color: var(--text-primary); }
+  .legacy-select-s { font: 400 10.5px "Inter", system-ui, sans-serif; color: var(--text-secondary); margin-top: 2px; }
+
+  /* Backgrounds for Section 2 */
+  .host-app {
+    flex: 1; padding: 14px 16px; background: var(--host-bg); color: var(--host-ink);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .host-bar { height: 14px; width: 42%; border-radius: 3px; background: rgba(140,155,172,0.22); }
+  .host-card {
+    background: var(--host-card); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 7px;
+    border: 1px solid rgba(140,155,172,0.14);
+  }
+  .host-line { height: 8px; border-radius: 2px; background: rgba(140,155,172,0.22); }
+  .host-line.short { width: 58%; }
+  .host-line.med { width: 80%; }
+
+  .chat-bg {
+    flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+    opacity: 0.40; filter: blur(2px); pointer-events: none;
+  }
+  .bg-msg { align-self: flex-end; background: var(--surface-elevated); border: 1px solid var(--hairline); border-radius: 4px; padding: 8px 12px; font-size: 12px; }
+  .bg-ans { align-self: flex-start; color: var(--text-soft); font-size: 12px; line-height: 1.45; }
+
+  /* Floating Overlay Panel */
+  .panel-wrap {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 24px 24px 0 0;
+    padding: 8px 12px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+    max-height: 82%;
+    backdrop-filter: blur(18px);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.34);
+  }
+  .panel-handle { width: 38px; height: 4px; border-radius: 99px; background: var(--outline); margin: 0 auto 2px; flex-shrink: 0; }
+  .panel-head { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .panel-head-mid { flex: 1; min-width: 0; text-align: center; }
+  .panel-title { font: 700 16px/1.15 "Chakra Petch", sans-serif; color: var(--text-primary); }
+  .panel-sub { font: 400 10.5px/1.25 "IBM Plex Mono", monospace; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Unified Search Input (4px crisp iCode style) */
+  .search-box {
+    display: flex; align-items: center; gap: 8px; background: var(--bg);
+    border: 1px solid var(--border-subtle); border-radius: 4px; padding: 7px 9px; flex-shrink: 0;
+  }
+  .search-box:focus-within { border-color: var(--accent); }
+  .search-box svg { width: 15px; height: 15px; stroke: var(--text-muted); fill: none; stroke-width: 1.8; flex-shrink: 0; }
+  .search-box input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+    color: var(--text-primary); font: 400 12px "IBM Plex Mono", monospace;
+  }
+  .search-box input::placeholder { color: var(--text-muted); }
+  .search-clear {
+    width: 20px; height: 20px; border: 0; background: transparent; color: var(--text-secondary);
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px;
+    font-size: 14px; line-height: 1;
+  }
+  .search-clear:hover { background: var(--surface-elevated); color: var(--text-primary); }
+
+  /* Unified Filter Rail (crisp 4px bordered items, accent border when active) */
+  .rail { display: flex; gap: 5px; overflow-x: auto; flex-shrink: 0; padding-bottom: 1px; }
+  .rail-pill {
+    border: 1px solid var(--outline); background: var(--bg); color: var(--text-secondary);
+    font: 600 11px "Inter", system-ui, sans-serif; padding: 5px 10px; border-radius: 4px;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: all .12s ease;
+  }
+  .rail-pill:hover { color: var(--text-primary); border-color: var(--text-secondary); }
+  .rail-pill.active {
+    background: var(--surface-elevated); border-color: var(--accent); color: var(--accent);
+  }
+  .rail-pill.muted { color: var(--text-muted); border-color: var(--hairline); }
+
+  /* Auth Notice Card */
+  .notice-warn {
+    background: rgba(var(--amber-rgb), 0.09); border: 1px solid rgba(var(--amber-rgb), 0.45);
+    border-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 7px; flex-shrink: 0;
+  }
+  .notice-warn-head { display: flex; align-items: center; gap: 7px; font: 600 12px "Inter", system-ui, sans-serif; color: var(--amber); }
+  .notice-warn p { font: 400 11px/1.35 "Inter", system-ui, sans-serif; color: var(--text-soft); }
+
+  /* Unified Model List */
+  .model-list {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; min-height: 0;
+  }
+  .model-row {
+    display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 4px;
+    border: 1px solid transparent; cursor: pointer; transition: background .1s ease;
+  }
+  .model-row:hover { background: var(--surface-elevated); }
+  .model-row.selected {
+    background: rgba(var(--accent-rgb), 0.10); border-color: rgba(var(--accent-rgb), 0.35);
+  }
+  .model-badge {
+    width: 32px; height: 32px; border-radius: 4px; background: var(--surface-elevated);
+    border: 1px solid var(--hairline); display: inline-flex; align-items: center; justify-content: center;
+    font: 700 10.5px "IBM Plex Mono", monospace; color: var(--text-primary); flex-shrink: 0;
+  }
+  .model-badge.selected {
+    border-color: rgba(var(--accent-rgb), 0.55); color: var(--accent); background: rgba(var(--accent-rgb), 0.12);
+  }
+  .model-main { flex: 1; min-width: 0; }
+  .model-title {
+    font: 500 12.5px/1.25 "IBM Plex Mono", monospace; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .model-row.selected .model-title { color: var(--accent); font-weight: 600; }
+  .model-sub {
+    font: 400 10.5px/1.25 "Inter", system-ui, sans-serif; color: var(--text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
+  }
+  .check-circle { width: 18px; height: 18px; color: var(--accent); flex-shrink: 0; }
+  .signin-lbl { font: 600 10.5px "IBM Plex Mono", monospace; color: var(--amber); flex-shrink: 0; }
+  .empty-hint {
+    font: 400 11.5px/1.45 "Inter", system-ui, sans-serif; color: var(--text-muted);
+    padding: 16px 8px; text-align: center;
+  }
+
+  /* Legacy Floating Answerer (Frame 2C) */
+  .legacy-seg {
+    display: flex; gap: 4px; padding: 3px; border-radius: 12px;
+    background: rgba(233,239,231,0.06); margin: 0 2px;
+  }
+  .legacy-seg button {
+    flex: 1; border: 0; border-radius: 10px; padding: 7px; cursor: pointer;
+    background: transparent; color: var(--text-secondary); font: 600 12.5px "Inter", system-ui, sans-serif;
+  }
+  .legacy-seg button.active { background: rgba(233,239,231,0.12); color: var(--text-primary); }
+  .legacy-row {
+    min-height: 58px; display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+    border-radius: 16px;
+  }
+  .legacy-row.selected { background: rgba(233,239,231,0.10); }
+  .legacy-circle {
+    width: 34px; height: 34px; border-radius: 50%; background: rgba(233,239,231,0.08);
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 700 11px "IBM Plex Mono", monospace; color: var(--text-primary); flex-shrink: 0;
+  }
+  .legacy-row-sub-label {
+    font: 600 11px "Inter", system-ui, sans-serif; color: var(--text-muted);
+    padding: 10px 12px 4px;
+  }
+  .legacy-sub-model {
+    min-height: 48px; display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 12px; border-radius: 14px;
+  }
+  .legacy-sub-model.selected { background: rgba(233,239,231,0.10); }
+  .legacy-foot {
+    font: 400 12px "Inter", system-ui, sans-serif; color: var(--text-secondary);
+    padding: 4px 12px 2px;
+  }
+  .toast-bar {
+    font: 500 10.5px "IBM Plex Mono", monospace; color: var(--amber);
+    background: rgba(var(--amber-rgb), 0.12); border: 1px solid rgba(var(--amber-rgb), 0.40);
+    border-radius: 4px; padding: 5px 8px; text-align: center; flex-shrink: 0;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body data-theme="dark">
+<div class="wrap">
+  <header class="doc-head">
+    <div>
+      <div class="eyebrow">iCode UI/UX Proposal · Design Review</div>
+      <h1>Phone Control Policy Page &amp; Floating Switch Model</h1>
+      <p>
+        Replaces the cramped <code>PhoneControlTiersSheet</code> dropdowns with a dedicated <code>Route.PhoneControlPolicy</code> screen (no repetitive <code>INTERNAL</code> / <code>UI</code> badges, no card-in-card), and aligns the floating panel's <code>Switch Model</code> view 1:1 with the in-app <code>AssistantModelCommandSheet</code> using one shared searchable list.
+      </p>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="controls">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="tb-label">Theme</span>
+        <div class="pill-group">
+          <button class="pill-btn active" onclick="setTheme('dark',this)">Dark</button>
+          <button class="pill-btn" onclick="setTheme('amoled',this)">AMOLED</button>
+          <button class="pill-btn" onclick="setTheme('light',this)">Light</button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="tb-label">Accent</span>
+        <div class="swatches">
+          <button class="swatch active" style="background:#FF6B2C" title="Signal Orange" onclick="setAccent('#FF6B2C','255, 107, 44',this)"></button>
+          <button class="swatch" style="background:#43D9A3" title="Terminal Green" onclick="setAccent('#43D9A3','67, 217, 163',this)"></button>
+          <button class="swatch" style="background:#6AA9FF" title="Electric Blue" onclick="setAccent('#6AA9FF','106, 169, 255',this)"></button>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar-hint">Interactive: tap presets, tiers, rows, Activity tab, Before/After, search &amp; filters</div>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- SECTION 1: PHONE CONTROL POLICY PAGE                             -->
+  <!-- ================================================================ -->
+  <div class="section-bar">
+    <h2>1 · Phone Control Policy Page</h2>
+    <span>12 PhonePolicyCategory entries · 3 grouped sections · synced live across 1A, 1B &amp; 1C</span>
+  </div>
+
+  <div class="grid">
+    <!-- FRAME 1A: Variant A (Recommended) -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>1A · Compact Tap-to-Cycle</h3>
+        <span class="rec-tag">Variant A · Recommended</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:04</span><span>5G · 88%</span></div>
+        <div class="topbar">
+          <button class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <div class="topbar-main">
+            <div class="topbar-title">Control Policy</div>
+            <div class="topbar-sub" id="sub-1a">Shared with assistant &amp; coding agents</div>
+          </div>
+          <button class="text-action" id="reset-1a" onclick="resetPolicy()">Reset</button>
+          <button class="text-action hidden" id="clear-1a" onclick="clearAudit()">Clear</button>
+        </div>
+        <div class="page-body" id="body-1a">
+          <div id="view-policy-1a" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="preset-block">
+              <div class="preset-strip" id="presets-1a"></div>
+              <div class="tier-legend">
+                <span><b class="t-free">Free</b> silent</span>
+                <span><b class="t-notify">Notify</b> narrated</span>
+                <span><b class="t-confirm">Confirm</b> asks</span>
+                <span><b class="t-never">Never</b> blocked</span>
+              </div>
+            </div>
+            <div id="sections-1a" style="display:flex;flex-direction:column;gap:12px;"></div>
+          </div>
+          <div id="view-activity-1a" class="hidden" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+        <div class="bottom-bar" role="tablist">
+          <button class="bottom-bar-item active" id="tab-policy-1a" onclick="setTab1A('policy')">Policy</button>
+          <button class="bottom-bar-item" id="tab-activity-1a" onclick="setTab1A('activity')">
+            <span>Activity</span>
+            <span class="bottom-bar-count" id="count-activity-1a">4</span>
+          </button>
+        </div>
+      </div></div>
+      <p class="frame-note">
+        Tap a tier chip to cycle <code>Free → Notify → Confirm → Never</code>. Tap any row to expand the inline 4-choice bar. Switch <strong>Policy / Activity</strong> on the native <code>IcodeBottomBar</code>; clear logs from the top bar.
+      </p>
+    </div>
+
+    <!-- FRAME 1B: Variant B -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>1B · Inline 4-Step Strip</h3>
+        <span class="rec-tag alt">Variant B</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:04</span><span>5G · 88%</span></div>
+        <div class="topbar">
+          <button class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <div class="topbar-main">
+            <div class="topbar-title">Control Policy</div>
+            <div class="topbar-sub">Shared with assistant &amp; coding agents</div>
+          </div>
+          <button class="text-action" id="reset-1b" onclick="resetPolicy()">Reset</button>
+        </div>
+        <div class="page-body">
+          <div class="preset-block">
+            <div class="preset-strip" id="presets-1b"></div>
+            <div class="tier-legend">
+              <span><b class="t-free">Free</b> silent</span>
+              <span><b class="t-notify">Notify</b> narrated</span>
+              <span><b class="t-confirm">Confirm</b> asks</span>
+              <span><b class="t-never">Never</b> blocked</span>
+            </div>
+          </div>
+          <div id="sections-1b" style="display:flex;flex-direction:column;gap:12px;"></div>
+        </div>
+      </div></div>
+      <p class="frame-note">
+        Always-visible <code>Free | Notify | Confirm | Never</code> strip under every category for 1-tap direct selection with zero cycling, trading slightly taller rows (~5–6 visible at once vs ~8–9 in Variant A).
+      </p>
+    </div>
+
+    <!-- FRAME 1C: Context (After Phone Control Page vs Before Sheet) -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>1C · Phone Control Context</h3>
+        <span class="rec-tag alt">Before / After</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:04</span><span>5G · 88%</span></div>
+        <div class="state-bar">
+          <button class="state-tab active" id="ctx-after-btn" onclick="setCtx1C('after')">After · Clean Page</button>
+          <button class="state-tab" id="ctx-before-btn" onclick="setCtx1C('before')">Before · Current Sheet</button>
+        </div>
+
+        <!-- AFTER -->
+        <div id="ctx-after" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+          <div class="topbar">
+            <button class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <div class="topbar-main">
+              <div class="topbar-title">Phone Control</div>
+              <div class="topbar-sub">On · Bubble visible</div>
+            </div>
+          </div>
+          <div class="page-body">
+            <div class="sec-group">
+              <div class="sec-lbl">Phone Control</div>
+              <div class="setting-row">
+                <div class="sq-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="16.5" cy="7.5" r="2"/></svg></div>
+                <div class="setting-txt">
+                  <div class="setting-title">Bubble</div>
+                  <div class="setting-sub">Over other apps, with the edge glow</div>
+                </div>
+                <div class="switch on" onclick="this.classList.toggle('on')"></div>
+              </div>
+              <div class="setting-row">
+                <div class="sq-icon"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg></div>
+                <div class="setting-txt">
+                  <div class="setting-title">Smart Batching</div>
+                  <div class="setting-sub">Auto-batches visible forms &amp; taps; aborts on surprises</div>
+                </div>
+                <div class="switch on" onclick="this.classList.toggle('on')"></div>
+              </div>
+              <div class="setting-row">
+                <div class="sq-icon err"><svg viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg></div>
+                <div class="setting-txt">
+                  <div class="setting-title err">Turn Off</div>
+                  <div class="setting-sub">Nothing on screen is read</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sec-group">
+              <div class="sec-lbl">Control Policy</div>
+              <div class="setting-row hl">
+                <div class="sq-icon"><svg viewBox="0 0 24 24"><path d="M12 2l7 4v6c0 5-3.5 9.5-7 10-3.5-.5-7-5-7-10V6l7-4z"/></svg></div>
+                <div class="setting-txt">
+                  <div class="setting-title">Control Policy</div>
+                  <div class="setting-sub" id="live-policy-summary">Balanced · 4 confirm</div>
+                </div>
+                <span class="chev">›</span>
+              </div>
+              <div class="setting-row">
+                <div class="sq-icon muted"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></div>
+                <div class="setting-txt">
+                  <div class="setting-title">Recent Activity</div>
+                  <div class="setting-sub" id="live-audit-summary">4 redacted entries</div>
+                </div>
+                <span class="chev">›</span>
+              </div>
+              <div class="setting-row">
+                <div class="sq-icon muted"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>
+                <div class="setting-txt">
+                  <div class="setting-title">Notification Access</div>
+                  <div class="setting-sub">Active notifications only (optional)</div>
+                </div>
+                <span class="access-badge on">GRANTED</span>
+                <span class="chev">›</span>
+              </div>
+            </div>
+
+            <div class="sec-group">
+              <div class="sec-lbl">Shizuku</div>
+              <div class="setting-row">
+                <div class="sq-icon muted"><svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></div>
+                <div class="setting-txt">
+                  <div class="setting-title">Shizuku</div>
+                  <div class="setting-sub">Optional: one-tap setup and real touches</div>
+                </div>
+                <span class="access-badge">OFF</span>
+                <span class="chev">›</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BEFORE (Current PhoneControlTiersSheet) -->
+        <div id="ctx-before" class="hidden" style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;">
+          <div class="chat-bg">
+            <div class="setting-row"><div class="setting-txt"><div class="setting-title">Capability Tiers</div><div class="setting-sub">Free, notify, confirm, or block per category</div></div></div>
+            <div class="setting-row"><div class="setting-txt"><div class="setting-title">Recent Activity</div><div class="setting-sub">4 redacted entries</div></div></div>
+          </div>
+          <div class="scrim">
+            <div class="sheet full">
+              <div class="handle"></div>
+              <div class="sheet-head">
+                <div class="sheet-title-wrap">
+                  <div class="sheet-title">Capability Tiers</div>
+                  <div class="sheet-sub">Shared with the assistant and coding agents</div>
+                </div>
+                <button class="icon-btn" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+              </div>
+              <div class="sheet-body">
+                <div class="legacy-card">
+                  <div class="legacy-top">
+                    <div class="p-title">Foreground &amp; snapshot state</div>
+                    <span class="legacy-tag">INTERNAL</span>
+                  </div>
+                  <div class="p-sub">Which app and window are currently in front</div>
+                  <div class="legacy-select">
+                    <div><div class="legacy-select-t">Free</div><div class="legacy-select-s">Runs silently without prompting</div></div>
+                    <span class="chev">⌄</span>
+                  </div>
+                </div>
+                <div class="legacy-card">
+                  <div class="legacy-top">
+                    <div class="p-title">Installed app catalog</div>
+                    <span class="legacy-tag">INTERNAL</span>
+                  </div>
+                  <div class="p-sub">List, search, and inspect installed apps</div>
+                  <div class="legacy-select">
+                    <div><div class="legacy-select-t">Notify</div><div class="legacy-select-s">Runs with live narration and audit</div></div>
+                    <span class="chev">⌄</span>
+                  </div>
+                </div>
+                <div class="legacy-card">
+                  <div class="legacy-top">
+                    <div class="p-title">App &amp; component launch</div>
+                    <span class="legacy-tag">INTERNAL</span>
+                  </div>
+                  <div class="p-sub">Open apps by package, component, or label</div>
+                  <div class="legacy-select">
+                    <div><div class="legacy-select-t">Notify</div><div class="legacy-select-s">Runs with live narration and audit</div></div>
+                    <span class="chev">⌄</span>
+                  </div>
+                </div>
+                <div class="legacy-card">
+                  <div class="legacy-top">
+                    <div class="p-title">Intent &amp; share launch</div>
+                    <span class="legacy-tag">INTERNAL</span>
+                  </div>
+                  <div class="p-sub">Deep links, share intents, calendar, map, and SMS intents</div>
+                  <div class="legacy-select">
+                    <div><div class="legacy-select-t">Confirm</div><div class="legacy-select-s">Asks you before running</div></div>
+                    <span class="chev">⌄</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sheet-foot">
+                <button class="btn">Reset Defaults</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <p class="frame-note">
+        <strong>After</strong> navigates cleanly to <code>Route.PhoneControlPolicy</code> with a live summary (updated when you edit 1A/1B). Toggle <strong>Before</strong> to compare today's cramped sheet with repetitive <code>INTERNAL</code> pills and dropdown boxes (~3.5 items visible).
+      </p>
+    </div>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- SECTION 2: FLOATING CHAT MENU MODELS LIST -> IN-APP PARITY       -->
+  <!-- ================================================================ -->
+  <div class="section-bar">
+    <h2>2 · Floating Chat Menu Models List → In-App Style Parity</h2>
+    <span>One shared searchable list backed by AnswererSearchRules · synced live between 2A &amp; 2B</span>
+  </div>
+
+  <div class="grid">
+    <!-- FRAME 2A: Proposed Floating Chat Menu (Switch Model) -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>2A · Floating Switch Model</h3>
+        <span class="rec-tag">Proposed · 1:1 Parity</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar" style="background:var(--host-bg);"><span>12:04</span><span>5G · 88%</span></div>
+        <div class="host-app">
+          <div class="host-bar"></div>
+          <div class="host-card">
+            <div class="host-line med"></div>
+            <div class="host-line short"></div>
+          </div>
+          <div class="host-card" style="opacity:.65;">
+            <div class="host-line"></div>
+            <div class="host-line med"></div>
+          </div>
+        </div>
+        <div class="panel-wrap" style="height:78%;">
+          <div class="panel-handle"></div>
+          <div class="panel-head">
+            <button class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <div class="panel-head-mid">
+              <div class="panel-title">Switch Model</div>
+              <div class="panel-sub" id="sub-2a">LarpCode · Build · High</div>
+            </div>
+            <div style="width:32px;"></div>
+          </div>
+
+          <div class="search-box">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="text" id="search-2a" placeholder="Search any model or agent…" oninput="onModelSearch(this.value)">
+            <button class="search-clear hidden" id="clear-2a" aria-label="Clear" onclick="onModelSearch('')">×</button>
+          </div>
+
+          <div class="rail" id="rail-2a"></div>
+          <div id="notice-2a" class="hidden"></div>
+          <div id="toast-2a" class="toast-bar hidden"></div>
+          <div class="model-list" id="list-2a"></div>
+        </div>
+      </div></div>
+      <p class="frame-note">
+        Interactive: search any model, tap <code>All | iCode | LarpCode | OpenCode | Codex | Claude Code | + Agents</code>, or tap a row to switch in 1 tap. Selecting <code>Codex</code> shows the exact <code>Sign in to Codex</code> notice card.
+      </p>
+    </div>
+
+    <!-- FRAME 2B: Reference In-App Switch Model Sheet -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>2B · In-App Switch Model</h3>
+        <span class="rec-tag alt">Reference · Canonical</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:04</span><span>5G · 88%</span></div>
+        <div class="chat-bg">
+          <div class="bg-msg">Check Chrome's package version and open it</div>
+          <div class="bg-ans">Found com.android.chrome v131.0.6778.200. Launching Chrome and verifying foreground state…</div>
+          <div class="bg-msg">Switch to a faster model</div>
+        </div>
+        <div class="scrim">
+          <div class="sheet" style="height:82%;">
+            <div class="handle"></div>
+            <div class="sheet-head">
+              <div class="sheet-title-wrap">
+                <div class="sheet-title">Switch Model</div>
+                <div class="sheet-sub" id="sub-2b">LarpCode · Build · High</div>
+              </div>
+              <button class="icon-btn" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+            </div>
+            <div class="sheet-body" style="display:flex;flex-direction:column;gap:9px;">
+              <div class="search-box">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input type="text" id="search-2b" placeholder="Search any model or agent…" oninput="onModelSearch(this.value)">
+                <button class="search-clear hidden" id="clear-2b" aria-label="Clear" onclick="onModelSearch('')">×</button>
+              </div>
+              <div class="rail" id="rail-2b"></div>
+              <div id="notice-2b" class="hidden"></div>
+              <div class="model-list" id="list-2b"></div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <p class="frame-note">
+        Canonical <code>AssistantModelCommandSheet.kt</code>. Both 2A and 2B share one composable + <code>AnswererSearchRules.items(...)</code> — identical <code>4px</code> square badges, <code>IBM Plex Mono</code> titles, accent-bordered filter rail, and <code>CheckCircle</code> state.
+      </p>
+    </div>
+
+    <!-- FRAME 2C: Before Current Floating Menu -->
+    <div class="frame-wrap">
+      <div class="frame-meta">
+        <h3>2C · Current Floating Menu</h3>
+        <span class="rec-tag alt">Before · PhonePanelModel.kt</span>
+      </div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar" style="background:var(--host-bg);"><span>12:04</span><span>5G · 88%</span></div>
+        <div class="host-app">
+          <div class="host-bar"></div>
+          <div class="host-card">
+            <div class="host-line med"></div>
+            <div class="host-line short"></div>
+          </div>
+        </div>
+        <div class="panel-wrap" style="max-height:74%;">
+          <div class="panel-handle"></div>
+          <div class="panel-head">
+            <button class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <div class="panel-head-mid">
+              <div class="panel-title">Answerer</div>
+            </div>
+            <div style="width:32px;"></div>
+          </div>
+
+          <div class="legacy-seg">
+            <button id="leg-models-btn" onclick="setLegacyTab('models')">Models</button>
+            <button class="active" id="leg-agents-btn" onclick="setLegacyTab('agents')">Agents</button>
+          </div>
+
+          <div class="model-list" id="legacy-list"></div>
+          <div class="legacy-foot" id="legacy-foot">Manage coding agents in Assistant settings.</div>
+        </div>
+      </div></div>
+      <p class="frame-note">
+        Today's <code>PhonePanelModel.kt</code>: no search bar, legacy <code>Models | Agents</code> pill toggle, oversized <code>58dp</code> circular rows, duplicate manual loops, and 2-step agent selection (tap agent → scroll below to find its models).
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+const TIERS = ["free", "notify", "confirm", "never"];
+const TIER_META = {
+  free: { label: "Free", summary: "Runs silently without prompting" },
+  notify: { label: "Notify", summary: "Runs with live narration and audit" },
+  confirm: { label: "Confirm", summary: "Asks you before running" },
+  never: { label: "Never", summary: "Blocked for the assistant" },
+};
+
+const ICONS = {
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+  touch: '<path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v3a7 7 0 0 1-7 7h-2a7 7 0 0 1-5.6-2.8L3.7 15.6a2 2 0 0 1 2.8-2.8L9 15"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  launch: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/>',
+  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+  box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+  clipRead: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
+  clipWrite: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11v6M9 14h6"/>',
+  bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+};
+
+const POLICY_GROUPS = [
+  {
+    title: "Screen",
+    items: [
+      { id: "ui_observation", icon: "eye", label: "Screen reading", desc: "Read visible screen elements and snapshots" },
+      { id: "ui_interaction", icon: "touch", label: "Screen interaction", desc: "Tap, type, fill forms, scroll, drag, and press keys" },
+    ],
+  },
+  {
+    title: "Apps & System",
+    items: [
+      { id: "foreground_query", icon: "layers", label: "Foreground & snapshot state", desc: "Which app and window are currently in front" },
+      { id: "app_launch", icon: "launch", label: "App & component launch", desc: "Open apps by package, component, or label" },
+      { id: "intent_launch", icon: "share", label: "Intent & share launch", desc: "Deep links, share intents, calendar, map, and SMS intents" },
+      { id: "device_settings", icon: "sliders", label: "Device state & settings", desc: "Read battery, display, audio; adjust volume, brightness, rotation" },
+      { id: "package_catalog", icon: "grid", label: "Installed app catalog", desc: "List, search, and inspect installed apps" },
+      { id: "package_management", icon: "box", label: "Package management", desc: "Inspect, open App info, install, uninstall, or force-stop apps" },
+    ],
+  },
+  {
+    title: "Privacy & Data",
+    items: [
+      { id: "clipboard_read", icon: "clipRead", label: "Clipboard read", desc: "Read text or data copied to the clipboard" },
+      { id: "clipboard_write", icon: "clipWrite", label: "Clipboard write & clear", desc: "Write, clear, or restore clipboard content" },
+      { id: "notifications", icon: "bell", label: "Notifications", desc: "List, dismiss, or reply to active notifications" },
+      { id: "media_files", icon: "folder", label: "Media & documents", desc: "Query scoped MediaStore media and SAF documents" },
+    ],
+  },
+];
+
+const PRESETS = {
+  strict: {
+    label: "Strict",
+    tiers: {
+      foreground_query: "notify",
+      ui_observation: "notify",
+      package_management: "never",
+      ui_interaction: "confirm",
+      app_launch: "confirm",
+      intent_launch: "confirm",
+      device_settings: "confirm",
+      package_catalog: "confirm",
+      clipboard_read: "confirm",
+      clipboard_write: "confirm",
+      notifications: "confirm",
+      media_files: "confirm",
+    },
+  },
+  balanced: {
+    label: "Balanced",
+    tiers: {
+      foreground_query: "free",
+      package_catalog: "notify",
+      app_launch: "notify",
+      intent_launch: "confirm",
+      clipboard_read: "confirm",
+      clipboard_write: "notify",
+      device_settings: "notify",
+      notifications: "confirm",
+      media_files: "notify",
+      package_management: "confirm",
+      ui_observation: "free",
+      ui_interaction: "notify",
+    },
+  },
+  autonomous: {
+    label: "Autonomous",
+    tiers: {
+      ui_observation: "free",
+      ui_interaction: "free",
+      foreground_query: "free",
+      app_launch: "free",
+      device_settings: "free",
+      package_catalog: "free",
+      clipboard_write: "free",
+      media_files: "free",
+      intent_launch: "notify",
+      notifications: "notify",
+      package_management: "notify",
+      clipboard_read: "confirm",
+    },
+  },
+};
+
+let policyState = { ...PRESETS.balanced.tiers };
+let expandedCategoryId = "clipboard_read";
+let tab1A = "policy";
+let auditEntries = [
+  { target: "Chrome", outcome: "ok", meta: "Internal · phone_launch · Notify · Foreground match · 2m ago", detail: "com.android.chrome verified in front (v131)" },
+  { target: "Clipboard (18 chars, text/plain)", outcome: "ok", meta: "Internal · phone_clipboard · Confirm · Read-back check · 4m ago", detail: "Content redacted; previous clip retained for undo" },
+  { target: "Form Fill (2 fields)", outcome: "interrupted", meta: "UI · phone_fill · Notify · Resulting screen · 9m ago", detail: "Paused by user before Submit button" },
+  { target: "Package uninstall", outcome: "blocked", meta: "Internal · phone_package_ops · Never · Read-only · 14m ago", detail: "Blocked by Control Policy tier" },
+];
+
+const ALL_MODELS = [
+  { key: "larp:sonnet", filter: "larpcode", badge: "LC", title: "claude-sonnet-4-5", sub: "LarpCode · Anthropic", summary: "LarpCode · Build · High", needsAuth: false },
+  { key: "larp:opus", filter: "larpcode", badge: "LC", title: "claude-opus-4-1", sub: "LarpCode · Anthropic", summary: "LarpCode · Build · High", needsAuth: false },
+  { key: "opencode:gpt5", filter: "opencode", badge: "OC", title: "gpt-5-mini", sub: "OpenCode · OpenAI", summary: "OpenCode · Build · Medium", needsAuth: false },
+  { key: "opencode:deepseek", filter: "opencode", badge: "OC", title: "deepseek-r1-0528", sub: "OpenCode · Free", summary: "OpenCode · Build · High", needsAuth: false },
+  { key: "icode:deepseek", filter: "icode", badge: "DS", title: "deepseek-reasoner", sub: "iCode · DeepSeek", summary: "iCode Built-in · Build · High", needsAuth: false },
+  { key: "icode:gemini", filter: "icode", badge: "GM", title: "gemini-2.5-pro", sub: "iCode · Google", summary: "iCode Built-in · Build · Medium", needsAuth: false },
+  { key: "codex:gpt53", filter: "codex", badge: "CX", title: "gpt-5.3-codex", sub: "Codex · OpenAI", summary: "Codex · Build · Medium", needsAuth: true },
+  { key: "claude:sonnet4", filter: "claude", badge: "CC", title: "claude-sonnet-4", sub: "Claude Code · Anthropic", summary: "Claude Code · Build · High", needsAuth: false },
+];
+
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "icode", label: "iCode" },
+  { id: "larpcode", label: "LarpCode" },
+  { id: "opencode", label: "OpenCode" },
+  { id: "codex", label: "Codex" },
+  { id: "claude", label: "Claude Code" },
+  { id: "__manage__", label: "+ Agents", muted: true },
+];
+
+let modelFilter = "all";
+let modelQuery = "";
+let selectedModelKey = "larp:sonnet";
+let legacyTab = "agents";
+let toastTimer = null;
+
+function setTheme(theme, btn) {
+  document.body.setAttribute("data-theme", theme);
+  btn.parentElement.querySelectorAll(".pill-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+}
+
+function setAccent(hex, rgb, btn) {
+  document.documentElement.style.setProperty("--accent", hex);
+  document.documentElement.style.setProperty("--accent-rgb", rgb);
+  btn.parentElement.querySelectorAll(".swatch").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+}
+
+function detectPreset() {
+  for (const [key, preset] of Object.entries(PRESETS)) {
+    const match = Object.entries(preset.tiers).every(([id, t]) => policyState[id] === t);
+    if (match) return key;
+  }
+  return null;
+}
+
+function isDefaultPolicy() {
+  return detectPreset() === "balanced";
+}
+
+function applyPreset(key) {
+  policyState = { ...PRESETS[key].tiers };
+  renderPolicy();
+}
+
+function resetPolicy() {
+  if (isDefaultPolicy()) return;
+  policyState = { ...PRESETS.balanced.tiers };
+  renderPolicy();
+}
+
+function cycleTier(id, ev) {
+  ev.stopPropagation();
+  const idx = TIERS.indexOf(policyState[id]);
+  policyState[id] = TIERS[(idx + 1) % TIERS.length];
+  renderPolicy();
+}
+
+function setTier(id, tier, ev) {
+  if (ev) ev.stopPropagation();
+  policyState[id] = tier;
+  renderPolicy();
+}
+
+function toggleExpand(id) {
+  expandedCategoryId = expandedCategoryId === id ? null : id;
+  renderPolicy();
+}
+
+function setTab1A(tab) {
+  tab1A = tab;
+  document.getElementById("tab-policy-1a").classList.toggle("active", tab === "policy");
+  document.getElementById("tab-activity-1a").classList.toggle("active", tab === "activity");
+  document.getElementById("view-policy-1a").classList.toggle("hidden", tab !== "policy");
+  document.getElementById("view-activity-1a").classList.toggle("hidden", tab !== "activity");
+  document.getElementById("sub-1a").textContent = tab === "policy"
+    ? "Shared with assistant & coding agents"
+    : "Redacted execution and verification log";
+  document.getElementById("reset-1a").classList.toggle("hidden", tab !== "policy");
+  document.getElementById("clear-1a").classList.toggle("hidden", tab !== "activity" || auditEntries.length === 0);
+  renderAudit();
+}
+
+function clearAudit() {
+  auditEntries = [];
+  renderAudit();
+}
+
+function setCtx1C(mode) {
+  document.getElementById("ctx-after-btn").classList.toggle("active", mode === "after");
+  document.getElementById("ctx-before-btn").classList.toggle("active", mode === "before");
+  document.getElementById("ctx-after").classList.toggle("hidden", mode !== "after");
+  document.getElementById("ctx-before").classList.toggle("hidden", mode !== "before");
+}
+
+function svgIcon(name) {
+  return `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`;
+}
+
+function seg4Html(id, current) {
+  return `<div class="seg4">${TIERS.map(t =>
+    `<button class="${current === t ? `sel-${t}` : ""}" onclick="setTier('${id}','${t}',event)">${TIER_META[t].label}</button>`
+  ).join("")}</div>`;
+}
+
+function renderPolicy() {
+  const activePreset = detectPreset();
+  const customized = !isDefaultPolicy();
+
+  ["1a", "1b"].forEach(frame => {
+    const rbtn = document.getElementById(`reset-${frame}`);
+    rbtn.disabled = !customized;
+    rbtn.classList.toggle("active", customized);
+    document.getElementById(`presets-${frame}`).innerHTML = Object.entries(PRESETS).map(([k, p]) =>
+      `<button class="preset-btn ${activePreset === k ? "active" : ""}" onclick="applyPreset('${k}')">${p.label}</button>`
+    ).join("");
+  });
+
+  // Frame 1A: Compact tap-to-cycle + inline expand
+  document.getElementById("sections-1a").innerHTML = POLICY_GROUPS.map(g => `
+    <div class="sec-group">
+      <div class="sec-lbl">${g.title}</div>
+      <div class="group-card">${g.items.map(item => {
+        const tier = policyState[item.id];
+        const expanded = expandedCategoryId === item.id;
+        return `
+          <div class="p-row ${expanded ? "expanded" : ""}">
+            <div class="p-row-main" onclick="toggleExpand('${item.id}')">
+              <div class="sq-icon">${svgIcon(item.icon)}</div>
+              <div class="p-text">
+                <div class="p-title">${item.label}</div>
+                <div class="p-sub">${item.desc}</div>
+              </div>
+              <button class="tier-chip ${tier}" title="Tap to cycle tier" onclick="cycleTier('${item.id}',event)">${TIER_META[tier].label}</button>
+            </div>
+            ${expanded ? `
+              <div class="p-drawer">
+                ${seg4Html(item.id, tier)}
+                <div class="p-drawer-note">${TIER_META[tier].summary}</div>
+              </div>
+            ` : ""}
+          </div>`;
+      }).join("")}</div>
+    </div>
+  `).join("");
+
+  // Frame 1B: Always-visible 4-step segmented strip
+  document.getElementById("sections-1b").innerHTML = POLICY_GROUPS.map(g => `
+    <div class="sec-group">
+      <div class="sec-lbl">${g.title}</div>
+      <div class="group-card">${g.items.map(item => {
+        const tier = policyState[item.id];
+        return `
+          <div class="p-row">
+            <div class="p-row-b">
+              <div class="p-row-b-top">
+                <div class="sq-icon">${svgIcon(item.icon)}</div>
+                <div class="p-text">
+                  <div class="p-title">${item.label}</div>
+                  <div class="p-sub">${item.desc}</div>
+                </div>
+              </div>
+              ${seg4Html(item.id, tier)}
+            </div>
+          </div>`;
+      }).join("")}</div>
+    </div>
+  `).join("");
+
+  // Sync live summary inside Frame 1C (After)
+  const counts = { free: 0, notify: 0, confirm: 0, never: 0 };
+  Object.values(policyState).forEach(t => counts[t]++);
+  const prefix = activePreset ? PRESETS[activePreset].label : "Custom";
+  const parts = [prefix];
+  if (counts.confirm > 0) parts.push(`${counts.confirm} confirm`);
+  if (counts.never > 0) parts.push(`${counts.never} blocked`);
+  if (counts.confirm === 0 && counts.never === 0) parts.push(`${counts.free} silent`);
+  document.getElementById("live-policy-summary").textContent = parts.join(" · ");
+}
+
+function renderAudit() {
+  const el = document.getElementById("view-activity-1a");
+  const countBadge = document.getElementById("count-activity-1a");
+  countBadge.textContent = String(auditEntries.length);
+  countBadge.classList.toggle("hidden", auditEntries.length === 0);
+  document.getElementById("live-audit-summary").textContent =
+    auditEntries.length === 0 ? "No recent actions" : `${auditEntries.length} redacted entries`;
+  document.getElementById("clear-1a").classList.toggle("hidden", tab1A !== "activity" || auditEntries.length === 0);
+
+  if (auditEntries.length === 0) {
+    el.innerHTML = `<div class="empty-hint">No phone-control actions recorded in this session.</div>`;
+    return;
+  }
+  el.innerHTML = auditEntries.map(entry => `
+    <div class="audit-card">
+      <div class="audit-top">
+        <div class="audit-target">${entry.target}</div>
+        <span class="audit-outcome ${entry.outcome}">${entry.outcome}</span>
+      </div>
+      <div class="audit-meta">${entry.meta}</div>
+      <div class="audit-detail">${entry.detail}</div>
+    </div>
+  `).join("");
+}
+
+function showToast2A(msg) {
+  const el = document.getElementById("toast-2a");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
+}
+
+function onModelFilter(id) {
+  if (id === "__manage__") {
+    showToast2A("Opens Settings › Assistant › Coding Agents");
+    return;
+  }
+  modelFilter = id;
+  renderModels();
+}
+
+function onModelSearch(val) {
+  modelQuery = val;
+  ["2a", "2b"].forEach(f => {
+    const inp = document.getElementById(`search-${f}`);
+    if (inp.value !== val) inp.value = val;
+    document.getElementById(`clear-${f}`).classList.toggle("hidden", val.length === 0);
+  });
+  renderModels();
+}
+
+function selectModel(key) {
+  const item = ALL_MODELS.find(m => m.key === key);
+  if (!item) return;
+  selectedModelKey = key;
+  if (item.needsAuth) {
+    showToast2A(`Selected ${item.title} — opens Codex sign-in`);
+  }
+  renderModels();
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function renderModels() {
+  const selected = ALL_MODELS.find(m => m.key === selectedModelKey) || ALL_MODELS[0];
+  const q = modelQuery.trim().toLowerCase();
+  const filtered = ALL_MODELS.filter(m => {
+    const matchesFilter = modelFilter === "all" || m.filter === modelFilter;
+    const matchesQuery = !q || m.title.toLowerCase().includes(q) || m.sub.toLowerCase().includes(q);
+    return matchesFilter && matchesQuery;
+  });
+
+  const checkSvg = `<svg class="check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>`;
+
+  ["2a", "2b"].forEach(frame => {
+    document.getElementById(`sub-${frame}`).textContent = selected.summary;
+    document.getElementById(`rail-${frame}`).innerHTML = FILTERS.map(f =>
+      `<button class="rail-pill ${modelFilter === f.id ? "active" : ""} ${f.muted ? "muted" : ""}" onclick="onModelFilter('${f.id}')">${f.label}</button>`
+    ).join("");
+
+    const notice = document.getElementById(`notice-${frame}`);
+    if (modelFilter === "codex") {
+      notice.classList.remove("hidden");
+      notice.innerHTML = `
+        <div class="notice-warn">
+          <div class="notice-warn-head">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Sign in to Codex</span>
+          </div>
+          <p>Connect your account or sync iCode providers to start chatting.</p>
+          <button class="btn primary compact" onclick="showToast2A('Opens Codex hub to sign in')">Sign in</button>
+        </div>`;
+    } else {
+      notice.classList.add("hidden");
+      notice.innerHTML = "";
+    }
+
+    const listEl = document.getElementById(`list-${frame}`);
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="empty-hint">No model matches &ldquo;${escapeHtml(modelQuery.trim())}&rdquo;.</div>`;
+      return;
+    }
+    listEl.innerHTML = filtered.map(m => {
+      const isSel = m.key === selectedModelKey;
+      const trail = isSel ? checkSvg : (m.needsAuth ? `<span class="signin-lbl">Sign in</span>` : "");
+      return `
+        <div class="model-row ${isSel ? "selected" : ""}" onclick="selectModel('${m.key}')">
+          <div class="model-badge ${isSel ? "selected" : ""}">${m.badge}</div>
+          <div class="model-main">
+            <div class="model-title">${m.title}</div>
+            <div class="model-sub">${m.sub}</div>
+          </div>
+          ${trail}
+        </div>`;
+    }).join("");
+  });
+}
+
+function setLegacyTab(tab) {
+  legacyTab = tab;
+  document.getElementById("leg-models-btn").classList.toggle("active", tab === "models");
+  document.getElementById("leg-agents-btn").classList.toggle("active", tab === "agents");
+  const list = document.getElementById("legacy-list");
+  const foot = document.getElementById("legacy-foot");
+  const check = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+  if (tab === "agents") {
+    foot.textContent = "Manage coding agents in Assistant settings.";
+    list.innerHTML = `
+      <div class="legacy-row selected">
+        <div class="legacy-circle" style="color:var(--accent);">LC</div>
+        <div class="model-main">
+          <div class="p-title" style="font-size:14.5px;">LarpCode</div>
+          <div class="p-sub" style="font-size:12px;">v1.2.0</div>
+        </div>
+        ${check}
+      </div>
+      <div class="legacy-row">
+        <div class="legacy-circle">OC</div>
+        <div class="model-main">
+          <div class="p-title" style="font-size:14.5px;">OpenCode</div>
+          <div class="p-sub" style="font-size:12px;">v2.6.7</div>
+        </div>
+      </div>
+      <div class="legacy-row">
+        <div class="legacy-circle">CX</div>
+        <div class="model-main">
+          <div class="p-title" style="font-size:14.5px;">Codex</div>
+          <div class="p-sub" style="font-size:12px;color:var(--amber);">Sign in required</div>
+        </div>
+      </div>
+      <div class="legacy-row-sub-label">LarpCode models</div>
+      <div class="legacy-sub-model selected">
+        <div>
+          <div class="p-title" style="font-size:13.5px;">claude-sonnet-4-5</div>
+          <div class="p-sub">Anthropic</div>
+        </div>
+        ${check}
+      </div>
+      <div class="legacy-sub-model">
+        <div>
+          <div class="p-title" style="font-size:13.5px;">claude-opus-4-1</div>
+          <div class="p-sub">Anthropic</div>
+        </div>
+      </div>`;
+  } else {
+    foot.textContent = "Every chat uses it. Add providers in Settings.";
+    list.innerHTML = `
+      <div class="legacy-row">
+        <div class="legacy-circle">DS</div>
+        <div class="model-main">
+          <div class="p-title" style="font-size:14.5px;">deepseek-reasoner</div>
+          <div class="p-sub" style="font-size:12px;">DeepSeek</div>
+        </div>
+      </div>
+      <div class="legacy-row">
+        <div class="legacy-circle">GM</div>
+        <div class="model-main">
+          <div class="p-title" style="font-size:14.5px;">gemini-2.5-pro</div>
+          <div class="p-sub" style="font-size:12px;">Google</div>
+        </div>
+      </div>`;
+  }
+}
+
+renderPolicy();
+renderAudit();
+renderModels();
+setLegacyTab("agents");
+</script>
+</body>
+</html>

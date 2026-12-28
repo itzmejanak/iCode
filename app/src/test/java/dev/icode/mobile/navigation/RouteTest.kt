@@ -43,6 +43,7 @@ class RouteTest {
         Route.SpeechProviders, // 2026-11-06: speech recognition with any provider (docs/voice-and-phone-control.md)
         Route.SpeechProvider, // 2026-11-06: one speech provider — its key, model, language, Test, and Speaking settings (docs/voice-and-phone-control.md)
         Route.PhoneControl, // 2026-11-03: phone control, off by default (docs/voice-and-phone-control.md)
+        Route.PhoneControlPolicy, // 2026-12-28: dedicated phone control policy and redacted activity screen
         Route.ShizukuSetup, // 2026-11-03: Shizuku's one-page state and setup (docs/voice-and-phone-control.md)
         Route.McpServers, // 2026-11-05: MCP servers for the assistant's chats (docs/assistant-and-mcp.md)
         Route.McpServer, // 2026-11-05: one MCP server — its fields, tools, log (docs/assistant-and-mcp.md)

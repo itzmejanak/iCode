@@ -86,6 +86,7 @@ internal class PanelActions(
     val openDiffInICode: (GitChange) -> Unit,
     val openTerminalSession: (String) -> Unit,
     val providers: () -> Unit,
+    val agents: () -> Unit,
     val settings: () -> Unit,
     val persistDraft: () -> Unit,
     val dismissPermission: () -> Unit,

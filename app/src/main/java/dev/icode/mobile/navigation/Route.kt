@@ -103,6 +103,7 @@ enum class Route(
     SpeechProvider(null, "Speech provider", RouteGroup.SETTINGS),
     // Owner's request (2026-11-03): the assistant on the whole phone (docs/voice-and-phone-control.md).
     PhoneControl(null, "Phone control", RouteGroup.SETTINGS),
+    PhoneControlPolicy(null, "Control policy", RouteGroup.SETTINGS),
     ShizukuSetup(null, "Shizuku", RouteGroup.SETTINGS),
     // Owner's request (2026-11-05): MCP servers' tools in the assistant's chats (docs/assistant-and-mcp.md).
     McpServers(null, "MCP servers", RouteGroup.SETTINGS),

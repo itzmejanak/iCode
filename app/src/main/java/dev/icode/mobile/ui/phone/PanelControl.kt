@@ -69,6 +69,7 @@ internal class PanelControl(
         openDiffInICode = host::openDiffInICode,
         openTerminalSession = host::openTerminalSession,
         providers = { host.openIn(BackgroundPlace.AssistantProviders) },
+        agents = { host.openIn(BackgroundPlace.CodingAgents) },
         settings = { host.openIn(BackgroundPlace.AssistantSettings) },
         persistDraft = host::persistState,
         dismissPermission = ::dismissPermission,

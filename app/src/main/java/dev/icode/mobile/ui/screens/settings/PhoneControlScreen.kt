@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BubbleChart
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.domain.AgentPolicyIntent
 import dev.icode.mobile.domain.PhoneIntent
+import dev.icode.mobile.domain.phone.PhonePolicyPresets
 import dev.icode.mobile.domain.phone.PhoneSetup
 import dev.icode.mobile.domain.phone.PhoneSetupStep
 import dev.icode.mobile.domain.phone.ShizukuState
@@ -102,6 +104,25 @@ fun PhoneControlScreen(actions: NavigationActions) {
                     }
                     // Said where it is turned on: what it reads, and where that goes.
                     Text("The screen it reads goes to the chat's model provider", style = IcodeType.Caption.copy(color = IcodeColors.TextMuted))
+                }
+            }
+            IcodeSection("Control Policy") {
+                SettingRow(
+                    "Control Policy",
+                    Modifier.fillMaxWidth(),
+                    subtitle = PhonePolicyPresets.summary(snapshot.agentPolicy),
+                    leadingIcon = Icons.Outlined.Tune,
+                    onClick = { actions.navigate(Route.PhoneControlPolicy) },
+                ) { Chevron() }
+                SettingRow(
+                    "Notification Access",
+                    Modifier.fillMaxWidth(),
+                    subtitle = "Active notifications only (optional)",
+                    leadingIcon = Icons.Outlined.AdminPanelSettings,
+                    onClick = { gateway.dispatch(PhoneIntent.OpenNotificationAccess) },
+                ) {
+                    AccessState(if (access.notificationAccess) "GRANTED" else "OFF", allowed = access.notificationAccess)
+                    Chevron()
                 }
             }
             IcodeSection("Shizuku") {

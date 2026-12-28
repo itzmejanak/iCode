@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AvTimer
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,7 +52,9 @@ import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AgentPolicyIntent
 import dev.icode.mobile.domain.HandOverBoundary
+import dev.icode.mobile.domain.phone.PhonePolicyPresets
 import dev.icode.mobile.navigation.NavigationActions
+import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 
@@ -179,6 +182,13 @@ fun AgentRulesScreen(actions: NavigationActions) {
                         }
                     }
                 }
+                SettingRow(
+                    title = "Phone Control Policy",
+                    modifier = Modifier.fillMaxWidth(),
+                    subtitle = PhonePolicyPresets.summary(policy),
+                    leadingIcon = Icons.Outlined.Tune,
+                    onClick = { actions.navigate(Route.PhoneControlPolicy) },
+                ) { Chevron() }
             }
 
             IcodeSection("Autonomy") {

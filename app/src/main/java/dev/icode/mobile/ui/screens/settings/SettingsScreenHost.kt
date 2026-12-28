@@ -31,6 +31,7 @@ fun SettingsScreenHost(screen: Route, actions: NavigationActions) {
         Route.SpeechProviders -> SpeechProvidersScreen(actions)
         Route.SpeechProvider -> SpeechProviderScreen(actions)
         Route.PhoneControl -> PhoneControlScreen(actions)
+        Route.PhoneControlPolicy -> PhoneControlPolicyScreen(actions)
         Route.ShizukuSetup -> ShizukuScreen(actions)
         Route.McpServers -> McpServersScreen(actions)
         Route.McpServer -> McpServerScreen(actions)
