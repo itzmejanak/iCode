@@ -27,3 +27,13 @@
 # `regExps`, letting GC finalize live `NativeOnigRegExp` objects (`onig_free` + `delete`) while
 # cached grammars still search with their freed pointers -> release-only SIGSEGV/SIGABRT.
 -keep class org.eclipse.tm4e.core.internal.oniguruma.impl.onig.** { *; }
+
+# AGP 9 / R8 full mode requires an explicit member block to retain reflective constructors.
+# androidx.room:room-runtime:2.6.1 (pulled in by WorkManager) only keeps the RoomDatabase class
+# without `{ <init>(); }`, stripping WorkDatabase_Impl.<init>() and crashing InitializationProvider
+# on release launch. Keep RoomDatabase, WorkManager workers/mergers, and Ktor ServiceLoader engine
+# containers as reflectively instantiated entry points.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class * extends androidx.work.ListenableWorker { <init>(...); }
+-keep class * extends androidx.work.InputMerger { <init>(); }
+-keep class io.ktor.client.engine.** implements io.ktor.client.HttpClientEngineContainer { *; }
