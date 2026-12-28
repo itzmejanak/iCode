@@ -194,18 +194,32 @@ internal class OpenCodeTurnState(
     private val onEgressUpdated: ((LarpCodeEgressState) -> Unit)? = null,
 ) {
     private val acc = AgentTurnAccumulator(cwd, listener, toolLookup)
-    var failedMessage: String? = null
-        private set
-    var failedErrorType: String? = null
-        private set
-    var sawEgressRotating: Boolean = false
-        private set
-    var sawActivity: Boolean = false
-        private set
-    var sawUsage: Boolean = false
-        private set
+    @Volatile var failedMessage: String? = null; private set
+    @Volatile var failedErrorType: String? = null; private set
+    @Volatile var sawEgressRotating: Boolean = false; private set
+    @Volatile var awaitingAutoResume: Boolean = false; private set
+    @Volatile var serverAutoResuming: Boolean = false; private set
+    @Volatile var lastEgress: LarpCodeEgressState? = null; private set
+    var sawActivity: Boolean = false; private set
+    var sawUsage: Boolean = false; private set
 
-    fun clearFailureForRetry() { failedMessage = null; failedErrorType = null; sawEgressRotating = false }
+    fun beginAutoResumeWait(egress: LarpCodeEgressState, step: String) {
+        awaitingAutoResume = true; serverAutoResuming = true; lastEgress = egress
+        if (egress.isTransitioning) sawEgressRotating = true
+        listener.onStep(step)
+    }
+    fun notePolledEgress(egress: LarpCodeEgressState) {
+        lastEgress = egress
+        if (egress.isTransitioning) sawEgressRotating = true
+        onEgressUpdated?.invoke(egress)
+        LarpCodeAutoRetry.stepLabelForEgress(egress, sawEgressRotating, serverAutoResuming)?.let(listener::onStep)
+    }
+    fun replaceFailure(message: String) { failedMessage = message }
+    fun failAutoResumeWait(message: String) { awaitingAutoResume = false; serverAutoResuming = false; failedMessage = message }
+    fun clearFailureForRetry() {
+        failedMessage = null; failedErrorType = null; sawEgressRotating = false
+        awaitingAutoResume = false; serverAutoResuming = false; acc.startStep()
+    }
     fun finalText(): String = acc.currentText()
     fun finalReasoning(): String = acc.currentReasoning()
     fun openToolIds(): Set<String> = acc.openToolIds()
@@ -214,54 +228,41 @@ internal class OpenCodeTurnState(
     /** Applies one SSE event; returns `true` when the turn has ended. */
     fun apply(type: String, payload: JsonObject): Boolean {
         when (type) {
+            "session.execution.started" -> if (awaitingAutoResume) { clearFailureForRetry(); listener.onStep("${kind.displayName} resumed…") }
             "session.step.ended", "session.step.failed" -> OpenCodeWire.extractOpenCodeTokens(payload.obj("tokens") ?: payload.obj("usage"))?.let { sawUsage = true; listener.onUsage(ContextUsageSnapshot(contextTokens = it)) }
             "session.usage.updated" -> OpenCodeWire.extractOpenCodeTokens(payload.obj("tokens") ?: payload.obj("usage"))?.let { listener.onUsage(ContextUsageSnapshot(sessionTotalTokens = it)) }
             "session.usage.recorded" -> Unit
             "session.compaction.completed", "session.compaction.ended" -> { sawUsage = true; listener.onCompacted() }
-            "session.text.delta" -> payload.str("delta").orEmpty().let { if (it.isNotEmpty()) sawActivity = true; acc.appendText(it, (payload.long("ordinal") ?: 0L).toString()) }
-            "session.text.ended" -> payload.str("text")?.let { if (it.isNotBlank()) sawActivity = true; acc.setText(it, (payload.long("ordinal") ?: 0L).toString()) }
-            "session.reasoning.delta" -> acc.appendReasoning(payload.str("delta").orEmpty(), (payload.long("ordinal") ?: 0L).toString())
+            "session.text.delta" -> payload.str("delta").orEmpty().let { if (awaitingAutoResume) clearFailureForRetry(); if (it.isNotEmpty()) sawActivity = true; acc.appendText(it, (payload.long("ordinal") ?: 0L).toString()) }
+            "session.text.ended" -> payload.str("text")?.let { if (awaitingAutoResume) clearFailureForRetry(); if (it.isNotBlank()) sawActivity = true; acc.setText(it, (payload.long("ordinal") ?: 0L).toString()) }
+            "session.reasoning.delta" -> { if (awaitingAutoResume) clearFailureForRetry(); acc.appendReasoning(payload.str("delta").orEmpty(), (payload.long("ordinal") ?: 0L).toString()) }
             "session.reasoning.ended" -> payload.str("text")?.let { acc.setReasoning(it, (payload.long("ordinal") ?: 0L).toString()) }
             "session.tool.input.started" -> {
                 val id = payload.str("id") ?: return false
                 val name = payload.str("name") ?: acc.toolName(id) ?: "tool"
-                acc.rememberToolMeta(id, name)
-                listener.onStep("Running ${AgentEventParser.humanToolStep(name, toolLookup = toolLookup)}…")
+                acc.rememberToolMeta(id, name); listener.onStep("Running ${AgentEventParser.humanToolStep(name, toolLookup = toolLookup)}…")
             }
             "session.tool.input.ended" -> {
-                val id = payload.str("id") ?: return false
-                val name = acc.toolName(id) ?: "tool"
-                payload.str("text")?.let { raw ->
-                    runCatching { AgentdJson.parseObject(raw) }.getOrNull()?.let { acc.rememberToolMeta(id, name, it) }
-                }
+                val id = payload.str("id") ?: return false; val name = acc.toolName(id) ?: "tool"
+                payload.str("text")?.let { raw -> runCatching { AgentdJson.parseObject(raw) }.getOrNull()?.let { acc.rememberToolMeta(id, name, it) } }
             }
             "session.tool.called" -> {
-                val id = payload.str("id") ?: return false
-                val name = payload.str("name") ?: acc.toolName(id) ?: "tool"
-                sawActivity = true
-                acc.recordToolCall(id, name, payload.obj("input") ?: acc.toolInput(id))
+                val id = payload.str("id") ?: return false; val name = payload.str("name") ?: acc.toolName(id) ?: "tool"
+                if (awaitingAutoResume) clearFailureForRetry(); sawActivity = true; acc.recordToolCall(id, name, payload.obj("input") ?: acc.toolInput(id))
             }
             "session.tool.progress" -> {
-                val md = payload.obj("metadata")
-                val out = md?.str("output") ?: md?.str("stdout")
+                val md = payload.obj("metadata"); val out = md?.str("output") ?: md?.str("stdout")
                 if (!out.isNullOrBlank()) listener.onStep(out.lineSequence().lastOrNull { it.isNotBlank() }?.take(80).orEmpty())
             }
             "session.tool.success", "session.tool.failed" -> {
-                val id = payload.str("id") ?: return false
-                val name = payload.str("name") ?: acc.toolName(id) ?: "tool"
+                val id = payload.str("id") ?: return false; val name = payload.str("name") ?: acc.toolName(id) ?: "tool"
                 acc.recordToolCall(id, name, acc.toolInput(id), reportStep = false)
                 val failed = type == "session.tool.failed"
-                val out = if (failed) {
-                    payload.obj("error")?.str("message") ?: payload.str("error")
-                        ?: OpenCodeWire.contentText(payload.arr("content")).ifBlank { payload.str("output").orEmpty() }
-                } else {
-                    OpenCodeWire.contentText(payload.arr("content")).ifBlank { payload.str("output").orEmpty() }
-                }
+                val out = if (failed) payload.obj("error")?.str("message") ?: payload.str("error") ?: OpenCodeWire.contentText(payload.arr("content")).ifBlank { payload.str("output").orEmpty() }
+                else OpenCodeWire.contentText(payload.arr("content")).ifBlank { payload.str("output").orEmpty() }
                 acc.recordToolResult(id, name, out, failed, payload.arr("structuredPatch"))
             }
-            "permission.asked", "permission.updated" -> payload.str("id")?.let { reqId ->
-                listener.onPermissionRequest(AgentPermissionBridge.fromOpenCode(reqId, kind, sessionId, payload, toolLookup))
-            }
+            "permission.asked", "permission.updated" -> payload.str("id")?.let { listener.onPermissionRequest(AgentPermissionBridge.fromOpenCode(it, kind, sessionId, payload, toolLookup)) }
             "form.created" -> {
                 val f = payload.obj("form") ?: return false
                 AgentQuestionBridge.fromOpenCode(sessionId, f, kind)?.let { listener.onQuestionNeeded(it); return false }
@@ -270,17 +271,13 @@ internal class OpenCodeTurnState(
                 listener.onApprovalNeeded(AgentPendingAction(fid, kind, sessionId, "question", f.str("title")?.ifBlank { null } ?: "Question needed", detail))
             }
             "session.retry.scheduled" -> {
+                if (awaitingAutoResume) clearFailureForRetry()
                 val attempt = payload.int("attempt") ?: 1
                 val waitSec = payload.long("at")?.let { ((it - System.currentTimeMillis()).coerceAtLeast(0L) + 500L) / 1000L } ?: 0L
-                val isFreeRot = kind == CodingAgentKind.LarpCode && (sawEgressRotating || payload.obj("error")?.str("type") == "provider.free-limit")
+                val isFreeRot = kind == CodingAgentKind.LarpCode && (sawEgressRotating || LarpCodeAutoRetry.isFreeLimitError(payload.obj("error")?.str("type"), payload.obj("error")?.str("message")))
                 listener.onStep(if (isFreeRot) "Rotating IP · retrying (attempt $attempt)…" else if (waitSec > 0L) "Retrying in ${waitSec}s (attempt $attempt)…" else "Retrying (attempt $attempt)…")
             }
-            "larpcode.egress.updated" -> if (kind == CodingAgentKind.LarpCode) {
-                val egress = LarpCodeNetworkClient.parseEgress(payload.obj("state") ?: payload, LarpCodeEgressMode.Warp)
-                if (egress.phase == "rotating" || egress.phase == "starting") sawEgressRotating = true
-                onEgressUpdated?.invoke(egress)
-                LarpCodeAutoRetry.stepLabelForEgress(egress, sawEgressRotating)?.let(listener::onStep)
-            }
+            "larpcode.egress.updated" -> if (kind == CodingAgentKind.LarpCode) notePolledEgress(LarpCodeNetworkClient.parseEgress(payload.obj("state") ?: payload, LarpCodeEgressMode.Warp))
             "permission.replied" -> (payload.str("requestID") ?: payload.str("id"))?.let(listener::onApprovalResolved)
             "form.replied", "form.cancelled" -> (payload.str("formID") ?: payload.str("id") ?: payload.obj("form")?.str("id"))?.let(listener::onApprovalResolved)
             "session.execution.failed" -> {
@@ -288,7 +285,8 @@ internal class OpenCodeTurnState(
                 failedMessage = payload.obj("error")?.str("message") ?: "${kind.displayName} turn failed"
                 return true
             }
-            "session.execution.succeeded", "session.execution.interrupted", "session.idle" -> return true
+            "session.idle" -> return !awaitingAutoResume
+            "session.execution.succeeded", "session.execution.interrupted" -> return true
         }
         return false
     }

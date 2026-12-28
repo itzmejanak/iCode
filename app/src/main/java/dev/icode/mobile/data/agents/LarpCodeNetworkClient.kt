@@ -128,6 +128,7 @@ internal class LarpCodeNetworkClient(private val client: AgentdClient) {
                 LarpCodeNetworkSettings(
                     egress = LarpCodeEgressMode.fromWire(s.str("egress")),
                     warpProtocol = LarpCodeWarpProtocol.fromWire(s.str("warpProtocol")),
+                    autoReset = s.bool("autoReset") ?: false,
                     autoRotate = s.bool("autoRotate") ?: true,
                     autoRotateMaxPerHour = s.int("autoRotateMaxPerHour") ?: 30,
                     resumeAfterRotation = s.bool("resumeAfterRotation") ?: true,

@@ -389,6 +389,47 @@ class LarpCodeNetworkTest {
 
         val direct = masqueFailed.copy(settings = masqueFailed.settings.copy(egress = LarpCodeEgressMode.Direct))
         assertFalse(direct.hasMissingRequiredHelpers())
+        assertFalse(masqueFailed.settings.autoReset)
+
+        val withAutoReset = LarpCodeNetworkClient.parseSettingsPayload(
+            AgentdJson.parseObject("""{"ok":true,"settings":{"egress":"warp","autoReset":true,"autoRotate":true}}"""),
+        )
+        assertTrue(withAutoReset.settings.autoReset)
+    }
+
+    @Test fun `onLiveEgressUpdate mirrors failed errors and clears stale state on transitions and ready`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var state = CodingAgentsState(
+            larpCodeNetwork = LarpCodeNetworkState(
+                loaded = true,
+                statusMessage = "Route healthy",
+                settings = LarpCodeNetworkSettings(egress = LarpCodeEgressMode.Warp),
+            ),
+        )
+        try {
+            val coord = LarpCodeNetworkCoordinator(
+                client = LarpCodeNetworkClient(AgentdClient()),
+                scope = scope,
+                ensureReady = { AgentdEndpoint(1, "tok") },
+                currentState = { state },
+                update = { fn -> state = fn(state) },
+            )
+            coord.onLiveEgressUpdate(LarpCodeEgressState(LarpCodeEgressMode.Warp, phase = "failed", error = "trace probe timed out"))
+            assertEquals("trace probe timed out", state.larpCodeNetwork.error)
+            assertEquals(null, state.larpCodeNetwork.statusMessage)
+
+            coord.onLiveEgressUpdate(LarpCodeEgressState(LarpCodeEgressMode.Warp, phase = "rotating", step = "Rotating…"))
+            assertEquals(null, state.larpCodeNetwork.error)
+            assertEquals(null, state.larpCodeNetwork.statusMessage)
+
+            coord.onLiveEgressUpdate(LarpCodeEgressState(LarpCodeEgressMode.Warp, phase = "failed", error = "boom"))
+            assertEquals("boom", state.larpCodeNetwork.error)
+            coord.onLiveEgressUpdate(LarpCodeEgressState(LarpCodeEgressMode.Warp, phase = "ready", exitIp = "2a09::9"))
+            assertEquals(null, state.larpCodeNetwork.error)
+            assertEquals("2a09::9", state.larpCodeNetwork.egressState.exitIp)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun `OpenCodeDriver parameterized for LarpCode routes catalog and MCP to api_larpcode`() = runBlocking {

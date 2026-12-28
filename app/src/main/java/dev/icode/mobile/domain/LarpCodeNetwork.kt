@@ -96,6 +96,7 @@ data class LarpCodeEgressState(
 data class LarpCodeNetworkSettings(
     val egress: LarpCodeEgressMode = LarpCodeEgressMode.Direct,
     val warpProtocol: LarpCodeWarpProtocol = LarpCodeWarpProtocol.Masque,
+    val autoReset: Boolean = false,
     val autoRotate: Boolean = true,
     val autoRotateMaxPerHour: Int = 30,
     val resumeAfterRotation: Boolean = true,

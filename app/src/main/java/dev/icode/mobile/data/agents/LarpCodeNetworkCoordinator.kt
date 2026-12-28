@@ -263,7 +263,17 @@ internal class LarpCodeNetworkCoordinator(
 
     fun onLiveEgressUpdate(egress: LarpCodeEgressState) {
         if (actionJob?.isActive == true) return
-        updateNet { cur -> cur.copy(egressState = egress, error = if (egress.isReady) null else cur.error) }
+        updateNet { cur ->
+            cur.copy(
+                egressState = egress,
+                error = when {
+                    egress.phase == "failed" -> egress.error ?: cur.error
+                    egress.isReady || egress.isTransitioning || egress.phase == "off" -> null
+                    else -> cur.error
+                },
+                statusMessage = if (egress.isTransitioning || egress.phase == "failed") null else cur.statusMessage,
+            )
+        }
     }
 
     private fun nextEpoch(): Long {

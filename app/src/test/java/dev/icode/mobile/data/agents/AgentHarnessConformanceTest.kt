@@ -607,39 +607,202 @@ class AgentHarnessConformanceTest {
         assertNull(state.failedMessage)
     }
 
-    @Test fun `LarpCode OpenCodeDriver waits for WARP rotation and auto-retries on free-limit refusal`() = runBlocking {
+    @Test fun `LarpCode autoReset waits on single SSE without forced rotate or duplicate prompt`() = runBlocking {
         withTimeout(15_000) {
             var prompts = 0
-            var egressPolls = 0
-            var sseAttempt = 0
+            var rotateCalls = 0
             val promptSignals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
             val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
                 routing {
                     get("/api/larpcode/larpcode/settings") {
-                        call.respondText("""{"ok":true,"settings":{"egress":"warp","autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"warp","phase":"rotating","step":"Rotating WARP"}}""", ContentType.Application.Json)
+                        call.respondText("""{"ok":true,"settings":{"egress":"warp","autoReset":true,"autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"warp","phase":"ready","exitIp":"2a09::1"}}""", ContentType.Application.Json)
                     }
                     get("/api/larpcode/larpcode/egress") {
-                        egressPolls++
-                        val body = if (egressPolls <= 2) {
-                            """{"ok":true,"state":{"mode":"warp","phase":"rotating","step":"Rotating WARP"}}"""
-                        } else {
-                            """{"ok":true,"state":{"mode":"warp","phase":"ready","exitIp":"2a09::2"}}"""
+                        call.respondText("""{"ok":true,"state":{"mode":"warp","phase":"ready","exitIp":"2a09::1"}}""", ContentType.Application.Json)
+                    }
+                    post("/api/larpcode/larpcode/egress/rotate") {
+                        rotateCalls++
+                        call.respondText("""{"ok":false,"error":"must not force rotate"}""", ContentType.Application.Json)
+                    }
+                    get("/api/larpcode/x/event") {
+                        call.respondTextWriter(ContentType.Text.EventStream) {
+                            write(": connected\n\n"); flush()
+                            promptSignals.receive()
+                            write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_ar\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"opencode.ai's shared free pool is refusing requests.\"}}}\n\n"); flush()
+                            delay(20L)
+                            write("event: message\ndata: {\"type\":\"session.idle\",\"data\":{\"sessionID\":\"ses_ar\"}}\n\n"); flush()
+                            write("event: message\ndata: {\"type\":\"larpcode.egress.updated\",\"data\":{\"state\":{\"mode\":\"warp\",\"phase\":\"rotating\",\"step\":\"Rotating WARP\"}}}\n\n"); flush()
+                            delay(20L)
+                            write("event: message\ndata: {\"type\":\"larpcode.egress.updated\",\"data\":{\"state\":{\"mode\":\"warp\",\"phase\":\"ready\",\"exitIp\":\"2a09::2\"}}}\n\n"); flush()
+                            write("event: message\ndata: {\"type\":\"session.execution.started\",\"data\":{\"sessionID\":\"ses_ar\"}}\n\n"); flush()
+                            write("event: message\ndata: {\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_ar\",\"ordinal\":0,\"delta\":\"Done after server auto-reset\"}}\n\n"); flush()
+                            write("event: message\ndata: {\"type\":\"session.execution.succeeded\",\"data\":{\"sessionID\":\"ses_ar\"}}\n\n"); flush()
+                        }
+                    }
+                    post("/api/larpcode/x/session/{id}/prompt") { prompts++; promptSignals.trySend(Unit); call.respondText("""{"success":true}""", ContentType.Application.Json) }
+                    get("/api/larpcode/x/session/{id}/message") { call.respondText("""{"data":[]}""", ContentType.Application.Json) }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                AgentdClient().use { client ->
+                    val listener = RecordingListener()
+                    OpenCodeDriver(
+                        client, CodingAgentKind.LarpCode,
+                        autoRetryPollMs = 15L, autoRetrySettleMs = 0L, autoResumeSettleMs = 500L, autoRetryFailedGraceMs = 80L, autoRetryRotationTimeoutMs = 1_000L,
+                    ).runTurn(ep, TurnRequest("ses_ar", "/root", "hi"), listener)
+                    assertNull(listener.error)
+                    assertEquals("Done after server auto-reset", listener.finalText)
+                    assertEquals(1, prompts)
+                    assertEquals(0, rotateCalls)
+                    assertTrue(listener.steps.any { "resumed" in it.lowercase() || "resuming" in it.lowercase() })
+                }
+            } finally {
+                server.stop(100, 500)
+            }
+        }
+    }
+
+    @Test fun `LarpCode autoReset surfaces failed WARP rotation and bounds repeated free-limit waves`() = runBlocking {
+        withTimeout(15_000) {
+            var prompts = 0
+            var rotateCalls = 0
+            var mode = "warp"
+            var egressPhase = "ready"
+            var failWaves = 1
+            val promptSignals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                routing {
+                    get("/api/larpcode/larpcode/settings") {
+                        call.respondText("""{"ok":true,"settings":{"egress":"$mode","autoReset":true,"autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"$mode","phase":"$egressPhase","error":"${if (egressPhase == "failed") "trace probe timed out" else ""}"}}""", ContentType.Application.Json)
+                    }
+                    get("/api/larpcode/larpcode/egress") {
+                        call.respondText("""{"ok":true,"state":{"mode":"$mode","phase":"$egressPhase","error":"${if (egressPhase == "failed") "trace probe timed out" else ""}"}}""", ContentType.Application.Json)
+                    }
+                    post("/api/larpcode/larpcode/egress/rotate") { rotateCalls++; call.respondText("""{"ok":false}""", ContentType.Application.Json) }
+                    get("/api/larpcode/x/event") {
+                        call.respondTextWriter(ContentType.Text.EventStream) {
+                            write(": connected\n\n"); flush()
+                            promptSignals.receive()
+                            if (egressPhase == "failed") {
+                                write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_f\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached\"}}}\n\n"); flush()
+                                delay(400L)
+                            } else {
+                                repeat(failWaves) { i ->
+                                    if (i > 0) {
+                                        write("event: message\ndata: {\"type\":\"session.execution.started\",\"data\":{\"sessionID\":\"ses_f\"}}\n\n"); flush()
+                                    }
+                                    write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_f\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached\"}}}\n\n"); flush()
+                                    delay(15L)
+                                }
+                            }
+                        }
+                    }
+                    post("/api/larpcode/x/session/{id}/prompt") { prompts++; promptSignals.trySend(Unit); call.respondText("""{"success":true}""", ContentType.Application.Json) }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                AgentdClient().use { client ->
+                    val driver = OpenCodeDriver(
+                        client, CodingAgentKind.LarpCode,
+                        autoRetryPollMs = 15L, autoRetrySettleMs = 0L, autoResumeSettleMs = 120L, autoRetryFailedGraceMs = 40L, autoRetryRotationTimeoutMs = 300L,
+                    )
+                    // 1. Failed WARP egress surfaces both free-limit and WARP failure detail via FailNow/watchdog.
+                    egressPhase = "ready"; mode = "warp"; failWaves = 1
+                    val failListener = RecordingListener()
+                    // Flip to failed right after initial failure arrives via live egress state path.
+                    val failingServerEgress = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                        routing {
+                            get("/api/larpcode/larpcode/settings") { call.respondText("""{"ok":true,"settings":{"egress":"warp","autoReset":true,"autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"warp","phase":"rotating"}}""", ContentType.Application.Json) }
+                            get("/api/larpcode/larpcode/egress") { call.respondText("""{"ok":true,"state":{"mode":"warp","phase":"failed","error":"trace probe timed out"}}""", ContentType.Application.Json) }
+                            get("/api/larpcode/x/event") {
+                                call.respondTextWriter(ContentType.Text.EventStream) {
+                                    write(": connected\n\n"); flush()
+                                    delay(30L)
+                                    write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_wf\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached\"}}}\n\n"); flush()
+                                    delay(500L)
+                                }
+                            }
+                            post("/api/larpcode/x/session/{id}/prompt") { prompts++; call.respondText("""{"success":true}""", ContentType.Application.Json) }
+                        }
+                    }.start(wait = false)
+                    try {
+                        val wfEp = AgentdEndpoint(failingServerEgress.engine.resolvedConnectors().first().port, "tok")
+                        driver.runTurn(wfEp, TurnRequest("ses_wf", "/root", "hi"), failListener)
+                        assertTrue(failListener.error?.contains("Free usage limit") == true)
+                        assertTrue(failListener.error?.contains("MASQUE timed out") == true)
+                    } finally {
+                        failingServerEgress.stop(100, 500)
+                    }
+
+                    // 2. Repeated free-limit waves cap at MAX_RECOVERY_WAVES on WARP.
+                    prompts = 0; egressPhase = "ready"; mode = "warp"; failWaves = LarpCodeAutoRetry.MAX_RECOVERY_WAVES + 1
+                    val warpBound = RecordingListener()
+                    driver.runTurn(ep, TurnRequest("ses_f", "/root", "hi"), warpBound)
+                    assertEquals(1, prompts)
+                    assertTrue(warpBound.error?.contains("Free usage limit") == true)
+
+                    // 3. Repeated free-limit waves cap at MAX_DIRECT_AUTO_RESET_WAVES (1) on Direct.
+                    prompts = 0; egressPhase = "off"; mode = "direct"; failWaves = LarpCodeAutoRetry.MAX_DIRECT_AUTO_RESET_WAVES + 1
+                    val directBound = RecordingListener()
+                    driver.runTurn(ep, TurnRequest("ses_f", "/root", "hi"), directBound)
+                    assertEquals(1, prompts)
+                    assertTrue(directBound.error?.contains("Free usage limit") == true)
+                    assertEquals(0, rotateCalls)
+                }
+            } finally {
+                server.stop(100, 500)
+            }
+        }
+    }
+
+    @Test fun `LarpCode legacy autoReset=false waits only for in-flight rotation and fails non-limit or idle errors immediately`() = runBlocking {
+        withTimeout(15_000) {
+            var prompts = 0
+            var rotateCalls = 0
+            var egressPolls = 0
+            var scenario = "legacy_rotating"
+            val promptSignals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                routing {
+                    get("/api/larpcode/larpcode/settings") {
+                        val body = when (scenario) {
+                            "legacy_rotating" -> """{"ok":true,"settings":{"egress":"warp","autoReset":false,"autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"warp","phase":"rotating","step":"Rotating WARP"}}"""
+                            "legacy_idle_same_ip" -> """{"ok":true,"settings":{"egress":"warp","autoReset":false,"autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"warp","phase":"ready","exitIp":"2a09::1"}}"""
+                            "legacy_direct" -> """{"ok":true,"settings":{"egress":"direct","autoReset":false,"autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"direct","phase":"off"}}"""
+                            "legacy_no_resume" -> """{"ok":true,"settings":{"egress":"warp","autoReset":false,"autoRotate":true,"resumeAfterRotation":false},"egressState":{"mode":"warp","phase":"rotating"}}"""
+                            else -> """{"ok":true,"settings":{"egress":"warp","autoReset":true,"autoRotate":true,"resumeAfterRotation":true},"egressState":{"mode":"warp","phase":"ready","exitIp":"2a09::1"}}"""
                         }
                         call.respondText(body, ContentType.Application.Json)
                     }
+                    get("/api/larpcode/larpcode/egress") {
+                        egressPolls++
+                        val body = if (scenario == "legacy_rotating" && egressPolls >= 2) {
+                            """{"ok":true,"state":{"mode":"warp","phase":"ready","exitIp":"2a09::2"}}"""
+                        } else if (scenario == "legacy_rotating") {
+                            """{"ok":true,"state":{"mode":"warp","phase":"rotating","step":"Rotating WARP"}}"""
+                        } else {
+                            """{"ok":true,"state":{"mode":"warp","phase":"ready","exitIp":"2a09::1"}}"""
+                        }
+                        call.respondText(body, ContentType.Application.Json)
+                    }
+                    post("/api/larpcode/larpcode/egress/rotate") { rotateCalls++; call.respondText("""{"ok":false}""", ContentType.Application.Json) }
                     get("/api/larpcode/x/event") {
-                        sseAttempt++
-                        val n = sseAttempt
+                        val cur = scenario
                         call.respondTextWriter(ContentType.Text.EventStream) {
-                            write(": connected\n\n")
-                            flush()
+                            write(": connected\n\n"); flush()
                             promptSignals.receive()
-                            if (n == 1) {
-                                write("event: message\ndata: {\"type\":\"larpcode.egress.updated\",\"data\":{\"state\":{\"mode\":\"warp\",\"phase\":\"rotating\",\"step\":\"Rotating WARP\"}}}\n\n")
-                                write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_rot\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"opencode.ai's shared free pool is refusing requests.\"}}}\n\n")
-                            } else {
-                                write("event: message\ndata: {\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_rot\",\"ordinal\":0,\"delta\":\"Done after rotate\"}}\n\n")
-                                write("event: message\ndata: {\"type\":\"session.idle\",\"data\":{\"sessionID\":\"ses_rot\"}}\n\n")
+                            val n = prompts
+                            when {
+                                cur == "legacy_rotating" && n >= 2 -> {
+                                    write("event: message\ndata: {\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_lg\",\"ordinal\":0,\"delta\":\"Done after legacy wait\"}}\n\n")
+                                    write("event: message\ndata: {\"type\":\"session.idle\",\"data\":{\"sessionID\":\"ses_lg\"}}\n\n")
+                                }
+                                cur == "budget_limit" ->
+                                    write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_lg\",\"error\":{\"type\":\"provider.budget-limit\",\"message\":\"Account budget exceeded\"}}}\n\n")
+                                else ->
+                                    write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_lg\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached\"}}}\n\n")
                             }
                             flush()
                         }
@@ -651,75 +814,24 @@ class AgentHarnessConformanceTest {
             try {
                 val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
                 AgentdClient().use { client ->
-                    val listener = RecordingListener()
-                    OpenCodeDriver(client, CodingAgentKind.LarpCode, autoRetryPollMs = 10L, autoRetrySettleMs = 0L)
-                        .runTurn(ep, TurnRequest("ses_rot", "/root", "hi"), listener)
-                    assertNull(listener.error)
-                    assertEquals("Done after rotate", listener.finalText)
+                    val driver = OpenCodeDriver(client, CodingAgentKind.LarpCode, autoRetryPollMs = 15L, autoRetrySettleMs = 0L)
+                    // Legacy in-flight rotation waits passively and sends one resume prompt without calling /rotate.
+                    val legacyOk = RecordingListener()
+                    driver.runTurn(ep, TurnRequest("ses_lg", "/root", "hi"), legacyOk)
+                    assertNull(legacyOk.error)
+                    assertEquals("Done after legacy wait", legacyOk.finalText)
                     assertEquals(2, prompts)
-                }
-            } finally {
-                server.stop(100, 500)
-            }
-        }
-    }
+                    assertEquals(0, rotateCalls)
 
-    @Test fun `LarpCode OpenCodeDriver skips auto-retry on direct or disabled resume, and bounds repeated free-limits`() = runBlocking {
-        withTimeout(15_000) {
-            var directPrompts = 0
-            var boundPrompts = 0
-            var ipNum = 1
-            var mode = "direct"
-            var resume = true
-            val promptSignals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
-                routing {
-                    get("/api/larpcode/larpcode/settings") {
-                        call.respondText("""{"ok":true,"settings":{"egress":"$mode","autoRotate":true,"resumeAfterRotation":$resume},"egressState":{"mode":"$mode","phase":"${if (mode == "direct") "off" else "ready"}","exitIp":"2a09::${ipNum}"}}""", ContentType.Application.Json)
+                    // Legacy same-IP ready (no rotation in flight), direct, disabled resume, and non-free-limit all fail immediately.
+                    listOf("legacy_idle_same_ip" to "Free usage limit", "legacy_direct" to "Free usage limit", "legacy_no_resume" to "Free usage limit", "budget_limit" to "budget").forEach { (sc, expected) ->
+                        scenario = sc; prompts = 0
+                        val l = RecordingListener()
+                        driver.runTurn(ep, TurnRequest("ses_lg", "/root", "hi"), l)
+                        assertEquals("scenario=$sc", 1, prompts)
+                        assertTrue("scenario=$sc err=${l.error}", l.error?.contains(expected, ignoreCase = true) == true)
+                        assertEquals(0, rotateCalls)
                     }
-                    get("/api/larpcode/larpcode/egress") {
-                        call.respondText("""{"ok":true,"state":{"mode":"$mode","phase":"ready","exitIp":"2a09::${ipNum}"}}""", ContentType.Application.Json)
-                    }
-                    post("/api/larpcode/larpcode/egress/rotate") {
-                        ipNum++
-                        call.respondText("""{"ok":true,"outcome":{"status":"rotated"},"state":{"mode":"warp","phase":"ready","exitIp":"2a09::${ipNum}"}}""", ContentType.Application.Json)
-                    }
-                    get("/api/larpcode/x/event") {
-                        call.respondTextWriter(ContentType.Text.EventStream) {
-                            write(": connected\n\n")
-                            flush()
-                            promptSignals.receive()
-                            write("event: message\ndata: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_lim\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached\"}}}\n\n")
-                            flush()
-                        }
-                    }
-                    post("/api/larpcode/x/session/{id}/prompt") {
-                        if (mode == "direct" || !resume) directPrompts++ else boundPrompts++
-                        promptSignals.trySend(Unit)
-                        call.respondText("""{"success":true}""", ContentType.Application.Json)
-                    }
-                }
-            }.start(wait = false)
-            try {
-                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
-                AgentdClient().use { client ->
-                    val driver = OpenCodeDriver(client, CodingAgentKind.LarpCode, autoRetryPollMs = 10L, autoRetrySettleMs = 0L)
-                    val directListener = RecordingListener()
-                    driver.runTurn(ep, TurnRequest("ses_lim", "/root", "hi"), directListener)
-                    assertEquals(1, directPrompts)
-                    assertTrue(directListener.error?.contains("Free usage limit") == true)
-
-                    mode = "warp"; resume = false
-                    val noResumeListener = RecordingListener()
-                    driver.runTurn(ep, TurnRequest("ses_lim", "/root", "hi"), noResumeListener)
-                    assertEquals(2, directPrompts)
-                    assertTrue(noResumeListener.error?.contains("Free usage limit") == true)
-
-                    mode = "warp"; resume = true
-                    val boundListener = RecordingListener()
-                    driver.runTurn(ep, TurnRequest("ses_lim", "/root", "hi"), boundListener)
-                    assertEquals(1 + LarpCodeAutoRetry.MAX_AUTO_RETRIES, boundPrompts)
-                    assertTrue(boundListener.error?.contains("Free usage limit") == true)
                 }
             } finally {
                 server.stop(100, 500)

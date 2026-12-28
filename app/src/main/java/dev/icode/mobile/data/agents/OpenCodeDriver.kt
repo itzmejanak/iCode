@@ -12,6 +12,7 @@ import dev.icode.mobile.domain.LarpCodeEgressState
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -29,6 +30,9 @@ internal class OpenCodeDriver(
     private val onEgressUpdated: ((LarpCodeEgressState) -> Unit)? = null,
     private val autoRetryPollMs: Long = LarpCodeAutoRetry.POLL_INTERVAL_MS,
     private val autoRetrySettleMs: Long = LarpCodeAutoRetry.SETTLE_DELAY_MS,
+    private val autoResumeSettleMs: Long = LarpCodeAutoRetry.AUTO_RESUME_SETTLE_TIMEOUT_MS,
+    private val autoRetryFailedGraceMs: Long = LarpCodeAutoRetry.FAILED_EGRESS_GRACE_MS,
+    private val autoRetryRotationTimeoutMs: Long = LarpCodeAutoRetry.ROTATION_WAIT_TIMEOUT_MS,
 ) : AgentSessionDriver {
     private val api get() = kind.apiPrefix
 
@@ -98,36 +102,23 @@ internal class OpenCodeDriver(
     override suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener) {
         val sessionId = request.sessionId
         if (!request.modelId.isNullOrBlank()) {
-            OpenCodeWire.modelRefJson(request.modelId, request.effort)?.let { ref ->
-                runCatching {
-                    client.postJson(endpoint, "$api/x/session/$sessionId/model", buildJsonObject { put("model", ref) })
-                }
-            }
+            OpenCodeWire.modelRefJson(request.modelId, request.effort)?.let { ref -> runCatching { client.postJson(endpoint, "$api/x/session/$sessionId/model", buildJsonObject { put("model", ref) }) } }
         }
-        if (!request.mode.isNullOrBlank()) {
-            runCatching {
-                client.postJson(endpoint, "$api/x/session/$sessionId/agent", buildJsonObject { put("agent", request.mode) })
-            }
-        }
+        if (!request.mode.isNullOrBlank()) runCatching { client.postJson(endpoint, "$api/x/session/$sessionId/agent", buildJsonObject { put("agent", request.mode) }) }
         val rules = AgentExecutionPolicy.openCodeSessionPermissions(request.mode, request.permission, request.slashCommand?.name)
         runCatching { client.patchJson(endpoint, "$api/x/session/$sessionId", buildJsonObject { put("permissions", rules) }) }
-        if (AgentExecutionPolicy.isPlanMode(request.mode, request.slashCommand?.name) || request.permission != AssistantPermission.FullAccess) {
-            clearSavedPermissions(endpoint)
-        }
+        if (AgentExecutionPolicy.isPlanMode(request.mode, request.slashCommand?.name) || request.permission != AssistantPermission.FullAccess) clearSavedPermissions(endpoint)
         val state = OpenCodeTurnState(sessionId, request.cwd, listener, request.toolLookup, kind, onEgressUpdated)
         var lastExitIp = if (kind == CodingAgentKind.LarpCode) LarpCodeAutoRetry.currentExitIp(client, endpoint) else null
-
-        for (attempt in 0..LarpCodeAutoRetry.MAX_AUTO_RETRIES) {
-            val sseReady = CompletableDeferred<Unit>()
-            val dispatched = AtomicBoolean(false)
-            var done = false
+        var recoveryWave = 0; var sendLegacyPrompt = false
+        while (true) {
+            val sseReady = CompletableDeferred<Unit>(); val dispatched = AtomicBoolean(false); var done = false
+            var legacyRetryPlan: LarpCodeAutoRetry.RecoveryPlan.WaitForInFlightRotationThenPrompt? = null
             val streamErr = coroutineScope {
-                val streamJob = launch {
-                    client.collectSse(
-                        endpoint = endpoint,
-                        path = "$api/x/event",
-                        onConnected = { sseReady.complete(Unit) },
-                    ) { eventName, data ->
+                var watchdogJob: Job? = null
+                lateinit var streamJob: Job
+                streamJob = launch {
+                    client.collectSse(endpoint = endpoint, path = "$api/x/event", onConnected = { sseReady.complete(Unit) }) { eventName, data ->
                         if (done) return@collectSse
                         val envelope = runCatching { AgentdJson.parseObject(data) }.getOrNull() ?: return@collectSse
                         val type = envelope.str("type") ?: eventName ?: return@collectSse
@@ -135,47 +126,51 @@ internal class OpenCodeDriver(
                         val targetSession = payload.str("sessionID") ?: payload.obj("form")?.str("sessionID") ?: payload.str("session_id")
                         if (type != "larpcode.egress.updated" && targetSession != null && targetSession != sessionId) return@collectSse
                         if (!dispatched.get() && (type == "session.idle" || type.startsWith("session.execution."))) return@collectSse
-                        if (state.apply(type, payload)) {
-                            done = true
-                            throw TurnFinishedSignal()
+                        val finished = state.apply(type, payload)
+                        if (!state.awaitingAutoResume) watchdogJob?.cancel()
+                        if (!finished) return@collectSse
+                        val errMsg = state.failedMessage
+                        if (kind == CodingAgentKind.LarpCode && errMsg != null) {
+                            when (val plan = LarpCodeAutoRetry.planRecovery(client, endpoint, state.failedErrorType, errMsg, lastExitIp, state.sawEgressRotating, recoveryWave, onEgressUpdated)) {
+                                is LarpCodeAutoRetry.RecoveryPlan.WaitForServerAutoResume -> {
+                                    recoveryWave++; state.beginAutoResumeWait(plan.egress, plan.stepLabel); watchdogJob?.cancel()
+                                    watchdogJob = launch {
+                                        val timeoutErr = LarpCodeAutoRetry.watchAutoResume(
+                                            client, endpoint, errMsg, { state.awaitingAutoResume && !done }, { state.lastEgress },
+                                            state::notePolledEgress, autoRetryPollMs, autoResumeSettleMs, autoRetryFailedGraceMs, autoRetryRotationTimeoutMs,
+                                        )
+                                        if (timeoutErr != null && state.awaitingAutoResume && !done) { state.failAutoResumeWait(timeoutErr); done = true; streamJob.cancel() }
+                                    }
+                                    return@collectSse
+                                }
+                                is LarpCodeAutoRetry.RecoveryPlan.WaitForInFlightRotationThenPrompt -> { legacyRetryPlan = plan; done = true; throw TurnFinishedSignal() }
+                                is LarpCodeAutoRetry.RecoveryPlan.FailNow -> state.replaceFailure(plan.message)
+                            }
                         }
+                        done = true; throw TurnFinishedSignal()
                     }
                 }
                 try {
                     withTimeoutOrNull(SSE_CONNECT_TIMEOUT_MS) { sseReady.await() }
                     dispatched.set(true)
-                    if (attempt > 0 && state.sawActivity) {
-                        client.postJson(endpoint, "$api/x/session/$sessionId/prompt", buildJsonObject {
-                            put("id", OpenCodeWire.newId("msg", descending = false))
-                            put("text", "Continue from where the previous step left off.")
-                        })
-                    } else {
-                        dispatchTurn(endpoint, sessionId, request)
-                    }
-                    streamJob.join()
-                    null
-                } catch (_: TurnFinishedSignal) {
-                    streamJob.cancel(); null
-                } catch (cancelled: CancellationException) {
-                    streamJob.cancel(); throw cancelled
-                } catch (failed: Throwable) {
-                    streamJob.cancel(); failed.message ?: "${kind.displayName} turn failed"
-                }
+                    if (sendLegacyPrompt && state.sawActivity) {
+                        client.postJson(endpoint, "$api/x/session/$sessionId/prompt", buildJsonObject { put("id", OpenCodeWire.newId("msg", descending = false)); put("text", "Continue from where the previous step left off.") })
+                    } else dispatchTurn(endpoint, sessionId, request)
+                    streamJob.join(); null
+                } catch (_: TurnFinishedSignal) { streamJob.cancel(); null }
+                catch (cancelled: CancellationException) { streamJob.cancel(); throw cancelled }
+                catch (failed: Throwable) { streamJob.cancel(); failed.message ?: "${kind.displayName} turn failed" }
+                finally { watchdogJob?.cancel() }
             }
             if (streamErr != null) { listener.onError(streamErr); return }
-            if (state.failedMessage != null && kind == CodingAgentKind.LarpCode && attempt < LarpCodeAutoRetry.MAX_AUTO_RETRIES &&
-                LarpCodeAutoRetry.isFreeLimitError(state.failedErrorType, state.failedMessage)
-            ) {
-                val rotatedIp = LarpCodeAutoRetry.waitForRotatedRoute(
-                    client, endpoint, lastExitIp, state.sawEgressRotating, attempt + 1,
-                    autoRetryPollMs, LarpCodeAutoRetry.ROTATION_WAIT_TIMEOUT_MS, autoRetrySettleMs,
-                    listener::onStep, onEgressUpdated,
-                )
-                if (rotatedIp != null) {
-                    if (rotatedIp.isNotBlank()) lastExitIp = rotatedIp
-                    state.clearFailureForRetry()
-                    continue
+            val pending = legacyRetryPlan
+            if (pending != null) {
+                val ready = LarpCodeAutoRetry.waitForInFlightRotationReady(client, endpoint, pending.egress, recoveryWave + 1, autoRetryPollMs, autoRetryRotationTimeoutMs, autoRetrySettleMs, listener::onStep, onEgressUpdated)
+                if (ready != null) {
+                    if (!ready.exitIp.isNullOrBlank()) lastExitIp = ready.exitIp
+                    recoveryWave++; sendLegacyPrompt = true; state.clearFailureForRetry(); continue
                 }
+                state.replaceFailure(LarpCodeAutoRetry.formatFailureMessage(state.failedMessage.orEmpty(), state.lastEgress ?: pending.egress))
             }
             break
         }
