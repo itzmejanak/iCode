@@ -40,7 +40,7 @@ class McpSchemaTest {
         val read = read("""{"properties": {"state": {"enum": ["open", "closed"]}, "kind": {"const": "bug"}, "mixed": {"enum": [1, "a"]}}}""")
         assertEquals(AssistantParameterType.Choice(listOf("open", "closed")), read[0].type)
         assertEquals(AssistantParameterType.Choice(listOf("bug")), read[1].type)
-        // A choice Koog cannot carry is text, its values said.
+        // A choice iCode's parameter model cannot carry is text, its values said.
         assertEquals(AssistantParameterType.Text, read[2].type)
         assertEquals("One of: 1, a", read[2].description)
     }
@@ -74,7 +74,7 @@ class McpSchemaTest {
     }
 
     @Test
-    fun `what Koog has no field for is written into the description`() {
+    fun `what iCode's parameter model has no field for is written into the description`() {
         val read = read("""{"properties": {"email": {"type": "string", "description": "Who", "format": "email", "maxLength": 80, "default": "a@b.c"}}}""")
         assertEquals("Who. format email, at most 80 characters, default a@b.c", read.single().description)
     }

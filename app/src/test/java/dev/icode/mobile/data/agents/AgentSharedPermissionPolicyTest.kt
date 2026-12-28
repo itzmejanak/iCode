@@ -99,7 +99,7 @@ class AgentSharedPermissionPolicyTest {
         assertEquals(AssistantAsk.Command, (AgentPermissionBroker.evaluate(cmdIn, place, AssistantPermission.AskFirst, false, emptySet(), true) as AgentPermissionBroker.Decision.Ask).asks)
         assertEquals(AgentPermissionBroker.Decision.AutoAllow, AgentPermissionBroker.evaluate(cmdIn, place, AssistantPermission.AutoInWorkspace, false, emptySet(), true))
 
-        // No-workspace degradation: AutoInWorkspace asks for commands/changes just like built-in Koog.
+        // No-workspace degradation: AutoInWorkspace asks for commands/changes just like the built-in assistant.
         val noWs = AssistantWorkspace(null, paths)
         assertEquals(AssistantAsk.Command, (AgentPermissionBroker.evaluate(cmdIn, noWs, AssistantPermission.AutoInWorkspace, false, emptySet(), inWorkspace = false) as AgentPermissionBroker.Decision.Ask).asks)
         assertEquals(AgentPermissionBroker.Decision.AutoAllow, AgentPermissionBroker.evaluate(cmdIn, noWs, AssistantPermission.FullAccess, false, emptySet(), inWorkspace = false))

@@ -9,7 +9,7 @@ import java.net.URI
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Every MCP failure in the words the pages and the chat show (docs/assistant-and-mcp.md), as KoogFailures is
+ * Every MCP failure in the words the pages and the chat show (docs/assistant-and-mcp.md), as EngineFailures is
  * for providers. Its types only reach the log, never a server's answer or a tool's arguments.
  */
 internal object McpFailures {

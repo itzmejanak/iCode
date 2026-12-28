@@ -19,7 +19,7 @@ A clean maintainer checkout needs all of the following:
 | Requirement | Exact current value or reason |
 |---|---|
 | JDK | JDK 17. Java source/target and Kotlin JVM target are 17. |
-| Android SDK | Platform 36. `compileSdk` and `targetSdk` are 36; `minSdk` is 30. |
+| Android SDK | Platform 37.1 (`platforms;android-37.1`). `compileSdk` is 37.1, `targetSdk` is 36, and `minSdk` is 30. |
 | Android Build Tools | Build Tools 36.0.0 are required by release signing and packaging commands. |
 | Android NDK | `27.0.12077973`. |
 | CMake | `3.22.1`. The project pins this version in both Gradle and CMake. |
@@ -55,13 +55,13 @@ Always use the checked-in wrapper:
 ./gradlew --version
 ```
 
-The wrapper downloads Gradle `8.14.1`. The root build currently applies Android Gradle Plugin `8.13.2` and Kotlin Android/Compose plugins `2.4.21`. Use these executable pins rather than values from superseded reference material.
+The wrapper downloads Gradle `9.9.4`. The root build currently applies Android Gradle Plugin `9.5.3` (with built-in Kotlin `2.4.21`) and the Compose compiler plugin `2.4.21`. Use these executable pins rather than values from superseded reference material.
 
 The application configuration currently declares:
 
 - namespace and stable package: `dev.icode.mobile`;
 - `minSdk = 30`;
-- `compileSdk = 36`;
+- `compileSdk = 37` (`compileSdkMinor = 1`);
 - `targetSdk = 36`;
 - `ndkVersion = 27.0.12077973`;
 - CMake `3.22.1`;

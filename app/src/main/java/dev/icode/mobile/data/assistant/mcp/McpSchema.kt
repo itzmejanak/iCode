@@ -12,10 +12,11 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * A tool's JSON Schema as iCode's parameter types (docs/assistant-and-mcp.md), which Koog carries to every
- * provider. A local `$ref` is inlined and a network one refused (the spec's rule); unions become one-of,
- * `allOf` objects one object; what Koog has no field for — formats, patterns, bounds, defaults — is
- * written into the description, so the model still reads it. Bounded in depth and size.
+ * A tool's JSON Schema as iCode's parameter types (docs/assistant-and-mcp.md), which the assistant engine
+ * carries to every provider. A local `$ref` is inlined and a network one refused (the spec's rule);
+ * unions become one-of, `allOf` objects one object; what iCode's parameter model has no field for —
+ * formats, patterns, bounds, defaults — is written into the description, so the model still reads it.
+ * Bounded in depth and size.
  */
 internal object McpSchema {
     /** Why a tool's schema cannot be read: the tool is left out, with this said on its server's page. */
@@ -143,7 +144,7 @@ internal object McpSchema {
             }
         }
 
-        /** What JSON Schema says of a value that Koog has no field for, in plain words. */
+        /** What JSON Schema says of a value that iCode's parameter model has no field for, in plain words. */
         private fun notes(body: JsonObject): String? = listOfNotNull(
             body.text("format")?.let { "format $it" },
             body.text("pattern")?.let { "matching $it" },

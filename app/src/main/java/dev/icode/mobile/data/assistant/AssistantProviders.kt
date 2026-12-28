@@ -56,7 +56,7 @@ internal class AssistantProviders(
     /** Every configured LLM provider; none carries its API key. */
     fun list(): List<AssistantProvider> = settings().providers
 
-    /** Koog's built-in model catalogue per provider kind. */
+    /** Built-in model catalogue per provider kind. */
     fun catalogue(): Map<AssistantProviderKind, List<AssistantModel>> = engine.catalogue
 
     /** What the screens show of the settings, as saved now. */

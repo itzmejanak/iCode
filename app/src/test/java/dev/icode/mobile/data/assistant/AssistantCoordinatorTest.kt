@@ -186,7 +186,7 @@ class AssistantCoordinatorTest {
 
     private val edit = AssistantCall("c1", "edit_file", """{"path":"a.kt"}""", "Edit a.kt", AssistantToolKind.Change)
 
-    /** A turn as the engine runs one: a reply calling [edit], its result as Koog's runner gives it, then "Done." */
+    /** A turn as the engine runs one: a reply calling [edit], its result as the engine gives it, then "Done." */
     private fun editTurn() = callTurn(edit)
 
     /** A turn reading [path], a runtime path. */
@@ -198,7 +198,7 @@ class AssistantCoordinatorTest {
             events.replied(AssistantMessage.Reply("Let me look.", listOf(call)))
             events.calling(call)
             val tool = turn.tools.single { it.name == call.tool }
-            // As Koog's runner does: a refusal is the result, a cancellation is not.
+            // As the engine does: a refusal is the result, a cancellation is not.
             val output = try {
                 tool.run(JSONObject(call.arguments)) to false
             } catch (stopped: CancellationException) {

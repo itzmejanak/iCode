@@ -77,7 +77,7 @@ object PaletteCommands {
             PaletteCommand(PaletteCommandId.SearchWorkspace, "File commands", "Search: Workspace", "find text content", if (workspace) null else "Open a workspace first"),
             PaletteCommand(PaletteCommandId.OpenTerminal, "Tools", "Terminal: Open", "shell command line"),
             PaletteCommand(PaletteCommandId.OpenSourceControl, "Tools", "Git: Source Control", "status changes", if (workspace) null else "Open a workspace first"),
-            PaletteCommand(PaletteCommandId.OpenAssistant, "Tools", "Assistant: Ask", "ai agent chat model koog", if (workspace) null else "Open a workspace first"),
+            PaletteCommand(PaletteCommandId.OpenAssistant, "Tools", "Assistant: Ask", "ai agent chat model", if (workspace) null else "Open a workspace first"),
         )
         // Only what the active file's running servers said they offer (PR-LANG-03).
         val offered = LanguageFeatureRules.offered(snapshot, snapshot.activeDocument?.location)

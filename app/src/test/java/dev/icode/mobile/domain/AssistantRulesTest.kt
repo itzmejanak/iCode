@@ -236,7 +236,7 @@ class AssistantRulesTest {
         assertNull(AssistantRules.attachmentProblem(listOf(AssistantAttachmentKind.Image), AssistantModel("v", images = true)))
     }
 
-    @Test fun `a model's spec keeps only its ID when Koog knows it`() {
+    @Test fun `a model's spec keeps only its ID when the catalogue knows it`() {
         assertEquals(AssistantModelSpec("gpt-5"), AssistantModel("gpt-5", 400_000, 128_000, known = true).spec)
         assertEquals(
             AssistantModelSpec("local", 32_000, 4_000, images = true, reasoning = true),

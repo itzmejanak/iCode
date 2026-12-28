@@ -1,9 +1,9 @@
 package dev.icode.mobile.domain
 
 // The assistant (docs/assistant-and-mcp.md): iCode's own chat beside the workspace. These are the
-// only assistant types screens see; the engine behind them (Koog) stays inside data/assistant/koog.
+// only assistant types screens see; the engine behind them stays inside data/assistant/engine.
 
-/** Where the assistant's model is served from: one of Koog's clients, or any OpenAI-compatible server. */
+/** Where the assistant's model is served from: a built-in provider client, or any OpenAI-compatible server. */
 enum class AssistantProviderKind(
     val label: String,
     /** A request without an API key is refused by this provider. */
@@ -16,12 +16,13 @@ enum class AssistantProviderKind(
     OpenAI("OpenAI", needsKey = true, asksBaseUrl = false),
     Anthropic("Anthropic", needsKey = true, asksBaseUrl = false),
     Google("Google Gemini", needsKey = true, asksBaseUrl = false),
+    DeepSeek("DeepSeek", needsKey = true, asksBaseUrl = false),
     OpenRouter("OpenRouter", needsKey = true, asksBaseUrl = false),
 
     /** An Ollama server: in the runtime on this phone by default. */
     Ollama("Ollama", needsKey = false, asksBaseUrl = true, defaultBaseUrl = "http://127.0.0.1:11434"),
 
-    /** DeepSeek, Groq, LM Studio, vLLM…: the address up to and including `/v1`. */
+    /** Groq, LM Studio, vLLM…: the address up to and including `/v1`. */
     OpenAICompatible("OpenAI-compatible", needsKey = false, asksBaseUrl = true),
 }
 
@@ -48,25 +49,25 @@ enum class AssistantMode(val label: String, val description: String) {
 /** A model as the assistant knows it: its limits, its efforts, and what it reads besides text. */
 data class AssistantModel(
     val id: String,
-    /** Tokens it reads at most; null when neither Koog nor the user knows. */
+    /** Tokens it reads at most; null when neither the built-in catalogue nor the user knows. */
     val contextWindow: Long? = null,
     /** Tokens it writes at most in one reply; null when unknown. */
     val maxOutput: Long? = null,
     /** Empty: no choice to offer. */
     val efforts: List<AssistantEffort> = emptyList(),
-    /** It reasons before it answers; it reads images, and documents (PDF), sent with a message. Koog's word, or the user's. */
+    /** It reasons before it answers; it reads images, and documents (PDF), sent with a message. */
     val reasons: Boolean = false,
     val images: Boolean = false,
     val documents: Boolean = false,
-    /** Koog knows it, so these are Koog's facts; otherwise they are what the user said. */
+    /** Known in iCode's built-in catalogue; otherwise these facts come from the user or server. */
     val known: Boolean = false,
 ) {
-    /** What a provider keeps of it: its ID, and for a model Koog does not know, what the user said of it. */
+    /** What a provider keeps of it: its ID, and for a model outside the catalogue, what the user said of it. */
     val spec: AssistantModelSpec
         get() = if (known) AssistantModelSpec(id) else AssistantModelSpec(id, contextWindow, maxOutput, images, reasons)
 }
 
-/** A model as a provider keeps it: its ID, and what the user says of one Koog does not know. */
+/** A model as a provider keeps it: its ID, and what the user says of one outside the built-in catalogue. */
 data class AssistantModelSpec(
     val id: String,
     val contextWindow: Long? = null,
@@ -229,7 +230,7 @@ data class AssistantSession(val id: String, val title: String, val updatedAt: Lo
 /** The assistant as the screens show it. */
 data class AssistantState(
     val settings: AssistantSettings = AssistantSettings(),
-    /** Koog's catalogue per provider: the models that chat and call tools, with their limits. */
+    /** Built-in catalogue per provider: models that chat and call tools, with their limits. */
     val catalogue: Map<AssistantProviderKind, List<AssistantModel>> = emptyMap(),
     /** The provider its settings page shows: its ID, "" for one being added; null when none is. */
     val editing: String? = null,

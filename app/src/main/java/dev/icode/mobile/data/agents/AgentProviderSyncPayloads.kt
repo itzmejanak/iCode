@@ -24,6 +24,7 @@ internal object AgentProviderSyncPayloads {
         AssistantProviderKind.OpenAI -> "OPENAI_API_KEY"
         AssistantProviderKind.Anthropic -> "ANTHROPIC_API_KEY"
         AssistantProviderKind.Google -> "GEMINI_API_KEY"
+        AssistantProviderKind.DeepSeek -> "DEEPSEEK_API_KEY"
         AssistantProviderKind.OpenRouter -> "OPENROUTER_API_KEY"
         AssistantProviderKind.Ollama, AssistantProviderKind.OpenAICompatible -> null
     }
@@ -40,6 +41,7 @@ internal object AgentProviderSyncPayloads {
             AssistantProviderKind.Anthropic -> "https://api.anthropic.com"
             AssistantProviderKind.OpenRouter -> "https://openrouter.ai/api/v1"
             AssistantProviderKind.Google -> "https://generativelanguage.googleapis.com/v1beta/openai"
+            AssistantProviderKind.DeepSeek -> "https://api.deepseek.com/v1"
             AssistantProviderKind.Ollama -> kind.defaultBaseUrl
             AssistantProviderKind.OpenAICompatible -> null
         }

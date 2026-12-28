@@ -1,6 +1,6 @@
 package dev.icode.mobile.domain
 
-import dev.icode.mobile.data.assistant.koog.KoogModels
+import dev.icode.mobile.data.assistant.engine.ProviderCatalogue
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import java.io.File
@@ -35,6 +35,7 @@ class AiIconResolverTest {
         assertEquals("openai", AiIconResolver.resolveProviderKind(AssistantProviderKind.OpenAI))
         assertEquals("anthropic", AiIconResolver.resolveProviderKind(AssistantProviderKind.Anthropic))
         assertEquals("gemini", AiIconResolver.resolveProviderKind(AssistantProviderKind.Google))
+        assertEquals("deepseek", AiIconResolver.resolveProviderKind(AssistantProviderKind.DeepSeek))
         assertEquals("openrouter", AiIconResolver.resolveProviderKind(AssistantProviderKind.OpenRouter))
         assertEquals("ollama", AiIconResolver.resolveProviderKind(AssistantProviderKind.Ollama))
         assertNull(AiIconResolver.resolveProviderKind(AssistantProviderKind.OpenAICompatible))
@@ -163,9 +164,9 @@ class AiIconResolverTest {
     }
 
     @Test
-    fun `every model in KoogModels built-in catalogue resolves to a shipped icon`() {
+    fun `every model in ProviderCatalogue built-in catalogue resolves to a shipped icon`() {
         val shipped = File("src/main/assets/ai-icons/icons").listFiles()!!.map { it.name.removeSuffix(".svg") }.toSet()
-        KoogModels.catalogue.forEach { (kind, models) ->
+        ProviderCatalogue.catalogue.forEach { (kind, models) ->
             models.forEach { model ->
                 val resolved = AiIconResolver.resolveModel(model.id, kind)
                 assertTrue("$kind / ${model.id} resolved to $resolved (not in shipped)", resolved != null && resolved in shipped)

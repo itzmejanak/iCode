@@ -125,7 +125,7 @@ internal class AssistantChats(
         chat.copy(messages = AssistantStepRules.recordResult(chat.messages, result))
     }
 
-    /** The tokens the last request used and the owning agent id (`null` for native Koog); saved with the reply that follows. */
+    /** The tokens the last request used and the owning agent id (`null` for built-in iCode Assistant); saved with the reply that follows. */
     fun used(workspace: String?, session: String, tokens: Long?, agentId: String? = null) {
         synchronized(lock) { loaded[Key(workspace, session)] = of(workspace, session).copy(contextTokens = tokens, contextUsageAgent = tokens?.let { agentId }) }
     }

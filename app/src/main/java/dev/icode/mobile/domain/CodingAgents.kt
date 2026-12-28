@@ -251,7 +251,7 @@ data class CodingAgentsState(
     val hostError: String? = null,
     val checking: Boolean = false,
     val statuses: Map<CodingAgentKind, CodingAgentStatus> = emptyMap(),
-    /** Null means iCode's built-in Koog assistant answers; otherwise the chosen external agent. */
+    /** Null means iCode's built-in assistant answers; otherwise the chosen external agent. */
     val activeAgent: CodingAgentKind? = null,
     val models: Map<CodingAgentKind, List<AgentModelOption>> = emptyMap(),
     val modes: Map<CodingAgentKind, List<AgentModeOption>> = emptyMap(),

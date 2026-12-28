@@ -9,7 +9,7 @@ import java.net.UnknownServiceException
 import javax.net.ssl.SSLException
 
 /**
- * What a network failure reaching [host] was, in the words the pages show — a provider's (KoogFailures)
+ * What a network failure reaching [host] was, in the words the pages show — a provider's (EngineFailures)
  * and an MCP server's (McpFailures) alike; null for anything that is not one.
  */
 internal fun networkWords(cause: Throwable, host: String): String? = when (cause) {

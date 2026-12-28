@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
  * Single shared permission broker for all external coding agents and iCode's loopback MCP bridge.
  *
  * Evaluates every normalized [AgentPermissionRequest] through the exact same [AssistantPermissions]
- * rules used by built-in Koog, serializes concurrent prompts with a [Mutex] so queued siblings
+ * rules used by the built-in assistant, serializes concurrent prompts with a [Mutex] so queued siblings
  * re-evaluate after "Allow in <workspace>" or "Allow in Chat", and always replies `"approve"` (once)
  * so harness-side allowlists never override iCode's per-chat grants.
  */

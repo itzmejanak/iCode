@@ -3,7 +3,7 @@ package dev.icode.mobile.domain
 /**
  * Retries for transient provider / connection failures — provider-agnostic.
  *
- * Architecture: KoogFailures classifies (429, timeouts, UnknownHost, etc.),
+ * Architecture: EngineFailures classifies (429, timeouts, UnknownHost, etc.),
  * this pure policy decides delays and user-facing step text. No provider branches.
  */
 enum class AssistantRetryKind { RateLimited, Connection, Server, Overloaded }
@@ -40,7 +40,7 @@ object AssistantRetryPolicy {
         val label = when (kind) {
             AssistantRetryKind.RateLimited -> "Rate limited"
             AssistantRetryKind.Connection -> "Connection lost"
-            // A 500–504 that does not say it is overloaded (KoogFailures.retryKind).
+            // A 500–504 that does not say it is overloaded (EngineFailures.retryKind).
             AssistantRetryKind.Server -> "Server error"
             AssistantRetryKind.Overloaded -> "Server overloaded — retrying"
         }
