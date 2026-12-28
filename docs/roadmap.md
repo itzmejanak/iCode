@@ -148,17 +148,17 @@ Each item records four things:
 
 **Status:** **Partially Done**
 
-**Current implementation:** Accessibility-node actions, gestures, coordinate input, optional Shizuku fallback, screenshot capture, stale-element checks, overlays, hand-over, and Stop paths exist. Numbered-element actions enforce more package and surface checks than coordinate actions.
+**Current implementation:** Serialized (`Mutex`) accessibility-node actions, bounded gestures with timeout and sensitive-package Shizuku guards, coordinate/key freshness checks, atomic version-bracketed tree reads with occlusion filtering, live `PhoneControlRouter` enforcement and unified policy tiers, redacted audit/URI summaries, concrete `takeScreenshot` error reporting (with one rate-limit retry), read-only PackageManager duplicate probing, overlay focus/Back lifecycle fixes, hand-over, and Stop paths exist.
 
-**Remaining scope:** Apply the required sensitive-package and sensitive-surface refusals consistently to coordinate actions; define and implement safe behavior when Accessibility refuses an action before Shizuku fallback; define and enforce handling for sensitive screen text and screenshot pixels before either reaches a model provider; implement the intended Android 14 per-window capture path or deliberately remove that requirement; and preserve actionable secure-window, rate-limit, and platform screenshot failures.
+**Remaining scope:** Define and enforce handling for sensitive screen text and screenshot pixels before either reaches a model provider; implement the intended Android 14 per-window capture path or deliberately remove that requirement; and validate the #89/#90 fixes across physical devices.
 
-**Verification evidence needed:** Focused policy and routing tests for every action path and fallback; secure, permission, payment, password, CAPTCHA, and withheld surfaces; API 30 and API 34+ screenshot behavior; overlay exclusion; typed failure results; stale coordinates; and proof that rejected content is neither acted on nor transmitted.
+**Verification evidence needed:** Physical-device verification of secure, permission, payment, password, CAPTCHA, and withheld surfaces; API 30 and API 34+ screenshot behavior; overlay exclusion and Back-key navigation after coding-agent turns; typed failure results; stale coordinates; and proof that rejected content is neither acted on nor transmitted.
 
 ### Phone-control real-device safety
 
 **Status:** **Needs Verification**
 
-**Current implementation:** `data/phone/PhoneService.kt`, `PhoneTree.kt`, `PhoneReading.kt`, `AndroidPhoneControl.kt`, `PhoneCapture.kt`, `PhoneLauncher.kt`, `PhoneCoordinator.kt`, `PhoneForegroundService.kt`, and `data/phone/shizuku/` implement AccessibilityService reading/actions, numbered screen elements, stale-screen checks, screenshot bounds, the bubble, floating panel and glow overlays, hand-over, optional Shizuku actions, and Stop entry points.
+**Current implementation:** `data/phone/PhoneService.kt`, `PhoneTree.kt`, `PhoneReading.kt`, `AndroidPhoneControl.kt`, `PhoneCapture.kt`, `PhoneLauncher.kt`, `PhoneCoordinator.kt`, `PhoneForegroundService.kt`, and `data/phone/shizuku/` implement serialized AccessibilityService reading/actions, numbered screen elements with occlusion/version tracking, stale-screen checks, typed capture results, IME/terminal/clipboard safeguards, the bubble, floating panel and glow overlays, hand-over, optional guarded Shizuku actions, and Stop entry points.
 
 **Remaining scope:** After [Phone-control safety and capture completion](#phone-control-safety-and-capture-completion), validate that the product never acts on iCode approvals, Android permission dialogs, or Accessibility settings; hands passwords, payments, CAPTCHAs, secure/withheld views to the user; never logs screen content; and clearly discloses provider transmission. Validate restricted-settings onboarding for sideloaded APKs, Shizuku permission/reboot states, secure-window behavior, API 30 versus API 34 capture paths, stale-node refusal, service teardown, and background/locked-screen limits.
 
