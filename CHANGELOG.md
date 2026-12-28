@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/itzmejanak/iCode/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/itzmejanak/iCode/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/itzmejanak/iCode/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/itzmejanak/iCode/compare/v0.7.1...v0.8.0
@@ -16,6 +17,27 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-28
+
+### Added
+
+- Unified **Phone Control Architecture** with capability matrix, deterministic Internal/UI/Cooperative router, shared policy tiers (`Free` / `Notify` / `Confirm` / `Never`), redacted audit trail, versioned foreground/snapshot observer, and context-aware scroll capture across native Assistant and all six coding agents (#81, #82, #83).
+- General **Android Package Catalog** (without `QUERY_ALL_PACKAGES`), unified **Typed Intent & App Launcher** with ambiguity and foreground verification, and redacted **Typed Clipboard** operations with foreground honesty and safe undo (#84, #85, #86).
+- Device-level **P1/P2 Phone Capabilities**: device state & settings (`phone_settings`), authorized active notifications (`phone_notifications`), scoped MediaStore & SAF documents (`phone_media`), and legitimate package management (`phone_package_ops`).
+- Dedicated **Control Policy** page (`Settings › Assistant › Phone Control › Control Policy`) with `Strict` / `Balanced` / `Autonomous` presets, compact tap-to-cycle tier rows with inline 4-way expand, and `Policy` / `Activity` on iCode's bottom bar.
+- **Real-time Update & Website Checks** with immediate startup/resume checks, 2-minute foreground live ticks, offline-to-online reconnect catch-up, conditional `ETag / 304` requests, 15-minute background WorkManager release/notice alerts (`App updates` channel), and a clean app-wide centered update modal.
+
+### Changed
+
+- Unified the floating chat menu's **Switch Model** view 1:1 with the in-app searchable model index, sharing `AnswererModelIndex` with live search, filter rail, square-rounded badges, and auth notices.
+- Added debounced foreground status refresh and `Update` status labels for coding agents.
+
+### Fixed
+
+- Eliminated false `SCREEN_CHANGED` rejections on fresh snapshots, `phone_fill` field-1 aborts, and stale transition activity reads during app launches.
+- Fixed Chrome and launchable system-app ranking in the package catalog and inline settled screen reporting for external MCP coding-agent turns.
+- Fixed NDK (Side by side) 27.0.12077973 and 28.2.13676358 checksum mismatch errors by refreshing their pinned archive hashes/sizes, requesting identity encoding on binary downloads, and reading live runtime manifest overrides without requiring an app restart (#88).
 
 ## [1.0.0] - 2026-12-28
 
