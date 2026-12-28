@@ -126,4 +126,27 @@ class PhoneSnapshotObserverTest {
         )
         assertEquals(win + 1, tracker.windowVersion)
     }
+
+    @Test
+    fun `state description and pane title changes bump snapshotVersion while text-only stays cosmetic`() {
+        val tracker = PhoneSnapshotTracker()
+        val snap0 = tracker.snapshotVersion
+        assertEquals(
+            SnapshotEventImpact.Cosmetic,
+            tracker.onEvent(PhoneSnapshotEventRules.TYPE_WINDOW_CONTENT_CHANGED, PhoneSnapshotEventRules.CONTENT_CHANGE_TYPE_TEXT, "com.example.app", null, 3, null, "dev.icode.mobile", false),
+        )
+        assertEquals(
+            SnapshotEventImpact.ContentStructural,
+            tracker.onEvent(PhoneSnapshotEventRules.TYPE_WINDOW_CONTENT_CHANGED, PhoneSnapshotEventRules.CONTENT_CHANGE_TYPE_STATE_DESCRIPTION, "com.example.app", null, 3, null, "dev.icode.mobile", false),
+        )
+        assertEquals(
+            SnapshotEventImpact.ContentStructural,
+            tracker.onEvent(PhoneSnapshotEventRules.TYPE_WINDOW_CONTENT_CHANGED, PhoneSnapshotEventRules.CONTENT_CHANGE_TYPE_PANE_TITLE, "com.example.app", null, 3, null, "dev.icode.mobile", false),
+        )
+        assertEquals(snap0 + 2, tracker.snapshotVersion)
+
+        assertEquals(16, dev.icode.mobile.data.phone.PhoneSnapshotObserver.shiftTolerancePx(PhoneBounds(0, 0, 20, 20)))
+        assertEquals(30, dev.icode.mobile.data.phone.PhoneSnapshotObserver.shiftTolerancePx(PhoneBounds(0, 0, 60, 80)))
+        assertEquals(48, dev.icode.mobile.data.phone.PhoneSnapshotObserver.shiftTolerancePx(PhoneBounds(0, 0, 400, 200)))
+    }
 }

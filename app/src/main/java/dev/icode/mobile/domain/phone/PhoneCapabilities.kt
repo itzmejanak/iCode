@@ -120,22 +120,25 @@ object PhoneCapabilityMatrix {
         spec("phone_foreground", "phone_foreground", "Foreground & snapshot observer", ControlLayer.Internal, AddressingClass.SystemState, 0, 1, VerificationClass.None, PhonePolicyCategory.ForegroundQuery, listOf("Phone Control service"), CapabilityStatus.RequiresService),
         spec("phone_packages", "phone_packages", "Installed package catalog", ControlLayer.Internal, AddressingClass.CanonicalId, 0, 1, VerificationClass.None, PhonePolicyCategory.PackageCatalog, listOf("Android 11+ <queries> visibility"), CapabilityStatus.Ready),
         spec("phone_launch", "phone_launch", "Typed launch & intent resolve", ControlLayer.Internal, AddressingClass.IntentSpec, 0, 1, VerificationClass.ForegroundMatch, PhonePolicyCategory.AppLaunch, listOf("Exported component or allowed intent"), CapabilityStatus.Ready),
+        spec("phone_launch_intent", "phone_launch", "Launch typed intent or share", ControlLayer.Internal, AddressingClass.IntentSpec, 0, 1, VerificationClass.ForegroundMatch, PhonePolicyCategory.IntentLaunch, listOf("Exported intent handler"), CapabilityStatus.Ready),
+        spec("phone_launch_resolve", "phone_launch", "Resolve intent handlers (read-only)", ControlLayer.Internal, AddressingClass.IntentSpec, 0, 1, VerificationClass.None, PhonePolicyCategory.ForegroundQuery, emptyList(), CapabilityStatus.Ready),
         spec("phone_open_app", "phone_open_app", "Open app (alias)", ControlLayer.Internal, AddressingClass.CanonicalId, 0, 1, VerificationClass.ForegroundMatch, PhonePolicyCategory.AppLaunch, listOf("Phone Control service"), CapabilityStatus.RequiresService),
-        spec("phone_open", "phone_open", "Open link or Settings (alias)", ControlLayer.Internal, AddressingClass.IntentSpec, 0, 1, VerificationClass.ForegroundMatch, PhonePolicyCategory.IntentLaunch, listOf("Phone Control service"), CapabilityStatus.RequiresService),
+        spec("phone_open", "phone_open", "Open link (alias)", ControlLayer.Internal, AddressingClass.IntentSpec, 0, 1, VerificationClass.ForegroundMatch, PhonePolicyCategory.IntentLaunch, listOf("Phone Control service"), CapabilityStatus.RequiresService),
+        spec("phone_open_settings", "phone_open", "Open Settings page (alias)", ControlLayer.Internal, AddressingClass.CanonicalId, 0, 1, VerificationClass.ForegroundMatch, PhonePolicyCategory.AppLaunch, listOf("Phone Control service"), CapabilityStatus.RequiresService),
         spec("phone_clipboard_get", "phone_clipboard", "Clipboard read", ControlLayer.Internal, AddressingClass.SystemState, 0, 1, VerificationClass.ReadBack, PhonePolicyCategory.ClipboardRead, listOf("Foreground focus (Android 10+)"), CapabilityStatus.Ready),
         spec("phone_clipboard_set", "phone_clipboard", "Clipboard write", ControlLayer.Internal, AddressingClass.SystemState, 0, 1, VerificationClass.ReadBack, PhonePolicyCategory.ClipboardWrite, emptyList(), CapabilityStatus.Ready),
         spec("phone_clipboard_clear", "phone_clipboard", "Clipboard clear / undo", ControlLayer.Internal, AddressingClass.SystemState, 0, 1, VerificationClass.ReadBack, PhonePolicyCategory.ClipboardWrite, emptyList(), CapabilityStatus.Ready),
         // UI P0
         spec("phone_screen", "phone_screen", "Read screen tree", ControlLayer.Ui, AddressingClass.ScreenElement, 1, 1, VerificationClass.None, PhonePolicyCategory.UiObservation, listOf("Phone Control service"), CapabilityStatus.RequiresService),
         spec("phone_look", "phone_look", "Visual screenshot (Set-of-Mark)", ControlLayer.Ui, AddressingClass.VisualPoint, 1, 1, VerificationClass.None, PhonePolicyCategory.UiObservation, listOf("Phone Control service", "Vision model"), CapabilityStatus.RequiresService),
-        spec("phone_tap", "phone_tap", "Tap / hold / double-tap", ControlLayer.Ui, AddressingClass.ScreenElement, 0, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Fresh snapshot"), CapabilityStatus.RequiresService),
-        spec("phone_type", "phone_type", "Type into field or terminal", ControlLayer.Ui, AddressingClass.ScreenElement, 0, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Fresh snapshot"), CapabilityStatus.RequiresService),
-        spec("phone_fill", "phone_fill", "Batch form fill", ControlLayer.Ui, AddressingClass.ScreenElement, 0, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Fresh snapshot"), CapabilityStatus.RequiresService),
-        spec("phone_actions", "phone_actions", "Guarded action sequence", ControlLayer.Ui, AddressingClass.ScreenElement, 0, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Fresh snapshot"), CapabilityStatus.RequiresService),
-        spec("phone_scroll", "phone_scroll", "Scroll element or screen", ControlLayer.Ui, AddressingClass.ScreenElement, 0, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service"), CapabilityStatus.RequiresService),
-        spec("phone_drag", "phone_drag", "Drag or adjust slider", ControlLayer.Ui, AddressingClass.VisualPoint, 0, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service"), CapabilityStatus.RequiresService),
-        spec("phone_pinch", "phone_pinch", "Pinch zoom", ControlLayer.Ui, AddressingClass.VisualPoint, 0, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Vision model"), CapabilityStatus.RequiresService),
-        spec("phone_key", "phone_key", "Press system or editor key", ControlLayer.Ui, AddressingClass.SystemState, 0, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service"), CapabilityStatus.RequiresService),
+        spec("phone_tap", "phone_tap", "Tap / hold / double-tap", ControlLayer.Ui, AddressingClass.ScreenElement, 1, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Fresh snapshot"), CapabilityStatus.RequiresService),
+        spec("phone_type", "phone_type", "Type into field or terminal", ControlLayer.Ui, AddressingClass.ScreenElement, 1, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Fresh snapshot"), CapabilityStatus.RequiresService),
+        spec("phone_fill", "phone_fill", "Batch form fill", ControlLayer.Ui, AddressingClass.ScreenElement, 1, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Fresh snapshot"), CapabilityStatus.RequiresService),
+        spec("phone_actions", "phone_actions", "Guarded action sequence", ControlLayer.Ui, AddressingClass.ScreenElement, 1, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Fresh snapshot"), CapabilityStatus.RequiresService),
+        spec("phone_scroll", "phone_scroll", "Scroll element or screen", ControlLayer.Ui, AddressingClass.ScreenElement, 1, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service"), CapabilityStatus.RequiresService),
+        spec("phone_drag", "phone_drag", "Drag or adjust slider", ControlLayer.Ui, AddressingClass.VisualPoint, 1, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service"), CapabilityStatus.RequiresService),
+        spec("phone_pinch", "phone_pinch", "Pinch zoom", ControlLayer.Ui, AddressingClass.VisualPoint, 1, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service", "Vision model"), CapabilityStatus.RequiresService),
+        spec("phone_key", "phone_key", "Press system or editor key", ControlLayer.Ui, AddressingClass.SystemState, 1, 1, VerificationClass.ScreenDelta, PhonePolicyCategory.UiInteraction, listOf("Phone Control service"), CapabilityStatus.RequiresService),
         spec("phone_wait", "phone_wait", "Wait for settle", ControlLayer.Ui, AddressingClass.SystemState, 1, 1, VerificationClass.None, PhonePolicyCategory.UiObservation, listOf("Phone Control service"), CapabilityStatus.RequiresService),
         spec("phone_hand_over", "phone_hand_over", "Hand sensitive step to user", ControlLayer.Ui, AddressingClass.SystemState, 0, 1, VerificationClass.None, PhonePolicyCategory.UiObservation, listOf("Phone Control service"), CapabilityStatus.RequiresService),
         spec("phone_done", "phone_done", "Finish phone turn", ControlLayer.Ui, AddressingClass.SystemState, 0, 1, VerificationClass.None, PhonePolicyCategory.UiObservation, listOf("Phone Control service"), CapabilityStatus.RequiresService),
@@ -161,8 +164,8 @@ object PhoneCapabilityMatrix {
             "clear", "undo", "restore" -> byIdMap["phone_clipboard_clear"]
             else -> byIdMap["phone_clipboard_set"]
         }
-        "phone_launch" -> byIdMap["phone_launch"]
-        "phone_open" -> byIdMap["phone_open"]
+        "phone_launch" -> if (resolveOnly) byIdMap["phone_launch_resolve"] else if (hasIntent) byIdMap["phone_launch_intent"] else byIdMap["phone_launch"]
+        "phone_open" -> if (hasIntent && !resolveOnly) byIdMap["phone_open"] else byIdMap["phone_open_settings"]
         "phone_settings" -> byIdMap["settings_device_state"]
         "phone_notifications" -> byIdMap["notifications_access"]
         "phone_media" -> byIdMap["media_file_query"]
@@ -175,19 +178,7 @@ object PhoneCapabilityMatrix {
         action: String? = null,
         hasIntent: Boolean = false,
         resolveOnly: Boolean = false,
-    ): PhonePolicyCategory? = when (toolName) {
-        "phone_clipboard" -> when (action?.trim()?.lowercase()) {
-            "get", "read" -> PhonePolicyCategory.ClipboardRead
-            else -> PhonePolicyCategory.ClipboardWrite
-        }
-        "phone_launch" -> if (hasIntent && !resolveOnly) PhonePolicyCategory.IntentLaunch else PhonePolicyCategory.AppLaunch
-        "phone_open" -> if (hasIntent && !resolveOnly) PhonePolicyCategory.IntentLaunch else PhonePolicyCategory.AppLaunch
-        "phone_settings" -> PhonePolicyCategory.DeviceSettings
-        "phone_notifications" -> PhonePolicyCategory.Notifications
-        "phone_media" -> PhonePolicyCategory.MediaFiles
-        "phone_package_ops" -> PhonePolicyCategory.PackageManagement
-        else -> forTool(toolName, action, hasIntent, resolveOnly)?.policyCategory
-    }
+    ): PhonePolicyCategory? = forTool(toolName, action, hasIntent, resolveOnly)?.policyCategory
 
     fun formatMatrix(
         tiers: Map<PhonePolicyCategory, ControlTier>,

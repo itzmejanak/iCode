@@ -1,5 +1,6 @@
 package dev.icode.mobile.domain.phone
 
+import dev.icode.mobile.data.phone.PhoneTree
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -220,6 +221,56 @@ class PhoneReadingTest {
         assertTrue("Active popup option must not be truncated behind background page", optionBeta != null)
         // Must keep window index 1 (original position in windows list) so PhoneTree.nodes lookup resolves it!
         assertEquals(1, optionBeta!!.path.first())
+    }
+
+    @Test fun `childIndex preserves original path when earlier siblings were null`() {
+        val target = node("android.widget.Button", "Submit", clickable = true, bounds = box) { copy(childIndex = 3) }
+        val root = node(children = listOf(target))
+        val screen = PhoneReading.screen(id = 30, windows = listOf(app(root)))
+        assertEquals(listOf(0, 3), screen.elements.single().path)
+    }
+
+    @Test fun `active System window becomes front and higher-layer window occludes covered elements`() {
+        val appBehind = PhoneWindow(
+            kind = PhoneWindow.Kind.App,
+            app = "com.example.app",
+            title = "App",
+            active = false,
+            root = node("android.widget.FrameLayout", bounds = PhoneBounds(0, 0, 1080, 2400), children = listOf(
+                node("android.widget.Button", "Covered", clickable = true, bounds = PhoneBounds(200, 300, 600, 420)),
+                node("android.widget.Button", "Uncovered", clickable = true, bounds = PhoneBounds(200, 1900, 600, 2020)),
+            )),
+            bounds = PhoneBounds(0, 0, 1080, 2400),
+        )
+        val shade = PhoneWindow(
+            kind = PhoneWindow.Kind.System,
+            app = "com.android.systemui",
+            title = "Notification shade",
+            active = true,
+            root = node("android.widget.TextView", "Shade Header", bounds = PhoneBounds(0, 0, 1080, 1200)),
+            bounds = PhoneBounds(0, 0, 1080, 1200),
+        )
+        val screen = PhoneReading.screen(id = 31, windows = listOf(shade, appBehind))
+        assertEquals("com.android.systemui", screen.app)
+        val labels = screen.elements.map { it.label }
+        assertTrue("Shade Header" in labels)
+        assertTrue("Uncovered" in labels)
+        assertFalse("Covered" in labels)
+    }
+
+    @Test fun `invisible zero-bounds scrollable portal wrapper still exposes visible children`() {
+        val portal = node("android.view.View", bounds = PhoneBounds(0, 0, 0, 0), children = listOf(
+            node("android.widget.Button", "Portal Action", clickable = true, bounds = PhoneBounds(40, 200, 400, 320)),
+        )) { copy(scrollable = true, visible = false) }
+        val screen = PhoneReading.screen(id = 32, windows = listOf(app(portal)), display = PhoneBounds(0, 0, 1080, 2400))
+        assertEquals(listOf("Portal Action"), screen.elements.map { it.label })
+    }
+
+    @Test fun `PhoneTree shouldRetryRead triggers on window or snapshot change up to one retry`() {
+        assertFalse(PhoneTree.shouldRetryRead(wBefore = 1L, wAfter = 1L, vBefore = 10L, vAfter = 10L, attempt = 0))
+        assertTrue(PhoneTree.shouldRetryRead(wBefore = 1L, wAfter = 2L, vBefore = 10L, vAfter = 10L, attempt = 0))
+        assertTrue(PhoneTree.shouldRetryRead(wBefore = 1L, wAfter = 1L, vBefore = 10L, vAfter = 11L, attempt = 0))
+        assertFalse(PhoneTree.shouldRetryRead(wBefore = 1L, wAfter = 2L, vBefore = 10L, vAfter = 11L, attempt = 1))
     }
 
     private fun node(

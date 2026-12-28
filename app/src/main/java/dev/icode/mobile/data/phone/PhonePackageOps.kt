@@ -88,13 +88,26 @@ internal class PhonePackageOps(
         if (!app.packageManager.canRequestPackageInstalls()) {
             fail(PhoneErrorCode.PERMISSION_DENIED, "Install unknown apps permission is not granted for ${app.packageName}")
         }
+        val pkg = runCatching { app.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName }.getOrNull()
         installer.install(apk)
         catalog.invalidate()
+        val entry = if (request.verify && !pkg.isNullOrBlank()) catalog.findByPackage(pkg, forceRefresh = true) else null
+        val verified = request.verify && entry != null
+        val note = when {
+            !request.verify -> "Android confirmed the install through PackageInstaller (post-install catalog check skipped)."
+            entry != null -> "Confirmed ${entry.packageName} v${entry.versionName ?: "?"} in package catalog."
+            pkg == null -> "PackageInstaller completed, but APK package name could not be parsed to verify installation."
+            else -> "PackageInstaller completed, but $pkg was not yet visible in package catalog; call verify_state afterwards."
+        }
         return PackageOpResult(
             PackageOpAction.Install,
             "PackageInstaller session completed for ${apk.name} (system-confirmed)",
-            verified = request.verify,
-            note = "Android confirmed the install through PackageInstaller.",
+            packageName = pkg,
+            installed = entry != null,
+            versionName = entry?.versionName,
+            versionCode = entry?.versionCode,
+            verified = verified,
+            note = note,
         )
     }
 
@@ -130,7 +143,14 @@ internal class PhonePackageOps(
         }
         val res = shizuku.run("am force-stop $pkg")
         if (res == null || !res.ok) fail(PhoneErrorCode.UNAVAILABLE, "Shizuku am force-stop failed for $pkg")
-        return PackageOpResult(PackageOpAction.ForceStop, "Force-stopped $pkg via Shizuku", pkg, verified = true)
+        val pid = shizuku.run("pidof $pkg")
+        val stopped = pid != null && pid.text.isBlank()
+        val note = when {
+            pid == null -> "Shizuku could not verify whether $pkg is still running."
+            stopped -> "Verified no running process via pidof."
+            else -> "$pkg still reports a running PID (${pid.text.trim()})."
+        }
+        return PackageOpResult(PackageOpAction.ForceStop, "Force-stopped $pkg via Shizuku", pkg, verified = stopped, note = note)
     }
 
     private fun fail(code: PhoneErrorCode, message: String): Nothing =

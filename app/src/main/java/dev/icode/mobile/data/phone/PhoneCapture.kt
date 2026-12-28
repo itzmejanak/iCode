@@ -19,19 +19,35 @@ import kotlinx.coroutines.withContext
  * overlays are hidden for full-display capture on all API levels so the bubble and glow never
  * contaminate the picture and multi-window popups keep 1:1 display coordinates.
  */
+internal sealed interface PhoneCaptureResult {
+    data class Success(val shot: PhoneShot) : PhoneCaptureResult
+    data class Failed(val errorCode: Int, val reason: String) : PhoneCaptureResult
+}
+
 internal object PhoneCapture {
     @Volatile private var last = 0L
 
-    suspend fun shot(
+    suspend fun shot(service: PhoneService, annotate: ((Bitmap, Float) -> Unit)? = null, highDetail: Boolean = false): PhoneShot? =
+        (shotResult(service, annotate, highDetail) as? PhoneCaptureResult.Success)?.shot
+
+    suspend fun shotResult(
         service: PhoneService,
         annotate: ((Bitmap, Float) -> Unit)? = null,
         highDetail: Boolean = false,
-    ): PhoneShot? {
+    ): PhoneCaptureResult {
         val wait = INTERVAL_MILLIS - (SystemClock.uptimeMillis() - last)
         if (wait > 0) delay(wait)
         service.overlays?.hideForCapture()
         try {
-            val result = take(service) ?: return null
+            var outcome = take(service)
+            if (outcome is TakeOutcome.Failure && outcome.errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+                delay(INTERVAL_MILLIS)
+                outcome = take(service)
+            }
+            if (outcome is TakeOutcome.Failure) {
+                return PhoneCaptureResult.Failed(outcome.errorCode, describeError(outcome.errorCode))
+            }
+            val result = (outcome as TakeOutcome.Ok).screenshot
             last = SystemClock.uptimeMillis()
             val full = try {
                 val hardware = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
@@ -42,15 +58,22 @@ internal object PhoneCapture {
                 }
             } finally {
                 result.hardwareBuffer.close()
-            } ?: return null
+            } ?: return PhoneCaptureResult.Failed(-1, "Android returned an unreadable screenshot buffer")
             return try {
-                shrink(full, annotate, highDetail)
+                PhoneCaptureResult.Success(shrink(full, annotate, highDetail))
             } finally {
                 full.recycle()
             }
         } finally {
             withContext(NonCancellable) { service.overlays?.showAfterCapture() }
         }
+    }
+
+    fun describeError(errorCode: Int): String = when (errorCode) {
+        AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> "the window is secure"
+        AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> "Android screenshot rate limit was hit"
+        AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS -> "accessibility screenshot permission is unavailable"
+        else -> "Android screenshot failed (error $errorCode)"
     }
 
     /** [full] at the model's size, optionally drawn with [annotate] in memory, as JPEG. */
@@ -77,19 +100,23 @@ internal object PhoneCapture {
         }
     }
 
-    private suspend fun take(service: AccessibilityService): AccessibilityService.ScreenshotResult? =
+    private sealed interface TakeOutcome {
+        data class Ok(val screenshot: AccessibilityService.ScreenshotResult) : TakeOutcome
+        data class Failure(val errorCode: Int) : TakeOutcome
+    }
+
+    private suspend fun take(service: AccessibilityService): TakeOutcome =
         suspendCancellableCoroutine { waiting ->
             service.takeScreenshot(
                 Display.DEFAULT_DISPLAY,
                 service.mainExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
-                        if (waiting.isActive) waiting.resume(screenshot) else screenshot.hardwareBuffer.close()
+                        if (waiting.isActive) waiting.resume(TakeOutcome.Ok(screenshot)) else screenshot.hardwareBuffer.close()
                     }
 
-                    // A secure window, or too soon: no picture, and the caller says so.
                     override fun onFailure(errorCode: Int) {
-                        if (waiting.isActive) waiting.resume(null)
+                        if (waiting.isActive) waiting.resume(TakeOutcome.Failure(errorCode))
                     }
                 },
             )

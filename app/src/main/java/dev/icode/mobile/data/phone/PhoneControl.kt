@@ -37,6 +37,12 @@ internal interface PhoneControl {
     /** Android application ID owning this PhoneControl instance (disambiguates debug vs release installs). */
     val ownPackage: String get() = ""
 
+    /** True when iCode currently holds foreground focus (live routing precondition). */
+    val isICodeForeground: Boolean get() = true
+
+    /** True when the device keyguard/lock screen is currently active. */
+    val isScreenLocked: Boolean get() = false
+
     /** Bounded, redacted execution audit log owned by [PhoneCoordinator]; null in unit fakes. */
     val audit: PhoneAuditLog? get() = null
 
@@ -115,6 +121,7 @@ internal interface PhoneControl {
         direction: PhoneDirection,
         distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
         count: Int = 1,
+        expectedVersion: Long? = null,
     ): String
 
     /** Scrolls an element or screen while capturing deduplicated intermediate read-only items (#81). */
@@ -123,7 +130,8 @@ internal interface PhoneControl {
         direction: PhoneDirection,
         distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
         count: Int = 1,
-    ): String = if (element != null) act(element, PhoneAct.Scroll(direction, distance, count)) else swipe(direction, distance, count)
+        expectedVersion: Long? = null,
+    ): String = if (element != null) act(element, PhoneAct.Scroll(direction, distance, count), expectedVersion) else swipe(direction, distance, count, expectedVersion)
 
     /** A custom drag or swipe between two screen points; [holdStartMillis] > 0 long-presses before dragging. */
     suspend fun drag(
@@ -133,15 +141,16 @@ internal interface PhoneControl {
         y2: Int,
         durationMillis: Long = PhoneGestures.SWIPE_MILLIS,
         holdStartMillis: Long = 0L,
+        expectedVersion: Long? = null,
     ): String
 
     /** Two-finger pinch around ([x], [y]): [scale] > 1 zooms in, [scale] < 1 zooms out. */
-    suspend fun pinch(x: Int, y: Int, scale: Float): String
+    suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long? = null): String
 
     /** Waits up to [seconds] (bounded 1..10) for async webpage rendering or animations. */
     suspend fun waitFor(seconds: Int): String
 
-    suspend fun key(key: PhoneKey): String
+    suspend fun key(key: PhoneKey, expectedVersion: Long? = null): String
 
     /** An app by its name, by its launch intent. */
     suspend fun openApp(name: String): String
@@ -152,8 +161,12 @@ internal interface PhoneControl {
     /** A Settings page by its name; [app]'s own App info page when it is named. */
     suspend fun openSettings(name: String, app: String?): String
 
-    /** A picture of the screen for the model; with Set-of-Mark overlays when [marked], higher clarity when [highDetail]. Null when secure. */
+    /** A picture of the screen for the model; with Set-of-Mark overlays when [marked], higher clarity when [highDetail]. Null when unavailable. */
     suspend fun picture(marked: Boolean = false, highDetail: Boolean = false): PhoneShot?
+
+    /** Captures a screen image while preserving Android's concrete failure reason when unavailable. */
+    suspend fun capture(marked: Boolean = false, highDetail: Boolean = false): PhoneCaptureResult =
+        picture(marked, highDetail)?.let(PhoneCaptureResult::Success) ?: PhoneCaptureResult.Failed(-1, "the window is secure")
 
     /** The screen made the turn's before an act: iCode's floating panel out of its way, or waited for while the user looks at it. */
     suspend fun clear()

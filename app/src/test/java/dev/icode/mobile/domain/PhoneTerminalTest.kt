@@ -148,4 +148,17 @@ class PhoneTerminalTest {
         assertTrue(screen.hasTerminal)
         assertTrue(screen.hasOpaqueTerminal)
     }
+
+    @Test fun `SurfaceView and TYPE_NULL canvas terminal detection plus safe ASCII check`() {
+        val surface = PhoneNode(
+            className = "android.view.SurfaceView",
+            bounds = canvasBounds,
+            focusable = true,
+            clickable = false,
+        )
+        assertFalse(PhoneTerminal.isTerminalNode(surface, "com.example.ssh"))
+        assertTrue(PhoneTerminal.isTerminalNode(surface, "com.example.ssh", imeNullInputType = true))
+        assertTrue(dev.icode.mobile.data.phone.PhoneImeBridge.isAsciiLines("echo\thi\nls"))
+        assertFalse(dev.icode.mobile.data.phone.PhoneImeBridge.isAsciiLines("printf %s hi"))
+    }
 }

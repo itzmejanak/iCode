@@ -45,6 +45,7 @@ internal object PhoneBatchTools {
         AssistantParameter("distance", "small (fine 1-2 tick picker nudge), medium (default), or large (fast jump)", AssistantParameterType.Choice(listOf("small", "medium", "large")), required = false),
         AssistantParameter("count", "Repeat 1..5 times locally in one call (default 1)", AssistantParameterType.Integer, required = false),
         AssistantParameter("capture_along", "Capture deduplicated read-only intermediate items passed during scroll (default true for count > 1 or distance=\"large\")", AssistantParameterType.Boolean, required = false),
+        snapshotVersionParam,
         finishParam,
     )
 
@@ -61,6 +62,7 @@ internal object PhoneBatchTools {
             add(AssistantParameter("duration_ms", "Drag duration in ms (default 350)", AssistantParameterType.Integer, required = false))
             add(AssistantParameter("hold_start", "Long-press at start before dragging", AssistantParameterType.Boolean, required = false))
         }
+        add(snapshotVersionParam)
     }
 
     fun unchangedHint(seesPictures: Boolean): String = if (seesPictures) {
@@ -167,8 +169,13 @@ internal object PhoneBatchTools {
             ?: throw AssistantToolException("distance must be small, medium, or large")
     }
 
-    /** Parses optional `count` (`1..5`, default `1`). */
-    fun parseCount(arguments: JSONObject): Int = arguments.optInt("count", 1).coerceIn(1, 5)
+    /** Parses optional `count` (`1..5`, default `1`), rejecting out-of-range values cleanly. */
+    fun parseCount(arguments: JSONObject): Int {
+        if (!arguments.has("count") || arguments.isNull("count")) return 1
+        val value = arguments.optInt("count", -1)
+        if (value !in 1..5) throw AssistantToolException("count must be between 1 and 5")
+        return value
+    }
 
     private fun parseStep(index: Int, obj: JSONObject): PhoneStep {
         val act = obj.optString("act").trim().lowercase()
@@ -200,7 +207,11 @@ internal object PhoneBatchTools {
                     ?: throw AssistantToolException("steps[$index] unknown key \"$word\"")
                 PhoneStep.Key(k)
             }
-            "wait" -> PhoneStep.Wait(obj.optInt("seconds", 1).coerceIn(1, 5))
+            "wait" -> {
+                val secs = if (obj.has("seconds") && !obj.isNull("seconds")) obj.optInt("seconds", -1) else 1
+                if (secs !in 1..5) throw AssistantToolException("steps[$index].seconds must be between 1 and 5")
+                PhoneStep.Wait(secs)
+            }
             else -> throw AssistantToolException("steps[$index].act must be tap, type, scroll, key, or wait")
         }
     }

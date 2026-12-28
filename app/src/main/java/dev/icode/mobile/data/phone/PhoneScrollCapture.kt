@@ -12,7 +12,8 @@ import dev.icode.mobile.domain.phone.PhoneScrollSweep
 import dev.icode.mobile.domain.phone.PhoneSwipes
 import dev.icode.mobile.domain.phone.PhoneWeb
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -39,12 +40,14 @@ internal object PhoneScrollCapture {
         val (x1, y1, x2, y2) = PhoneSwipes.across(m.widthPixels, m.heightPixels, direction, distance)
         val dur = PhoneSwipes.scrollDurationMillis(distance)
         val intermediates = mutableListOf<PhoneScreen>()
+        val startedSweep = SystemClock.uptimeMillis()
         var previous = initialScreen
         var done = 0
         var reachedEnd = false
 
         for (i in 0 until total) {
-            if (i > 0) delay(INTER_SWIPE_PAUSE_MS)
+            currentCoroutineContext().ensureActive()
+            if (i > 0 && SystemClock.uptimeMillis() - startedSweep >= SWEEP_BUDGET_MS) break
             if (i == 0 && previous != null) intermediates += previous
             stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), dur)
             val started = SystemClock.uptimeMillis()
@@ -86,12 +89,15 @@ internal object PhoneScrollCapture {
             ?: throw PhoneException("Screen ${read.screen.id} has no element $elementNumber: read the screen again")
         PhoneRefusals.refusal(read.screen, el, own)?.let { throw PhoneException(it) }
         val intermediates = mutableListOf(read.screen)
+        val startedSweep = SystemClock.uptimeMillis()
         var previous: PhoneScreen = read.screen
         var currentRead: PhoneTree.Read = read
         var done = 0
         var reachedEnd = false
 
         for (i in 0 until total) {
+            currentCoroutineContext().ensureActive()
+            if (i > 0 && SystemClock.uptimeMillis() - startedSweep >= SWEEP_BUDGET_MS) break
             val node = currentRead.nodes[el.path]?.takeIf { it.refresh() }
                 ?: run {
                     // After scrolling inside WebView/RecyclerView, match the active scrollable container again.
@@ -100,7 +106,7 @@ internal object PhoneScrollCapture {
                         ?.let { currentRead.nodes[it.path]?.takeIf { n -> n.refresh() } }
                         ?: break
                 }
-            val live = nodeActions.liveBounds(node, el.bounds, currentRead.screen)
+            val live = nodeActions.liveBounds(node, el.bounds, currentRead.screen, service)
             stage.beforeScroll(live, direction)
             val started = SystemClock.uptimeMillis()
             nodeActions.scroll(service, node, live, direction, distance, count = 1)
@@ -121,5 +127,5 @@ internal object PhoneScrollCapture {
     }
 
     private const val MAX_SWIPES = 5
-    private const val INTER_SWIPE_PAUSE_MS = 90L
+    private const val SWEEP_BUDGET_MS = 8_000L
 }

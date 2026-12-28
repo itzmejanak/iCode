@@ -64,11 +64,11 @@ class PhoneBatchToolsTest {
         }
         override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean, expectedVersion: Long?) = "OK"
         override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?) = "OK"
-        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int) = "OK"
-        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long) = "OK"
-        override suspend fun pinch(x: Int, y: Int, scale: Float) = "OK"
+        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?) = "OK"
+        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long, expectedVersion: Long?) = "OK"
+        override suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long?) = "OK"
         override suspend fun waitFor(seconds: Int) = "Waited"
-        override suspend fun key(key: PhoneKey) = "Pressed"
+        override suspend fun key(key: PhoneKey, expectedVersion: Long?) = "Pressed"
         override suspend fun openApp(name: String) = "Opened"
         override suspend fun openLink(link: String) = "Opened"
         override suspend fun openSettings(name: String, app: String?) = "Opened"
@@ -167,5 +167,13 @@ class PhoneBatchToolsTest {
         val small = PhoneSwipes.inside(box, PhoneDirection.Down, PhoneScrollDistance.Small)
         val large = PhoneSwipes.inside(box, PhoneDirection.Down, PhoneScrollDistance.Large)
         assertTrue((small.y1 - small.y2) < (large.y1 - large.y2))
+    }
+
+    @Test fun `out-of-range count and wait seconds are rejected instead of silently clamped`() = runBlocking {
+        val phone = StubPhone()
+        val tools = PhoneTools(phone, AssistantStep()).all(includeVision = false)
+        assertTrue(runCatching { tools.first { it.name == "phone_scroll" }.run(JSONObject("""{"direction":"down","count":50}""")) }.exceptionOrNull() is AssistantToolException)
+        assertTrue(runCatching { tools.first { it.name == "phone_actions" }.run(JSONObject("""{"steps":[{"act":"wait","seconds":60}]}""")) }.exceptionOrNull() is AssistantToolException)
+        assertTrue(runCatching { tools.first { it.name == "phone_wait" }.run(JSONObject("""{"seconds":99}""")) }.exceptionOrNull() is AssistantToolException)
     }
 }

@@ -55,9 +55,9 @@ internal class PhoneTools(
             ) { a ->
                 val dir = direction(a.text("direction")); val dist = PhoneBatchTools.parseDistance(a); val cnt = PhoneBatchTools.parseCount(a)
                 val captureAlong = if (a.has("capture_along")) a.flag("capture_along") else (cnt > 1 || dist == PhoneScrollDistance.Large)
-                val el = if (a.has("element")) a.number("element") else null
-                if (captureAlong) phone.scrollWithCapture(el, dir, dist, cnt)
-                else if (el != null) phone.act(el, PhoneAct.Scroll(dir, dist, cnt)) else phone.swipe(dir, dist, cnt)
+                val el = if (a.has("element")) a.number("element") else null; val expected = PhoneBatchTools.parseSnapshotVersion(a)
+                if (captureAlong) phone.scrollWithCapture(el, dir, dist, cnt, expected)
+                else if (el != null) phone.act(el, PhoneAct.Scroll(dir, dist, cnt), expected) else phone.swipe(dir, dist, cnt, expected)
             },
         )
         add(
@@ -68,9 +68,9 @@ internal class PhoneTools(
             ) { a -> drag(a) },
         )
         if (includeVision) {
-            add(Act("phone_pinch", "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).", listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out"))) { a -> pinch(a) })
+            add(Act("phone_pinch", "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).", listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out"), PhoneBatchTools.snapshotVersionParam)) { a -> pinch(a) })
         }
-        add(Act("phone_key", "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).", listOf(text("key", "Key name"), PhoneBatchTools.finishParam)) { a -> phone.key(key(a.text("key"))) })
+        add(Act("phone_key", "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).", listOf(text("key", "Key name"), PhoneBatchTools.snapshotVersionParam, PhoneBatchTools.finishParam)) { a -> phone.key(key(a.text("key")), PhoneBatchTools.parseSnapshotVersion(a)) })
         add(Wait()); add(HandOver()); add(Done())
     }
 
@@ -80,7 +80,7 @@ internal class PhoneTools(
 
         override fun summary(arguments: JSONObject) = if (picture) "Look at the screen" else "Read the screen"
 
-        override suspend fun run(arguments: JSONObject): String = guarded { screen(picture = picture) }
+        override suspend fun run(arguments: JSONObject): String = guarded { internal.checkRoute(name, arguments); screen(picture = picture) }
     }
 
     private inner class Wait : AssistantTool {
@@ -92,8 +92,10 @@ internal class PhoneTools(
         override fun summary(arguments: JSONObject) = "Wait ${arguments.optInt("seconds", 2).coerceIn(1, 10)}s"
 
         override suspend fun run(arguments: JSONObject): String = guarded {
-            val done = phone.waitFor(arguments.optInt("seconds", 2))
-            "$done\n\n${screen(picture = false)}"
+            internal.checkRoute(name, arguments)
+            val secs = if (arguments.has("seconds") && !arguments.isNull("seconds")) arguments.optInt("seconds", -1) else 2
+            if (secs !in 1..10) throw AssistantToolException("seconds must be between 1 and 10")
+            "${phone.waitFor(secs)}\n\n${screen(picture = false)}"
         }
     }
 
@@ -191,9 +193,12 @@ internal class PhoneTools(
                 else -> text
             }
         }
-        val shot = phone.picture(marked = screen.elements.isNotEmpty(), highDetail = screen.hasTerminal || opaqueTerminal) ?: run {
-            lastShot = null
-            return "$text\n\n(Android gave no picture: the window is secure.)"
+        val shot = when (val captured = phone.capture(marked = screen.elements.isNotEmpty(), highDetail = screen.hasTerminal || opaqueTerminal)) {
+            is dev.icode.mobile.data.phone.PhoneCaptureResult.Success -> captured.shot
+            is dev.icode.mobile.data.phone.PhoneCaptureResult.Failed -> {
+                lastShot = null
+                return "$text\n\n(Android gave no picture: ${captured.reason}.)"
+            }
         }
         step.leave(AssistantPicture(shot.jpeg))
         lastShot = shot
@@ -225,14 +230,13 @@ internal class PhoneTools(
     }
 
     private suspend fun drag(arguments: JSONObject): String {
+        val expected = PhoneBatchTools.parseSnapshotVersion(arguments)
         if (arguments.has("element")) {
             val dirWord = arguments.optString("direction").trim()
-            if (dirWord.isNotEmpty()) {
-                return phone.act(arguments.number("element"), PhoneAct.Scroll(direction(dirWord), PhoneBatchTools.parseDistance(arguments)))
-            }
+            if (dirWord.isNotEmpty()) return phone.act(arguments.number("element"), PhoneAct.Scroll(direction(dirWord), PhoneBatchTools.parseDistance(arguments)), expected)
             val percent = arguments.optInt("percent", -1)
             if (percent !in 0..100) throw AssistantToolException("Give percent (0..100) for a slider, or direction (up/down/left/right) to swipe an element")
-            return phone.act(arguments.number("element"), PhoneAct.Progress(percent / 100f))
+            return phone.act(arguments.number("element"), PhoneAct.Progress(percent / 100f), expected)
         }
         if (!arguments.has("x1") || !arguments.has("y1") || !arguments.has("x2") || !arguments.has("y2")) {
             throw AssistantToolException("Give element with percent/direction, or x1, y1, x2, y2 of the picture")
@@ -241,14 +245,14 @@ internal class PhoneTools(
         val (x2, y2) = picturePoint(arguments.optInt("x2"), arguments.optInt("y2"))
         val duration = arguments.optLong("duration_ms", PhoneGestures.SWIPE_MILLIS)
         val holdStart = if (arguments.flag("hold_start")) PhoneGestures.HOLD_MILLIS else 0L
-        return phone.drag(x1, y1, x2, y2, durationMillis = duration, holdStartMillis = holdStart)
+        return phone.drag(x1, y1, x2, y2, durationMillis = duration, holdStartMillis = holdStart, expectedVersion = expected)
     }
 
     private suspend fun pinch(arguments: JSONObject): String {
         val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
         val scale = arguments.optDouble("scale", 1.0).toFloat()
         if (scale <= 0f || scale == 1f) throw AssistantToolException("Give a scale > 1 to zoom in or < 1 to zoom out")
-        return phone.pinch(x, y, scale)
+        return phone.pinch(x, y, scale, PhoneBatchTools.parseSnapshotVersion(arguments))
     }
 
     private fun picturePoint(x: Int, y: Int): Pair<Int, Int> {

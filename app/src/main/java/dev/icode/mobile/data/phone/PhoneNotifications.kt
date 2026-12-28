@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.phone
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
@@ -89,14 +90,22 @@ internal class PhoneNotifications(
             val bundle = Bundle()
             inputs.forEach { ri -> bundle.putCharSequence(ri.resultKey, request.replyText) }
             RemoteInput.addResultsToIntent(inputs, fill, bundle)
-            pending.send(app, 0, fill)
-            return NotificationResult(true, true, "Sent reply action on ${sbn.packageName} (text redacted)")
+            sendPending(pending, fill)
+            return NotificationResult(true, true, "Sent reply action on ${sbn.packageName} (text redacted)", note = "PendingIntent dispatched; delivery is handled asynchronously by ${sbn.packageName}.")
         }
         if (request.replyText != null) {
             fail(PhoneErrorCode.UNSUPPORTED_TYPE, "Notification action does not support RemoteInput reply")
         }
-        pending.send()
-        return NotificationResult(true, true, "Triggered action \"${action.title}\" on ${sbn.packageName}")
+        sendPending(pending, null)
+        return NotificationResult(true, true, "Triggered action \"${action.title}\" on ${sbn.packageName}", note = "PendingIntent dispatched; delivery is handled asynchronously by ${sbn.packageName}.")
+    }
+
+    private fun sendPending(pending: PendingIntent, fill: Intent?) {
+        try {
+            if (fill != null) pending.send(app, 0, fill) else pending.send()
+        } catch (_: PendingIntent.CanceledException) {
+            fail(PhoneErrorCode.UNAVAILABLE, "Notification action PendingIntent is canceled or expired")
+        }
     }
 
     private fun readEntries(listener: PhoneNotificationListener): List<ActiveNotificationEntry> =

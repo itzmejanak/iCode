@@ -104,16 +104,20 @@ class PhoneToolsTest {
         }
         override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?) =
             "Typed focused".also { done += "typeFocused($text, replace=$replace, submit=$submit)" }
-        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int) = "Scrolled the screen".also { done += "swipe $direction" }
-        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long) =
-            "Dragged ($x1, $y1) to ($x2, $y2)".also { done += "drag($x1,$y1->$x2,$y2,hold=$holdStartMillis)" }
-        override suspend fun pinch(x: Int, y: Int, scale: Float) =
-            "Pinched ($x, $y) $scale".also { done += "pinch($x,$y,$scale)" }
+        var lastExpectedVersion: Long? = null
+        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?) =
+            "Scrolled the screen".also { lastExpectedVersion = expectedVersion; done += "swipe $direction" }
+        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long, expectedVersion: Long?) =
+            "Dragged ($x1, $y1) to ($x2, $y2)".also { lastExpectedVersion = expectedVersion; done += "drag($x1,$y1->$x2,$y2,hold=$holdStartMillis)" }
+        override suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long?) =
+            "Pinched ($x, $y) $scale".also { lastExpectedVersion = expectedVersion; done += "pinch($x,$y,$scale)" }
         override suspend fun waitFor(seconds: Int) = "Waited ${seconds}s".also { done += "wait $seconds" }
-        override suspend fun key(key: PhoneKey) = "Pressed ${key.word}".also { done += it }
+        override suspend fun key(key: PhoneKey, expectedVersion: Long?) =
+            "Pressed ${key.word}".also { lastExpectedVersion = expectedVersion; done += it }
         var storedClip: String? = null
         var previousClip: String? = null
         var clipboardForeground = true
+        override val isICodeForeground: Boolean get() = clipboardForeground
         override suspend fun clipboard(request: ClipboardRequest): ClipboardResult {
             return when (request.action) {
                 ClipboardAction.Get -> {
@@ -489,5 +493,49 @@ class PhoneToolsTest {
         step.current = call("mcp-2", "phone_scroll")
         val scrolled = tool("phone_scroll").run(args("direction" to "down", "count" to 2))
         assertTrue("Expected inline settled Screen after MCP phone_scroll, got: $scrolled", Regex("""Screen \d+ · v10 · WhatsApp""").containsMatchIn(scrolled))
+    }
+
+    @Test fun `snapshot_version is forwarded for scroll, drag, pinch, and key`() = runBlocking {
+        step.seesPictures = true
+        tool("phone_scroll").run(args("direction" to "down", "snapshot_version" to 10))
+        assertEquals(10L, phone.lastExpectedVersion)
+        tool("phone_look").run(JSONObject()); step.take()
+        tool("phone_drag").run(args("x1" to 10, "y1" to 10, "x2" to 20, "y2" to 20, "snapshot_version" to 10))
+        assertEquals(10L, phone.lastExpectedVersion)
+        tool("phone_look").run(JSONObject()); step.take()
+        tool("phone_pinch").run(args("x" to 20, "y" to 20, "scale" to 2.0, "snapshot_version" to 10))
+        assertEquals(10L, phone.lastExpectedVersion)
+        tool("phone_key").run(args("key" to "back", "snapshot_version" to 10))
+        assertEquals(10L, phone.lastExpectedVersion)
+    }
+
+    @Test fun `audit summaries redact typed text and URI secrets, live router enforces Never tier, and capture maps error codes`() = runBlocking {
+        val secret = "SuperSecret123!"
+        val pwElement = PhoneElement(1, "field", "Password", listOf("password"), setOf(PhoneAbility.Type), PhoneBounds(0, 0, 100, 50), "com.example", listOf(0, 0))
+        val pwScreen = PhoneScreen(1, "com.example", "Login", listOf(pwElement), keyboard = false)
+        assertFalse(PhoneSummaries.auditSummary("phone_type", args("element" to 1, "text" to secret), pwScreen).contains(secret))
+        assertTrue(PhoneSummaries.auditSummary("phone_type", args("element" to 1, "text" to secret), pwScreen).contains("15 chars"))
+        assertFalse(PhoneSummaries.of("phone_type", args("element" to 1, "text" to secret), pwScreen).contains(secret))
+        assertEquals("https://example.com/auth", PhoneSummaries.sanitizeUri("https://user:pass@example.com/auth?token=abc#frag"))
+        assertEquals("tel:(redacted)", PhoneSummaries.sanitizeUri("tel:+15551234567"))
+        assertFalse(PhoneSummaries.auditSummary("phone_open", args("link" to "https://example.com/cb?code=secret"), pwScreen).contains("secret"))
+
+        val audit = dev.icode.mobile.data.phone.PhoneAuditLog()
+        val auditedPhone = object : PhoneControl by phone {
+            override val audit = audit
+            override val isScreenLocked = false
+        }
+        val neverPolicy = dev.icode.mobile.domain.AgentPolicy(
+            phoneTiers = dev.icode.mobile.domain.phone.PhonePolicyCategory.defaults() + (dev.icode.mobile.domain.phone.PhonePolicyCategory.UiInteraction to dev.icode.mobile.domain.phone.ControlTier.Never),
+        )
+        val blockedTools = PhoneTools(auditedPhone, step) { neverPolicy }.all().associateBy { it.name }
+        val blocked = runCatching { blockedTools.getValue("phone_type").run(args("element" to 1, "text" to secret)) }.exceptionOrNull()
+        assertTrue(blocked is AssistantToolException && blocked.message!!.startsWith("[PERMISSION_DENIED]"))
+        assertTrue(audit.entries().all { !it.target.contains(secret) && !it.detail.contains(secret) })
+
+        assertEquals("the window is secure", dev.icode.mobile.data.phone.PhoneCapture.describeError(android.accessibilityservice.AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW))
+        assertEquals("Android screenshot rate limit was hit", dev.icode.mobile.data.phone.PhoneCapture.describeError(android.accessibilityservice.AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT))
+        assertEquals("accessibility screenshot permission is unavailable", dev.icode.mobile.data.phone.PhoneCapture.describeError(android.accessibilityservice.AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS))
+        assertTrue(dev.icode.mobile.data.phone.PhoneCapture.describeError(99).contains("99"))
     }
 }

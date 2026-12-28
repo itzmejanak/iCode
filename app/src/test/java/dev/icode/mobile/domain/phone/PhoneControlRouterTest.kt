@@ -129,4 +129,28 @@ class PhoneControlRouterTest {
         assertTrue(line.startsWith("Internal · Opened app"))
         assertEquals("text/plain · 42 chars (redacted)", PhoneControlRouter.redactMetadata("text/plain", 42))
     }
+
+    @Test
+    fun `forTool and policyCategoryForTool stay unified and report honest observation costs`() {
+        val pairs = listOf(
+            Triple("phone_launch", null, false to false) to PhonePolicyCategory.AppLaunch,
+            Triple("phone_launch", null, true to false) to PhonePolicyCategory.IntentLaunch,
+            Triple("phone_launch", null, true to true) to PhonePolicyCategory.ForegroundQuery,
+            Triple("phone_open", null, true to false) to PhonePolicyCategory.IntentLaunch,
+            Triple("phone_open", null, false to false) to PhonePolicyCategory.AppLaunch,
+            Triple("phone_clipboard", "get", false to false) to PhonePolicyCategory.ClipboardRead,
+            Triple("phone_clipboard", "set", false to false) to PhonePolicyCategory.ClipboardWrite,
+        )
+        pairs.forEach { (input, expectedCategory) ->
+            val (tool, action, flags) = input
+            val spec = PhoneCapabilityMatrix.forTool(tool, action, hasIntent = flags.first, resolveOnly = flags.second)
+            assertNotNull("Expected spec for $input", spec)
+            assertEquals(expectedCategory, spec!!.policyCategory)
+            assertEquals(expectedCategory, PhoneCapabilityMatrix.policyCategoryForTool(tool, action, hasIntent = flags.first, resolveOnly = flags.second))
+            assertEquals(0, spec.cost.agentObservations)
+        }
+        assertEquals(1, PhoneCapabilityMatrix.byId("phone_tap")!!.cost.agentObservations)
+        assertEquals(1, PhoneCapabilityMatrix.byId("phone_type")!!.cost.agentObservations)
+        assertEquals(1, PhoneCapabilityMatrix.byId("phone_key")!!.cost.agentObservations)
+    }
 }

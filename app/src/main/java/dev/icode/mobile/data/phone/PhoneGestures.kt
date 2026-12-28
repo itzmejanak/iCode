@@ -5,12 +5,14 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.domain.phone.PhoneBounds
+import dev.icode.mobile.domain.phone.PhoneRefusals
 import dev.icode.mobile.domain.phone.PhoneSwipes
+import dev.icode.mobile.domain.phone.ShizukuState
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Physical touch and multi-stroke gesture injection for [AndroidPhoneControl]
@@ -18,7 +20,7 @@ import kotlinx.coroutines.withContext
  * and two-finger pinch. Always runs with [PhoneOverlayHost.withTouchPassthrough] so iCode's own
  * bubble window never intercepts injected touches, falling back to Shizuku `input` where supported.
  */
-internal class PhoneGestures(private val shizuku: ShizukuShell) {
+internal class PhoneGestures(private val shizuku: ShizukuShell, private val ownPackage: String = "") {
     suspend fun tap(service: PhoneService, x: Int, y: Int, hold: Boolean = false, doubleTap: Boolean = false): Boolean =
         passthrough(service, PhoneBounds(x - 1, y - 1, x + 1, y + 1)) {
             when {
@@ -27,20 +29,15 @@ internal class PhoneGestures(private val shizuku: ShizukuShell) {
                         .addStroke(pointStroke(x, y, startMillis = 0L, durationMillis = TAP_MILLIS))
                         .addStroke(pointStroke(x, y, startMillis = DOUBLE_TAP_GAP_MILLIS, durationMillis = TAP_MILLIS))
                         .build()
-                    dispatch(service, secondTap) || run {
-                        val first = shizuku.input("tap $x $y")
-                        if (first) {
-                            delay(DOUBLE_TAP_GAP_MILLIS)
-                            shizuku.input("tap $x $y")
-                        } else {
-                            false
-                        }
-                    }
+                    dispatch(service, secondTap, DOUBLE_TAP_GAP_MILLIS + TAP_MILLIS) || (
+                        allowShizukuFallback(service) &&
+                            shizuku.run("input tap $x $y && sleep 0.13 && input tap $x $y")?.ok == true
+                        )
                 }
-                hold -> dispatch(service, lineGesture(x, y, x, y, HOLD_MILLIS)) ||
-                    shizuku.input("swipe $x $y $x $y $HOLD_MILLIS")
-                else -> dispatch(service, lineGesture(x, y, x, y, TAP_MILLIS)) ||
-                    shizuku.input("tap $x $y")
+                hold -> dispatch(service, lineGesture(x, y, x, y, HOLD_MILLIS), HOLD_MILLIS) ||
+                    (allowShizukuFallback(service) && shizuku.input("swipe $x $y $x $y $HOLD_MILLIS"))
+                else -> dispatch(service, lineGesture(x, y, x, y, TAP_MILLIS), TAP_MILLIS) ||
+                    (allowShizukuFallback(service) && shizuku.input("tap $x $y"))
             }
         }
 
@@ -67,8 +64,9 @@ internal class PhoneGestures(private val shizuku: ShizukuShell) {
         } else {
             lineGesture(x1, y1, x2, y2, safeDuration)
         }
-        val dispatched = dispatch(service, gesture)
+        val dispatched = dispatch(service, gesture, safeDuration + safeHold)
         if (dispatched) return@passthrough true
+        if (!allowShizukuFallback(service)) return@passthrough false
         if (safeHold > 0L) {
             shizuku.input("draganddrop $x1 $y1 $x2 $y2 $safeDuration")
         } else {
@@ -83,7 +81,7 @@ internal class PhoneGestures(private val shizuku: ShizukuShell) {
             .addStroke(lineStroke(first.x1, first.y1, first.x2, first.y2, PINCH_MILLIS))
             .addStroke(lineStroke(second.x1, second.y1, second.x2, second.y2, PINCH_MILLIS))
             .build()
-        dispatch(service, gesture)
+        dispatch(service, gesture, PINCH_MILLIS)
     }
 
     private suspend fun passthrough(service: PhoneService, hit: PhoneBounds?, block: suspend () -> Boolean): Boolean {
@@ -110,21 +108,33 @@ internal class PhoneGestures(private val shizuku: ShizukuShell) {
     private fun lineGesture(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long): GestureDescription =
         GestureDescription.Builder().addStroke(lineStroke(x1, y1, x2, y2, durationMillis)).build()
 
-    private suspend fun dispatch(service: PhoneService, description: GestureDescription): Boolean =
-        withContext(Dispatchers.Main) {
-            suspendCancellableCoroutine { waiting ->
-                val callback = object : AccessibilityService.GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        if (waiting.isActive) waiting.resume(true)
-                    }
+    private suspend fun dispatch(service: PhoneService, description: GestureDescription, totalStrokeMillis: Long): Boolean {
+        val timeoutMs = maxOf(MIN_GESTURE_TIMEOUT_MILLIS, totalStrokeMillis + GESTURE_TIMEOUT_PAD_MILLIS)
+        return withTimeoutOrNull(timeoutMs) {
+            withContext(Dispatchers.Main) {
+                suspendCancellableCoroutine { waiting ->
+                    val callback = object : AccessibilityService.GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            if (waiting.isActive) waiting.resume(true)
+                        }
 
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (waiting.isActive) waiting.resume(false)
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            if (waiting.isActive) waiting.resume(false)
+                        }
                     }
+                    if (!service.dispatchGesture(description, callback, null) && waiting.isActive) waiting.resume(false)
                 }
-                if (!service.dispatchGesture(description, callback, null) && waiting.isActive) waiting.resume(false)
             }
+        } ?: false
+    }
+
+    private fun allowShizukuFallback(service: PhoneService): Boolean {
+        if (shizuku.state() != ShizukuState.Ready) return false
+        val fg = service.foregroundPackage.ifEmpty {
+            runCatching { service.rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
         }
+        return !PhoneRefusals.isSensitivePackage(fg, service.tracker.foregroundWindowTitle, ownPackage)
+    }
 
     companion object {
         const val TAP_MILLIS = 50L
@@ -135,5 +145,7 @@ internal class PhoneGestures(private val shizuku: ShizukuShell) {
         private const val MIN_DRAG_MILLIS = 80L
         private const val MAX_DRAG_MILLIS = 2_000L
         private const val MAX_HOLD_START_MILLIS = 1_500L
+        private const val MIN_GESTURE_TIMEOUT_MILLIS = 2_000L
+        private const val GESTURE_TIMEOUT_PAD_MILLIS = 1_500L
     }
 }

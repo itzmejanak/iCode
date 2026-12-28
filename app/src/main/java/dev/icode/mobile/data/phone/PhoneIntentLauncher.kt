@@ -16,6 +16,8 @@ import java.io.File
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Single authoritative launcher and intent resolver (#85). Backs `phone_launch`,
@@ -109,52 +111,50 @@ internal class PhoneIntentLauncher(
         applyOptionalIntentFields(intent, request)
         val handlers = queryHandlers(intent)
         if (handlers.isEmpty()) fail(PhoneErrorCode.NOT_FOUND, "No installed app can handle intent action=$action")
+        val exportedHandlers = handlers.filter { it.exported }
+        if (exportedHandlers.isEmpty()) fail(PhoneErrorCode.NOT_EXPORTED, "Matching handlers for $action are not exported")
         val defaultPkg = defaultHandler(intent)
-        val chooserRequired = PhoneLaunchRules.isChooserResolver(defaultPkg, handlers)
+        val chooserRequired = PhoneLaunchRules.isChooserResolver(defaultPkg, exportedHandlers)
         if (request.resolveOnly) {
             return LaunchResult(
                 mode = "resolve",
-                summary = if (chooserRequired) "Multiple handlers match (chooser required)" else "Resolved ${handlers.first().packageName}",
+                summary = if (chooserRequired) "Multiple handlers match (chooser required)" else "Resolved ${exportedHandlers.first().packageName}",
                 launchedPackage = defaultPkg?.takeUnless { it == "android" },
                 chooserRequired = chooserRequired,
-                handlers = handlers,
+                handlers = exportedHandlers,
             )
         }
         if (chooserRequired && !request.useChooser) {
             throw PhoneControlException(
-                PhoneStepOutcome.Error(PhoneErrorCode.AMBIGUOUS, "Multiple handlers match without a default — chooser required", ControlLayer.Internal, candidates = handlers.map(ResolvedHandler::toCandidate), recovery = "Pass package_name, component, or use_chooser=true"),
+                PhoneStepOutcome.Error(PhoneErrorCode.AMBIGUOUS, "Multiple handlers match without a default — chooser required", ControlLayer.Internal, candidates = exportedHandlers.map(ResolvedHandler::toCandidate), recovery = "Pass package_name, component, or use_chooser=true"),
             )
         }
         if (request.useChooser && chooserRequired) {
             startChecked(Intent.createChooser(intent, request.chooserTitle ?: "Open with"))
-            return LaunchResult("chooser", "Opened chooser for $action", chooserRequired = true, handlers = handlers, note = "System chooser shown; user selects the target app")
+            return LaunchResult("chooser", "Opened chooser for $action", chooserRequired = true, handlers = exportedHandlers, note = "System chooser shown; user selects the target app")
         }
         startChecked(intent)
-        val expectedPkg = request.packageName ?: defaultPkg?.takeUnless { it == "android" } ?: handlers.singleOrNull()?.packageName
-        return verifiedResult("intent", "Launched $action", expectedPkg, intent.component?.flattenToShortString(), request.verifyForeground, handlers)
+        val expectedPkg = request.packageName ?: defaultPkg?.takeUnless { it == "android" } ?: exportedHandlers.singleOrNull()?.packageName
+        return verifiedResult("intent", "Launched $action", expectedPkg, intent.component?.flattenToShortString(), request.verifyForeground, exportedHandlers)
     }
 
     private suspend fun probeDuplicates(request: LaunchRequest): LaunchResult {
-        if (PhoneService.current.value == null) fail(PhoneErrorCode.UNAVAILABLE, "Read-only duplicate probe requires Phone Control service to observe foreground state")
         val label = request.label?.trim().orEmpty()
         val candidates = if (label.isNotEmpty()) lookupCandidates(label) else listOfNotNull(catalog.findByPackage(request.packageName?.trim().orEmpty()))
         if (candidates.isEmpty()) fail(PhoneErrorCode.NOT_FOUND, "No candidates found to probe")
         val probed = candidates.take(MAX_PROBE_CANDIDATES).map { candidate ->
             currentCoroutineContext().ensureActive()
             val intent = pm.getLaunchIntentForPackage(candidate.packageName)
-            if (intent == null) {
-                DuplicateProbeEntry(candidate.packageName, candidate.label, candidate.versionName, error = "no launcher activity")
-            } else {
-                val started = runCatching { startChecked(intent) }
-                if (started.isFailure) {
-                    DuplicateProbeEntry(candidate.packageName, candidate.label, candidate.versionName, error = started.exceptionOrNull()?.message)
-                } else {
-                    val snap = awaitForeground(candidate.packageName)
-                    DuplicateProbeEntry(candidate.packageName, candidate.label, candidate.versionName, verified = snap?.packageName == candidate.packageName, foregroundPackage = snap?.packageName, windowTitle = snap?.windowTitle)
-                }
-            }
+            DuplicateProbeEntry(
+                packageName = candidate.packageName,
+                label = candidate.label,
+                versionName = candidate.versionName,
+                verified = intent != null,
+                windowTitle = intent?.component?.flattenToShortString(),
+                error = if (intent == null) "no launcher activity" else null,
+            )
         }
-        return LaunchResult("probe", "Read-only probe inspected ${probed.size} candidate(s)", probeEntries = probed, note = "No UI actions were executed inside any probed app.")
+        return LaunchResult("probe", "Read-only probe inspected ${probed.size} candidate(s)", probeEntries = probed, note = "Read-only PackageManager metadata probe — no apps were launched.")
     }
 
     private fun applyOptionalIntentFields(intent: Intent, request: LaunchRequest) {
@@ -202,11 +202,14 @@ internal class PhoneIntentLauncher(
         return PhoneLaunchRules.matchLabelCandidates(label, refreshed)
     }
 
-    private fun queryHandlers(intent: Intent): List<ResolvedHandler> =
-        pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).mapNotNull { info ->
+    private fun queryHandlers(intent: Intent): List<ResolvedHandler> {
+        val raw = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            .ifEmpty { pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY) }
+        return raw.mapNotNull { info ->
             val act = info.activityInfo ?: return@mapNotNull null
             ResolvedHandler(act.packageName, act.name, info.loadLabel(pm).toString().ifBlank { act.packageName }, act.exported)
         }.distinctBy { "${it.packageName}/${it.activity}" }
+    }
 
     private fun defaultHandler(intent: Intent): String? =
         runCatching { pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }.getOrNull()
@@ -241,6 +244,16 @@ internal class PhoneIntentLauncher(
             return LaunchResult(mode, summary, expectedPkg, component, verified = false, handlers = handlers, note = note)
         }
         val snap = awaitForeground(expectedPkg)
+        if (snap != null && (snap.packageName == "android" || snap.packageName in PERMISSION_PKGS ||
+                snap.activity?.contains("Resolver", true) == true || snap.activity?.contains("Chooser", true) == true)
+        ) {
+            return LaunchResult(
+                mode, summary, expectedPkg, component, verified = false,
+                foregroundPackage = snap.packageName, foregroundActivity = snap.activity,
+                chooserRequired = snap.packageName == "android", handlers = handlers,
+                note = "System chooser or permission dialog appeared (${snap.packageName}); user action required.",
+            )
+        }
         if (snap == null || snap.packageName != expectedPkg) {
             fail(PhoneErrorCode.VERIFY_FAILED, "Expected foreground $expectedPkg after launch, but observed ${snap?.packageName ?: "unknown"}", "Check if a permission dialog, chooser, or lock screen intercepted the launch")
         }
@@ -254,7 +267,9 @@ internal class PhoneIntentLauncher(
             currentCoroutineContext().ensureActive()
             last = runCatching { observer.foreground() }.getOrNull()
             if (last?.packageName == expectedPkg) return last
-            delay(VERIFY_POLL_MS)
+            val svc = PhoneService.current.value
+            val seen = svc?.lastEvent ?: 0L
+            if (svc != null) withTimeoutOrNull(VERIFY_POLL_MS) { svc.eventTicks.first { it > seen } } else delay(VERIFY_POLL_MS)
         }
         return last
     }
@@ -264,6 +279,7 @@ internal class PhoneIntentLauncher(
 
     private companion object {
         const val SETTINGS_PACKAGE = "com.android.settings"
+        val PERMISSION_PKGS = setOf("com.google.android.permissioncontroller", "com.android.permissioncontroller")
         const val MAX_PROBE_CANDIDATES = 5
         const val VERIFY_TIMEOUT_MS = 2_500L
         const val VERIFY_POLL_MS = 150L

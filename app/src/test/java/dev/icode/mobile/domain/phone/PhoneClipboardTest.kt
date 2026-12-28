@@ -67,4 +67,10 @@ class PhoneClipboardTest {
         assertEquals(ClipboardAction.Undo, ClipboardAction.fromId("restore"))
         assertNull(ClipboardAction.fromId("delete_all"))
     }
+
+    @Test fun `oversized clipboard writes are rejected with UNSUPPORTED_TYPE`() {
+        val huge = "a".repeat(PhoneClipboardRules.MAX_CLIP_CHARS + 1)
+        val err = PhoneClipboardRules.validateWrite(ClipboardRequest(ClipboardAction.Set, text = huge))
+        assertEquals(PhoneErrorCode.UNSUPPORTED_TYPE, err!!.code)
+    }
 }

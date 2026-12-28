@@ -14,13 +14,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal object PhoneSettler {
     enum class Profile(val startWindowMillis: Long, val quietMillis: Long, val capMillis: Long) {
         /** Direct verified edits (ACTION_SET_TEXT), toggles, or standalone quiet reads. */
-        Quick(startWindowMillis = 120L, quietMillis = 90L, capMillis = 700L),
+        Quick(startWindowMillis = 60L, quietMillis = 50L, capMillis = 450L),
 
         /** Standard native taps, scrolls, drags, and editor keys. */
-        Action(startWindowMillis = 320L, quietMillis = 160L, capMillis = 1_600L),
+        Action(startWindowMillis = 160L, quietMillis = 110L, capMillis = 1_100L),
 
         /** Web taps/submits (Blink AXTree batch flush ~200-250 ms), links, and app/Settings launches. */
-        Navigation(startWindowMillis = 550L, quietMillis = 280L, capMillis = 2_600L),
+        Navigation(startWindowMillis = 320L, quietMillis = 180L, capMillis = 1_800L),
     }
 
     suspend fun settle(since: Long, profile: Profile = Profile.Action): Long {
@@ -54,10 +54,14 @@ internal object PhoneSettler {
     }
 
     /** Waits for a loading browser screen to finish up to [LOAD_CAP_MILLIS], boundedly. */
-    suspend fun waitWhileLoading(readScreen: suspend () -> PhoneTree.Read): PhoneTree.Read {
+    suspend fun waitWhileLoading(
+        readScreen: suspend () -> PhoneTree.Read,
+        isStillLoading: (() -> Boolean)? = null,
+    ): PhoneTree.Read {
         val start = SystemClock.uptimeMillis()
         var current = readScreen()
-        while (current.screen.loading && SystemClock.uptimeMillis() - start < LOAD_CAP_MILLIS) {
+        if (!current.screen.loading) return current
+        while (SystemClock.uptimeMillis() - start < LOAD_CAP_MILLIS) {
             val service = PhoneService.current.value
             val seen = service?.lastEvent ?: 0L
             if (service != null) {
@@ -65,9 +69,11 @@ internal object PhoneSettler {
             } else {
                 delay(LOAD_POLL_MILLIS)
             }
+            if (isStillLoading != null && isStillLoading()) continue
             current = readScreen()
+            if (!current.screen.loading) return current
         }
-        return current
+        return readScreen()
     }
 
     /**

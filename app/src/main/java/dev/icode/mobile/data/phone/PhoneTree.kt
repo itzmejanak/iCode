@@ -22,6 +22,33 @@ internal object PhoneTree {
     class Read(val screen: PhoneScreen, val nodes: Map<List<Int>, AccessibilityNodeInfo>)
 
     fun read(service: AccessibilityService, id: Int, ownPackage: String = service.packageName): Read {
+        val phoneSvc = service as? PhoneService
+        var attempt = 0
+        while (true) {
+            val vBefore = phoneSvc?.snapshotVersion ?: 0L
+            val wBefore = phoneSvc?.windowVersion ?: 0L
+            val parsed = readOnce(service, id, ownPackage, vBefore, wBefore)
+            if (phoneSvc == null || !shouldRetryRead(wBefore, phoneSvc.windowVersion, vBefore, phoneSvc.snapshotVersion, attempt)) return parsed
+            attempt++
+        }
+    }
+
+    internal fun shouldRetryRead(wBefore: Long, wAfter: Long, vBefore: Long, vAfter: Long, attempt: Int): Boolean =
+        attempt < MAX_READ_RETRIES && (wAfter != wBefore || vAfter != vBefore)
+
+    /** Lightweight active-window loading probe avoiding full multi-window serialization (#90). */
+    fun hasVisibleLoadingIndicator(service: AccessibilityService): Boolean {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return false
+        return scanLoading(root, depth = 0, remaining = intArrayOf(MAX_LOADING_SCAN_NODES))
+    }
+
+    private fun readOnce(
+        service: AccessibilityService,
+        id: Int,
+        ownPackage: String,
+        snapshotVersion: Long,
+        windowVersion: Long,
+    ): Read {
         val nodes = HashMap<List<Int>, AccessibilityNodeInfo>()
         val metrics = service.resources.displayMetrics
         val display = PhoneBounds(0, 0, metrics.widthPixels, metrics.heightPixels).takeUnless { it.empty }
@@ -51,21 +78,24 @@ internal object PhoneTree {
             val isOwnOverlay = activeType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY || activeWinId in skippedOverlayIds
             if (activePkg.isNotEmpty() && !isOwnOverlay && activeWinId !in parsedWindowIds) {
                 val index = windows.size
-                val parsedRoot = node(activeRoot, listOf(index), 0, nodes)
+                val parsedRoot = node(activeRoot, listOf(index), 0, nodes, childIndex = -1)
+                val bounds = activeRoot.window?.let { win ->
+                    Rect().also(win::getBoundsInScreen).let { PhoneBounds(it.left, it.top, it.right, it.bottom) }.takeUnless { it.empty }
+                }
                 windows += PhoneWindow(
                     kind = PhoneWindow.Kind.App,
                     app = activePkg,
                     title = activeRoot.window?.title?.toString(),
                     active = true,
                     root = parsedRoot,
+                    bounds = bounds,
                 )
             }
         }
-        val phoneSvc = service as? PhoneService
         val screen = PhoneReading.screen(
             id, windows, display = display, ownPackage = ownPackage,
-            snapshotVersion = phoneSvc?.snapshotVersion ?: 0L,
-            windowVersion = phoneSvc?.windowVersion ?: 0L,
+            snapshotVersion = snapshotVersion,
+            windowVersion = windowVersion,
         )
         return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap())
     }
@@ -92,21 +122,29 @@ internal object PhoneTree {
         }
         val pkg = root?.packageName?.toString().orEmpty()
         // Exclude iCode's own overlays (bubble/panel/glow/cursor) while keeping iCode's app windows readable (#59).
-        val parsedRoot = if (kind == PhoneWindow.Kind.Overlay && pkg == ownPackage) null else root?.let { node(it, listOf(index), 0, nodes) }
+        val parsedRoot = if (kind == PhoneWindow.Kind.Overlay && pkg == ownPackage) null else root?.let { node(it, listOf(index), 0, nodes, childIndex = -1) }
+        val winBounds = Rect().also(window::getBoundsInScreen).let { PhoneBounds(it.left, it.top, it.right, it.bottom) }.takeUnless { it.empty }
         return PhoneWindow(
             kind = kind,
             app = pkg,
             title = window.title?.toString(),
             active = window.isActive || window.isFocused,
             root = parsedRoot,
+            bounds = winBounds,
         )
     }
 
-    private fun node(info: AccessibilityNodeInfo, path: List<Int>, depth: Int, nodes: MutableMap<List<Int>, AccessibilityNodeInfo>): PhoneNode {
+    private fun node(
+        info: AccessibilityNodeInfo,
+        path: List<Int>,
+        depth: Int,
+        nodes: MutableMap<List<Int>, AccessibilityNodeInfo>,
+        childIndex: Int,
+    ): PhoneNode {
         nodes[path] = info
         val bounds = Rect().also(info::getBoundsInScreen)
         val children = if (depth >= PhoneReading.MAX_DEPTH) emptyList() else (0 until info.childCount).mapNotNull { index ->
-            info.getChild(index)?.let { node(it, path + index, depth + 1, nodes) }
+            info.getChild(index)?.let { node(it, path + index, depth + 1, nodes, childIndex = index) }
         }
         val actions = info.actionList.orEmpty()
         val actionIds = actions.mapTo(HashSet(actions.size)) { it.id }
@@ -122,10 +160,7 @@ internal object PhoneTree {
         val extras = info.extras
         val roleDescription = extras?.getCharSequence(EXTRA_ROLE_DESCRIPTION)?.toString()?.takeIf { it.isNotBlank() }
             ?: extras?.getCharSequence(EXTRA_CHROME_ROLE)?.toString()?.takeIf { it.isNotBlank() }
-        val loading = info.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0 && (
-            (className.contains("ProgressBar") && (progress == null || progress < 1f)) ||
-                (viewId?.contains("progress_bar", ignoreCase = true) == true && children.any { it.loading })
-            )
+        val loading = isLoadingNode(info, className, viewId, roleDescription, bounds, progress, children.any { it.loading })
         @Suppress("DEPRECATION") // getChecked() is Android 16's; isChecked() is on every version iCode runs on.
         val checked = info.isChecked
         return PhoneNode(
@@ -155,7 +190,42 @@ internal object PhoneTree {
             password = info.isPassword,
             visible = info.isVisibleToUser,
             children = children,
+            childIndex = childIndex,
         )
+    }
+
+    private fun isLoadingNode(
+        info: AccessibilityNodeInfo,
+        className: String,
+        viewId: String?,
+        roleDescription: String?,
+        bounds: Rect,
+        progress: Float?,
+        childLoading: Boolean,
+    ): Boolean {
+        if (!info.isVisibleToUser || bounds.width() <= 0 || bounds.height() <= 0) return false
+        val incomplete = progress == null || progress < 1f
+        return (incomplete && (className.contains("ProgressBar") || className.contains("CircularProgressIndicator") ||
+            className.contains("LinearProgressIndicator") || roleDescription.equals("progressbar", ignoreCase = true))) ||
+            (viewId != null && (viewId.contains("progress_bar", ignoreCase = true) || viewId.contains("loading_indicator", ignoreCase = true)) && (childLoading || incomplete))
+    }
+
+    private fun scanLoading(node: AccessibilityNodeInfo?, depth: Int, remaining: IntArray): Boolean {
+        if (node == null || depth > MAX_LOADING_SCAN_DEPTH || remaining[0] <= 0) return false
+        remaining[0]--
+        val bounds = Rect().also(node::getBoundsInScreen)
+        val cls = node.className?.toString().orEmpty()
+        val vid = node.viewIdResourceName
+        val role = node.extras?.getCharSequence(EXTRA_ROLE_DESCRIPTION)?.toString()
+            ?: node.extras?.getCharSequence(EXTRA_CHROME_ROLE)?.toString()
+        val range = node.rangeInfo
+        val progress = range?.takeIf { it.max > it.min }?.let { ((it.current - it.min) / (it.max - it.min)).coerceIn(0f, 1f) }
+        if (isLoadingNode(node, cls, vid, role, bounds, progress, childLoading = false)) return true
+        for (i in 0 until node.childCount) {
+            if (remaining[0] <= 0) return false
+            if (scanLoading(node.getChild(i), depth + 1, remaining)) return true
+        }
+        return false
     }
 
     /**
@@ -182,6 +252,9 @@ internal object PhoneTree {
         return isStatusBar || isNavBar || isEdgeStrip
     }
 
+    private const val MAX_READ_RETRIES = 1
+    private const val MAX_LOADING_SCAN_DEPTH = 20
+    private const val MAX_LOADING_SCAN_NODES = 150
     private const val STATUS_BAR_MAX_DP = 56f
     private const val NAV_BAR_MAX_DP = 64f
     private const val EDGE_STRIP_MAX_DP = 24f

@@ -49,10 +49,16 @@ internal class PhoneClipboard(
         }
         val clip = manager.primaryClip
             ?: fail(PhoneErrorCode.BACKGROUND_RESTRICTED, "Android withheld the clipboard contents ($ownPackage is not foreground-focused)")
-        val item = clip.takeIf { it.itemCount > 0 }?.getItemAt(0)
-            ?: return ClipboardResult(ClipboardAction.Get, ClipboardRequest.DEFAULT_MIME, 0, verified = true, empty = true)
+        if (clip.itemCount == 0) {
+            return ClipboardResult(ClipboardAction.Get, ClipboardRequest.DEFAULT_MIME, 0, verified = true, empty = true)
+        }
         val mime = clip.description?.takeIf { it.mimeTypeCount > 0 }?.getMimeType(0) ?: ClipboardRequest.DEFAULT_MIME
-        val text = item.coerceToText(app)?.toString().orEmpty()
+        val joined = (0 until clip.itemCount).mapNotNull { i ->
+            val it = clip.getItemAt(i)
+            (if (mime == MIME_HTML) it.htmlText else null) ?: it.coerceToText(app)?.toString()
+        }.joinToString("\n")
+        val truncated = joined.length > PhoneClipboardRules.MAX_CLIP_CHARS
+        val text = if (truncated) joined.take(PhoneClipboardRules.MAX_CLIP_CHARS) else joined
         val sensitive = isMarkedSensitive(clip.description)
         return ClipboardResult(
             action = ClipboardAction.Get,
@@ -62,6 +68,7 @@ internal class PhoneClipboard(
             verified = true,
             text = text,
             undoAvailable = synchronized(lock) { previousClip != null },
+            note = if (truncated) "Clipboard exceeded ${PhoneClipboardRules.MAX_CLIP_CHARS} chars and was truncated." else null,
         )
     }
 
@@ -81,7 +88,8 @@ internal class PhoneClipboard(
         manager.setPrimaryClip(clip)
 
         val verified = if (foreground) {
-            val readBack = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString()
+            val readItem = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+            val readBack = (if (mime == MIME_HTML) readItem?.htmlText else null) ?: readItem?.coerceToText(app)?.toString()
             PhoneClipboardRules.verifyReadBack(text, readBack)?.let { throw PhoneControlException(it) }
             true
         } else {
@@ -124,19 +132,22 @@ internal class PhoneClipboard(
     }
 
     private fun undo(manager: ClipboardManager): ClipboardResult {
-        val saved = synchronized(lock) { previousClip.also { previousClip = null } }
+        val saved = synchronized(lock) { previousClip }
             ?: fail(PhoneErrorCode.NOT_FOUND, "No previous clipboard content retained for undo")
         val foreground = isForeground()
         manager.setPrimaryClip(saved)
         val mime = saved.description?.takeIf { it.mimeTypeCount > 0 }?.getMimeType(0) ?: ClipboardRequest.DEFAULT_MIME
-        val expected = saved.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString().orEmpty()
+        val savedItem = saved.takeIf { it.itemCount > 0 }?.getItemAt(0)
+        val expected = (if (mime == MIME_HTML) savedItem?.htmlText else null) ?: savedItem?.coerceToText(app)?.toString().orEmpty()
         val verified = if (foreground) {
-            val readBack = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString()
+            val readItem = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+            val readBack = (if (mime == MIME_HTML) readItem?.htmlText else null) ?: readItem?.coerceToText(app)?.toString()
             PhoneClipboardRules.verifyReadBack(expected, readBack)?.let { throw PhoneControlException(it) }
             true
         } else {
             false
         }
+        synchronized(lock) { if (previousClip === saved) previousClip = null }
         val note = if (!foreground) "Restored while iCode is in background; read-back verification skipped" else null
         return ClipboardResult(
             action = ClipboardAction.Undo,

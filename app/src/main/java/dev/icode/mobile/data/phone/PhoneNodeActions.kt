@@ -12,6 +12,8 @@ import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneSwipes
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Node-level execution helpers for [AndroidPhoneControl] (docs/voice-and-phone-control.md):
@@ -20,11 +22,16 @@ import kotlinx.coroutines.delay
  */
 internal class PhoneNodeActions(private val gestures: PhoneGestures) {
     /** Re-reads live screen bounds after refresh, scrolling the node on-screen if clipped near an edge. */
-    suspend fun liveBounds(node: AccessibilityNodeInfo, fallback: PhoneBounds, screen: PhoneScreen): PhoneBounds {
+    suspend fun liveBounds(node: AccessibilityNodeInfo, fallback: PhoneBounds, screen: PhoneScreen, service: PhoneService? = null): PhoneBounds {
         var live = readBounds(node, fallback, screen)
         if (live.empty || isClippedNearEdge(live, screen)) {
+            val seen = service?.lastEvent ?: 0L
             if (node.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)) {
-                delay(SHOW_ON_SCREEN_MILLIS)
+                if (service != null) {
+                    withTimeoutOrNull(SHOW_ON_SCREEN_MILLIS) { service.eventTicks.first { it > seen } }
+                } else {
+                    delay(80L)
+                }
                 node.refresh()
                 live = readBounds(node, fallback, screen)
             }

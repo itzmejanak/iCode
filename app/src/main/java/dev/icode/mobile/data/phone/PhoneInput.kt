@@ -23,6 +23,9 @@ internal class PhoneInput(
     private val gestures: PhoneGestures,
     private val shizuku: ShizukuShell,
 ) {
+    private val strategyCache = PhoneInputStrategyCache()
+
+    fun resetStrategyCache() = strategyCache.reset()
     suspend fun typeIntoNode(
         service: PhoneService,
         node: AccessibilityNodeInfo,
@@ -34,18 +37,20 @@ internal class PhoneInput(
         targetPackage: String? = null,
     ): String = service.withKeyboardSuppressed {
         val pkg = targetPackage?.takeIf { it.isNotBlank() } ?: node.packageName?.toString()
-        if (isTerminal || PhoneImeBridge.looksLikeTerminalNode(node, pkg)) {
-            PhoneImeBridge.typeIntoTerminal(service, gestures, shizuku, node, x, y, act.text, pkg)
-            return@withKeyboardSuppressed finishType(service, node, act.submit, pkg)
+        val body = if (act.submit) act.text.removeSuffix("\r\n").removeSuffix("\n").removeSuffix("\r") else act.text
+        val imeNull = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && service.imeInputType == android.text.InputType.TYPE_NULL
+        if (isTerminal || PhoneImeBridge.looksLikeTerminalNode(node, pkg, imeNull)) {
+            PhoneImeBridge.typeIntoTerminal(service, gestures, shizuku, node, x, y, body, pkg)
+            return@withKeyboardSuppressed finishType(service, node, act.submit, pkg, masked = false)
         }
         val before = currentText(node)
-        val typed = deliverToNode(service, node, x, y, act.text, act.replace, before, inWeb, pkg, focusOnFallback = true)
+        val typed = deliverToNode(service, node, x, y, body, act.replace, before, inWeb, pkg, focusOnFallback = true)
         if (!typed) throw PhoneException("This field refused the text")
-        if (act.submit && !node.isFocused && !node.performAction(AccessibilityAction.ACTION_IME_ENTER.id)) {
+        if (act.submit && !node.isFocused) {
+            if (node.performAction(AccessibilityAction.ACTION_IME_ENTER.id)) return@withKeyboardSuppressed "Typed and submitted"
             ensureFocused(service, node, x, y, inWeb, pkg)
-            return@withKeyboardSuppressed finishType(service, node, submit = true, expectedPackage = pkg)
         }
-        finishType(service, node, act.submit, pkg)
+        finishType(service, node, act.submit, pkg, masked = node.isPassword)
     }
 
     /** Types into whichever input or terminal currently holds focus. */
@@ -57,28 +62,30 @@ internal class PhoneInput(
         targetPackage: String? = null,
     ): String = service.withKeyboardSuppressed {
         val focused = service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val body = if (submit) text.removeSuffix("\r\n").removeSuffix("\n").removeSuffix("\r") else text
+        val imeNull = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && service.imeInputType == android.text.InputType.TYPE_NULL
         if (focused != null) {
             val rect = Rect().also(focused::getBoundsInScreen)
             val pkg = targetPackage?.takeIf { it.isNotBlank() } ?: focused.packageName?.toString()
-            if (PhoneImeBridge.looksLikeTerminalNode(focused, pkg)) {
-                PhoneImeBridge.typeIntoTerminal(service, gestures, shizuku, focused, rect.centerX(), rect.centerY(), text, pkg)
-                return@withKeyboardSuppressed finishType(service, focused, submit, pkg)
+            if (PhoneImeBridge.looksLikeTerminalNode(focused, pkg, imeNull)) {
+                PhoneImeBridge.typeIntoTerminal(service, gestures, shizuku, focused, rect.centerX(), rect.centerY(), body, pkg)
+                return@withKeyboardSuppressed finishType(service, focused, submit, pkg, masked = false)
             }
             val before = currentText(focused)
-            val typed = deliverToNode(service, focused, rect.centerX(), rect.centerY(), text, replace, before, inWeb = false, pkg, focusOnFallback = false)
+            val typed = deliverToNode(service, focused, rect.centerX(), rect.centerY(), body, replace, before, inWeb = false, pkg, focusOnFallback = false)
             if (!typed) throw PhoneException("The focused field refused the text")
-            return@withKeyboardSuppressed finishType(service, focused, submit, pkg)
+            return@withKeyboardSuppressed finishType(service, focused, submit, pkg, masked = focused.isPassword)
         }
         var typed = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            typed = commitViaIme(service, node = null, text = text, replace = replace, before = "", expectedPackage = targetPackage)
+            typed = commitViaIme(service, node = null, text = body, replace = replace, before = "", expectedPackage = targetPackage)
         }
-        if (!typed && PhoneImeBridge.isAsciiLines(text)) {
+        if (!typed && PhoneImeBridge.isAsciiLines(body)) {
             if (replace) clearViaShizuku()
-            typed = PhoneImeBridge.sendLinesViaShizuku(shizuku, text)
+            typed = PhoneImeBridge.sendLinesViaShizuku(shizuku, body)
         }
         if (!typed) throw PhoneException("No focused field accepted the text: tap the input first")
-        finishType(service, node = null, submit = submit, expectedPackage = targetPackage)
+        finishType(service, node = null, submit = submit, expectedPackage = targetPackage, masked = false)
     }
 
     private suspend fun deliverToNode(
@@ -90,23 +97,22 @@ internal class PhoneInput(
         // Web multiline / contenteditable nodes mutate DOM text without firing JS input events on ACTION_SET_TEXT:
         // route them directly through AccessibilityService.InputMethod (#58).
         val allowSetText = supportsSetText && '\n' !in expected && !(inWeb && node.isMultiLine)
-        // Fast, keyboard-free path: verified ACTION_SET_TEXT handles native EditTexts AND standard HTML
-        // inputs without autofill churn. Re-check arrival before each fallback so async commits never double-type (#58).
-        if (allowSetText && setTextVerified(node, expected, password = node.isPassword)) return true
-        if (allowSetText && textArrived(node, before, text, replace)) return true
-        if (focusOnFallback) ensureFocused(service, node, x, y, inWeb, pkg)
-        if (inWeb && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && commitViaIme(service, node, text, replace, before, pkg)) return true
-        if (allowSetText && !textArrived(node, before, text, replace) && setTextVerified(node, expected, password = node.isPassword)) return true
-        if (!inWeb && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !textArrived(node, before, text, replace)) {
-            if (commitViaIme(service, node, text, replace, before, pkg)) return true
-        }
-        if (PhoneImeBridge.isAsciiLines(text) && !textArrived(node, before, text, replace)) {
-            if (typeViaShizuku(service, node, x, y, text, replace)) return true
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !textArrived(node, before, text, replace)) {
-            if (pasteViaClipboardLegacy(service, node, text, replace, before)) return true
-        }
-        return textArrived(node, before, text, replace)
+        return strategyCache.deliver(
+            pkg = pkg,
+            inWeb = inWeb,
+            multiLine = node.isMultiLine,
+            allowSetText = allowSetText,
+            canUseIme = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+            canUseShizuku = PhoneImeBridge.isAsciiLines(text),
+            canUseLegacyPaste = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU,
+            focusOnFallback = focusOnFallback,
+            arrived = { textArrived(node, before, text, replace) },
+            focus = { ensureFocused(service, node, x, y, inWeb, pkg) },
+            trySetText = { setTextVerified(node, expected, password = node.isPassword) },
+            tryIme = { commitViaIme(service, node, text, replace, before, pkg) },
+            tryShizuku = { typeViaShizuku(service, node, x, y, text, replace) },
+            tryLegacyPaste = { pasteViaClipboardLegacy(service, node, text, replace, before) },
+        )
     }
 
     /** Sends an editor, browser, or terminal keyboard key (Enter, Tab, Escape, Backspace, shortcuts, arrows). */
@@ -185,7 +191,7 @@ internal class PhoneInput(
                 delay(KEY_GAP_MILLIS)
             }
         }
-        if (!PhoneImeBridge.commitLines(service, expectedPackage, text, allowNullInputType = false)) return false
+        if (!PhoneImeBridge.commitLines(service, expectedPackage, text, allowNullInputType = false, sendNewlinesAsEnter = false)) return false
         if (node == null || node.isPassword || text.isEmpty()) return true
         for (waitMs in VERIFY_POLL_STEPS) {
             if (waitMs > 0L) delay(waitMs)
@@ -221,8 +227,8 @@ internal class PhoneInput(
         }.getOrDefault(false)
     }
 
-    private suspend fun finishType(service: PhoneService, node: AccessibilityNodeInfo?, submit: Boolean, expectedPackage: String?): String {
-        if (!submit) return "Typed"
+    private suspend fun finishType(service: PhoneService, node: AccessibilityNodeInfo?, submit: Boolean, expectedPackage: String?, masked: Boolean): String {
+        if (!submit) return if (masked) "Typed (password field — masked)" else "Typed"
         delay(SUBMIT_GAP_MILLIS)
         return if (submitFocused(service, node, expectedPackage)) {
             "Typed and submitted"
@@ -245,50 +251,26 @@ internal class PhoneInput(
     private fun selectNodeText(node: AccessibilityNodeInfo): Boolean {
         val length = currentText(node).length
         if (length <= 0) return false
-        val args = Bundle().apply {
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length)
-        }
+        val args = Bundle().apply { putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0); putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length) }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
     }
 
-    private fun textArrived(node: AccessibilityNodeInfo, before: String, text: String, replace: Boolean): Boolean {
-        if (node.isPassword || !node.refresh()) return false
-        return matchesDelivery(currentText(node), before, text, replace)
-    }
+    private fun textArrived(node: AccessibilityNodeInfo, before: String, text: String, replace: Boolean): Boolean =
+        !node.isPassword && node.refresh() && matchesDelivery(currentText(node), before, text, replace)
 
-    private fun currentText(node: AccessibilityNodeInfo): String =
-        node.text?.toString()?.takeUnless { node.isShowingHintText }.orEmpty()
+    private fun currentText(node: AccessibilityNodeInfo): String = node.text?.toString()?.takeUnless { node.isShowingHintText }.orEmpty()
 
     private fun keyCode(key: PhoneKey): Int = when (key) {
-        PhoneKey.Enter -> KeyEvent.KEYCODE_ENTER
-        PhoneKey.Tab -> KeyEvent.KEYCODE_TAB
-        PhoneKey.Escape -> KeyEvent.KEYCODE_ESCAPE
-        PhoneKey.Backspace -> KeyEvent.KEYCODE_DEL
-        PhoneKey.Up -> KeyEvent.KEYCODE_DPAD_UP
-        PhoneKey.Down -> KeyEvent.KEYCODE_DPAD_DOWN
-        PhoneKey.Left -> KeyEvent.KEYCODE_DPAD_LEFT
-        PhoneKey.Right -> KeyEvent.KEYCODE_DPAD_RIGHT
-        else -> KeyEvent.KEYCODE_UNKNOWN
+        PhoneKey.Enter -> KeyEvent.KEYCODE_ENTER; PhoneKey.Tab -> KeyEvent.KEYCODE_TAB; PhoneKey.Escape -> KeyEvent.KEYCODE_ESCAPE
+        PhoneKey.Backspace -> KeyEvent.KEYCODE_DEL; PhoneKey.Up -> KeyEvent.KEYCODE_DPAD_UP; PhoneKey.Down -> KeyEvent.KEYCODE_DPAD_DOWN
+        PhoneKey.Left -> KeyEvent.KEYCODE_DPAD_LEFT; PhoneKey.Right -> KeyEvent.KEYCODE_DPAD_RIGHT; else -> KeyEvent.KEYCODE_UNKNOWN
     }
 
     internal companion object {
-        private const val FOCUS_GAP_MILLIS = 100L
-        private const val FOCUS_IME_WAIT_MILLIS = 220L
-        private const val KEY_GAP_MILLIS = 30L
-        private const val SUBMIT_GAP_MILLIS = 80L
+        private const val FOCUS_GAP_MILLIS = 100L; private const val FOCUS_IME_WAIT_MILLIS = 220L
+        private const val KEY_GAP_MILLIS = 30L; private const val SUBMIT_GAP_MILLIS = 80L
         private val VERIFY_POLL_STEPS = longArrayOf(0L, 20L, 35L, 50L, 55L)
-
-        internal fun matchesExpected(after: String, expected: String): Boolean =
-            after == expected || after.trim() == expected.trim()
-
-        internal fun matchesDelivery(after: String, before: String, text: String, replace: Boolean): Boolean {
-            val expected = if (replace) text else before + text
-            if (matchesExpected(after, expected)) return true
-            if (after == before) return false
-            val probe = text.lineSequence().lastOrNull { it.isNotBlank() }?.trim()?.take(24).orEmpty()
-            if (probe.isEmpty()) return true
-            return if (replace) after.contains(probe) else after.length >= before.length + probe.length && after.contains(probe)
-        }
+        internal fun matchesExpected(after: String, expected: String): Boolean = PhoneInputStrategyCache.matchesExpected(after, expected)
+        internal fun matchesDelivery(after: String, before: String, text: String, replace: Boolean): Boolean = PhoneInputStrategyCache.matchesDelivery(after, before, text, replace)
     }
 }

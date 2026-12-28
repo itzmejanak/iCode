@@ -52,7 +52,7 @@ internal object PhoneImeBridge {
         val editorPkg = info.packageName.orEmpty()
         // Reject stale connections bound to iCode's floating panel unless targeting iCode's own app (#59).
         if (editorPkg == service.packageName && expectedPackage != service.packageName) return null
-        if (!expectedPackage.isNullOrBlank() && editorPkg.isNotEmpty() && editorPkg != expectedPackage) return null
+        if (!expectedPackage.isNullOrBlank() && editorPkg != expectedPackage) return null
         return im.currentInputConnection
     }
 
@@ -99,53 +99,65 @@ internal object PhoneImeBridge {
         }
     }
 
-    /** Commits [text] line-by-line on the service main thread, turning embedded newlines into Enter keys. */
+    /** Commits [text] on the main thread; turns newlines into Enter only for terminals ([sendNewlinesAsEnter]). */
     suspend fun commitLines(
         service: PhoneService,
         expectedPackage: String?,
         text: String,
         allowNullInputType: Boolean = false,
+        sendNewlinesAsEnter: Boolean = false,
     ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val sessionId = service.imeSessionId
+        if (!sendNewlinesAsEnter) {
+            val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
+            return withContext(Dispatchers.Main.immediate) {
+                if (service.imeSessionId != sessionId) return@withContext false
+                val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
+                if (normalized.isNotEmpty()) conn.commitText(normalized, 1, null)
+                true
+            }
+        }
         val lines = PhoneTerminal.splitLines(text)
+        var committedAny = false
         for ((index, line) in lines.withIndex()) {
             val ok = withContext(Dispatchers.Main.immediate) {
+                if (service.imeSessionId != sessionId) return@withContext false
                 val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
                 if (line.isNotEmpty()) conn.commitText(line, 1, null)
                 true
             }
-            if (!ok) return false
+            if (!ok) {
+                if (committedAny) throw PhoneException("Terminal input interrupted mid-message; stopped to avoid duplicating text")
+                return false
+            }
+            if (line.isNotEmpty()) committedAny = true
             if (index < lines.lastIndex) {
                 delay(LINE_GAP_MILLIS)
                 val enterOk = withContext(Dispatchers.Main.immediate) {
+                    if (service.imeSessionId != sessionId) return@withContext false
                     val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
-                    sendKeyOnMain(conn, KeyEvent.KEYCODE_ENTER)
-                    true
+                    sendKeyOnMain(conn, KeyEvent.KEYCODE_ENTER); true
                 }
-                if (!enterOk) return false
-                delay(LINE_GAP_MILLIS)
+                if (!enterOk) throw PhoneException("Terminal input interrupted mid-message; stopped to avoid duplicating text")
+                committedAny = true; delay(LINE_GAP_MILLIS)
             }
         }
         return true
     }
 
-    /** Translates printable ASCII + newlines into virtual-keyboard `KeyEvent`s for key-only views. */
-    suspend fun sendKeyChars(
-        service: PhoneService,
-        expectedPackage: String?,
-        text: String,
-        allowNullInputType: Boolean = true,
-    ): Boolean {
+    /** Translates printable ASCII + newlines/tabs into virtual-keyboard `KeyEvent`s for key-only views. */
+    suspend fun sendKeyChars(service: PhoneService, expectedPackage: String?, text: String, allowNullInputType: Boolean = true): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || text.isEmpty()) return false
         val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
-        if (!normalized.all { it == '\n' || it.code in PRINTABLE }) return false
-        val events = runCatching {
-            KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(normalized.toCharArray())
-        }.getOrNull() ?: return false
+        if (!normalized.all { it == '\n' || it == '\t' || it.code in PRINTABLE }) return false
+        val events = runCatching { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(normalized.toCharArray()) }.getOrNull() ?: return false
         if (events.isEmpty()) return false
+        val sessionId = service.imeSessionId
         return withContext(Dispatchers.Main.immediate) {
+            if (service.imeSessionId != sessionId) return@withContext false
             val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType) ?: return@withContext false
-            events.forEach { conn.sendKeyEvent(it) }
+            events.forEach { if (service.imeSessionId != sessionId) return@withContext false; conn.sendKeyEvent(it) }
             true
         }
     }
@@ -213,64 +225,55 @@ internal object PhoneImeBridge {
 
         var delivered = false
         if (conn != null) {
-            if (commitLines(service, pkg, text, allowNullInputType = true)) {
-                delivered = !verifiable || waitForDescChange(node, beforeDesc)
+            val imeWrote = if (service.imeInputType == InputType.TYPE_NULL && isAsciiLines(text)) {
+                sendKeyChars(service, pkg, text, allowNullInputType = true)
+            } else {
+                commitLines(service, pkg, text, allowNullInputType = true, sendNewlinesAsEnter = true)
             }
-            if (!delivered && isAsciiLines(text) && sendKeyChars(service, pkg, text, allowNullInputType = true)) {
-                delivered = waitForDescChange(node, beforeDesc)
+            if (imeWrote) {
+                if (verifiable) waitForDescChange(node, beforeDesc)
+                return
             }
         }
-        if (!delivered && isAsciiLines(text) && shizuku.state() == ShizukuState.Ready) {
-            if (node?.isFocused != true && (x > 0 || y > 0)) {
-                gestures.tap(service, x, y)
-                delay(FOCUS_GAP_MILLIS)
-            }
-            if (sendLinesViaShizuku(shizuku, text)) {
-                delivered = !verifiable || waitForDescChange(node, beforeDesc)
-            }
+        if (isAsciiLines(text) && shizuku.state() == ShizukuState.Ready) {
+            if (node?.isFocused != true && (x > 0 || y > 0)) { gestures.tap(service, x, y); delay(FOCUS_GAP_MILLIS) }
+            if (sendLinesViaShizuku(shizuku, text)) delivered = !verifiable || waitForDescChange(node, beforeDesc)
         }
         if (!delivered) {
-            val detail = if (shizuku.state() != ShizukuState.Ready) {
-                "no active terminal input connection accepted it and Shizuku is not enabled"
-            } else {
-                "neither the terminal's input connection nor Shizuku changed the prompt"
-            }
+            val detail = if (shizuku.state() != ShizukuState.Ready) "no active terminal input connection accepted it and Shizuku is not enabled"
+            else "neither the terminal's input connection nor Shizuku changed the prompt"
             throw PhoneException("This terminal view did not accept text ($detail). Tap the terminal first or use phone_hand_over.")
         }
     }
 
     suspend fun sendLinesViaShizuku(shizuku: ShizukuShell, text: String): Boolean {
+        val parts = mutableListOf<String>()
         val lines = PhoneTerminal.splitLines(text)
-        for ((index, line) in lines.withIndex()) {
-            if (line.isNotEmpty() && !shizuku.input("text ${PhoneSwipes.inputText(line)}")) return false
-            if (index < lines.lastIndex) {
-                delay(LINE_GAP_MILLIS)
-                if (!shizuku.input("keyevent ${KeyEvent.KEYCODE_ENTER}")) return false
-                delay(LINE_GAP_MILLIS)
+        lines.forEachIndexed { lineIdx, line ->
+            val segments = line.split('\t')
+            segments.forEachIndexed { segIdx, seg ->
+                if (seg.isNotEmpty()) parts += "input text ${PhoneSwipes.inputText(seg)}"
+                if (segIdx < segments.lastIndex) parts += "input keyevent ${KeyEvent.KEYCODE_TAB}"
             }
+            if (lineIdx < lines.lastIndex) parts += "input keyevent ${KeyEvent.KEYCODE_ENTER}"
         }
-        return true
+        if (parts.isEmpty()) return true
+        return shizuku.run(parts.joinToString(" && "))?.ok == true
     }
 
-    fun looksLikeTerminalNode(node: AccessibilityNodeInfo, pkg: String?): Boolean {
+    fun looksLikeTerminalNode(node: AccessibilityNodeInfo, pkg: String?, imeNullInputType: Boolean = false): Boolean {
         val rect = Rect().also(node::getBoundsInScreen)
         val phoneNode = PhoneNode(
-            className = node.className?.toString().orEmpty(),
-            text = node.text?.toString(),
-            description = node.contentDescription?.toString(),
-            viewId = node.viewIdResourceName,
+            className = node.className?.toString().orEmpty(), text = node.text?.toString(),
+            description = node.contentDescription?.toString(), viewId = node.viewIdResourceName,
             bounds = PhoneBounds(rect.left, rect.top, rect.right, rect.bottom),
-            editable = node.isEditable,
-            enabled = node.isEnabled,
-            focusable = node.isFocusable,
-            focused = node.isFocused,
-            supportsSetText = node.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT },
-            visible = node.isVisibleToUser,
+            editable = node.isEditable, enabled = node.isEnabled, focusable = node.isFocusable, focused = node.isFocused,
+            supportsSetText = node.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }, visible = node.isVisibleToUser,
         )
-        return PhoneTerminal.isTerminalNode(phoneNode, pkg.orEmpty())
+        return PhoneTerminal.isTerminalNode(phoneNode, pkg.orEmpty(), imeNullInputType = imeNullInputType)
     }
 
-    fun isAsciiLines(text: String): Boolean = text.all { it == '\n' || it == '\r' || it.code in PRINTABLE }
+    fun isAsciiLines(text: String): Boolean = !text.contains("%s") && text.all { it == '\n' || it == '\r' || it == '\t' || it.code in PRINTABLE }
 
     private suspend fun waitForDescChange(node: AccessibilityNodeInfo?, beforeDesc: String?): Boolean {
         if (node == null) return true

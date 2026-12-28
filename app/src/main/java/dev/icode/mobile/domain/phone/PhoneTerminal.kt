@@ -45,6 +45,7 @@ object PhoneTerminal {
         app: String,
         windowTitle: String? = null,
         screenHasTerminalCue: Boolean = false,
+        imeNullInputType: Boolean = false,
     ): Boolean {
         if (!node.enabled || !node.visible) return false
         if (node.editable || node.supportsSetText) return false
@@ -67,10 +68,12 @@ object PhoneTerminal {
         val largeCanvas = node.bounds.width >= MIN_WIDTH_PX && node.bounds.height >= MIN_HEIGHT_PX
         if (!largeCanvas || !node.focusable) return false
         if (app.lowercase() in TERMINAL_PACKAGES) return true
+        val isCanvasView = cls.endsWith(".View") || cls.endsWith(".SurfaceView") || cls.endsWith(".TextureView")
         val titleMentionsTerminal = windowTitle?.contains("terminal", ignoreCase = true) == true
-        if (titleMentionsTerminal && cls.endsWith(".View")) return true
-        if (screenHasTerminalCue && cls.endsWith(".View") && !node.clickable && !node.supportsClick) return true
-        return cls.endsWith(".View") && hasPromptTail(rawText(node))
+        if (titleMentionsTerminal && isCanvasView) return true
+        if (screenHasTerminalCue && isCanvasView && !node.clickable && !node.supportsClick) return true
+        if (imeNullInputType && isCanvasView && !node.clickable && !node.supportsClick) return true
+        return isCanvasView && hasPromptTail(rawText(node))
     }
 
     /** True when the last non-blank line of [raw] ends like an interactive shell prompt (`$`, `#`, `%`, `❯`, `➜`, `>`). */

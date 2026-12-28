@@ -72,6 +72,7 @@ data class ClipboardResult(
 
 /** Pure JVM validation, redaction, and Android 10+ restriction rules for clipboard operations (#86). */
 object PhoneClipboardRules {
+    const val MAX_CLIP_CHARS = 100_000
     val SUPPORTED_WRITE_MIMES = setOf("text/plain", "text/html")
 
     /** Returns `BACKGROUND_RESTRICTED` honestly whenever Android 10+ blocks reads from background. */
@@ -100,6 +101,14 @@ object PhoneClipboardRules {
                 code = PhoneErrorCode.UNSUPPORTED_TYPE,
                 message = "Missing text payload for clipboard set",
                 layer = ControlLayer.Internal,
+            )
+        }
+        if (request.action == ClipboardAction.Set && (request.text?.length ?: 0) > MAX_CLIP_CHARS) {
+            return PhoneStepOutcome.Error(
+                code = PhoneErrorCode.UNSUPPORTED_TYPE,
+                message = "Clipboard text exceeds limit (${request.text!!.length} > $MAX_CLIP_CHARS chars)",
+                layer = ControlLayer.Internal,
+                recovery = "Shorten the clipboard payload below $MAX_CLIP_CHARS chars",
             )
         }
         return null

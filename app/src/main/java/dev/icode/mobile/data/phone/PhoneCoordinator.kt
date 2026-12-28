@@ -54,6 +54,13 @@ internal class PhoneCoordinator(
         override suspend fun media(request: dev.icode.mobile.domain.phone.MediaRequest) = mediaLibrary.execute(request)
         override suspend fun packageOp(request: dev.icode.mobile.domain.phone.PackageOpRequest) = packageOps.execute(request)
     }
+    private val foregroundCheck = {
+        TerminalSessionManager.get(app).screenVisible.value ||
+            PhoneService.current.value?.rootInActiveWindow?.packageName?.toString() == app.packageName
+    }
+    private val lockedCheck = {
+        runCatching { app.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true }.getOrDefault(false)
+    }
     private val auditLog = PhoneAuditLog { entries ->
         stateHolder.update { it.copy(phone = it.phone.copy(recentAudit = entries)) }
     }
@@ -68,6 +75,8 @@ internal class PhoneCoordinator(
         intentLauncher = intentLauncher,
         clipboard = clipboard,
         devices = deviceServices,
+        foregroundCheck = foregroundCheck,
+        lockedCheck = lockedCheck,
         onLastAppChanged = { pkg ->
             val label = pkg?.let(launcher::label)
             stateHolder.update { it.copy(phone = it.phone.copy(lastAppLabel = label)) }
@@ -110,7 +119,7 @@ internal class PhoneCoordinator(
                 if (!shizuku.turnOnService(component)) stateHolder.tell(PhoneNotices.shizukuRefused())
                 refresh()
             }
-            PhoneIntent.TurnOff -> PhoneService.current.value?.disableSelf()
+            PhoneIntent.TurnOff -> PhoneService.current.value?.let { it.detachOverlaysNow(); it.disableSelf() }
             PhoneIntent.OpenAccessibility -> openAccessibility()
             PhoneIntent.OpenNotificationAccess -> runCatching {
                 app.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

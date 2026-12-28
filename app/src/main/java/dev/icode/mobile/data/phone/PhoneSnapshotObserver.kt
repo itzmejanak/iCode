@@ -122,16 +122,36 @@ internal class PhoneSnapshotObserver(
             }
             val live = Rect().also(targetNode::getBoundsInScreen)
             if (!live.isEmpty && !targetElement.bounds.empty) {
+                val tolerance = shiftTolerancePx(targetElement.bounds)
                 val dx = abs(live.centerX() - targetElement.bounds.centerX)
                 val dy = abs(live.centerY() - targetElement.bounds.centerY)
-                if (dx > SHIFT_TOLERANCE_PX || dy > SHIFT_TOLERANCE_PX) {
+                if (dx > tolerance || dy > tolerance) {
                     throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
                 }
             }
-            if (targetElement.role != "field" && targetElement.label.isNotEmpty()) {
+            val liveViewId = targetNode.viewIdResourceName
+            if (targetElement.viewId != null && !liveViewId.isNullOrEmpty() && liveViewId != targetElement.viewId) {
+                throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
+            }
+            if (targetElement.role == "field") {
+                val editableNow = targetNode.isEditable || targetNode.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
+                if (!editableNow) {
+                    throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
+                }
+                val liveHint = (targetNode.hintText?.toString() ?: targetNode.contentDescription?.toString()).orEmpty().trim().lowercase()
+                val expectedHint = targetElement.label.trim().lowercase()
+                if (expectedHint.isNotEmpty() && liveHint.isNotEmpty() && !liveHint.contains(expectedHint) && !expectedHint.contains(liveHint)) {
+                    throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
+                }
+            } else if (targetElement.label.isNotEmpty()) {
                 val liveText = (targetNode.text?.toString() ?: targetNode.contentDescription?.toString()).orEmpty().trim().lowercase()
                 val expectedLabel = targetElement.label.trim().lowercase()
                 if (liveText.isNotEmpty() && !liveText.contains(expectedLabel) && !expectedLabel.contains(liveText)) {
+                    throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
+                }
+            } else if (targetElement.className.isNotEmpty()) {
+                val liveClass = targetNode.className?.toString().orEmpty()
+                if (liveClass.isNotEmpty() && liveClass != targetElement.className) {
                     throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
                 }
             }
@@ -155,6 +175,14 @@ internal class PhoneSnapshotObserver(
     )
 
     companion object {
-        private const val SHIFT_TOLERANCE_PX = 48
+        private const val MAX_SHIFT_TOLERANCE_PX = 48
+        private const val MIN_SHIFT_TOLERANCE_PX = 16
+
+        /** Adaptive element-proportional shift tolerance so tiny icons cannot jump onto neighbors. */
+        fun shiftTolerancePx(bounds: dev.icode.mobile.domain.phone.PhoneBounds): Int {
+            val smallest = minOf(bounds.width, bounds.height)
+            return if (smallest <= 0) MIN_SHIFT_TOLERANCE_PX
+            else (smallest / 2).coerceIn(MIN_SHIFT_TOLERANCE_PX, MAX_SHIFT_TOLERANCE_PX)
+        }
     }
 }

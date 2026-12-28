@@ -14,6 +14,7 @@ import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.phone.ControlLayer
 import dev.icode.mobile.domain.phone.ControlTier
+import dev.icode.mobile.domain.phone.DeviceControlState
 import dev.icode.mobile.domain.phone.LaunchRequest
 import dev.icode.mobile.domain.phone.PackageCatalogQuery
 import dev.icode.mobile.domain.phone.PhoneCapabilityMatrix
@@ -23,6 +24,7 @@ import dev.icode.mobile.domain.phone.PhoneErrorCode
 import dev.icode.mobile.domain.phone.PhoneLaunchRules
 import dev.icode.mobile.domain.phone.PhonePolicyCategory
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
+import dev.icode.mobile.domain.phone.RouteRequest
 import dev.icode.mobile.domain.phone.VerificationClass
 import kotlin.coroutines.cancellation.CancellationException
 import org.json.JSONArray
@@ -42,40 +44,65 @@ internal class PhoneInternalTools(
     /** CapabilityStatus.Ready internal tools usable even when the Accessibility Service is off (#81). */
     fun readyTools(): List<AssistantTool> = listOf(CapabilitiesTool(), PackagesTool(), LaunchTool(), PhoneClipboardTool(phone, this), PhoneSettingsTool(phone, this), PhoneNotificationsTool(phone, this), PhoneMediaTool(phone, this), PhonePackageOpsTool(phone, this))
 
-    /** Emits redacted live narration and records one bounded audit entry around a phone action. */
-    suspend fun narrateAndAudit(
-        toolName: String,
-        arguments: JSONObject,
-        summary: String,
-        block: suspend () -> String,
-    ): String {
-        val spec = PhoneCapabilityMatrix.forTool(
-            toolName = toolName,
-            action = arguments.optString("action").takeIf { it.isNotBlank() },
-            hasIntent = arguments.has("link") || arguments.has("action") || arguments.has("data_uri") || arguments.has("file_path"),
-            resolveOnly = arguments.optBoolean("resolve_only", false),
+    /** Evaluates [PhoneControlRouter.route] for read-only tools and throws on blocked preconditions. */
+    fun checkRoute(toolName: String, arguments: JSONObject = JSONObject()) {
+        val spec = specFor(toolName, arguments) ?: return
+        val decision = PhoneControlRouter.route(
+            RouteRequest(spec.id, hasCanonicalTarget = spec.layer == ControlLayer.Internal),
+            DeviceControlState(phone.on, phone.shizukuReady, phone.isICodeForeground, phone.isScreenLocked),
+            policy().phoneTiers,
         )
-        val layer = spec?.layer ?: ControlLayer.Ui
-        val tier = spec?.let { policy().tierFor(it.policyCategory) } ?: ControlTier.Notify
-        val verify = spec?.verification ?: VerificationClass.None
-        if (tier != ControlTier.Free) step.progress(PhoneControlRouter.narrate(layer, summary))
+        decision.blocked?.let { err ->
+            val safeTarget = PhoneSummaries.auditSummary(toolName, arguments, phone.latest)
+            phone.audit?.record(spec.layer, toolName, safeTarget, decision.tier, spec.verification, "blocked", err.code.wire)
+            throw AssistantToolException(err.format())
+        }
+    }
+
+    /** Routes, emits redacted live narration, and records one bounded redacted audit entry. */
+    suspend fun narrateAndAudit(toolName: String, arguments: JSONObject, summary: String, block: suspend () -> String): String {
+        val spec = specFor(toolName, arguments)
+        val safeTarget = PhoneSummaries.auditSummary(toolName, arguments, phone.latest)
+        val decision = spec?.let {
+            PhoneControlRouter.route(
+                RouteRequest(it.id, hasCanonicalTarget = it.layer == ControlLayer.Internal),
+                DeviceControlState(phone.on, phone.shizukuReady, phone.isICodeForeground, phone.isScreenLocked),
+                policy().phoneTiers,
+            )
+        }
+        val layer = decision?.layer ?: spec?.layer ?: ControlLayer.Ui
+        val tier = decision?.tier ?: spec?.let { policy().tierFor(it.policyCategory) } ?: ControlTier.Notify
+        val verify = decision?.verification ?: spec?.verification ?: VerificationClass.None
+        decision?.blocked?.let { err ->
+            phone.audit?.record(layer, toolName, safeTarget, tier, verify, "blocked", err.code.wire)
+            throw AssistantToolException(err.format())
+        }
+        if (tier != ControlTier.Free) step.progress(PhoneControlRouter.narrate(layer, safeTarget))
         return try {
             val result = block()
             val outcome = if (result.startsWith("[${PhoneErrorCode.USER_INTERRUPTED.wire}]")) "interrupted" else "ok"
-            phone.audit?.record(layer, toolName, summary, tier, verify, outcome)
-            if (tier != ControlTier.Free) step.progress(PhoneControlRouter.narrate(layer, summary, outcome = outcome))
+            phone.audit?.record(layer, toolName, safeTarget, tier, verify, outcome)
+            if (tier != ControlTier.Free) step.progress(PhoneControlRouter.narrate(layer, safeTarget, outcome = outcome))
             result
         } catch (cancelled: CancellationException) {
-            phone.audit?.record(layer, toolName, summary, tier, verify, "interrupted", PhoneErrorCode.USER_INTERRUPTED.wire)
+            phone.audit?.record(layer, toolName, safeTarget, tier, verify, "interrupted", PhoneErrorCode.USER_INTERRUPTED.wire)
             throw cancelled
         } catch (error: PhoneControlException) {
-            phone.audit?.record(layer, toolName, summary, tier, verify, "blocked", error.error.code.wire)
+            phone.audit?.record(layer, toolName, safeTarget, tier, verify, "blocked", error.error.code.wire)
             throw AssistantToolException(error.message ?: error.error.format())
         } catch (failed: Throwable) {
-            phone.audit?.record(layer, toolName, summary, tier, verify, "failed", failed.javaClass.simpleName)
+            phone.audit?.record(layer, toolName, safeTarget, tier, verify, "failed", failed.javaClass.simpleName)
             throw failed
         }
     }
+
+    private fun specFor(toolName: String, arguments: JSONObject) = PhoneCapabilityMatrix.forTool(
+        toolName = toolName,
+        action = arguments.optString("action").takeIf { it.isNotBlank() },
+        hasIntent = arguments.optString("link").isNotBlank() || arguments.optString("action").isNotBlank() ||
+            arguments.optString("data_uri").isNotBlank() || arguments.optString("file_path").isNotBlank(),
+        resolveOnly = arguments.optBoolean("resolve_only", false),
+    )
 
     private inner class ForegroundTool : AssistantTool {
         override val name = AssistantToolName.PhoneForeground.id
@@ -88,6 +115,7 @@ internal class PhoneInternalTools(
         override fun summary(arguments: JSONObject): String = "Check foreground app"
 
         override suspend fun run(arguments: JSONObject): String {
+            checkRoute(name, arguments)
             val snap = try {
                 phone.foreground()
             } catch (error: PhoneControlException) {

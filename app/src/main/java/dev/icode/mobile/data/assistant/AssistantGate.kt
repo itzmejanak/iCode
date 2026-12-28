@@ -52,10 +52,12 @@ internal class AssistantGate(
     }
 
     private suspend fun runGated(arguments: JSONObject): String {
+        val hasIntent = arguments.optString("link").isNotBlank() || arguments.optString("action").isNotBlank() ||
+            arguments.optString("data_uri").isNotBlank() || arguments.optString("file_path").isNotBlank()
         val category = PhoneCapabilityMatrix.policyCategoryForTool(
             toolName = tool.name,
             action = arguments.optString("action").takeIf { it.isNotBlank() },
-            hasIntent = arguments.has("link") || arguments.has("action") || arguments.has("data_uri") || arguments.has("file_path"),
+            hasIntent = hasIntent,
             resolveOnly = arguments.optBoolean("resolve_only", false),
         )
         val tier = category?.let { policy().tierFor(it) }

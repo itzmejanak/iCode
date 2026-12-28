@@ -64,6 +64,8 @@ data class PhoneNode(
     /** On screen now; one that is not is left out, with what is under it. */
     val visible: Boolean = true,
     val children: List<PhoneNode> = emptyList(),
+    /** Original index within parent's AccessibilityNodeInfo child list (-1 falls back to list index). */
+    val childIndex: Int = -1,
 )
 
 /** A window on the screen: an app's, a system one (the notification shade), or the keyboard. */
@@ -75,6 +77,7 @@ data class PhoneWindow(
     val title: String?,
     val active: Boolean,
     val root: PhoneNode?,
+    val bounds: PhoneBounds? = null,
 ) {
     enum class Kind { App, System, Keyboard, Overlay }
 }
@@ -109,6 +112,8 @@ data class PhoneElement(
     val terminal: Boolean = false,
     /** Multi-line terminal viewport tail when exposed by accessibility; empty for opaque canvases. */
     val terminalOutput: String = "",
+    val viewId: String? = null,
+    val className: String = "",
 )
 
 /** The screen as read once: its number, the app in front, and its elements. */

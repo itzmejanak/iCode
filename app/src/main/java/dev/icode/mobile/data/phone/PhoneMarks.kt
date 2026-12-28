@@ -25,7 +25,9 @@ internal object PhoneMarks {
         val width = bitmap.width.toFloat()
         val height = bitmap.height.toFloat()
         val maxArea = width * height * MAX_ELEMENT_SCREEN_SHARE
-        val candidates = screen.elements.filter { el -> shouldMark(el, scale, maxArea) }.take(MAX_MARKS)
+        val candidates = screen.elements.filter { el -> shouldMark(el, scale, maxArea) }
+            .sortedByDescending { if (it.abilities.isNotEmpty()) 1 else 0 }
+            .take(MAX_MARKS)
         if (candidates.isEmpty()) return
 
         val interactiveStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -99,9 +101,9 @@ internal object PhoneMarks {
         return element.abilities.isNotEmpty() || (element.inWeb && (element.role == "image" || element.label.length <= MAX_WEB_CANDIDATE_LABEL))
     }
 
-    private const val MAX_MARKS = 60
+    private const val MAX_MARKS = 90
     private const val MAX_ELEMENT_SCREEN_SHARE = 0.7f
-    private const val MIN_AREA = 144f
+    private const val MIN_AREA = 80f
     private const val MAX_WEB_CANDIDATE_LABEL = 60
     private const val TAG_PAD_X = 5f
     private const val TAG_HEIGHT = 22f

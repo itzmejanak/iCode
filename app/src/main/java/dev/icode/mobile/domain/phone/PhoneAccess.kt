@@ -73,6 +73,11 @@ object PhoneRefusals {
     fun refusalForScreen(screen: PhoneScreen?, own: String): String? =
         screen?.let { refusal(it, null, own) }
 
+    /** Quick package/title check used before non-accessibility fallbacks (e.g. Shizuku `input`). */
+    fun isSensitivePackage(pkg: String, windowTitle: String?, own: String): Boolean =
+        pkg in PERMISSIONS || pkg in INSTALLERS || (pkg == SETTINGS && windowTitle?.contains(ACCESSIBILITY, ignoreCase = true) == true) ||
+            (pkg == own && windowTitle?.contains(NEEDS_OK, ignoreCase = true) == true)
+
     /**
      * iCode's own approval or hand-over prompt: targeting an Allow/Deny button, or acting on an iCode
      * screen currently displaying an approval/hand-over card. Normal workspace, terminal, editor, and
