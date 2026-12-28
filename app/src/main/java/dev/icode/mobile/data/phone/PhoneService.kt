@@ -210,6 +210,9 @@ class PhoneService : AccessibilityService() {
         super.onDestroy()
     }
 
+    /** Tears down overlay windows immediately on user TurnOff before async `onUnbind()` arrives (#89). */
+    internal fun detachOverlaysNow() = runOnMain { overlays?.detach(); overlays = null }
+
     private fun gone() {
         turnSuppressingKeyboard = false
         actionKeyboardSuppressors = 0

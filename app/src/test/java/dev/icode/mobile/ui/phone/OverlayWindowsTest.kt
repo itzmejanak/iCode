@@ -1,6 +1,7 @@
 package dev.icode.mobile.ui.phone
 
 import android.content.Context
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import java.lang.reflect.InvocationHandler
@@ -58,5 +59,18 @@ class OverlayWindowsTest {
         windows.remove(view)
         windows.remove(view)
         assertEquals(listOf("removeViewImmediate", "removeViewImmediate"), calls)
+    }
+
+    @Test fun `OverlayFrame passes Back through unless an overlay surface owns Back`() {
+        var backed = 0
+        assertEquals(false, dispatchOverlayBack(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, false, { false }) { backed++ })
+        assertEquals(0, backed)
+        assertEquals(true, dispatchOverlayBack(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN, false, { true }) { backed++ })
+        assertEquals(0, backed)
+        assertEquals(true, dispatchOverlayBack(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, true, { true }) { backed++ })
+        assertEquals(0, backed)
+        assertEquals(true, dispatchOverlayBack(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, false, { true }) { backed++ })
+        assertEquals(1, backed)
+        assertEquals(null, dispatchOverlayBack(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.ACTION_UP, false, { true }) { backed++ })
     }
 }

@@ -97,10 +97,10 @@ internal class PhonePresence {
 
     val route: FloatingPanelRoute get() = nav.current
 
-    fun surface(asking: Boolean, working: Boolean, liveVoice: Boolean = false): PanelSurface = when {
+    fun surface(asking: Boolean, working: Boolean, liveVoice: Boolean = false, hasAskingCard: Boolean = asking): PanelSurface = when {
         picking -> PanelSurface.Closed
         open -> PanelSurface.Open
-        handsOff && asking -> PanelSurface.Asking
+        handsOff && asking && hasAskingCard -> PanelSurface.Asking
         handsOff && working -> PanelSurface.Working
         liveVoice -> PanelSurface.LiveVoice
         note != null -> PanelSurface.Done
@@ -235,6 +235,14 @@ internal class PhonePresence {
 
     fun stopping() {
         stopped = true
+    }
+
+    /** Clears hands-off state immediately when no turn is running (prevents stale focus traps). */
+    fun resetHandsOff() {
+        handsOff = false
+        looking = false
+        stopped = false
+        chosen = null
     }
 
     fun ended(failed: Boolean, reply: String?) {

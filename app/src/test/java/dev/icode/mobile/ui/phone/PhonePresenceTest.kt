@@ -107,4 +107,110 @@ class PhonePresenceTest {
         assertNull(stopped.note)
         assertEquals(PanelSurface.Closed, stopped.surface(asking = false, working = false))
     }
+
+    @Test fun `resetHandsOff clears stuck handsOff and hasAskingCard guards PanelSurface Asking`() {
+        val presence = PhonePresence()
+        presence.cleared()
+        assertEquals(PanelSurface.Working, presence.surface(asking = true, working = true, hasAskingCard = false))
+        assertEquals(PanelSurface.Asking, presence.surface(asking = true, working = true, hasAskingCard = true))
+        presence.resetHandsOff()
+        assertFalse(presence.handsOff)
+        assertEquals(PanelSurface.Closed, presence.surface(asking = false, working = false))
+
+        val approval = dev.icode.mobile.domain.AgentPendingAction(
+            id = "a1",
+            agent = dev.icode.mobile.domain.CodingAgentKind.OpenCode,
+            chatId = "c1",
+            kind = "approval",
+            title = "Allow shell?",
+            detail = "ls",
+        )
+        val agentSnap = snapshot(
+            codingAgents = dev.icode.mobile.domain.CodingAgentsState(pendingActions = listOf(approval)),
+        )
+        val idleOverlay = dev.icode.mobile.domain.phone.PhoneOverlay.of(
+            agentSnap.assistant,
+            agentSnap.voice,
+            dev.icode.mobile.domain.phone.PhoneAccess(service = true, bubble = true),
+            iCodeOnScreen = false,
+            looking = false,
+            agentAsking = true,
+        )
+        assertTrue(idleOverlay.asking)
+        assertFalse(idleOverlay.working)
+        // With handsOff == false (no active hands-off phone turn), pendingActions never trap Back or force Asking.
+        assertEquals(PanelSurface.Closed, presence.surface(idleOverlay.asking, idleOverlay.working, hasAskingCard = hasAskingOverlayCard(agentSnap)))
+        assertTrue(hasAskingOverlayCard(agentSnap))
+        assertFalse(askingCardNeedsIme(agentSnap))
+        assertTrue(hasActivePhoneWork(agentSnap))
+
+        presence.cleared()
+        assertEquals(PanelSurface.Asking, presence.surface(idleOverlay.asking, idleOverlay.working, hasAskingCard = hasAskingOverlayCard(agentSnap)))
+        presence.resetHandsOff()
+
+        val workingSnap = snapshot(
+            codingAgents = dev.icode.mobile.domain.CodingAgentsState(
+                runningCommands = listOf(dev.icode.mobile.domain.AgentRunningCommand("r1", "gradle test")),
+            ),
+        )
+        val workingOverlay = dev.icode.mobile.domain.phone.PhoneOverlay.of(
+            workingSnap.assistant,
+            workingSnap.voice,
+            dev.icode.mobile.domain.phone.PhoneAccess(service = true, bubble = true),
+            iCodeOnScreen = false,
+            looking = false,
+            agentWorking = true,
+        )
+        assertTrue(workingOverlay.working)
+        assertEquals(dev.icode.mobile.domain.phone.PhoneOverlay.Look.Thinking, workingOverlay.look)
+        assertTrue(hasActivePhoneWork(workingSnap))
+        assertFalse(hasActivePhoneWork(snapshot()))
+        val turnSnap = snapshot(
+            assistant = dev.icode.mobile.domain.AssistantState(
+                turn = dev.icode.mobile.domain.AssistantTurn(null, "Home", "s1", "Working"),
+            ),
+        )
+        assertTrue(hasActivePhoneWork(turnSnap))
+    }
+
+    @Test fun `askingCardNeedsIme enables focus only for free-text coding agent questions and assistant clarification`() {
+        val optionQuestion = dev.icode.mobile.domain.AgentPendingAction(
+            id = "q1",
+            agent = dev.icode.mobile.domain.CodingAgentKind.OpenCode,
+            chatId = "c1",
+            kind = "question",
+            title = "Pick one",
+            detail = "",
+            options = listOf("Yes", "No"),
+        )
+        val optionSnap = snapshot(
+            codingAgents = dev.icode.mobile.domain.CodingAgentsState(pendingActions = listOf(optionQuestion)),
+        )
+        assertFalse(askingCardNeedsIme(optionSnap))
+
+        val freeTextQuestion = optionQuestion.copy(id = "q2", options = emptyList(), localSessionId = "s1")
+        val freeTextSnap = snapshot(
+            assistant = dev.icode.mobile.domain.AssistantState(session = "s1"),
+            codingAgents = dev.icode.mobile.domain.CodingAgentsState(pendingActions = listOf(freeTextQuestion)),
+        )
+        assertTrue(askingCardNeedsIme(freeTextSnap))
+
+        val otherSessionSnap = freeTextSnap.copy(assistant = dev.icode.mobile.domain.AssistantState(session = "s2"))
+        assertFalse(askingCardNeedsIme(otherSessionSnap))
+
+        val clarificationSnap = snapshot(
+            assistant = dev.icode.mobile.domain.AssistantState(
+                clarification = dev.icode.mobile.domain.AssistantClarification(
+                    call = dev.icode.mobile.domain.AssistantCall("c1", "ask_user", "", "Clarify", dev.icode.mobile.domain.AssistantToolKind.Read),
+                    questions = emptyList(),
+                ),
+            ),
+        )
+        assertTrue(askingCardNeedsIme(clarificationSnap))
+    }
+
+    private fun snapshot(
+        assistant: dev.icode.mobile.domain.AssistantState = dev.icode.mobile.domain.AssistantState(),
+        codingAgents: dev.icode.mobile.domain.CodingAgentsState = dev.icode.mobile.domain.CodingAgentsState(),
+    ) = dev.icode.mobile.domain.paletteReadySnapshot.copy(assistant = assistant, codingAgents = codingAgents)
 }

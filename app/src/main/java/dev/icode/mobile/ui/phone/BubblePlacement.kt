@@ -81,7 +81,7 @@ internal class BubblePlacement(
     }
 
     /** Updates both the bubble and panel overlay windows for [surface]. */
-    fun panel(surface: PanelSurface, askingAtTop: Boolean = false) {
+    fun panel(surface: PanelSurface, askingAtTop: Boolean = false, askingNeedsIme: Boolean = false) {
         lastSurface = surface
         val hideBubble = surface == PanelSurface.Open || surface == PanelSurface.LiveVoice
         params.flags = if (hideBubble || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
@@ -93,12 +93,18 @@ internal class BubblePlacement(
         else WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
         panelParams.flags = PANEL_FLAGS or when (surface) {
             PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-            PanelSurface.Asking -> 0
+            PanelSurface.Asking -> if (askingNeedsIme) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             PanelSurface.Done, PanelSurface.LiveVoice -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             PanelSurface.Working, PanelSurface.Closed -> CLOSED
         }
         update(view, params)
         update(panel, panelParams)
+    }
+
+    /** Clears focusable/touchable flags before detaching or re-attaching so stale flags never leak. */
+    fun resetPanelFlags() {
+        lastSurface = PanelSurface.Closed
+        panelParams.flags = PANEL_FLAGS or CLOSED
     }
 
     /** True when [hit] is unknown or overlaps the bubble window's live screen frame (padded for touch slop). */

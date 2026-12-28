@@ -76,15 +76,25 @@ internal class OverlayWindows(val manager: WindowManager, private val revoked: (
  * is on the screen (`rawX`, `rawY`), which a window moved under it does not change. Back, which no
  * activity hears for it, goes to [back].
  */
-internal class OverlayFrame(context: Context, private val back: () -> Unit = {}, private val touched: (MotionEvent) -> Unit = {}) : FrameLayout(context) {
+internal class OverlayFrame(
+    context: Context,
+    private val canHandleBack: () -> Boolean = { false },
+    private val back: () -> Unit = {},
+    private val touched: (MotionEvent) -> Unit = {},
+) : FrameLayout(context) {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         touched(event)
         return super.dispatchTouchEvent(event)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
-        return true
-    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        dispatchOverlayBack(event.keyCode, event.action, event.isCanceled, canHandleBack, back) ?: super.dispatchKeyEvent(event)
+}
+
+/** Shared Back-key interception rule: passes through (`false`) whenever no active overlay owns Back. */
+internal fun dispatchOverlayBack(keyCode: Int, action: Int, canceled: Boolean, canHandleBack: () -> Boolean, back: () -> Unit): Boolean? {
+    if (keyCode != KeyEvent.KEYCODE_BACK) return null
+    if (!canHandleBack()) return false
+    if (action == KeyEvent.ACTION_UP && !canceled) back()
+    return true
 }

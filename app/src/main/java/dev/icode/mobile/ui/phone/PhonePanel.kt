@@ -103,7 +103,7 @@ internal fun PhonePanelWindow(
 ) {
     when (view.surface) {
         PanelSurface.Open -> Panel(view, actions)
-        PanelSurface.Asking -> AskingCard(view.snapshot.assistant, view.snapshot.mcp.question, view.presence.askingAtTop, onToggleAskingEdge, actions)
+        PanelSurface.Asking -> AskingCard(view.snapshot.assistant, view.snapshot.mcp.question, view.presence.askingAtTop, onToggleAskingEdge, actions, view.snapshot.codingAgents.pendingActions)
         PanelSurface.Done -> DoneNote(view.presence.note.orEmpty(), actions.open, onDismissDone)
         PanelSurface.LiveVoice -> LiveVoiceArcDome(view.snapshot.voice.live, onOpenChat = actions.open, modifier = Modifier.padding(bottom = 8.dp))
         PanelSurface.Working, PanelSurface.Closed -> Unit

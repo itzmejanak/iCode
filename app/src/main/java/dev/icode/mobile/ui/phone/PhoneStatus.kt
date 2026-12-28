@@ -61,9 +61,12 @@ import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSizes
+import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.McpQuestion
 import dev.icode.mobile.domain.phone.PhoneKey
+import dev.icode.mobile.ui.screens.tools.AgentPendingActionCards
 import dev.icode.mobile.ui.screens.tools.McpQuestionCard
 import kotlin.math.abs
 
@@ -72,6 +75,31 @@ import kotlin.math.abs
  * Bounded scrollable card with a top/bottom dock toggle so the user can always view or reach the
  * host app's bottom controls underneath and action buttons are never clipped at any font scale.
  */
+internal fun hasActivePhoneWork(snapshot: ICodeSnapshot?): Boolean =
+    snapshot != null && (
+        snapshot.assistant.turn != null ||
+            snapshot.codingAgents.runningCommands.isNotEmpty() ||
+            snapshot.codingAgents.pendingActions.isNotEmpty()
+        )
+
+internal fun hasAskingOverlayCard(snapshot: ICodeSnapshot): Boolean =
+    snapshot.assistant.approval != null ||
+        snapshot.assistant.pause != null ||
+        snapshot.assistant.clarification != null ||
+        (snapshot.mcp.question != null && (snapshot.assistant.turn != null || snapshot.codingAgents.runningCommands.isNotEmpty())) ||
+        snapshot.codingAgents.pendingActions.isNotEmpty()
+
+internal fun askingCardNeedsIme(snapshot: ICodeSnapshot?): Boolean {
+    if (snapshot == null) return false
+    if (snapshot.assistant.clarification != null) return true
+    if (snapshot.assistant.approval != null || snapshot.assistant.pause != null || snapshot.mcp.question != null) return false
+    return snapshot.codingAgents.pendingActions.any {
+        it.kind == "question" &&
+            it.options.isEmpty() &&
+            (snapshot.assistant.session == null || it.localSessionId == null || it.localSessionId == snapshot.assistant.session)
+    }
+}
+
 @Composable
 internal fun AskingCard(
     state: AssistantState,
@@ -79,11 +107,12 @@ internal fun AskingCard(
     atTop: Boolean,
     onToggleEdge: () -> Unit,
     actions: PanelActions,
+    pendingActions: List<AgentPendingAction> = emptyList(),
 ) {
     val approval = state.approval
     val pause = state.pause
     val clarification = state.clarification
-    if (approval == null && pause == null && clarification == null && mcpQuestion == null) return
+    if (approval == null && pause == null && clarification == null && mcpQuestion == null && pendingActions.isEmpty()) return
     val maxCardHeight = (LocalConfiguration.current.screenHeightDp * ASKING_MAX_SHARE).dp
 
     Column(
@@ -108,6 +137,7 @@ internal fun AskingCard(
                 when {
                     clarification != null -> "Waiting for you"
                     pause?.permission != null -> "Permission needed"
+                    approval == null && mcpQuestion == null && pendingActions.any { it.kind == "question" } -> "Waiting for you"
                     else -> "Needs your OK"
                 },
             )
@@ -130,6 +160,7 @@ internal fun AskingCard(
             pause != null -> PauseActionsContent(pause, actions, showBadge = false)
             clarification != null -> ClarificationChoicesBody(clarification, actions, titleSizeSp = 17f, onBackToChat = actions.open)
             mcpQuestion != null -> McpQuestionCard(mcpQuestion, Modifier.fillMaxWidth())
+            pendingActions.isNotEmpty() -> AgentPendingActionCards(pendingActions, Modifier.fillMaxWidth(), sessionId = state.session)
         }
     }
 }

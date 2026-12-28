@@ -55,10 +55,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * The glow, the bubble and the floating panel over every app (docs/voice-and-phone-control.md;
- * 15-state Floating Assistant spec), in the phone service's own trusted windows.
- */
+/** The glow, the bubble and the floating panel over every app (docs/voice-and-phone-control.md). */
 internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHost {
     private val gateway = ICodeProcess.attach(service)
     private val preferencesRepo = AndroidWorkspacePreferencesRepository(service)
@@ -81,17 +78,13 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
 
     private val control = PanelControl(service, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, show = ::show)
     private val owner = OverlayOwner(onBack = control::back)
-
-    /** Where the finger is on the screen, as the bubble's window last heard it: a drag follows it there. */
     private var finger = 0f to 0f
     private val bubble = ComposeView(service)
     private val bubbleWindow = OverlayFrame(service, touched = { finger = it.rawX to it.rawY }).apply { addView(bubble) }
     private val panel = ComposeView(service)
-    private val panelWindow = OverlayFrame(service, back = owner.onBackPressedDispatcher::onBackPressed, touched = ::outside).apply { addView(panel) }
+    private val panelWindow = OverlayFrame(service, canHandleBack = { presence.open || (presence.handsOff && askingCardNeedsIme(snapshot)) }, back = owner.onBackPressedDispatcher::onBackPressed, touched = ::outside).apply { addView(panel) }
     private val target = ComposeView(service)
-    private val place = BubblePlacement(
-        windows, bubbleWindow, panelWindow, service.resources.displayMetrics.density, service.getSharedPreferences(PLACE_PREFERENCES, Context.MODE_PRIVATE),
-    )
+    private val place = BubblePlacement(windows, bubbleWindow, panelWindow, service.resources.displayMetrics.density, service.getSharedPreferences(PLACE_PREFERENCES, Context.MODE_PRIVATE))
 
     init {
         owner.start()
@@ -102,8 +95,8 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         }
         bubble.setContent {
             Themed {
-                if (snapshot != null) {
-                    val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice)
+                snapshot?.let { snap ->
+                    val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(snap))
                     val stepText = overlay.step?.takeIf { it.isNotBlank() } ?: "Working…"
                     PhoneBubble(
                         BubbleView(
@@ -203,7 +196,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
 
     @Composable
     private fun PanelContent(now: ICodeSnapshot) {
-        val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice)
+        val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(now))
         val view = PanelView(surface, overlay, now, presence)
         CompositionLocalProvider(
             LocalICodeSnapshot provides now,
@@ -227,7 +220,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
 
     private fun show() {
         val now = snapshot ?: return
-        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, onScreen, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty())
+        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, onScreen, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty(), now.codingAgents.runningCommands.isNotEmpty())
         overlay = next
         val handsOffActing = now.assistant.turn?.onPhone == true && !next.asking && !presence.open && !presence.looking
         if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; service.setTurnKeyboardSuppressed(handsOffActing) }
@@ -237,16 +230,19 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         glow.show(next.glow, palette.accent.toArgb())
         cursor.show(next.glow, palette.accent.toArgb(), cursorBorder, cursorShadow)
         if (!windows.usable) return
-        if (next.bubble && !bubbleOut) {
+        val hasCard = hasAskingOverlayCard(now); val askingNeedsIme = askingCardNeedsIme(now)
+        val surface = presence.surface(next.asking, next.working, next.liveVoice, hasCard)
+        if (!next.bubble) {
+            place.resetPanelFlags()
+            if (bubbleOut) { presence.closed(); listOf(bubbleWindow, panelWindow).forEach(windows::remove); bubbleOut = false }
+            return
+        }
+        if (!bubbleOut) {
+            place.panel(surface, presence.askingAtTop, askingNeedsIme)
             bubbleOut = windows.add(bubbleWindow, place.params) && windows.add(panelWindow, place.panelParams)
             if (!bubbleOut) return listOf(bubbleWindow, panelWindow).forEach(windows::remove)
-        } else if (!next.bubble && bubbleOut) {
-            presence.closed()
-            listOf(bubbleWindow, panelWindow).forEach(windows::remove)
-            bubbleOut = false
         }
-        val surface = presence.surface(next.asking, next.working, next.liveVoice)
-        place.panel(surface, presence.askingAtTop)
+        place.panel(surface, presence.askingAtTop, askingNeedsIme)
         place.rest(next.look == Look.Idle && surface == PanelSurface.Closed && !next.asking && !next.liveVoice, scope)
     }
 

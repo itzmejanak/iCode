@@ -25,11 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/**
- * Controller for the floating assistant panel: handles voice, typing, Talk mode,
- * typed inline routes/menus, message edit & take-back with attachments, step navigation,
- * hands-off phone runs, and process-death state persistence.
- */
+/** Controller for the floating assistant panel: voice, typing, routes, edits, hands-off runs, and persistence. */
 internal class PanelControl(
     private val service: PhoneService,
     private val gateway: ICodeGateway,
@@ -84,7 +80,7 @@ internal class PanelControl(
     fun update(next: ICodeSnapshot) {
         presence.talk = next.voice.live.active
         heard(next)
-        turns(next.assistant)
+        turns(next)
         reconcileRoutes(next.assistant)
     }
 
@@ -100,7 +96,11 @@ internal class PanelControl(
     }
 
     fun back() {
-        if (presence.dismissSubView()) show() else close()
+        when {
+            presence.dismissSubView() -> show()
+            presence.open -> close()
+            presence.handsOff && askingCardNeedsIme(now()) -> open()
+        }
     }
 
     fun close() {
@@ -144,20 +144,16 @@ internal class PanelControl(
         val state = now()?.assistant ?: return
         val restored = rehydrateAttachments(service, state.workspace, entry.attachments)
         val isUnanswered = AssistantRules.unanswered(state) == entry.key
-        presence.draft = entry.text
-        presence.attached = restored
+        presence.draft = entry.text; presence.attached = restored
         presence.editingLabel = if (isUnanswered) "Editing taken-back message" else "Editing message copy"
-        presence.resetToChat()
-        presence.typing = true
-        if (isUnanswered) {
-            gateway.dispatch(ICodeIntent.TakeBackAssistantMessage)
-        }
-        host.persistState()
-        show()
+        presence.resetToChat(); presence.typing = true
+        if (isUnanswered) gateway.dispatch(ICodeIntent.TakeBackAssistantMessage)
+        host.persistState(); show()
     }
 
     suspend fun clearScreen() {
         snapshotFlow { presence.looking }.first { !it }
+        if (!hasActivePhoneWork(now())) return
         val shown = presence.open
         if (!shown && presence.handsOff) return
         if (shown) cancelListeningIfActive()
@@ -267,15 +263,18 @@ internal class PanelControl(
         host.persistState()
     }
 
-    private fun turns(assistant: AssistantState) {
+    private fun turns(next: ICodeSnapshot) {
+        val assistant = next.assistant
         assistant.turn?.let { turnChat = it.workspace to it.session }
-        val end = assistant.ended?.number ?: return
-        if (end == ends) return
-        ends = end
-        val here = turnChat?.let { it.first == assistant.workspace && it.second == assistant.session } != false
-        val reply = assistant.messages.lastOrNull { it is AssistantMessage.Reply } as? AssistantMessage.Reply
-        presence.ended(failed = here && assistant.failure != null, reply = reply?.text?.takeIf { here })
-        turnChat = null
+        val end = assistant.ended?.number
+        if (end != null && end != ends) {
+            ends = end
+            val here = turnChat?.let { it.first == assistant.workspace && it.second == assistant.session } != false
+            val reply = assistant.messages.lastOrNull { it is AssistantMessage.Reply } as? AssistantMessage.Reply
+            presence.ended(failed = here && assistant.failure != null, reply = reply?.text?.takeIf { here })
+            turnChat = null
+        }
+        if (!hasActivePhoneWork(next) && presence.handsOff) { presence.resetHandsOff(); turnChat = null }
     }
 
     private fun reconcileRoutes(assistant: AssistantState) {

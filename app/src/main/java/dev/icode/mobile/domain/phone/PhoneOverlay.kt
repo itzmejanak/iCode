@@ -55,9 +55,10 @@ data class PhoneOverlay(
 
     companion object {
         /** [looking]: the user opened the panel while the turn works on the phone, which waits. [question]: an MCP server asks the user. */
-        fun of(assistant: AssistantState, voice: VoiceState, access: PhoneAccess, iCodeOnScreen: Boolean, looking: Boolean, question: McpQuestion? = null, agentAsking: Boolean = false): PhoneOverlay {
+        fun of(assistant: AssistantState, voice: VoiceState, access: PhoneAccess, iCodeOnScreen: Boolean, looking: Boolean, question: McpQuestion? = null, agentAsking: Boolean = false, agentWorking: Boolean = false): PhoneOverlay {
             val turn = assistant.turn
-            val asking = assistant.asking || agentAsking || turn != null && question != null
+            val working = turn != null || agentWorking
+            val asking = assistant.asking || agentAsking || (working && question != null)
             val glow = when {
                 !access.bubble || turn?.onPhone != true -> Glow.Off
                 asking || looking -> Glow.Dim
@@ -74,11 +75,11 @@ data class PhoneOverlay(
                 voice.listening(VoiceFrom.Bubble) -> Look.Listening
                 voice.playbackActive -> Look.Speaking
                 turn?.onPhone == true -> Look.Acting
-                turn != null -> Look.Thinking
+                working -> Look.Thinking
                 else -> Look.Idle
             }
             return PhoneOverlay(
-                bubble = access.bubble && !iCodeOnScreen, glow = glow, look = look, working = turn != null, asking = asking, step = turn?.step,
+                bubble = access.bubble && !iCodeOnScreen, glow = glow, look = look, working = working, asking = asking, step = turn?.step,
                 question = question, replying = assistant.replying, liveVoice = live.active,
             )
         }
