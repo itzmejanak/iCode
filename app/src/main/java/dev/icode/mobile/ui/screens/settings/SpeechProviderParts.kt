@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSelect
@@ -40,7 +41,6 @@ import dev.icode.mobile.domain.voice.VoiceRules
 import dev.icode.mobile.domain.voice.VoiceState
 import dev.icode.mobile.domain.voice.Voices
 import dev.icode.mobile.ui.LocalICodeGateway
-import java.util.Locale
 
 // The parts of a speech provider's page (docs/voice-and-phone-control.md).
 
@@ -81,7 +81,7 @@ internal fun RegionField(regions: Regions, region: String, onChange: (String) ->
  */
 @Composable
 internal fun FixedVoice(provider: SpeechProvider, voices: Voices.Fixed, chosen: String, onChoose: (String) -> Unit) {
-    val offered = VoiceRules.voices(provider, Locale.getDefault().toLanguageTag())
+    val offered = VoiceRules.voices(provider, LocalLocale.current.platformLocale.toLanguageTag())
     var own by rememberSaveable(provider.id) { mutableStateOf(chosen.isNotEmpty() && chosen !in offered) }
     if (offered.isEmpty()) {
         WhereItGoes("${provider.name} has no voice for this language.")
