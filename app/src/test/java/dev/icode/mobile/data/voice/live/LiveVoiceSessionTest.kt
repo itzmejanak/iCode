@@ -9,6 +9,7 @@ import dev.icode.mobile.domain.AssistantTurnEnd
 import dev.icode.mobile.domain.voice.Heard
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.VoiceFrom
+import dev.icode.mobile.domain.voice.VoiceTurnSample
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.webSocket
@@ -181,6 +182,7 @@ class LiveVoiceSessionTest {
             }
         }
         val phases = Collections.synchronizedList(mutableListOf<LiveVoicePhase>())
+        val metrics = Collections.synchronizedList(mutableListOf<VoiceTurnSample>())
         val turnDone = CompletableDeferred<Pair<String, String>>()
         val secondListenStarted = CompletableDeferred<Unit>()
 
@@ -213,6 +215,7 @@ class LiveVoiceSessionTest {
                 override fun onTurnCompleted(userText: String, assistantText: String) {
                     if (!turnDone.isCompleted) turnDone.complete(userText to assistantText)
                 }
+                override fun onMetricsSample(sample: VoiceTurnSample) { metrics += sample }
                 override fun onError(message: String) = Unit
             })
         }
@@ -244,6 +247,7 @@ class LiveVoiceSessionTest {
                 secondListenStarted.await()
                 assertTrue("TTS must be hushed on voice barge-in", hushed.get() >= 1)
                 assertTrue("Interrupted phase must be emitted", LiveVoicePhase.Interrupted in phases)
+                assertTrue("Barge-in sample must record bargeInStopMs", metrics.any { it.interrupted && it.bargeInStopMs != null })
 
                 // Turn 2: complete normally without interruption.
                 stateHolder.update {
@@ -255,7 +259,7 @@ class LiveVoiceSessionTest {
                 stateHolder.update {
                     it.copy(
                         assistant = it.assistant.copy(
-                            messages = listOf(AssistantMessage.User("Keep it short"), AssistantMessage.Reply("Got it.")),
+                            messages = it.assistant.messages + listOf(AssistantMessage.User("Keep it short"), AssistantMessage.Reply("Got it.")),
                             ended = AssistantTurnEnd(null, 1, false),
                         ),
                         voice = it.voice.copy(speaking = true, ttsActive = true),
@@ -267,6 +271,130 @@ class LiveVoiceSessionTest {
                 val (u, a) = turnDone.await()
                 assertEquals("Keep it short", u)
                 assertEquals("Got it.", a)
+            }
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun `PipelineLiveSession does not deadlock when LiveVoiceCoordinator mirrors phase into VoiceState`() = runBlocking {
+        val stateHolder = ICodeStateHolder()
+        val hearingStarts = AtomicInteger(0)
+        val secondListenStarted = CompletableDeferred<Unit>()
+        val turnDone = CompletableDeferred<Pair<String, String>>()
+        val metrics = Collections.synchronizedList(mutableListOf<VoiceTurnSample>())
+        val quietMic = object : LiveAudioSource {
+            override fun frames(rate: Int, onAec: (Boolean) -> Unit) = flow<ByteArray> {
+                onAec(false)
+                awaitCancellation()
+            }
+        }
+
+        val session = PipelineLiveSession(
+            snapshots = stateHolder.snapshot,
+            assistantLive = stateHolder.assistantLive,
+            from = VoiceFrom.Live,
+            startHearing = { if (hearingStarts.incrementAndGet() == 2) secondListenStarted.complete(Unit) },
+            stopHearing = {},
+            sendAssistant = {},
+            stopAssistant = {},
+            hushSpeechAndWait = { false },
+            bargeInAudio = quietMic,
+            muted = { false },
+        )
+
+        val job = launch {
+            session.run(object : LiveTransportEvents {
+                // Mirror LiveVoiceCoordinator behavior: write live.phase directly into stateHolder.
+                override fun onPhase(phase: LiveVoicePhase) {
+                    stateHolder.update { it.copy(voice = it.voice.copy(live = it.voice.live.copy(phase = phase))) }
+                }
+                override fun onAecState(active: Boolean) = Unit
+                override fun onUserTranscript(text: String, final: Boolean) = Unit
+                override fun onAssistantTranscript(text: String, final: Boolean) = Unit
+                override fun onTurnCompleted(userText: String, assistantText: String) {
+                    if (!turnDone.isCompleted) turnDone.complete(userText to assistantText)
+                }
+                override fun onMetricsSample(sample: VoiceTurnSample) { metrics += sample }
+                override fun onError(message: String) = Unit
+            })
+        }
+
+        try {
+            withTimeout(5_000) {
+                while (hearingStarts.get() < 1) delay(10)
+                stateHolder.update { it.copy(voice = it.voice.copy(heard = Heard(1L, VoiceFrom.Live, "Hi", final = true))) }
+                delay(30)
+                stateHolder.update {
+                    it.copy(
+                        assistant = it.assistant.copy(
+                            messages = listOf(AssistantMessage.User("Hi"), AssistantMessage.Reply("Hello!")),
+                            ended = AssistantTurnEnd(null, 1, false),
+                        ),
+                        voice = it.voice.copy(speaking = true, ttsActive = true),
+                    )
+                }
+                while (stateHolder.current.voice.live.phase != LiveVoicePhase.Speaking) delay(10)
+                // TTS finishes while live.phase is still Speaking (the exact P0 circular condition!).
+                stateHolder.update { it.copy(voice = it.voice.copy(speaking = false, ttsActive = false)) }
+                val (u, a) = turnDone.await()
+                assertEquals("Hi", u)
+                assertEquals("Hello!", a)
+                secondListenStarted.await()
+                assertTrue("Metrics sample must record speechEndToFirstAudioMs", metrics.single().speechEndToFirstAudioMs != null)
+            }
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun `PipelineLiveSession surfaces assistant failure instead of repeating previous reply`() = runBlocking {
+        val stateHolder = ICodeStateHolder()
+        // Pre-populate an earlier reply that must NOT be leaked when the new turn fails.
+        stateHolder.update {
+            it.copy(assistant = it.assistant.copy(messages = listOf(AssistantMessage.User("old"), AssistantMessage.Reply("Old reply"))))
+        }
+        val errorSeen = CompletableDeferred<String>()
+        val listenStarted = CompletableDeferred<Unit>()
+        val completed = AtomicInteger(0)
+        val quietMic = object : LiveAudioSource {
+            override fun frames(rate: Int, onAec: (Boolean) -> Unit) = flow<ByteArray> { awaitCancellation() }
+        }
+
+        val session = PipelineLiveSession(
+            snapshots = stateHolder.snapshot,
+            assistantLive = stateHolder.assistantLive,
+            from = VoiceFrom.Live,
+            startHearing = { listenStarted.complete(Unit) },
+            stopHearing = {},
+            sendAssistant = {
+                stateHolder.update { it.copy(assistant = it.assistant.copy(failure = "Network timeout")) }
+            },
+            stopAssistant = {},
+            hushSpeechAndWait = { false },
+            bargeInAudio = quietMic,
+            muted = { false },
+        )
+
+        val job = launch {
+            session.run(object : LiveTransportEvents {
+                override fun onPhase(phase: LiveVoicePhase) = Unit
+                override fun onAecState(active: Boolean) = Unit
+                override fun onUserTranscript(text: String, final: Boolean) = Unit
+                override fun onAssistantTranscript(text: String, final: Boolean) = Unit
+                override fun onTurnCompleted(userText: String, assistantText: String) { completed.incrementAndGet() }
+                override fun onError(message: String) { errorSeen.complete(message) }
+            })
+        }
+
+        try {
+            withTimeout(5_000) {
+                listenStarted.await()
+                stateHolder.update { it.copy(voice = it.voice.copy(heard = Heard(1L, VoiceFrom.Live, "New prompt", final = true))) }
+                assertEquals("Network timeout", errorSeen.await())
+                assertEquals("onTurnCompleted must never fire on failed turn", 0, completed.get())
             }
         } finally {
             job.cancel()

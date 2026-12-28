@@ -27,6 +27,7 @@ import dev.icode.mobile.domain.notices.VoiceNotices
 import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.VoiceIntent
+import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.VoiceChoices
 import dev.icode.mobile.domain.voice.SpokenReplies
@@ -34,6 +35,7 @@ import dev.icode.mobile.domain.voice.SpokenText
 import dev.icode.mobile.domain.voice.SpokenTurn
 import dev.icode.mobile.domain.voice.VoiceCue
 import dev.icode.mobile.domain.voice.VoiceFrom
+import dev.icode.mobile.domain.voice.VoiceMetrics
 import dev.icode.mobile.domain.voice.VoiceRules
 import dev.icode.mobile.domain.voice.VoiceState
 import java.io.File
@@ -80,7 +82,9 @@ internal class VoiceCoordinator(
     /** The assistant's providers' keys, read only: an OpenAI speech provider may use one (docs/voice-and-phone-control.md). */
     private val assistantKeys by lazy { SharedPreferencesAssistantProviderStore(app) }
     private var listenRequest: Job? = null
-    private val engines = SpeechEngines(app, scope, onLevel = { _level.value = it })
+    private val engines = SpeechEngines(app, scope, onLevel = { _level.value = it }, onOutputLevel = { lvl ->
+        if (voice.speaking || voice.live.phase == LiveVoicePhase.Speaking) _level.value = lvl
+    })
     private val hearings: SpeechHearings = SpeechHearings(
         scope,
         refusal = ::refusal,
@@ -103,14 +107,15 @@ internal class VoiceCoordinator(
         blocked = { sessions.active },
     )
 
-    private val focus = VoiceFocus(app)
+    private val focus = VoiceFocus(app) { _, mayDuck -> if (!mayDuck) sessions.hush() }
     private val sessions: VoiceSessions = VoiceSessions(
         scope,
         use = { id ->
             providers.connection(id, SpeechWay.Speaking).mapCatching { (provider, key) ->
                 val voice = VoiceRules.voiceUsed(provider, Locale.getDefault().toLanguageTag())
-                val request = VoiceRequest(voice = voice, model = provider.voiceModelUsed, language = provider.language, speed = provider.speed)
-                VoiceUse(provider, engines.voiceOf(provider, key), request)
+                val comm = live.active
+                val request = VoiceRequest(voice, provider.voiceModelUsed, provider.language, provider.speed, communication = comm)
+                VoiceUse(provider, engines.voiceOf(provider, key, communication = comm), request)
             }
         },
         began = { key ->
@@ -129,6 +134,7 @@ internal class VoiceCoordinator(
         },
     )
 
+    val liveMetrics: VoiceMetrics get() = live.metrics
     private val voice: VoiceState get() = stateHolder.current.voice
     private val live = LiveVoiceCoordinator(
         app, stateHolder, scope, providers, http = { engines.http },

@@ -51,4 +51,30 @@ class SpokenTextTest {
         assertEquals(listOf("Run this: It builds."), ready.sentences)
         assertEquals(closed.indexOf("Next"), ready.taken)
     }
+
+    @Test fun `abbreviations and dotted terms are not split as sentence endings`() {
+        assertEquals(SpokenText.Ready(emptyList(), 0), SpokenText.ready("Dr. Smith", final = false))
+        assertEquals(listOf("Dr. Smith arrived.", "Next step."), SpokenText.parts("Dr. Smith arrived. Next step.", 20))
+        assertEquals(listOf("Use e.g. Kotlin."), SpokenText.parts("Use e.g. Kotlin.", 40))
+        assertEquals(listOf("Meet at 6:45 a.m. on Friday."), SpokenText.parts("Meet at 6:45 a.m. on Friday.", 40))
+        assertEquals(listOf("Check Node.js docs."), SpokenText.parts("Check Node.js docs.", 40))
+    }
+
+    @Test fun `firstClause emits early on long opening sentences outside code fences`() {
+        val longOpening = "Since we updated the audio pipeline yesterday morning, we can now speak much sooner"
+        val ready = SpokenText.ready(longOpening, final = false, firstClause = true)
+        assertEquals(listOf("Since we updated the audio pipeline yesterday morning,"), ready.sentences)
+        assertEquals(longOpening.indexOf("we can"), ready.taken)
+        // Without firstClause, waits for a full sentence boundary.
+        assertEquals(SpokenText.Ready(emptyList(), 0), SpokenText.ready(longOpening, final = false, firstClause = false))
+        // Short text does not split early.
+        assertEquals(SpokenText.Ready(emptyList(), 0), SpokenText.ready("Hello, world", final = false, firstClause = true))
+    }
+
+    @Test fun `normalizeForSpeech expands versions units and percentages`() {
+        assertEquals(
+            "Upgraded to version 1 point 2 point 1 using 16 kilobytes pages at 24 kilohertz in 30 milliseconds and 95 percent done",
+            SpokenText.normalizeForSpeech("Upgraded to v1.2.1 using 16KB pages at 24kHz in 30ms and 95% done"),
+        )
+    }
 }

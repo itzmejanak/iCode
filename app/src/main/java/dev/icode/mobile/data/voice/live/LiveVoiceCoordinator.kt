@@ -1,20 +1,22 @@
 package dev.icode.mobile.data.voice.live
 
 import android.content.Context
-import android.media.AudioManager
 import dev.icode.mobile.data.voice.speech.SpeechProviders
 import dev.icode.mobile.data.voice.speech.VoiceFocus
 import dev.icode.mobile.data.voice.speech.VoicePlayer
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.LiveVoiceIntent
+import dev.icode.mobile.domain.voice.LiveAudioRoute
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceState
 import dev.icode.mobile.domain.voice.LiveVoiceTransport
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.VoiceFrom
+import dev.icode.mobile.domain.voice.VoiceMetrics
 import dev.icode.mobile.domain.voice.VoiceRules
+import dev.icode.mobile.domain.voice.VoiceTurnSample
 import io.ktor.client.HttpClient
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -23,12 +25,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Process-scoped owner of first-class real-time voice conversations (Issue #67).
+ * Process-scoped owner of first-class real-time voice conversations (Issue #67, #80).
  *
- * Coordinates audio routing (`MODE_IN_COMMUNICATION` + [VoiceFocus]), mutual exclusion with
- * one-shot STT/TTS (#68), transport selection ([LiveVoiceTransport.OpenAiRealtime] vs
- * [LiveVoiceTransport.StreamingPipeline]), mid-sentence barge-in, mute, and live transcript sync
- * into the active assistant chat.
+ * Coordinates [LiveAudioRouter] (`MODE_IN_COMMUNICATION` + BT/Wired/Speaker routing + noisy guard),
+ * [VoiceFocus] with focus-loss interruption, mutual exclusion with one-shot STT/TTS (#68),
+ * transport selection ([LiveVoiceTransport.OpenAiRealtime] vs [LiveVoiceTransport.StreamingPipeline]),
+ * mid-sentence barge-in, mute, metrics collection, and live transcript sync into chat.
  */
 internal class LiveVoiceCoordinator(
     private val context: Context,
@@ -46,8 +48,15 @@ internal class LiveVoiceCoordinator(
     private val recordVoiceExchange: (userText: String, assistantText: String) -> Unit,
     private val onLevel: (Float) -> Unit,
 ) {
-    private val focus = VoiceFocus(context)
-    private val audioManager by lazy { context.applicationContext.getSystemService(AudioManager::class.java) }
+    val metrics = VoiceMetrics()
+    private val focus = VoiceFocus(context, communication = true) { _, mayDuck ->
+        if (!mayDuck) interrupt()
+    }
+    private val router = LiveAudioRouter(
+        context = context,
+        onRouteChanged = { route -> update { it.copy(audioRoute = route) } },
+        onBecomingNoisy = { interrupt() },
+    )
     private val lock = Any()
     private var job: Job? = null
     private var activeTransport: LiveTransport? = null
@@ -84,7 +93,8 @@ internal class LiveVoiceCoordinator(
             synchronized(lock) { activeTransport = transport }
             update { it.copy(transport = transport.kind, error = null) }
 
-            val previousMode = enterCommunicationAudio()
+            val initialRoute = router.start()
+            update { it.copy(audioRoute = initialRoute) }
             focus.hold(true)
             try {
                 transport.run(eventsFor(transport.kind))
@@ -95,7 +105,7 @@ internal class LiveVoiceCoordinator(
                     if (activeTransport === transport) activeTransport = null
                 }
                 focus.hold(false)
-                leaveCommunicationAudio(previousMode)
+                router.close()
                 onLevel(0f)
                 if (stateHolder.current.voice.live.phase != LiveVoicePhase.Error) {
                     update { LiveVoiceState() }
@@ -143,7 +153,11 @@ internal class LiveVoiceCoordinator(
                 http = http(),
                 apiKey = realtimeConfig.key,
                 audio = mic,
-                outputFactory = { VoicePlayer(communication = true) },
+                outputFactory = {
+                    VoicePlayer(communication = true) { lvl ->
+                        if (stateHolder.current.voice.live.phase == LiveVoicePhase.Speaking) onLevel(lvl)
+                    }
+                },
                 model = realtimeConfig.model,
                 voice = realtimeConfig.voice,
                 speed = realtimeConfig.speed,
@@ -191,8 +205,12 @@ internal class LiveVoiceCoordinator(
     private fun eventsFor(transport: LiveVoiceTransport) = object : LiveTransportEvents {
         override fun onPhase(phase: LiveVoicePhase) = update { it.copy(phase = phase, muted = muted) }
         override fun onAecState(active: Boolean) = update { it.copy(bargeInReady = active) }
-        override fun onUserTranscript(text: String, final: Boolean) = update { it.copy(userTranscript = text) }
+        override fun onUserTranscript(text: String, final: Boolean) = update {
+            it.copy(userTranscript = text, turnId = if (final && text.isNotBlank()) it.turnId + 1 else it.turnId)
+        }
         override fun onAssistantTranscript(text: String, final: Boolean) = update { it.copy(assistantTranscript = text) }
+        override fun onAudioRoute(route: LiveAudioRoute) = update { it.copy(audioRoute = route) }
+        override fun onMetricsSample(sample: VoiceTurnSample) = metrics.record(sample)
         override fun onTurnCompleted(userText: String, assistantText: String) {
             update { it.copy(turns = it.turns + 1) }
             if (transport == LiveVoiceTransport.OpenAiRealtime && (userText.isNotBlank() || assistantText.isNotBlank())) {
@@ -200,16 +218,6 @@ internal class LiveVoiceCoordinator(
             }
         }
         override fun onError(message: String) = update { it.copy(phase = LiveVoicePhase.Error, error = message) }
-    }
-
-    private fun enterCommunicationAudio(): Int = runCatching {
-        val previous = audioManager.mode
-        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-        previous
-    }.getOrDefault(AudioManager.MODE_NORMAL)
-
-    private fun leaveCommunicationAudio(previousMode: Int) {
-        runCatching { audioManager.mode = previousMode }
     }
 
     private fun update(change: (LiveVoiceState) -> LiveVoiceState) {

@@ -5,6 +5,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpokenText
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -30,17 +31,17 @@ internal class AndroidVoice(context: Context, private val scope: CoroutineScope)
     private var idle: Job? = null
     private var said = 0L
 
-    /** Android's voices are chosen in Android's settings: [request] asks nothing of them. */
+    /** Android's engine with live communication routing, requested pace, and optional BCP-47 language (#80). */
     override suspend fun speak(sentences: ReceiveChannel<String>, request: VoiceRequest, playing: (Boolean) -> Unit) {
         val engine = take()
         try {
-            speak(engine, sentences, playing)
+            speak(engine, sentences, request, playing)
         } finally {
             letGo()
         }
     }
 
-    private suspend fun speak(engine: Engine, sentences: ReceiveChannel<String>, playing: (Boolean) -> Unit) {
+    private suspend fun speak(engine: Engine, sentences: ReceiveChannel<String>, request: VoiceRequest, playing: (Boolean) -> Unit) {
         if (!engine.ready.await()) throw ProviderFailed(SpeechFailure.Unavailable)
         val speech = engine.speech
         val waiting = AtomicInteger()
@@ -70,7 +71,11 @@ internal class AndroidVoice(context: Context, private val scope: CoroutineScope)
 
             override fun onStop(utteranceId: String?, interrupted: Boolean) = spoken()
         })
-        speech.setAudioAttributes(VoicePlayer.SPEECH)
+        speech.setAudioAttributes(if (request.communication) VoicePlayer.COMMUNICATION else VoicePlayer.SPEECH)
+        speech.setSpeechRate((request.speed ?: 1f).coerceIn(0.5f, 2.0f))
+        request.language?.takeIf { it.isNotBlank() }?.let { tag ->
+            runCatching { speech.language = Locale.forLanguageTag(tag) }
+        }
         try {
             for (sentence in sentences) {
                 SpokenText.parts(sentence, TextToSpeech.getMaxSpeechInputLength() - 1).forEach { part ->

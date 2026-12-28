@@ -21,6 +21,7 @@ internal class SpeechEngines(
     scope: CoroutineScope,
     private val onLevel: (Float) -> Unit = {},
     private val audio: SpeechAudio = SpeechMicrophone(onLevel),
+    private val onOutputLevel: (Float) -> Unit = {},
 ) {
     private val android by lazy { AndroidSpeech(context.applicationContext, onLevel) }
     private val androidVoice by lazy { AndroidVoice(context.applicationContext, scope) }
@@ -46,15 +47,18 @@ internal class SpeechEngines(
     }
 
     /** [provider]'s voice; [key] is its key, decrypted for this speech session alone. */
-    fun voiceOf(provider: SpeechProvider, key: String?): VoiceEngine = when (provider.kind) {
-        SpeechProviderKind.Android -> androidVoice
-        SpeechProviderKind.Google -> sentences(GoogleVoice(http, requireNotNull(key)))
-        SpeechProviderKind.ElevenLabs -> sentences(ElevenLabsVoice(http, requireNotNull(key), base(provider)))
-        SpeechProviderKind.Azure -> sentences(AzureVoice(http, requireNotNull(key), base(provider)))
-        SpeechProviderKind.OpenAICompatible -> sentences(CompatibleVoice(http, requireNotNull(provider.address), key))
-        SpeechProviderKind.AssemblyAI -> assemblyAiVoice(http, requireNotNull(key), VoiceRules.host(provider), ::VoicePlayer)
-        SpeechProviderKind.Deepgram -> deepgramVoice(http, requireNotNull(key), ::VoicePlayer)
-        SpeechProviderKind.OpenAI -> openAiVoice(http, requireNotNull(key), ::VoicePlayer)
+    fun voiceOf(provider: SpeechProvider, key: String?, communication: Boolean = false): VoiceEngine {
+        val player = { VoicePlayer(communication = communication, onLevel = onOutputLevel) }
+        return when (provider.kind) {
+            SpeechProviderKind.Android -> androidVoice
+            SpeechProviderKind.Google -> SentenceVoice(GoogleVoice(http, requireNotNull(key)), player)
+            SpeechProviderKind.ElevenLabs -> SentenceVoice(ElevenLabsVoice(http, requireNotNull(key), base(provider)), player)
+            SpeechProviderKind.Azure -> SentenceVoice(AzureVoice(http, requireNotNull(key), base(provider)), player)
+            SpeechProviderKind.OpenAICompatible -> SentenceVoice(CompatibleVoice(http, requireNotNull(provider.address), key), player)
+            SpeechProviderKind.AssemblyAI -> assemblyAiVoice(http, requireNotNull(key), VoiceRules.host(provider), player)
+            SpeechProviderKind.Deepgram -> deepgramVoice(http, requireNotNull(key), player)
+            SpeechProviderKind.OpenAI -> openAiVoice(http, requireNotNull(key), player)
+        }
     }
 
     /** What [provider]'s API lists for its page: its voices, and its models where it lists them. */
@@ -64,8 +68,6 @@ internal class SpeechEngines(
         SpeechProviderKind.Azure -> AzureVoice.choices(http, requireNotNull(key), provider.language, base(provider))
         else -> VoiceChoices()
     }
-
-    private fun sentences(synthesis: Synthesis) = SentenceVoice(synthesis, ::VoicePlayer)
 
     private fun base(provider: SpeechProvider) = "https://" + VoiceRules.host(provider)
 }

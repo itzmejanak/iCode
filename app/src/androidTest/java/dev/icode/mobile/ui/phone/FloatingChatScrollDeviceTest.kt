@@ -16,6 +16,7 @@ import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.designsystem.IcodeTheme
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.voice.VoiceState
@@ -54,6 +55,7 @@ class FloatingChatScrollDeviceTest {
         talk = {},
         stop = {},
         close = {},
+        showApp = {},
         open = {},
         toggleAdd = {},
         openModel = {},
@@ -63,8 +65,10 @@ class FloatingChatScrollDeviceTest {
         openDiffInICode = {},
         openTerminalSession = {},
         providers = {},
+        agents = {},
         settings = {},
         persistDraft = {},
+        dismissPermission = {},
         pickers = AssistantPickers({}, {}, null, null),
     )
 
@@ -87,6 +91,8 @@ class FloatingChatScrollDeviceTest {
                         state = currentState,
                         voice = VoiceState(),
                         mcpQuestion = null,
+                        agents = CodingAgentsState(),
+                        lastAppLabel = null,
                         rows = currentRows,
                         lookingWhileWorking = false,
                         presence = presence,
@@ -126,6 +132,8 @@ class FloatingChatScrollDeviceTest {
                         state = AssistantState(opened = true, session = "chat-short"),
                         voice = VoiceState(),
                         mcpQuestion = null,
+                        agents = CodingAgentsState(),
+                        lastAppLabel = null,
                         rows = rows,
                         lookingWhileWorking = false,
                         presence = presence,

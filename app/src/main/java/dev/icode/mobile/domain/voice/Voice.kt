@@ -76,8 +76,11 @@ data class VoiceState(
     /** The provider that serves [way]. */
     fun chosen(way: SpeechWay): SpeechProvider = providers.firstOrNull { it.id == chosenId(way) } ?: SpeechProvider.Android
 
-    /** True whenever speech output is active, starting up, or pausing between sentences (#68). */
-    val playbackActive: Boolean get() = speaking || ttsActive || reading != null || live.phase == LiveVoicePhase.Speaking
+    /** True whenever local TTS session output is active, starting up, or pausing between sentences (#68, #80). */
+    val ttsPlaybackActive: Boolean get() = speaking || ttsActive || reading != null
+
+    /** True whenever any speech output is active — TTS session or OpenAI Realtime speaking (#68). */
+    val playbackActive: Boolean get() = ttsPlaybackActive || live.phase == LiveVoicePhase.Speaking
 
     /** The microphone listens for [from]. */
     fun listening(from: VoiceFrom): Boolean = heard?.let { it.from == from && !it.final } == true

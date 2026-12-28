@@ -53,6 +53,7 @@ class PhoneStatusDeviceTest {
         talk = {},
         stop = {},
         close = {},
+        showApp = {},
         open = {},
         toggleAdd = {},
         openModel = {},
@@ -62,8 +63,10 @@ class PhoneStatusDeviceTest {
         openDiffInICode = {},
         openTerminalSession = {},
         providers = {},
+        agents = {},
         settings = {},
         persistDraft = {},
+        dismissPermission = {},
         pickers = AssistantPickers({}, {}, null, null),
     )
 

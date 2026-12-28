@@ -36,6 +36,14 @@ enum class LiveVoiceTransport(val label: String) {
     StreamingPipeline("Live Voice"),
 }
 
+/** Active Android audio route during a live voice session (#80). */
+enum class LiveAudioRoute(val label: String) {
+    Speaker("Speaker"),
+    Earpiece("Earpiece"),
+    WiredHeadset("Headset"),
+    Bluetooth("Bluetooth"),
+}
+
 /** Snapshot of an active or idle real-time voice conversation session (Issue #67). */
 data class LiveVoiceState(
     val phase: LiveVoicePhase = LiveVoicePhase.Idle,
@@ -54,6 +62,10 @@ data class LiveVoiceState(
     val error: String? = null,
     /** Completed conversational turns in this live session. */
     val turns: Int = 0,
+    /** Currently selected audio output route during live voice (#80). */
+    val audioRoute: LiveAudioRoute = LiveAudioRoute.Speaker,
+    /** Monotonic turn identifier for rejecting stale events across interruptions (#80). */
+    val turnId: Long = 0L,
 ) {
     val active: Boolean get() = phase != LiveVoicePhase.Idle
 

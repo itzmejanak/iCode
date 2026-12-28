@@ -38,6 +38,7 @@ class SpokenTurn {
     /** Of the turn's replies, how many were read whole, and how much of the next one so far. */
     private var replies = 0
     private var taken = 0
+    private var emittedAny = false
 
     fun next(before: AssistantState, after: AssistantState, spoken: SpokenReplies): List<VoiceCue> {
         val turn = after.turn
@@ -46,6 +47,7 @@ class SpokenTurn {
             base = after.messages.size
             replies = 0
             taken = 0
+            emittedAny = false
             return if (reading == null) listOf(VoiceCue.Hush) else listOf(VoiceCue.Begin) + said(after)
         }
         val place = reading ?: return emptyList()
@@ -76,8 +78,9 @@ class SpokenTurn {
     }
 
     private fun read(text: String, final: Boolean): List<VoiceCue> {
-        val ready = SpokenText.ready(text.substring(min(taken, text.length)), final)
+        val ready = SpokenText.ready(text.substring(min(taken, text.length)), final, firstClause = !final && !emittedAny)
         taken += ready.taken
+        if (ready.sentences.isNotEmpty()) emittedAny = true
         return ready.sentences.map { VoiceCue.Say(it) }
     }
 

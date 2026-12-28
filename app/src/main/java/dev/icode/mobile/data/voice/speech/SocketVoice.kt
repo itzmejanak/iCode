@@ -61,9 +61,9 @@ internal class SocketVoice(
     private val output: () -> VoiceOutput,
 ) : VoiceEngine {
     override suspend fun speak(sentences: ReceiveChannel<String>, request: VoiceRequest, playing: (Boolean) -> Unit) = coroutineScope {
-        val audio = Channel<Play>(Channel.UNLIMITED)
+        val audio = Channel<Play>(capacity = AUDIO_BUFFER_CAPACITY)
         val player = launch { play(audio, playing) }
-        val parts = Channel<String>(Channel.UNLIMITED)
+        val parts = Channel<String>(capacity = PARTS_BUFFER_CAPACITY)
         launch {
             try {
                 for (sentence in sentences) SpokenText.parts(sentence, LONGEST).forEach { parts.send(it) }
@@ -101,7 +101,7 @@ internal class SocketVoice(
      */
     private suspend fun DefaultClientWebSocketSession.converse(protocol: VoiceProtocol, first: String?, parts: ReceiveChannel<String>, audio: Channel<Play>): Boolean =
         coroutineScope {
-            val events = Channel<Event>(Channel.UNLIMITED)
+            val events = Channel<Event>(capacity = EVENTS_BUFFER_CAPACITY)
             val reader = launch {
                 for (frame in incoming) protocol.heard(frame)?.let { events.send(Event.Provider(it)) }
                 events.send(Event.Closed)
@@ -155,6 +155,7 @@ internal class SocketVoice(
         }
 
     /** Plays [audio] as it comes: heard out, and quiet, whenever nothing more is asked for. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private suspend fun play(audio: ReceiveChannel<Play>, playing: (Boolean) -> Unit) {
         val player = output()
         var sounding = false
@@ -200,5 +201,8 @@ internal class SocketVoice(
     private companion object {
         /** iCode's cap on one sentence's text: inside every streaming provider's own. */
         const val LONGEST = 1_000
+        const val AUDIO_BUFFER_CAPACITY = 128
+        const val PARTS_BUFFER_CAPACITY = 32
+        const val EVENTS_BUFFER_CAPACITY = 64
     }
 }

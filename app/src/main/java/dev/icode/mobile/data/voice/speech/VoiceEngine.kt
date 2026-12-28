@@ -25,4 +25,6 @@ internal data class VoiceRequest(
     val language: String? = null,
     /** 1 is the voice's own pace; null where the provider takes none. */
     val speed: Float? = null,
+    /** True when speaking inside a full-duplex live voice session so playback uses `USAGE_VOICE_COMMUNICATION` (#80). */
+    val communication: Boolean = false,
 )

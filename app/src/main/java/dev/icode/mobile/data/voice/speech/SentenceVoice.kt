@@ -32,7 +32,7 @@ internal class SentenceVoice(private val synthesis: Synthesis, private val outpu
             try {
                 for (sentence in sentences) {
                     for (part in SpokenText.parts(sentence, LONGEST)) {
-                        val audio = Channel<Chunk>(Channel.UNLIMITED)
+                        val audio = Channel<Chunk>(capacity = CHUNK_BUFFER_CAPACITY)
                         asked.send(audio)
                         val samples = WholeSamples()
                         try {
@@ -82,6 +82,8 @@ internal class SentenceVoice(private val synthesis: Synthesis, private val outpu
     private companion object {
         /** iCode's cap on one request's text: inside every per-sentence provider's own. */
         const val LONGEST = 1_000
+        /** Bounded PCM chunk queue for backpressure so fast synthesis cannot exhaust memory (#80). */
+        const val CHUNK_BUFFER_CAPACITY = 64
     }
 }
 

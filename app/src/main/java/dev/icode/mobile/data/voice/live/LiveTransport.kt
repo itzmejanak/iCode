@@ -1,7 +1,9 @@
 package dev.icode.mobile.data.voice.live
 
+import dev.icode.mobile.domain.voice.LiveAudioRoute
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceTransport
+import dev.icode.mobile.domain.voice.VoiceTurnSample
 
 /** Events emitted by an active [LiveTransport] to [LiveVoiceCoordinator]. */
 internal interface LiveTransportEvents {
@@ -11,6 +13,8 @@ internal interface LiveTransportEvents {
     fun onAssistantTranscript(text: String, final: Boolean)
     fun onTurnCompleted(userText: String, assistantText: String)
     fun onError(message: String)
+    fun onAudioRoute(route: LiveAudioRoute) {}
+    fun onMetricsSample(sample: VoiceTurnSample) {}
 }
 
 /**
