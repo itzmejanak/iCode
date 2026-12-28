@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/itzmejanak/iCode/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/itzmejanak/iCode/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/itzmejanak/iCode/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/itzmejanak/iCode/compare/v0.7.0...v0.7.1
@@ -15,6 +16,28 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-28
+
+### Added
+
+- Native **Coding Agents** architecture powered by a bundled Go `agentd` supervisor and persistent PRoot host, supporting **OpenCode**, **Claude Code**, **Codex**, **DeepSeek Harness**, **Antigravity (ACP)**, and **LarpCode** (isolated install, WARP/MASQUE network settings, and auto-retry on IP rotation).
+- Unified **iCode MCP Superpower Bridge** exposing iCode tools (workspace, language services, terminals, phone control, providers, and voice) directly to coding agents.
+- Dynamic **slash command discovery and execution** across coding agents, plus workspace-aware command catalogs.
+- One shared **iCode Permission Policy** enforced consistently across all coding agents and iCode MCP hops (#87).
+- Per-harness **context budget and compaction meter** with a detailed usage/threshold popover and strict cross-agent session isolation.
+- Decoupled live streaming and a windowed chat feed for responsive long sessions.
+
+### Changed
+
+- Refined the assistant composer and coding-agent surfaces: moved the workspace folder action before the mode chip, tightened model/thinking/mode controls, moved **Rewind Workspace** into the overflow menu, surfaced active-agent permission boundaries, and removed cluttered status tags across agent pages.
+- Hardened cross-harness tool step execution with grouped parallel tool calls, canonical tool aliases, on-demand full step output loading, and distinct `Stopped` vs. `Failed` status labels.
+
+### Fixed
+
+- Fixed ElevenLabs text-to-speech and voice listing failing when using restricted API keys that lack `models_read` permission (#78).
+- Fixed Codex installation to resolve official releases directly without brittle install scripts and report determinate download progress.
+- Fixed fresh-install LarpCode WARP toggle failures under Android PRoot by stripping upstream gzip corruption and proactively wrapping `usque` DNS resolution.
 
 ## [0.9.0] - 2026-12-25
 
