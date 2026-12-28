@@ -16,7 +16,7 @@ Versions and identifiers below reflect the current source and local artifact met
 | RaTeX 0.1.15 native library | `third_party/ratex` | `app/src/main/resources/licenses/RaTeX.txt` |
 | AntiGem coding-agent bridge Go packages (trimmed) | `agentd/pkg/`; <https://github.com/antigem/antigem> | `agentd/NOTICE` and `LICENSE` (GPL-3.0) |
 | ONNX Runtime 1.28 C API headers (`libicodeturn.so` bridge) | `app/src/main/cpp/onnxruntime/` | MIT |
-| Adapted voice turn/VAD/Smart Turn bridge (`icode_turn.c`, `TurnEndRules.kt`, `SileroVadDetector.kt`) | Adapted from <https://github.com/AlexanderDetkov/droid> | GPL-3.0 |
+| Adapted local voice implementation (`Speech.kt`, `Voice.kt` model routing and ASR scheduling; `Turn.kt` turn rules; `icode_turn.c`, `TurnEndRules.kt`, `SileroVadDetector.kt`) | Adapted from <https://github.com/AlexanderDetkov/droid> at commit `e6ddc2b8519e2933677df0ee33e001664e7bb234` | GPL-3.0 |
 
 The native build copies PRoot and libandroid-shmem into the build directory and applies `third_party/patches/<component>/*.patch`. The checked-out submodules remain unchanged.
 

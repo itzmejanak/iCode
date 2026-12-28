@@ -15,6 +15,8 @@ import dev.icode.mobile.data.voice.local.LocalModelManager
 import dev.icode.mobile.data.voice.local.LocalModelStore
 import dev.icode.mobile.data.voice.local.LocalSpeechEngine
 import dev.icode.mobile.data.voice.local.LocalSpeechRuntime
+import dev.icode.mobile.data.voice.local.LocalTtsRuntime
+import dev.icode.mobile.data.voice.local.LocalVoiceEngine
 import dev.icode.mobile.data.voice.speech.*
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.*
@@ -35,13 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Voice in and out (docs/voice-and-phone-control.md), one per process: the microphone for the chat and the
- * bubble, heard by the provider that listens (docs/voice-and-phone-control.md), and the assistant read aloud by the
- * provider that speaks (docs/voice-and-phone-control.md) as Spoken replies says — each sentence as soon as it is
- * written ([SpokenTurn]), from one speech session per turn. What is heard and said is never logged; a
- * failure logs its type only.
- */
+/** Voice in and out (docs/voice-and-phone-control.md), one per process; never logs speech. */
 internal class VoiceCoordinator(
     context: Context,
     private val stateHolder: ICodeStateHolder,
@@ -67,7 +63,8 @@ internal class VoiceCoordinator(
     private var listenRequest: Job? = null
     val localModelStore: LocalModelStore by lazy { LocalModelStore(app) }
     val localRuntime: LocalSpeechRuntime by lazy { LocalSpeechRuntime(localModelStore) }
-    private val localModels: LocalModelManager by lazy { LocalModelManager(localModelStore, localRuntime, stateHolder, scope) }
+    val localTtsRuntime: LocalTtsRuntime by lazy { LocalTtsRuntime(localModelStore) }
+    private val localModels: LocalModelManager by lazy { LocalModelManager(localModelStore, localRuntime, localTtsRuntime, stateHolder, scope) }
     private val fullDuplex: FullDuplexAudioSession by lazy { FullDuplexAudioSession(app, detectorFactory = localRuntime::openVad, muted = { live.isMuted }, onLevel = { _level.value = it }) }
     private val engines: SpeechEngines = SpeechEngines(
         app, scope,
@@ -75,13 +72,18 @@ internal class VoiceCoordinator(
         onOutputLevel = { lvl -> if (voice.speaking || voice.live.phase == LiveVoicePhase.Speaking) _level.value = lvl },
         onOutputCreated = { activeOutput = it },
         localSpeech = { LocalSpeechEngine(localModelStore, localRuntime, frameSource = fullDuplex::captureFrames, preRollSupplier = fullDuplex::snapshotPreRoll) },
+        localVoice = { out -> LocalVoiceEngine(localModelStore, localTtsRuntime, out) },
     )
     private val hearings: SpeechHearings = SpeechHearings(
         scope,
         refusal = ::refusal,
         use = { id ->
             providers.connection(id, SpeechWay.Listening).map { (provider, key) ->
-                SpeechUse(provider, engines.of(provider, key), SpeechRequest(language = provider.language, model = provider.modelUsed))
+                SpeechUse(
+                    provider,
+                    engines.of(provider, key),
+                    SpeechRequest(language = provider.language, model = provider.modelUsed.takeUnless { provider.kind == SpeechProviderKind.Local }),
+                )
             }
         },
         heard = { change ->
@@ -184,11 +186,7 @@ internal class VoiceCoordinator(
         }
     }
 
-    /**
-     * Why the microphone cannot listen now, or null. Away from iCode, Android lets an app take it only
-     * through a foreground service that already holds it: the bubble asks phone control's service to
-     * take it first.
-     */
+    /** Refuses mic away from iCode unless phone control's foreground service holds it. */
     private suspend fun refusal(): String? {
         if (!microphone()) return "Microphone access is needed"
         if (iCodeOnScreen.value || voice.away) return null

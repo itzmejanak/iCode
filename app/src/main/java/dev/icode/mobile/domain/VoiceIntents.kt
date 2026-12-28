@@ -80,6 +80,6 @@ sealed interface LocalModelIntent : VoiceIntent {
     data class Download(val modelId: String) : LocalModelIntent
     data object CancelDownload : LocalModelIntent
     data class Remove(val modelId: String) : LocalModelIntent
-    data class SelectStt(val modelId: String) : LocalModelIntent
+    data class SelectTts(val modelId: String) : LocalModelIntent
     data object Refresh : LocalModelIntent
 }

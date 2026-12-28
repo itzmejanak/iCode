@@ -8,6 +8,7 @@ import java.util.Collections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
@@ -16,8 +17,10 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlin.coroutines.CoroutineContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -158,6 +161,29 @@ class VoiceSessionsTest {
         assertTrue("Subsequent hushAndWait when idle must return false", !second)
     }
 
+    @Test
+    fun `hushing before the session coroutine starts clears active state`() {
+        val dispatcher = QueuedDispatcher()
+        val pendingScope = CoroutineScope(SupervisorJob() + dispatcher)
+        var ttsActive = false
+        var endedCount = 0
+        val pending = VoiceSessions(
+            pendingScope,
+            use = { use },
+            began = { ttsActive = true },
+            playing = {},
+            ended = { ttsActive = false; endedCount++ },
+        )
+
+        pending.begin(reading = "queued")
+        assertTrue(ttsActive)
+        pending.hush()
+        assertFalse("Hushing must clear UI state without waiting for a worker dispatch", ttsActive)
+        dispatcher.runAll()
+        assertEquals(1, endedCount)
+        pendingScope.cancel()
+    }
+
     /** A voice that says what it is given, or holds on until it is stopped, or fails. */
     private class FakeVoice : VoiceEngine {
         val said = Collections.synchronizedList(mutableListOf<String>())
@@ -187,6 +213,21 @@ class VoiceSessionsTest {
             } catch (stopped: CancellationException) {
                 this.stopped = true
                 throw stopped
+            }
+        }
+    }
+
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val tasks = java.util.ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            synchronized(tasks) { tasks.addLast(block) }
+        }
+
+        fun runAll() {
+            while (true) {
+                val task = synchronized(tasks) { if (tasks.isEmpty()) null else tasks.removeFirst() } ?: return
+                task.run()
             }
         }
     }

@@ -59,18 +59,22 @@ class VoiceMutualExclusionDeviceTest {
                 "Non-interrupting Listen must leave active TTS playback untouched (#68)",
                 stateHolder.current.voice.playbackActive,
             )
+            Log.i(TAG, "Non-interrupting Listen preserved playback")
 
             // 3. Explicit Silence stops playback cleanly.
             coordinator.handle(VoiceIntent.Silence)
             withTimeout(3_000) {
                 while (stateHolder.current.voice.playbackActive) delay(20)
             }
+            Log.i(TAG, "Silence cleared playback")
             assertFalse("playbackActive must clear after Silence", stateHolder.current.voice.playbackActive)
 
             // 4. Starting Read while a listening request is active immediately cancels listening.
             coordinator.handle(VoiceIntent.Listen(VoiceFrom.Bubble, interrupt = true))
             delay(100)
+            Log.i(TAG, "Listening before second Read: ${stateHolder.current.voice.listening(VoiceFrom.Bubble)}")
             coordinator.handle(VoiceIntent.Read(key = "test-reply-2", text = "Interrupting active listening."))
+            Log.i(TAG, "Second Read requested: playback=${stateHolder.current.voice.playbackActive}")
             withTimeout(3_000) {
                 while (!stateHolder.current.voice.playbackActive) delay(20)
             }

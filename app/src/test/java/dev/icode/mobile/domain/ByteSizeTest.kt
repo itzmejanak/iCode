@@ -27,6 +27,11 @@ class ByteSizeTest {
         assertEquals("220 MB", ByteSize.format(220L * 1024 * 1024))
     }
 
+    @Test fun `formats model megabyte estimates through shared byte sizing`() {
+        assertEquals("478 MB", ByteSize.fromMegabytes(478))
+        assertEquals("0 B", ByteSize.fromMegabytes(-1))
+    }
+
     @Test fun `just under ten does not read as ten point zero`() {
         assertEquals("10 KB", ByteSize.format(10_200))
     }

@@ -36,6 +36,7 @@ internal class VoiceSessions(
     private var job: Job? = null
     private var session = 0L
     private var activeSession = false
+    private var engineStarted = false
 
     /** True from [begin] until the session ends or is hushed (covers engine startup and inter-sentence gaps, #68). */
     val active: Boolean get() = synchronized(lock) { activeSession }
@@ -85,8 +86,10 @@ internal class VoiceSessions(
         val id = ++session
         sentences = queue
         activeSession = true
+        engineStarted = false
         began(reading)
         job = scope.launch {
+            synchronized(lock) { if (session == id) engineStarted = true }
             previous?.cancelAndJoin()
             var failure: String? = null
             try {
@@ -95,6 +98,7 @@ internal class VoiceSessions(
                 synchronized(lock) {
                     if (session == id) {
                         activeSession = false
+                        engineStarted = false
                         ended(failure)
                     }
                 }
@@ -118,10 +122,17 @@ internal class VoiceSessions(
     }
 
     private fun hushLocked() {
+        val wasActive = activeSession
+        val needsImmediateEnd = wasActive && !engineStarted
+        if (needsImmediateEnd) session++
         activeSession = false
         sentences?.close()
         sentences = null
         job?.cancel()
+        if (needsImmediateEnd) {
+            engineStarted = false
+            ended(null)
+        }
     }
 
     private companion object {

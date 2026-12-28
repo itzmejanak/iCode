@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import dev.icode.mobile.domain.voice.LocalModelArchive
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelDownloadState
+import dev.icode.mobile.domain.voice.LocalModelFile
 import dev.icode.mobile.domain.voice.LocalModelRole
 import dev.icode.mobile.domain.voice.LocalModelSpec
 import dev.icode.mobile.domain.voice.LocalVoiceInventory
@@ -16,8 +17,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Manages on-device voice models under `<rootDir>/<modelId>/` with resumable downloads,
- * SHA-256 integrity checks, safe `tar.bz2` extraction (rejecting path traversal), atomic swap,
- * and active selection persistence (#80).
+ * SHA-256 integrity checks, safe `tar.bz2` extraction (rejecting path traversal), and atomic swap (#80).
  */
 internal class LocalModelStore(
     val rootDir: File,
@@ -47,22 +47,32 @@ internal class LocalModelStore(
         return ((bytes + (1024L * 1024L - 1)) / (1024L * 1024L)).toInt()
     }
 
-    fun activeSttId(): String = synchronized(lock) {
-        val saved = prefs.getString(KEY_ACTIVE_STT, null)
-        if (saved != null && LocalModelCatalog.byId(saved)?.role == LocalModelRole.Stt) saved
-        else LocalModelCatalog.DEFAULT_COMPACT_STT
+    /** Removes the retired Zipformer files left by earlier versions; current models remain cached. */
+    fun removeRetiredSttFiles() = synchronized(lock) {
+        if (prefs.getInt(KEY_STT_MIGRATION, 0) >= STT_MIGRATION_VERSION) return@synchronized
+        File(rootDir, RETIRED_ZIPFORMER_ID).deleteRecursively()
+        File(rootDir, "$RETIRED_ZIPFORMER_ID.staging").deleteRecursively()
+        File(rootDir, "$RETIRED_ZIPFORMER_ID.tar.bz2.part").delete()
+        File(rootDir, "$RETIRED_ZIPFORMER_ID.old").deleteRecursively()
+        prefs.edit { remove(KEY_ACTIVE_STT); putInt(KEY_STT_MIGRATION, STT_MIGRATION_VERSION) }
     }
 
-    fun setActiveSttId(id: String) = synchronized(lock) {
+    fun activeTtsId(): String = synchronized(lock) {
+        val saved = prefs.getString(KEY_ACTIVE_TTS, null)
+        if (saved != null && LocalModelCatalog.byId(saved)?.role == LocalModelRole.Tts) saved
+        else LocalModelCatalog.DEFAULT_TTS
+    }
+
+    fun setActiveTtsId(id: String) = synchronized(lock) {
         val spec = requireNotNull(LocalModelCatalog.byId(id)) { "Unknown local model: $id" }
-        require(spec.role == LocalModelRole.Stt) { "Model $id is not an STT model" }
-        prefs.edit { putString(KEY_ACTIVE_STT, id) }
+        require(spec.role == LocalModelRole.Tts) { "Model $id is not a TTS model" }
+        prefs.edit { putString(KEY_ACTIVE_TTS, id) }
     }
 
     fun inventory(downloading: LocalModelDownloadState? = null): LocalVoiceInventory =
         LocalVoiceInventory(
             installedIds = installedIds(),
-            activeSttId = activeSttId(),
+            activeTtsId = activeTtsId(),
             downloading = downloading,
             diskUsedMb = diskUsedMb(),
         )
@@ -71,7 +81,6 @@ internal class LocalModelStore(
         rootDir.mkdirs()
         when (spec.archive) {
             LocalModelArchive.SingleFile -> installSingleFile(spec, onProgress)
-            LocalModelArchive.FileBundle -> installFileBundle(spec, onProgress)
             LocalModelArchive.TarBz2 -> installTarBz2(spec, onProgress)
         }
     }
@@ -100,40 +109,6 @@ internal class LocalModelStore(
         }
     }
 
-    private suspend fun installFileBundle(spec: LocalModelSpec, onProgress: (Float?, String) -> Unit) {
-        require(spec.files.isNotEmpty()) { "Bundle ${spec.name} defines no files" }
-        val staging = File(rootDir, "${spec.id}.staging")
-        val stagingCanonical = staging.canonicalPath + File.separator
-        val totalBundle = spec.files.sumOf { it.sizeBytes }
-        val status = "Downloading ${spec.name}…"
-        try {
-            staging.deleteRecursively()
-            staging.mkdirs()
-            var completed = 0L
-            for (item in spec.files) {
-                val destItem = File(staging, item.relativePath).canonicalFile
-                if (!destItem.path.startsWith(stagingCanonical)) {
-                    throw IOException("Unsafe file path: ${item.relativePath}")
-                }
-                destItem.parentFile?.mkdirs()
-                val tmpItem = File(destItem.parentFile, "${destItem.name}.part")
-                downloader.download(item.url, tmpItem, item.sha256, "${spec.name} (${item.relativePath})") { got, _ ->
-                    val progress = if (totalBundle > 0L) {
-                        ((completed + got).toFloat() / totalBundle).coerceIn(0f, 1f)
-                    } else null
-                    onProgress(progress, status)
-                }
-                if (destItem.exists()) destItem.delete()
-                if (!tmpItem.renameTo(destItem)) throw IOException("Could not finalize ${item.relativePath}")
-                completed += destItem.length()
-            }
-            verifyRequiredFiles(staging, spec)
-            swapDirectory(staging, modelDir(spec), spec.name)
-        } finally {
-            staging.deleteRecursively()
-        }
-    }
-
     private suspend fun installTarBz2(spec: LocalModelSpec, onProgress: (Float?, String) -> Unit) {
         val archiveTmp = File(rootDir, "${spec.id}.tar.bz2.part")
         val staging = File(rootDir, "${spec.id}.staging")
@@ -146,11 +121,43 @@ internal class LocalModelStore(
             staging.deleteRecursively()
             staging.mkdirs()
             LocalArchiveExtractor.extractTarBz2(archiveTmp, staging, spec.requiredFiles.toSet())
+            if (spec.files.isNotEmpty()) {
+                downloadCompanionFiles(staging, spec.files, spec.name, onProgress)
+            }
             verifyRequiredFiles(staging, spec)
             swapDirectory(staging, modelDir(spec), spec.name)
         } finally {
             archiveTmp.delete()
             staging.deleteRecursively()
+        }
+    }
+
+    private suspend fun downloadCompanionFiles(
+        staging: File,
+        files: List<LocalModelFile>,
+        name: String,
+        onProgress: (Float?, String) -> Unit,
+    ) {
+        val status = "Downloading ${name} companion files…"
+        val stagingCanonical = staging.canonicalPath + File.separator
+        val totalBundle = files.sumOf { it.sizeBytes }
+        var completed = 0L
+        for (item in files) {
+            val destItem = File(staging, item.relativePath).canonicalFile
+            if (!destItem.path.startsWith(stagingCanonical)) {
+                throw IOException("Unsafe file path: ${item.relativePath}")
+            }
+            destItem.parentFile?.mkdirs()
+            val tmpItem = File(destItem.parentFile, "${destItem.name}.part")
+            downloader.download(item.url, tmpItem, item.sha256, "$name (${item.relativePath})") { got, _ ->
+                val progress = if (totalBundle > 0L) {
+                    ((completed + got).toFloat() / totalBundle).coerceIn(0f, 1f)
+                } else null
+                onProgress(progress, status)
+            }
+            if (destItem.exists()) destItem.delete()
+            if (!tmpItem.renameTo(destItem)) throw IOException("Could not finalize ${item.relativePath}")
+            completed += destItem.length()
         }
     }
 
@@ -176,6 +183,10 @@ internal class LocalModelStore(
     companion object {
         const val DIR_NAME = "local-models"
         const val PREFS_NAME = "icode.local_voice"
-        const val KEY_ACTIVE_STT = "active_stt_id"
+        const val KEY_ACTIVE_TTS = "active_tts_id"
+        private const val KEY_ACTIVE_STT = "active_stt_id"
+        private const val KEY_STT_MIGRATION = "stt_catalog_migration"
+        private const val STT_MIGRATION_VERSION = 1
+        private const val RETIRED_ZIPFORMER_ID = "stt-zipformer-en"
     }
 }

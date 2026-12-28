@@ -36,6 +36,7 @@ internal object LocalArchiveExtractor {
 
     private fun shouldSkipEntry(rel: String, requiredFiles: Set<String>): Boolean {
         if (rel.startsWith("test_wavs/") || rel == "test_wavs") return true
+        if (rel.startsWith("espeak-ng-data/") || rel == "espeak-ng-data") return true
         // Skip redundant FP32 ONNX weights when the catalog requires the INT8 sibling.
         if (rel.endsWith(".onnx") && !rel.endsWith(".int8.onnx")) {
             val int8Sibling = rel.removeSuffix(".onnx") + ".int8.onnx"

@@ -4,6 +4,7 @@ import dev.icode.mobile.data.voice.live.LiveAudioFrame
 import dev.icode.mobile.data.voice.speech.SpeechEngine
 import dev.icode.mobile.data.voice.speech.SpeechEvent
 import dev.icode.mobile.data.voice.speech.SpeechRequest
+import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelSpec
 import dev.icode.mobile.domain.voice.SpeechFailure
@@ -18,27 +19,29 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /**
- * Fully offline on-device [SpeechEngine] backed by `sherpa-onnx` 2.0.2, Silero VAD v6.2, and
- * Pipecat Smart Turn v3.2 (#80). Supports both low-latency streaming (`StreamingZipformer`) and
- * Droid-style adaptive non-overlapping partials (`ParakeetNeMo`, `SenseVoice`, `Qwen3Asr`),
- * prepending pre-roll audio so barge-in never clips leading words.
+ * Fully offline on-device [SpeechEngine] backed by Droid's accuracy-first Sherpa ASR lineup,
+ * Silero VAD v6.2, and Pipecat Smart Turn v3.2 (#80). Uses adaptive non-overlapping partials and
+ * prepends pre-roll audio so barge-in never clips leading words.
  */
 internal class LocalSpeechEngine(
     private val store: LocalModelStore,
     private val runtime: LocalSpeechRuntime,
     private val frameSource: () -> Flow<LiveAudioFrame>,
     private val preRollSupplier: () -> FloatArray = { FloatArray(0) },
-    private val asrFactory: (LocalModelSpec) -> LocalAsrBackend = runtime::backendFor,
+    private val asrFactory: (LocalModelSpec) -> LocalAsrBackend.Offline = runtime::backendFor,
     private val smartTurn: (FloatArray) -> Float? = runtime::smartTurnProbability,
     private val speechProbThreshold: Float = DEFAULT_SPEECH_PROB,
 ) : SpeechEngine {
 
     override fun hear(request: SpeechRequest, done: Deferred<Unit>): Flow<SpeechEvent> = channelFlow {
-        val spec = resolveModel(request.model)
+        val language = request.language?.takeIf(String::isNotBlank) ?: Locale.getDefault().toLanguageTag()
+        val spec = LocalModelCatalog.recommendedSttFor(language).takeIf(store::isInstalled)
         if (spec == null) {
-            send(SpeechEvent.Failed(SpeechFailure.Unavailable, "Download an on-device speech model in Settings › Assistant › Voice"))
+            val expected = LocalModelCatalog.recommendedSttFor(language)
+            send(SpeechEvent.Failed(SpeechFailure.Unavailable, "Download ${expected.name} (${ByteSize.fromMegabytes(expected.sizeMb)}) in Settings › Assistant › Voice"))
             return@channelFlow
         }
         val backend = try {
@@ -49,58 +52,8 @@ internal class LocalSpeechEngine(
             send(SpeechEvent.Failed(SpeechFailure.Failed, err.message))
             return@channelFlow
         }
-        val english = request.language?.startsWith("en", ignoreCase = true) ?: true
-        when (backend) {
-            is LocalAsrBackend.Streaming -> runStreaming(backend, english, done) { send(it) }
-            is LocalAsrBackend.Offline -> runOffline(backend, request.language, english, done) { send(it) }
-        }
-    }
-
-    private fun resolveModel(requestedId: String?): LocalModelSpec? {
-        requestedId?.let(LocalModelCatalog::byId)?.takeIf(store::isInstalled)?.let { return it }
-        LocalModelCatalog.byId(store.activeSttId())?.takeIf(store::isInstalled)?.let { return it }
-        return LocalModelCatalog.sttModels().firstOrNull(store::isInstalled)
-    }
-
-    private suspend fun runStreaming(
-        backend: LocalAsrBackend.Streaming,
-        english: Boolean,
-        done: Deferred<Unit>,
-        emit: suspend (SpeechEvent) -> Unit,
-    ) = withContext(Dispatchers.Default) {
-        val stream = backend.openStream()
-        val tracker = UtteranceTracker(english, smartTurn, speechProbThreshold)
-        val stopFlag = DoneFlag(this, done)
-        var lastPartial = ""
-        try {
-            val lead = preRollSupplier().takeLastSamples(MAX_PRE_ROLL_SAMPLES)
-            if (lead.isNotEmpty()) {
-                tracker.appendSamples(lead)
-                stream.accept(lead)
-            }
-            frameSource().takeWhile { !stopFlag.done && !tracker.shouldStop }.collect { frame ->
-                tracker.onFrame(frame)
-                stream.accept(frame.samples)
-                val text = stream.decodeReady()
-                if (text.isNotEmpty() && text != lastPartial) {
-                    lastPartial = text
-                    tracker.updateTranscript(text, tracker.lastSpeechEnd)
-                    emit(SpeechEvent.Words(text, final = false))
-                }
-                tracker.maybeEvaluatePause(this)
-            }
-            if (!tracker.heardSpeech) {
-                emit(SpeechEvent.Words("", final = true))
-                return@withContext
-            }
-            val finalText = stream.finish().ifBlank { lastPartial }
-            val cleaned = if (english && TurnEndRules.fillerOnly(finalText)) "" else finalText
-            emit(SpeechEvent.Words(cleaned, final = true))
-        } finally {
-            stopFlag.cancel()
-            tracker.cancelPending()
-            stream.close()
-        }
+        val english = spec.id == LocalModelCatalog.PARAKEET_EN_STT
+        runOffline(backend, language, english, done) { send(it) }
     }
 
     private suspend fun runOffline(
@@ -124,9 +77,10 @@ internal class LocalSpeechEngine(
             frameSource().takeWhile { !stopFlag.done && !tracker.shouldStop }.collect { frame ->
                 tracker.onFrame(frame)
                 val silence = tracker.silenceSamples
-                val isPause = tracker.heardSpeech && silence >= PAUSE_SAMPLES
+                val partialsEnabled = tracker.totalSamples < PARTIALS_UP_TO_SAMPLES
+                val isPause = partialsEnabled && tracker.heardSpeech && silence >= PAUSE_SAMPLES
                 val spacing = maxOf(PARTIAL_MIN_INTERVAL_SAMPLES, (lastDecodeMs * 2 * RATE / 1000L).toInt())
-                val periodic = tracker.heardSpeech && silence < PAUSE_SAMPLES / 2 && (tracker.totalSamples - lastPartialSample) >= spacing
+                val periodic = partialsEnabled && tracker.heardSpeech && silence < PAUSE_SAMPLES / 2 && (tracker.totalSamples - lastPartialSample) >= spacing
 
                 if ((isPause || periodic) && decodeJob?.isActive != true && lastDecodedEnd != tracker.lastSpeechEnd) {
                     val spokeEnd = tracker.lastSpeechEnd
@@ -258,13 +212,14 @@ internal class LocalSpeechEngine(
     companion object {
         private const val RATE = TurnEndRules.MIC_SAMPLE_RATE
         const val DEFAULT_SPEECH_PROB = 0.50f
-        private const val MIN_SPEECH_FRAMES = 4
+        private const val MIN_SPEECH_FRAMES = 8
         private const val PAUSE_SAMPLES = RATE / 4
         private const val LEAD_SAMPLES = RATE * 3 / 10
         private const val SETTLE_SAMPLES = RATE / 2
         private const val MAX_PRE_ROLL_SAMPLES = RATE * 6 / 10
         private const val PARTIAL_MIN_INTERVAL_SAMPLES = RATE
         private const val NO_SPEECH_SAMPLES = RATE * 7
+        private const val PARTIALS_UP_TO_SAMPLES = RATE * 30
         private const val MAX_UTTERANCE_SAMPLES = RATE * 120
     }
 }

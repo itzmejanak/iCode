@@ -17,20 +17,21 @@ import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.VoiceMetrics
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Phase 2 real-device verification on physical Android 14 hardware (#80):
- * Installs verified Silero VAD v6.2, Pipecat Smart Turn v3.2, and Streaming Zipformer EN into
- * app-private storage, then measures real on-device inference latency, RTF, accuracy, and PSS.
+ * Local voice verification on physical Android hardware (#80):
+ * Installs the automatic Droid English recognizer plus VAD/turn models, then measures inference
+ * latency, real-time factor, transcript coverage, and process memory.
  */
 @RunWith(AndroidJUnit4::class)
 class LocalSttDeviceTest {
 
     @Test
-    fun localVadSmartTurnAndStreamingZipformerRunOfflineOnDevice(): Unit = runBlocking {
+    fun localVadSmartTurnAndDroidParakeetRunOfflineOnDevice(): Unit = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.startActivity(
             Intent(context, MainActivity::class.java)
@@ -46,7 +47,7 @@ class LocalSttDeviceTest {
         try {
             val vadSpec = LocalModelCatalog.byId(LocalModelCatalog.VAD_SILERO_ID)!!
             val turnSpec = LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID)!!
-            val sttSpec = LocalModelCatalog.byId(LocalModelCatalog.DEFAULT_COMPACT_STT)!!
+            val sttSpec = LocalModelCatalog.recommendedSttFor("en-US")
             for (spec in listOf(vadSpec, turnSpec, sttSpec)) {
                 if (!store.isInstalled(spec)) {
                     Log.i(TAG, "Downloading ${spec.id} (${spec.sizeMb} MB)…")
@@ -93,45 +94,42 @@ class LocalSttDeviceTest {
             }
             val turnStats = VoiceMetrics.percentile(turnTimesMs)!!
 
-            // 3. Streaming Zipformer EN load + recognition on a real 16 kHz spoken sample WAV.
-            val wavFile = File(context.cacheDir, "zipformer_test_0.wav")
+            // 3. Droid's locale-selected Parakeet Unified EN load + greedy offline decode.
+            val wavFile = File(context.cacheDir, "parakeet_test_0.wav")
             if (!wavFile.isFile) {
                 downloader.download(TEST_WAV_URL, wavFile, expectedSha256 = null, name = "test wav") { _, _ -> }
             }
             val wave = WaveReader.readWave(wavFile.path)
+            assertEquals("Droid STT accepts 16 kHz speech", 16_000, wave.sampleRate)
             val audioSeconds = wave.samples.size.toFloat() / wave.sampleRate
 
             val loadStart = System.nanoTime()
-            val backend = runtime.backendFor(sttSpec) as LocalAsrBackend.Streaming
-            val stream = backend.openStream()
+            runtime.warmUp(sttSpec, "en-US")
             val loadMs = (System.nanoTime() - loadStart) / 1_000_000L
 
-            val decodeStart = System.nanoTime()
-            var partial = ""
-            val recognized = stream.use { s ->
-                var pos = 0
-                val chunk = 512
-                while (pos < wave.samples.size) {
-                    val end = minOf(pos + chunk, wave.samples.size)
-                    s.accept(wave.samples.copyOfRange(pos, end))
-                    val p = s.decodeReady()
-                    if (p.isNotEmpty()) partial = p
-                    pos = end
-                }
-                s.finish().ifBlank { partial }
+            val backend = runtime.backendFor(sttSpec) as LocalAsrBackend.Offline
+            val decodeTimesMs = mutableListOf<Long>()
+            var recognized = ""
+            repeat(5) {
+                val decodeStart = System.nanoTime()
+                recognized = backend.transcribe(wave.samples, "en-US")
+                decodeTimesMs += (System.nanoTime() - decodeStart) / 1_000_000L
             }
-            val decodeMs = (System.nanoTime() - decodeStart) / 1_000_000L
-            val rtf = if (audioSeconds > 0f) (decodeMs / 1000f) / audioSeconds else 0f
+            val decodeStats = VoiceMetrics.percentile(decodeTimesMs)!!
+            val rtf = if (audioSeconds > 0f) (decodeStats.p50 / 1000f) / audioSeconds else 0f
             val pssMb = (Debug.getPss() / 1024L).toInt()
 
             Log.i(
                 TAG,
                 "LOCAL_STT vad(p50=${vadStats.p50}ms,p95=${vadStats.p95}ms,silenceP=%.3f) | ".format(silenceProb) +
                     "turn(p50=${turnStats.p50}ms,p95=${turnStats.p95}ms,prob=%.3f) | ".format(turnProb) +
-                    "zipformer(load=${loadMs}ms,decode=${decodeMs}ms,audio=%.2fs,rtf=%.3f) | ".format(audioSeconds, rtf) +
+                    "parakeet-en(load=${loadMs}ms,decode(p50=${decodeStats.p50}ms,p90=${decodeStats.p90}ms,p95=${decodeStats.p95}ms),audio=%.2fs,rtf(p50)=%.3f) | ".format(audioSeconds, rtf) +
                     "diskMb=${store.diskUsedMb()} pssMb=$pssMb text=\"$recognized\"",
             )
-            assertTrue("Zipformer must recognize non-empty English speech (got: '$recognized')", recognized.isNotBlank())
+            val normalized = recognized.lowercase()
+            assertTrue("Parakeet must recognize the sample's opening words (got: '$recognized')", "early nightfall" in normalized)
+            assertTrue("Parakeet must recognize the sample's middle words (got: '$recognized')", "yellow lamps" in normalized)
+            assertTrue("Parakeet should decode faster than the speech duration (RTF=$rtf)", rtf < 1f)
         } finally {
             runtime.release(wait = true)
         }

@@ -28,10 +28,16 @@ enum class SpeechProviderKind(
         speaking = SpeakingKind(host = null, voices = Voices.Android),
     ),
 
-    /** On-device neural speech recognition (Silero VAD + Smart Turn + sherpa-onnx ASR, #80). */
+    /** On-device neural speech recognition and TTS (Silero VAD + Smart Turn + sherpa-onnx, #80). */
     Local(
         "On-device (Local)", live = true, needsKey = false, asksAddress = false,
-        models = LocalModelCatalog.sttModels().map { it.id }, host = null, speaking = null,
+        models = emptyList(), host = null,
+        speaking = SpeakingKind(
+            host = null,
+            voices = Voices.Fixed(LocalModelCatalog.KOKORO_EN_VOICES, own = true),
+            models = LocalModelCatalog.ttsModels().map { it.id },
+            speeds = SpeakingKind.SPEEDS,
+        ),
     ),
 
     /** AssemblyAI's streaming speech-to-text (v3); its own examples stream with `universal-3-5-pro`. Its text-to-speech streams too, in the US or the EU. */
@@ -144,11 +150,13 @@ data class SpeechProvider(
     /** Where its servers are, as its kind's [Regions] name them; null: its kind's default. */
     val region: String? = null,
 ) {
-    /** The model a hearing asks for. */
-    val modelUsed: String? get() = model?.takeIf { it.isNotBlank() } ?: kind.models.firstOrNull()
+    /** The model a hearing asks for; local STT chooses its accuracy-first recognizer from language. */
+    val modelUsed: String? get() = if (kind == SpeechProviderKind.Local) null else model?.takeIf { it.isNotBlank() } ?: kind.models.firstOrNull()
 
-    /** The model a speech session asks for. */
-    val voiceModelUsed: String? get() = voiceModel?.takeIf { it.isNotBlank() } ?: kind.speaking?.models?.firstOrNull()
+    /** The model a speech session asks for; local TTS lets its installed-model preference choose the default. */
+    val voiceModelUsed: String?
+        get() = if (kind == SpeechProviderKind.Local) voiceModel?.takeIf { it.isNotBlank() }
+        else voiceModel?.takeIf { it.isNotBlank() } ?: kind.speaking?.models?.firstOrNull()
 
     companion object {
         /** Android's recognizer: always there, and the one used until the user chooses another. */

@@ -110,9 +110,16 @@ class LocalModelStoreTest {
         try {
             val port = server.engine.resolvedConnectors().first().port
             val store = LocalModelStore(tempDir, InMemoryPreferences())
-            val spec = LocalModelCatalog.byId(LocalModelCatalog.DEFAULT_COMPACT_STT)!!.copy(
+            val spec = LocalModelCatalog.byId(LocalModelCatalog.PARAKEET_EN_STT)!!.copy(
                 url = "http://127.0.0.1:$port/safe.tar.bz2",
+                sha256 = sha256(safeArchive),
                 archive = LocalModelArchive.TarBz2,
+                requiredFiles = listOf(
+                    "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+                    "decoder-epoch-99-avg-1-chunk-16-left-128.onnx",
+                    "joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+                    "tokens.txt",
+                ),
                 files = emptyList(),
             )
             store.install(spec) { _, _ -> }
@@ -120,11 +127,8 @@ class LocalModelStoreTest {
             assertFalse("FP32 sibling must be skipped", store.fileOf(spec, "encoder-epoch-99-avg-1-chunk-16-left-128.onnx").exists())
             assertFalse("test_wavs must be skipped", store.fileOf(spec, "test_wavs/sample.wav").exists())
 
-            store.setActiveSttId(LocalModelCatalog.SENSEVOICE_STT)
-            assertEquals(LocalModelCatalog.SENSEVOICE_STT, store.activeSttId())
-
             try {
-                store.install(spec.copy(id = "evil-test", url = "http://127.0.0.1:$port/evil.tar.bz2")) { _, _ -> }
+                store.install(spec.copy(id = "evil-test", sha256 = sha256(evilArchive), url = "http://127.0.0.1:$port/evil.tar.bz2")) { _, _ -> }
                 fail("Expected traversal failure")
             } catch (_: IOException) {
                 assertFalse(File(tempDir, "escape.txt").exists())
@@ -135,54 +139,64 @@ class LocalModelStoreTest {
     }
 
     @Test
-    fun `file bundle install downloads all files verifies sha256 and rolls back on mismatch`() = runBlocking {
-        val partA = "encoder-bytes".toByteArray()
-        val partB = "tokens-bytes".toByteArray()
+    fun `retired Zipformer migration deletes old files once and keeps current models`() {
+        val prefs = InMemoryPreferences()
+        val store = LocalModelStore(tempDir, prefs)
+        val retired = File(tempDir, "stt-zipformer-en").apply { mkdirs(); File(this, "encoder.onnx").writeText("old") }
+        val staging = File(tempDir, "stt-zipformer-en.staging").apply { mkdirs() }
+        val current = File(tempDir, LocalModelCatalog.PARAKEET_EN_STT).apply { mkdirs() }
+        store.removeRetiredSttFiles()
+        assertFalse(retired.exists())
+        assertFalse(staging.exists())
+        assertTrue(current.exists())
+        File(tempDir, "stt-zipformer-en").mkdirs()
+        store.removeRetiredSttFiles()
+        assertTrue("migration runs once", File(tempDir, "stt-zipformer-en").exists())
+    }
+
+    @Test
+    fun `tar model companion file installs with the model and verifies sha256`() = runBlocking {
+        val archive = buildTarBz2(mapOf("pkg/model.onnx" to "model-bytes".toByteArray()))
+        val companion = "lexicon-bytes".toByteArray()
         val server = embeddedServer(CIO, port = 0) {
             routing {
-                get("/a.onnx") { call.respondBytes(partA, ContentType.Application.OctetStream) }
-                get("/tokens.txt") { call.respondBytes(partB, ContentType.Text.Plain) }
+                get("/archive.tar.bz2") { call.respondBytes(archive, ContentType.Application.OctetStream) }
+                get("/lexicon.txt") { call.respondBytes(companion, ContentType.Text.Plain) }
             }
         }.start(wait = false)
         try {
             val port = server.engine.resolvedConnectors().first().port
             val store = LocalModelStore(tempDir, InMemoryPreferences())
             val spec = LocalModelSpec(
-                id = "bundle-ok",
-                name = "Bundle Model",
-                role = LocalModelRole.Stt,
-                url = "http://127.0.0.1:$port/a.onnx",
-                sha256 = null,
-                archive = LocalModelArchive.FileBundle,
+                id = "tts-sidecar-test",
+                name = "TTS Model",
+                role = LocalModelRole.Tts,
+                url = "http://127.0.0.1:$port/archive.tar.bz2",
+                sha256 = sha256(archive),
+                archive = LocalModelArchive.TarBz2,
                 sizeMb = 1,
                 ramTier = LocalRamTier.Compact,
                 license = "Apache-2.0",
-                requiredFiles = listOf("a.onnx", "tokens.txt"),
-                files = listOf(
-                    LocalModelFile("a.onnx", "http://127.0.0.1:$port/a.onnx", sha256(partA), partA.size.toLong()),
-                    LocalModelFile("tokens.txt", "http://127.0.0.1:$port/tokens.txt", sha256(partB), partB.size.toLong()),
-                ),
+                requiredFiles = listOf("model.onnx", "lexicon.txt"),
+                files = listOf(LocalModelFile("lexicon.txt", "http://127.0.0.1:$port/lexicon.txt", sha256(companion), companion.size.toLong())),
             )
             val progress = mutableListOf<Float>()
             store.install(spec) { p, _ -> if (p != null) progress += p }
             assertTrue(store.isInstalled(spec))
-            assertEquals("encoder-bytes", store.fileOf(spec, "a.onnx").readText())
-            assertEquals("tokens-bytes", store.fileOf(spec, "tokens.txt").readText())
+            assertEquals("model-bytes", store.fileOf(spec, "model.onnx").readText())
+            assertEquals("lexicon-bytes", store.fileOf(spec, "lexicon.txt").readText())
             assertEquals(1f, progress.last(), 0.001f)
 
             val badSpec = spec.copy(
-                id = "bundle-bad",
-                files = listOf(
-                    spec.files[0],
-                    spec.files[1].copy(sha256 = "f".repeat(64)),
-                ),
+                id = "tts-sidecar-bad",
+                files = listOf(spec.files.single().copy(sha256 = "f".repeat(64))),
             )
             try {
                 store.install(badSpec) { _, _ -> }
-                fail("Expected bundle checksum mismatch")
+                fail("Expected companion checksum mismatch")
             } catch (_: IOException) {
                 assertFalse(store.isInstalled(badSpec))
-                assertFalse(File(tempDir, "bundle-bad.staging").exists())
+                assertFalse(File(tempDir, "tts-sidecar-bad.staging").exists())
             }
         } finally {
             server.stop(0, 100)
@@ -310,6 +324,108 @@ class LocalModelStoreTest {
             assertEquals(2, hits.get())
             assertEquals("bytes=$split-", seenRange.get())
             assertTrue(store.fileOf(spec, "stall.onnx").readBytes().contentEquals(full))
+        } finally {
+            server.stop(0, 100)
+        }
+    }
+
+    @Test
+    fun `download resets and retries when server returns 206 with mismatched Content-Range start`() = runBlocking {
+        val full = ByteArray(900) { ((it * 3 + 11) % 251).toByte() }
+        val split = 300
+        val hits = AtomicInteger(0)
+        val server = embeddedServer(CIO, port = 0) {
+            routing {
+                get("/bad-range.onnx") {
+                    when (hits.incrementAndGet()) {
+                        1 -> call.respondBytesWriter(
+                            contentType = ContentType.Application.OctetStream,
+                            status = HttpStatusCode.OK,
+                            contentLength = full.size.toLong(),
+                        ) {
+                            writeFully(full, 0, split)
+                            flush()
+                        }
+                        2 -> {
+                            call.response.header(HttpHeaders.ContentRange, "bytes 0-${full.size - 1}/${full.size}")
+                            call.respondBytes(full, ContentType.Application.OctetStream, HttpStatusCode.PartialContent)
+                        }
+                        else -> {
+                            assertEquals(null, call.request.headers[HttpHeaders.Range])
+                            call.respondBytes(full, ContentType.Application.OctetStream, HttpStatusCode.OK)
+                        }
+                    }
+                }
+            }
+        }.start(wait = false)
+        try {
+            val port = server.engine.resolvedConnectors().first().port
+            val store = LocalModelStore(
+                rootDir = tempDir,
+                prefs = InMemoryPreferences(),
+                downloader = LocalModelDownloader(connectTimeoutMs = 2_000, readTimeoutMs = 500, retryBaseDelayMs = 10L),
+            )
+            val spec = LocalModelSpec(
+                id = "bad-range-test",
+                name = "Bad Range Model",
+                role = LocalModelRole.Vad,
+                url = "http://127.0.0.1:$port/bad-range.onnx",
+                sha256 = sha256(full),
+                archive = LocalModelArchive.SingleFile,
+                sizeMb = 1,
+                ramTier = LocalRamTier.Compact,
+                license = "MIT",
+                requiredFiles = listOf("bad-range.onnx"),
+            )
+            store.install(spec) { _, _ -> }
+            assertEquals(3, hits.get())
+            assertTrue(store.fileOf(spec, "bad-range.onnx").readBytes().contentEquals(full))
+        } finally {
+            server.stop(0, 100)
+        }
+    }
+
+    @Test
+    fun `tar bz2 install downloads companion lexicon skips espeak-ng-data and persists activeTtsId`() = runBlocking {
+        val archive = buildTarBz2(
+            mapOf(
+                "pkg/model.int8.onnx" to "tts-onnx".toByteArray(),
+                "pkg/tokens.txt" to "tok".toByteArray(),
+                "pkg/espeak-ng-data/phontab" to "unused".toByteArray(),
+            ),
+        )
+        val lexicon = "hello HH AH0 L OW1".toByteArray()
+        val server = embeddedServer(CIO, port = 0) {
+            routing {
+                get("/tts.tar.bz2") { call.respondBytes(archive, ContentType.Application.OctetStream) }
+                get("/lexicon-en-us.txt") { call.respondBytes(lexicon, ContentType.Text.Plain) }
+            }
+        }.start(wait = false)
+        try {
+            val port = server.engine.resolvedConnectors().first().port
+            val store = LocalModelStore(tempDir, InMemoryPreferences())
+            val spec = LocalModelSpec(
+                id = LocalModelCatalog.DEFAULT_TTS,
+                name = "Test TTS",
+                role = LocalModelRole.Tts,
+                url = "http://127.0.0.1:$port/tts.tar.bz2",
+                sha256 = sha256(archive),
+                archive = LocalModelArchive.TarBz2,
+                sizeMb = 1,
+                ramTier = LocalRamTier.Compact,
+                license = "Apache-2.0",
+                requiredFiles = listOf("model.int8.onnx", "tokens.txt", "lexicon-en-us.txt"),
+                files = listOf(
+                    LocalModelFile("lexicon-en-us.txt", "http://127.0.0.1:$port/lexicon-en-us.txt", sha256(lexicon), lexicon.size.toLong()),
+                ),
+            )
+            store.install(spec) { _, _ -> }
+            assertTrue(store.isInstalled(spec))
+            assertFalse("espeak-ng-data must be skipped", store.fileOf(spec, "espeak-ng-data/phontab").exists())
+            assertEquals("hello HH AH0 L OW1", store.fileOf(spec, "lexicon-en-us.txt").readText())
+            store.setActiveTtsId(LocalModelCatalog.PIPER_COMPACT_TTS)
+            assertEquals(LocalModelCatalog.PIPER_COMPACT_TTS, store.activeTtsId())
+            assertEquals(LocalModelCatalog.PIPER_COMPACT_TTS, store.inventory().activeTtsId)
         } finally {
             server.stop(0, 100)
         }

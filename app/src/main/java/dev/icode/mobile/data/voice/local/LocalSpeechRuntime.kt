@@ -6,10 +6,6 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelSpec
 import dev.icode.mobile.domain.voice.LocalSttKind
@@ -25,16 +21,6 @@ import kotlin.concurrent.thread
 internal sealed interface LocalAsrBackend {
     val spec: LocalModelSpec
 
-    interface StreamSession : AutoCloseable {
-        fun accept(samples: FloatArray)
-        fun decodeReady(): String
-        fun finish(): String
-    }
-
-    interface Streaming : LocalAsrBackend {
-        fun openStream(): StreamSession
-    }
-
     interface Offline : LocalAsrBackend {
         fun transcribe(samples: FloatArray, language: String?): String
     }
@@ -42,7 +28,7 @@ internal sealed interface LocalAsrBackend {
 
 /**
  * Process-scoped owner of native `sherpa-onnx` ASR, Silero VAD v6.2, and Smart Turn v3.2 sessions (#80).
- * Keeps loaded models warm across turns and frees them after [IDLE_EVICT_MS] of inactivity.
+ * Generation-guarded against queued async releases, keeping models warm across turns with idle eviction.
  */
 internal class LocalSpeechRuntime(
     private val store: LocalModelStore,
@@ -53,8 +39,10 @@ internal class LocalSpeechRuntime(
     private val idle = Executors.newSingleThreadScheduledExecutor { Thread(it, "local-voice-idle").apply { isDaemon = true } }
     private var evictTask: ScheduledFuture<*>? = null
 
+    private var asrGeneration = 0L
+    private var turnGeneration = 0L
     private var loadedAsrId: String? = null
-    private var onlineRecognizer: OnlineRecognizer? = null
+    private var loadedAsrLanguage: String? = null
     private var offlineRecognizer: OfflineRecognizer? = null
     private var smartTurn: SmartTurnEngine? = null
 
@@ -66,23 +54,15 @@ internal class LocalSpeechRuntime(
         }.getOrElse { EnergyFallbackVad() }
     }
 
-    fun backendFor(spec: LocalModelSpec): LocalAsrBackend {
+    fun backendFor(spec: LocalModelSpec): LocalAsrBackend.Offline {
         require(store.isInstalled(spec)) { "${spec.name} is not downloaded" }
         touchIdle()
-        return if (spec.sttKind == LocalSttKind.StreamingZipformer) {
-            StreamingBackend(spec, ::ensureOnline)
-        } else {
-            OfflineBackend(spec, ::ensureOffline)
-        }
+        return OfflineBackend(spec, ::ensureOffline)
     }
 
-    fun warmUp(spec: LocalModelSpec) {
+    fun warmUp(spec: LocalModelSpec, language: String? = null) {
         if (!store.isInstalled(spec)) return
-        if (spec.sttKind == LocalSttKind.StreamingZipformer) {
-            ensureOnline(spec)
-        } else {
-            ensureOffline(spec)
-        }
+        ensureOffline(spec, language)
         ensureSmartTurn()
         touchIdle()
     }
@@ -93,56 +73,52 @@ internal class LocalSpeechRuntime(
         runCatching { engine.completeProbability(audio) }.getOrNull()?.takeIf { it in 0f..1f }
     }
 
-    fun release(wait: Boolean = false) {
-        val clear = {
-            synchronized(idle) {
-                evictTask?.cancel(false)
-                evictTask = null
-            }
-            synchronized(asrLock) {
-                onlineRecognizer?.release(); onlineRecognizer = null
-                offlineRecognizer?.release(); offlineRecognizer = null
-                loadedAsrId = null
-            }
-            synchronized(turnLock) {
-                smartTurn?.close(); smartTurn = null
-            }
+    /** Synchronously releases native resources belonging to [modelId] before deleting files. */
+    fun releaseModel(modelId: String) {
+        synchronized(asrLock) {
+            if (loadedAsrId == modelId) releaseAsrLocked()
         }
-        if (wait) clear() else thread(name = "local-voice-release", isDaemon = true) { clear() }
+        if (modelId == LocalModelCatalog.SMART_TURN_ID) {
+            synchronized(turnLock) { releaseTurnLocked() }
+        }
     }
 
-    private fun ensureOnline(spec: LocalModelSpec): OnlineRecognizer = synchronized(asrLock) {
-        if (loadedAsrId == spec.id && onlineRecognizer != null) return@synchronized onlineRecognizer!!
-        releaseAsrLocked()
-        val dir = store.modelDir(spec)
-        val created = OnlineRecognizer(
-            assetManager = null,
-            config = OnlineRecognizerConfig(
-                modelConfig = OnlineModelConfig(
-                    transducer = OnlineTransducerModelConfig(
-                        encoder = File(dir, spec.requiredFiles[0]).path,
-                        decoder = File(dir, spec.requiredFiles[1]).path,
-                        joiner = File(dir, spec.requiredFiles[2]).path,
-                    ),
-                    tokens = File(dir, spec.requiredFiles[3]).path,
-                    numThreads = threads,
-                ),
-                enableEndpoint = false,
-            ),
-        )
-        onlineRecognizer = created
-        loadedAsrId = spec.id
-        created
+    /** Synchronously releases any loaded ASR model other than [keepModelId]. */
+    fun releaseIfNot(keepModelId: String) {
+        synchronized(asrLock) {
+            if (loadedAsrId != null && loadedAsrId != keepModelId) releaseAsrLocked()
+        }
     }
 
-    private fun ensureOffline(spec: LocalModelSpec): OfflineRecognizer = synchronized(asrLock) {
-        if (loadedAsrId == spec.id && offlineRecognizer != null) return@synchronized offlineRecognizer!!
+    fun release(wait: Boolean = false) {
+        if (wait) {
+            synchronized(idle) { evictTask?.cancel(false); evictTask = null }
+            synchronized(asrLock) { releaseAsrLocked() }
+            synchronized(turnLock) { releaseTurnLocked() }
+            return
+        }
+        val targetAsr = synchronized(asrLock) { asrGeneration }
+        val targetTurn = synchronized(turnLock) { turnGeneration }
+        thread(name = "local-voice-release", isDaemon = true) {
+            synchronized(asrLock) { if (asrGeneration == targetAsr) releaseAsrLocked() }
+            synchronized(turnLock) { if (turnGeneration == targetTurn) releaseTurnLocked() }
+        }
+    }
+
+    private fun ensureOffline(spec: LocalModelSpec, language: String?): OfflineRecognizer = synchronized(asrLock) {
+        val recognizerLanguage = if (spec.sttKind == LocalSttKind.SenseVoice) {
+            language?.let { Locale.forLanguageTag(it).language }.orEmpty()
+        } else null
+        if (loadedAsrId == spec.id && loadedAsrLanguage == recognizerLanguage && offlineRecognizer != null) {
+            return@synchronized offlineRecognizer!!
+        }
         releaseAsrLocked()
         val dir = store.modelDir(spec)
         val modelConfig = when (spec.sttKind) {
             LocalSttKind.SenseVoice -> OfflineModelConfig(
                 senseVoice = OfflineSenseVoiceModelConfig(
                     model = File(dir, spec.requiredFiles[0]).path,
+                    language = recognizerLanguage.orEmpty(),
                     useInverseTextNormalization = true,
                 ),
                 tokens = File(dir, spec.requiredFiles[1]).path,
@@ -174,6 +150,8 @@ internal class LocalSpeechRuntime(
         val created = OfflineRecognizer(assetManager = null, config = OfflineRecognizerConfig(modelConfig = modelConfig))
         offlineRecognizer = created
         loadedAsrId = spec.id
+        loadedAsrLanguage = recognizerLanguage
+        asrGeneration++
         created
     }
 
@@ -182,13 +160,22 @@ internal class LocalSpeechRuntime(
         val spec = requireNotNull(LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID))
         if (!store.isInstalled(spec)) return@synchronized null
         val file = store.fileOf(spec, spec.requiredFiles.single())
-        runCatching { SmartTurnEngine(file, threads = 2) }.getOrNull()?.also { smartTurn = it }
+        runCatching { SmartTurnEngine(file, threads = 2) }.getOrNull()?.also {
+            smartTurn = it
+            turnGeneration++
+        }
     }
 
     private fun releaseAsrLocked() {
-        onlineRecognizer?.release(); onlineRecognizer = null
         offlineRecognizer?.release(); offlineRecognizer = null
         loadedAsrId = null
+        loadedAsrLanguage = null
+        asrGeneration++
+    }
+
+    private fun releaseTurnLocked() {
+        smartTurn?.close(); smartTurn = null
+        turnGeneration++
     }
 
     private fun touchIdle() = synchronized(idle) {
@@ -196,44 +183,12 @@ internal class LocalSpeechRuntime(
         evictTask = idle.schedule({ release(wait = true) }, IDLE_EVICT_MS, TimeUnit.MILLISECONDS)
     }
 
-    private inner class StreamingBackend(
-        override val spec: LocalModelSpec,
-        private val recognizerProvider: (LocalModelSpec) -> OnlineRecognizer,
-    ) : LocalAsrBackend.Streaming {
-        override fun openStream(): LocalAsrBackend.StreamSession {
-            val rec = recognizerProvider(spec)
-            val stream = rec.createStream()
-            return object : LocalAsrBackend.StreamSession {
-                override fun accept(samples: FloatArray) = synchronized(asrLock) {
-                    stream.acceptWaveform(samples, TurnEndRules.MIC_SAMPLE_RATE)
-                    touchIdle()
-                }
-
-                override fun decodeReady(): String = synchronized(asrLock) {
-                    while (rec.isReady(stream)) rec.decode(stream)
-                    rec.getResult(stream).text.trim()
-                }
-
-                override fun finish(): String = synchronized(asrLock) {
-                    stream.acceptWaveform(FloatArray(TurnEndRules.MIC_SAMPLE_RATE / 2), TurnEndRules.MIC_SAMPLE_RATE)
-                    stream.inputFinished()
-                    while (rec.isReady(stream)) rec.decode(stream)
-                    rec.getResult(stream).text.trim()
-                }
-
-                override fun close() = synchronized(asrLock) {
-                    stream.release()
-                }
-            }
-        }
-    }
-
     private inner class OfflineBackend(
         override val spec: LocalModelSpec,
-        private val recognizerProvider: (LocalModelSpec) -> OfflineRecognizer,
+        private val recognizerProvider: (LocalModelSpec, String?) -> OfflineRecognizer,
     ) : LocalAsrBackend.Offline {
         override fun transcribe(samples: FloatArray, language: String?): String = synchronized(asrLock) {
-            val rec = recognizerProvider(spec)
+            val rec = recognizerProvider(spec, language)
             val stream = rec.createStream()
             try {
                 if (spec.sttKind == LocalSttKind.Qwen3Asr && !language.isNullOrBlank()) {

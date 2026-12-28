@@ -24,6 +24,7 @@ internal class SpeechEngines(
     private val onOutputLevel: (Float) -> Unit = {},
     private val onOutputCreated: (VoiceOutput) -> Unit = {},
     private val localSpeech: (() -> SpeechEngine)? = null,
+    private val localVoice: ((() -> VoiceOutput) -> VoiceEngine)? = null,
 ) {
     private val android by lazy { AndroidSpeech(context.applicationContext, onLevel) }
     private val androidVoice by lazy { AndroidVoice(context.applicationContext, scope) }
@@ -61,7 +62,7 @@ internal class SpeechEngines(
             SpeechProviderKind.AssemblyAI -> assemblyAiVoice(http, requireNotNull(key), VoiceRules.host(provider), player)
             SpeechProviderKind.Deepgram -> deepgramVoice(http, requireNotNull(key), player)
             SpeechProviderKind.OpenAI -> openAiVoice(http, requireNotNull(key), player)
-            SpeechProviderKind.Local -> throw IllegalArgumentException("${provider.name} cannot read aloud yet")
+            SpeechProviderKind.Local -> localVoice?.invoke(player) ?: throw IllegalArgumentException("On-device voice engine is unavailable")
         }
     }
 

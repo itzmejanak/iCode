@@ -7,6 +7,8 @@ package dev.icode.mobile.domain
  * megabytes ("14.2 GB free of 16.0 GB").
  */
 object ByteSize {
+    fun fromMegabytes(megabytes: Int): String = format(megabytes.coerceAtLeast(0).toLong() * MIB)
+
     fun format(bytes: Long): String = when {
         bytes >= GIB -> "%.1f GB".format(bytes.toDouble() / GIB)
         bytes >= MIB -> scaled(bytes, MIB, "MB")

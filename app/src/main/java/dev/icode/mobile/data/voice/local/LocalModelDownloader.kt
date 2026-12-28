@@ -70,10 +70,15 @@ internal class LocalModelDownloader(
             var received: Long
             when {
                 resuming -> {
+                    val rawRange = conn.getHeaderField("Content-Range")?.trim()
+                    val match = rawRange?.let(CONTENT_RANGE_REGEX::matchEntire)
+                    val rangeStart = match?.groupValues?.get(1)?.toLongOrNull()
+                    if (match == null || rangeStart != existing) {
+                        target.delete()
+                        throw IOException("Invalid Content-Range ($rawRange) for offset $existing")
+                    }
                     received = existing
-                    total = conn.getHeaderField("Content-Range")
-                        ?.substringAfter('/', missingDelimiterValue = "")
-                        ?.trim()?.toLongOrNull()
+                    total = match.groupValues[3].toLongOrNull()
                         ?: if (contentLength > 0L) existing + contentLength else -1L
                 }
                 code in 200..299 -> {
@@ -165,6 +170,7 @@ internal class LocalModelDownloader(
         private const val MAX_REDIRECTS = 8
         private const val BUFFER_SIZE = 64 * 1024
         private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+        private val CONTENT_RANGE_REGEX = Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)$", RegexOption.IGNORE_CASE)
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
         private val RETRYABLE_4XX = setOf(408, 416, 429)
     }
