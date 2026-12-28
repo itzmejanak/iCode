@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/itzmejanak/iCode/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/itzmejanak/iCode/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/itzmejanak/iCode/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/itzmejanak/iCode/compare/v0.8.0...v0.9.0
@@ -17,6 +18,23 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [1.2.0] - 2026-12-28
+
+### Added
+
+- Direct **Ktor-native Assistant Engine** replacing Koog with native streaming protocol adapters for OpenAI (Chat & Responses), Anthropic, Google Gemini, Ollama, OpenRouter, and OpenAI-compatible endpoints (#79).
+- First-class **DeepSeek** provider support across model catalogue, streaming reasoning, and native tool calling (#79).
+
+### Changed
+
+- Upgraded build toolchain and core dependencies to **Gradle 9.9.4**, **AGP 9.5.3**, **compileSdk 37.1**, **Ktor 3.6.3**, **MCP SDK 0.17.0**, **Compose BOM 2026.12.00**, and **ColorPicker 1.3.0**.
+- Hardened phone-control execution serialization, snapshot/window addressing, adaptive bounds verification, read-only duplicate app probing, live policy routing, URI/password audit redaction, and explicit screenshot capture error reporting (#90).
+
+### Fixed
+
+- Fixed system **Back** navigation stopping inside iCode after hands-off coding-agent phone-control turns by gating overlay focus/Back dispatch on active surfaces, rendering coding-agent pending-action cards cleanly on the floating Asking surface, and detaching overlays immediately on TurnOff (#89).
+- Fixed phone-control text input, IME, and clipboard edge cases including append-mode double-typing guards, IME package/session scoping, terminal triple-type elimination, multiline newline preservation, clipboard 100k size caps, and safe undo retention (#90).
 
 ## [1.1.0] - 2026-12-28
 
