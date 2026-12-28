@@ -91,6 +91,7 @@ internal class AssistantCoordinator(
     }
 
     fun handle(intent: ICodeIntent.AssistantIntent) { intents.trySend(intent) }
+    fun onForeground() { codingAgents?.onForeground() }
     fun permissionResolved(permission: SystemPermission, granted: Boolean) = questions.resolvePermission(permission, granted)
 
     private suspend fun apply(intent: ICodeIntent.AssistantIntent) {

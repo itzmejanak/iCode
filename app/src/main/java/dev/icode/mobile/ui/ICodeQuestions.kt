@@ -36,6 +36,9 @@ internal class ICodeQuestions {
     var recoveredOverwrite by mutableStateOf<ICodeEffect.ConfirmRecoveredOverwrite?>(null)
     var externalChange by mutableStateOf<String?>(null)
 
+    val hasAny: Boolean
+        get() = workspaceSwitch != null || draftRecoveries.isNotEmpty() || recoveredOverwrite != null || externalChange != null
+
     fun ask(effect: ICodeEffect.ConfirmWorkspaceSwitch) { workspaceSwitch = effect }
 
     fun ask(effect: ICodeEffect.ConfirmDraftRecovery) {

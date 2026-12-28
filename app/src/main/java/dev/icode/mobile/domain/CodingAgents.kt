@@ -196,6 +196,7 @@ data class CodingAgentStatus(
     val mcpConnected: Boolean = false,
     val mcpEnabled: Boolean = true,
     val providerCount: Int = 0,
+    val updateAvailable: Boolean = false,
 ) {
     /** Formatted version with a single leading `v` and without trailing parenthetical CLI labels. */
     val versionLabel: String?

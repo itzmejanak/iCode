@@ -64,6 +64,16 @@ internal class WebPreferences(context: Context) {
         get() = prefs.getString(KEY_DISMISSED_UPDATE, null)?.takeIf { it.isNotBlank() }
         set(value) = prefs.edit().putString(KEY_DISMISSED_UPDATE, value).apply()
 
+    /** Optional update version whose centered auto-notify prompt was already acknowledged. */
+    var promptedUpdateVersion: String?
+        get() = prefs.getString(KEY_PROMPTED_UPDATE, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_PROMPTED_UPDATE, value).apply()
+
+    /** Release version already announced via background Android shade notification. */
+    var notifiedUpdateVersion: String?
+        get() = prefs.getString(KEY_NOTIFIED_UPDATE, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_NOTIFIED_UPDATE, value).apply()
+
     /** The Report a Bug draft, kept until sent so an offline or failed send loses nothing. */
     var reportDraft: ReportDraft
         get() = prefs.getString(KEY_REPORT_DRAFT, null)?.let { runCatching { WebJson.draft(JSONObject(it)) }.getOrNull() } ?: ReportDraft()
@@ -87,5 +97,7 @@ internal class WebPreferences(context: Context) {
         private const val KEY_LINKS = "links"
         private const val KEY_SUPPORT = "support_text"
         private const val KEY_DISMISSED_UPDATE = "dismissed_update_version"
+        private const val KEY_PROMPTED_UPDATE = "prompted_update_version"
+        private const val KEY_NOTIFIED_UPDATE = "notified_update_version"
     }
 }

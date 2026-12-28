@@ -223,7 +223,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
             is FilesIntent -> files.handle(intent)
             is ICodeIntent.RuntimeToolsIntent -> runtimeTools.handle(intent)
             ICodeIntent.Refresh -> session.requestRefresh(rebuildIndex = true)
-            is ICodeIntent.ScreenVisible -> session.screenVisible(intent.visible).also { if (intent.visible) web.onForeground() }
+            is ICodeIntent.ScreenVisible -> session.screenVisible(intent.visible).also { web.onScreenVisible(intent.visible); if (intent.visible) assistant.onForeground() }
             is WebIntent -> web.handle(intent)
             is NoticeIntent -> scope.launch { notices.handle(intent) }
             is ICodeIntent.StorageIntent -> library.read(intent)

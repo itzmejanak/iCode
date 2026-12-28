@@ -35,6 +35,9 @@ internal enum class NotificationKey(val id: Int) {
     /** A notice; tagged with its id, so a later process finds what an earlier one posted. */
     Notice(10_500),
     NoticeSummary(10_501),
+
+    /** New iCode app release discovered in the background. */
+    AppUpdate(10_600),
 }
 
 /** Where a notification's tap opens iCode: one encoding, written here and read back by [read]. */

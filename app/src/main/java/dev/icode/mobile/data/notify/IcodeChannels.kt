@@ -60,6 +60,10 @@ internal enum class IcodeChannel(
         "icode.messages", "Messages", "What needs you, as iCode's Notifications page keeps it: no sound, no pop-up",
         NotificationManager.IMPORTANCE_LOW, IcodeChannelGroup.Updates,
     ),
+    AppUpdates(
+        "icode.app-updates", "App updates", "New iCode releases available to download",
+        NotificationManager.IMPORTANCE_DEFAULT, IcodeChannelGroup.Updates,
+    ),
 }
 
 internal object IcodeChannels {

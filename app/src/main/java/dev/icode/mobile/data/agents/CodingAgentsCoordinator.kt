@@ -58,6 +58,7 @@ internal class CodingAgentsCoordinator(
         CodexDriver(client), ClaudeDriver(client), DshDriver(client), AntigravityDriver(client),
     ).associateBy { it.kind }
     private val pollJobs = ConcurrentHashMap<CodingAgentKind, Job>()
+    @Volatile private var lastForegroundRefreshAt = 0L
     private val runner: AgentTurnRunner
     private val catalog = AgentCatalogLoader(drivers, ledger, { stateHolder.current.codingAgents }, ::update)
     private val authCoord = AgentAuthCoordinator(
@@ -82,6 +83,14 @@ internal class CodingAgentsCoordinator(
 
     val isExternalSelected: Boolean get() = stateHolder.current.codingAgents.activeAgent != null
     fun compact(workspace: String?, session: String): Boolean = runner.compact(workspace, session)
+
+    fun onForeground() {
+        val ep = (host.state.value as? AgentdState.Running)?.endpoint ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastForegroundRefreshAt < AGENT_FOREGROUND_REFRESH_MS) return
+        lastForegroundRefreshAt = now
+        scope.launch { runCatching { refreshAll(ep) }.onFailure { if (it is CancellationException) throw it } }
+    }
 
     fun onWorkspaceOpened(workspace: String?) {
         val kind = stateHolder.current.codingAgents.activeAgent ?: return
@@ -286,5 +295,6 @@ internal class CodingAgentsCoordinator(
     private companion object {
         const val TAG = "CodingAgents"
         const val INSTALL_POLL_MS = 800L
+        const val AGENT_FOREGROUND_REFRESH_MS = 5 * 60_000L
     }
 }

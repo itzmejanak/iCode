@@ -16,8 +16,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** The website's part of the gateway: Settings › Application, update checks and the consent answer. */
+/** Website coordination: Settings › Application, real-time update/notice/manifest checks, and reports. */
 internal class WebCoordinator(
     private val context: Context,
     private val stateHolder: ICodeStateHolder,
@@ -31,8 +32,11 @@ internal class WebCoordinator(
     private val notices = NoticeStore.get(context)
     private val sendingReport = AtomicBoolean(false)
     private val checkingUpdate = AtomicBoolean(false)
+    private val liveSync = WebLiveSync(scope, ::syncRealtime)
+    @Volatile private var configEtag: String? = null
+    @Volatile private var releaseEtag: String? = null
 
-    /** Publishes what is known offline, then refreshes from the site. */
+    /** Publishes what is known offline, starts live foreground sync, and schedules background workers. */
     fun start() {
         stateHolder.update {
             it.copy(
@@ -41,32 +45,32 @@ internal class WebCoordinator(
                     links = prefs.cachedLinks,
                     supportText = prefs.cachedSupportText,
                     dismissedUpdateVersion = prefs.dismissedUpdateVersion,
+                    promptedUpdateVersion = prefs.promptedUpdateVersion,
                     report = ReportState(draft = prefs.reportDraft),
                     manifest = ManifestSource.origin(context.applicationContext),
                 ),
             )
         }
+        liveSync.observeConnectivity(context.applicationContext)
+        liveSync.triggerStartup()
         scope.launch(Dispatchers.IO) {
-            refreshConfig()
-            refreshFromWebsite()
-            if (updateCheckDue()) checkForUpdates(manual = false)
             reporter.schedule()
+            BackgroundUpdateScheduler.schedule(context.applicationContext, client)
         }
     }
 
-    /** iCode came to the foreground: a heartbeat now, so the website's "active now" is current. */
-    fun onForeground() {
-        scope.launch(Dispatchers.IO) {
-            reporter.report()
-            if (System.currentTimeMillis() - prefs.lastRefreshAt >= WebPreferences.REFRESH_MILLIS) refreshFromWebsite()
-            if (updateCheckDue()) checkForUpdates(manual = false)
-        }
+    /** Tracks foreground visibility for real-time ticks, resume catch-up, and heartbeats. */
+    fun onScreenVisible(visible: Boolean) {
+        if (visible) scope.launch(Dispatchers.IO) { reporter.report() }
+        liveSync.onScreenVisible(visible)
     }
+
+    fun onForeground() = onScreenVisible(true)
 
     fun handle(intent: WebIntent) {
         when (intent) {
-            WebIntent.RefreshAppConfig -> scope.launch(Dispatchers.IO) { refreshConfig(); refreshFromWebsite() }
-            WebIntent.CheckForUpdates -> scope.launch(Dispatchers.IO) { checkForUpdates() }
+            WebIntent.RefreshAppConfig -> scope.launch(Dispatchers.IO) { refreshConfig(force = true); refreshFromWebsite() }
+            WebIntent.CheckForUpdates -> scope.launch(Dispatchers.IO) { checkForUpdates(manual = true) }
             is WebIntent.SetDeviceInfoConsent -> scope.launch(Dispatchers.IO) { setConsent(intent.shared) }
             WebIntent.OpenReport -> scope.launch(Dispatchers.IO) { refreshReportPolicy() }
             is WebIntent.EditReport -> {
@@ -78,14 +82,34 @@ internal class WebCoordinator(
                 prefs.reportDraft = ReportDraft()
                 updateReport { it.copy(draft = ReportDraft(), sending = ReportSending.Idle) }
             }
-            WebIntent.DownloadUpdate -> updateDownloader.start()
+            WebIntent.DownloadUpdate -> {
+                BackgroundUpdateScheduler.clearNotification(context)
+                updateDownloader.start()
+            }
             WebIntent.CancelUpdateDownload -> updateDownloader.cancel()
-            WebIntent.InstallDownloadedUpdate -> updateDownloader.install()
+            WebIntent.InstallDownloadedUpdate -> {
+                BackgroundUpdateScheduler.clearNotification(context)
+                updateDownloader.install()
+            }
             is WebIntent.DismissUpdate -> {
+                BackgroundUpdateScheduler.clearNotification(context)
                 prefs.dismissedUpdateVersion = intent.versionName
                 stateHolder.update { it.copy(web = it.web.copy(dismissedUpdateVersion = intent.versionName)) }
             }
+            is WebIntent.AcknowledgeUpdatePrompt -> {
+                BackgroundUpdateScheduler.clearNotification(context)
+                prefs.promptedUpdateVersion = intent.versionName
+                stateHolder.update { it.copy(web = it.web.copy(promptedUpdateVersion = intent.versionName)) }
+            }
         }
+    }
+
+    private suspend fun syncRealtime(): Boolean = withContext(Dispatchers.IO) {
+        if (!client.configured) return@withContext true
+        val configOk = refreshConfig(force = false)
+        val siteOk = refreshFromWebsite()
+        val updateOk = checkForUpdates(manual = false)
+        configOk && siteOk && updateOk
     }
 
     private fun updateReport(change: (ReportState) -> ReportState) =
@@ -123,69 +147,90 @@ internal class WebCoordinator(
         }
     }
 
-    private fun refreshConfig() {
-        if (!client.configured) return
-        runCatching { client.appConfig() }.onSuccess { config ->
-            prefs.cachedLinks = config.links
-            prefs.cachedSupportText = config.supportText
-            prefs.telemetryEnabled = config.telemetryEnabled
-            prefs.heartbeatMinutes = config.heartbeatMinutes
-            prefs.checkIntervalHours = config.checkIntervalHours
-            stateHolder.update { it.copy(web = it.web.copy(links = config.links, supportText = config.supportText)) }
-        }
+    private fun refreshConfig(force: Boolean): Boolean {
+        if (!client.configured) return true
+        return runCatching { client.appConfigIfModified(if (force) null else configEtag) }.fold(
+            onSuccess = { fetched ->
+                if (fetched != null) {
+                    val (config, etag) = fetched
+                    configEtag = etag
+                    prefs.cachedLinks = config.links
+                    prefs.cachedSupportText = config.supportText
+                    prefs.telemetryEnabled = config.telemetryEnabled
+                    prefs.heartbeatMinutes = config.heartbeatMinutes
+                    prefs.checkIntervalHours = config.checkIntervalHours
+                    stateHolder.update { it.copy(web = it.web.copy(links = config.links, supportText = config.supportText)) }
+                }
+                true
+            },
+            onFailure = { e ->
+                if (e is CancellationException) throw e
+                false
+            },
+        )
     }
 
-    /** Notices and the runtime manifest: asked for at start, on coming to the foreground, and on request. */
-    private suspend fun refreshFromWebsite() {
-        if (!client.configured) return
+    private suspend fun refreshFromWebsite(): Boolean {
+        if (!client.configured) return true
         prefs.lastRefreshAt = System.currentTimeMillis()
-        refreshNotices()
+        val noticesOk = refreshNotices()
         val origin = ManifestSource.refresh(context.applicationContext, client)
         stateHolder.update { it.copy(web = it.web.copy(manifest = origin)) }
+        return noticesOk
     }
 
-    /**
-     * The website's notices join the Notifications page as the app's own (docs/engineering-rules.md):
-     * kept first, so none is lost before the bell listens, then said, so the bell's line unfolds.
-     * One already kept, or one the user deleted, is left alone.
-     */
-    private suspend fun refreshNotices() {
-        val fresh = runCatching { client.notices() }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrNull()?.filterNot { notices.knows(it.id) } ?: return
+    private suspend fun refreshNotices(): Boolean {
+        val fresh = runCatching { client.notices() }.fold(
+            onSuccess = { it.filterNot { n -> notices.knows(n.id) } },
+            onFailure = { e ->
+                if (e is CancellationException) throw e
+                return false
+            },
+        )
         fresh.sortedBy { it.at }.forEach { notice ->
             notices.add(notice)
             stateHolder.emit(ICodeEffect.Told(notice))
         }
+        return true
     }
 
-    /** The admin's check interval has passed since the last successful check. */
-    private fun updateCheckDue(): Boolean =
-        client.updates && System.currentTimeMillis() - prefs.lastUpdateCheckAt >= prefs.checkIntervalHours * 3_600_000L
-
-    private fun checkForUpdates(manual: Boolean = true) {
+    private fun checkForUpdates(manual: Boolean): Boolean {
+        if (!client.updates) {
+            if (manual) stateHolder.update { it.copy(web = it.web.copy(update = UpdateCheck.Failed("Updates are not available in this build"))) }
+            return true
+        }
         val current = stateHolder.current.web.update
-        if (!manual && (current is UpdateCheck.Downloading || current is UpdateCheck.ReadyToInstall)) return
-        if (!checkingUpdate.compareAndSet(false, true)) return
+        if (!manual && current is UpdateCheck.Downloading) return true
+        if (!checkingUpdate.compareAndSet(false, true)) return true
         try {
-            stateHolder.update { it.copy(web = it.web.copy(update = UpdateCheck.Checking)) }
-            val result = if (!client.updates) {
-                UpdateCheck.Failed("Updates are not available in this build")
-            } else {
-                runCatching { client.latestRelease() }.fold(
-                    onSuccess = { latest ->
-                        val release = latest.release
-                        if (release == null || !latest.updateAvailable) UpdateCheck.UpToDate
-                        else UpdateCheck.Available(release.versionName, release.downloadUrl, release.sha256, latest.updateRequired)
-                    },
-                    onFailure = {
-                        if (it is CancellationException) throw it
-                        UpdateCheck.Failed("Couldn't reach the iCode website")
-                    },
-                )
+            if (manual || current is UpdateCheck.Idle || current is UpdateCheck.Failed) {
+                stateHolder.update { it.copy(web = it.web.copy(update = UpdateCheck.Checking)) }
             }
-            if (result !is UpdateCheck.Failed) prefs.lastUpdateCheckAt = System.currentTimeMillis()
-            stateHolder.update { it.copy(web = it.web.copy(update = result)) }
+            val fetched = runCatching { client.latestReleaseIfModified(if (manual) null else releaseEtag) }.fold(
+                onSuccess = { it },
+                onFailure = { e ->
+                    if (e is CancellationException) throw e
+                    if (manual || current is UpdateCheck.Idle) {
+                        stateHolder.update { it.copy(web = it.web.copy(update = UpdateCheck.Failed("Couldn't reach the iCode website"))) }
+                    }
+                    return false
+                },
+            )
+            prefs.lastUpdateCheckAt = System.currentTimeMillis()
+            if (fetched == null) return true
+            val (latest, etag) = fetched
+            releaseEtag = etag
+            val release = latest.release
+            val next = if (release == null || !latest.updateAvailable) {
+                BackgroundUpdateScheduler.clearNotification(context)
+                if (current is UpdateCheck.ReadyToInstall && !manual) current else UpdateCheck.UpToDate
+            } else if (current is UpdateCheck.ReadyToInstall && current.versionName == release.versionName) {
+                current
+            } else {
+                UpdateCheck.Available(release.versionName, release.downloadUrl, release.sha256, latest.updateRequired)
+            }
+            stateHolder.update { it.copy(web = it.web.copy(update = next)) }
+            return true
         } finally {
             checkingUpdate.set(false)
         }

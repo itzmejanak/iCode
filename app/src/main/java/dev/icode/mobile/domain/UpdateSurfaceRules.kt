@@ -37,7 +37,7 @@ object UpdateSurfaceRules {
                 "Download in the background and install whenever you are ready."
             },
             primaryLabel = if (update.required) "Download now" else "Download",
-            secondaryLabel = if (update.required) "Not now" else "Dismiss",
+            secondaryLabel = if (update.required) "Not now" else "Later",
             dismissible = !update.required,
         )
         is UpdateCheck.Downloading -> {
@@ -50,7 +50,7 @@ object UpdateSurfaceRules {
                 title = "Downloading iCode ${update.versionName}",
                 detail = "${update.transferred} · SHA-256 verification runs automatically.",
                 primaryLabel = "Open Downloads",
-                secondaryLabel = "Hide",
+                secondaryLabel = "Background",
                 dismissible = false,
                 progress = update.fraction,
                 transferred = update.transferred,
@@ -80,5 +80,30 @@ object UpdateSurfaceRules {
         val offer = standing(web.update) ?: return null
         if (offer.dismissible && web.dismissedUpdateVersion == offer.versionName) return null
         return offer
+    }
+
+    /**
+     * Decides whether the app-wide centered update modal should open automatically without nagging:
+     * optional releases pop once per version, required releases re-pop on the next foreground session,
+     * downloads stay open only while watched, and verified APKs pop once when ready to install.
+     */
+    fun autoPrompt(
+        web: WebState,
+        promptedReadyVersion: String?,
+        watchingDownloadVersion: String?,
+        snoozedRequiredSession: Int,
+        currentSession: Int,
+    ): UpdateOffer? {
+        val offer = standing(web.update) ?: return null
+        return when (offer.tone) {
+            UpdateOfferTone.Optional ->
+                offer.takeIf { web.promptedUpdateVersion != it.versionName && web.dismissedUpdateVersion != it.versionName }
+            UpdateOfferTone.Required ->
+                offer.takeIf { currentSession > snoozedRequiredSession }
+            UpdateOfferTone.Downloading ->
+                offer.takeIf { watchingDownloadVersion == it.versionName }
+            UpdateOfferTone.Ready ->
+                offer.takeIf { promptedReadyVersion != it.versionName }
+        }
     }
 }

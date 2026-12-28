@@ -97,6 +97,8 @@ data class WebState(
     val update: UpdateCheck = UpdateCheck.Idle,
     /** Optional update version dismissed from standing status surfaces until a newer version arrives. */
     val dismissedUpdateVersion: String? = null,
+    /** Optional update version whose centered auto-notify prompt was already acknowledged. */
+    val promptedUpdateVersion: String? = null,
     /** The runtime manifest in use: the website's override, or the built-in one. */
     val manifest: ManifestOrigin = ManifestOrigin(),
     val report: ReportState = ReportState(),
@@ -126,4 +128,6 @@ sealed interface WebIntent : ICodeIntent {
     data object InstallDownloadedUpdate : WebIntent
     /** Dismisses an optional update offer for [versionName] from standing status surfaces. */
     data class DismissUpdate(val versionName: String) : WebIntent
+    /** Records that the user acknowledged the auto-opened modal prompt for this optional version. */
+    data class AcknowledgeUpdatePrompt(val versionName: String) : WebIntent
 }

@@ -53,7 +53,9 @@ import dev.icode.mobile.domain.DownloadsRules
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.ToolBadges
+import dev.icode.mobile.domain.UpdateOfferTone
 import dev.icode.mobile.domain.UpdateSurfaceRules
+import dev.icode.mobile.domain.WebIntent
 import dev.icode.mobile.domain.WorkspaceListRules
 import dev.icode.mobile.domain.WorkspaceTool
 import dev.icode.mobile.domain.files.StoragePlace
@@ -62,7 +64,7 @@ import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.navigation.ToolPanelTab
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
-import dev.icode.mobile.ui.UpdateOfferSheet
+import dev.icode.mobile.ui.UpdateOfferModalCard
 import dev.icode.mobile.ui.UpdateTopBarAction
 import dev.icode.mobile.ui.WorkspaceRow
 import dev.icode.mobile.ui.WorkspaceSheet
@@ -156,11 +158,23 @@ fun LauncherScreen(actions: NavigationActions, empty: Boolean) {
         activeUpdateSheet?.let { offer ->
             val close = { showingUpdate = false }
             IcodeSheetOverlay(onClose = close) {
-                UpdateOfferSheet(
+                UpdateOfferModalCard(
                     offer = offer,
-                    onClose = close,
-                    onOpenDownloads = { actions.navigate(Route.Downloads) },
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    onSecondary = close,
+                    onPrimary = {
+                        when (offer.tone) {
+                            UpdateOfferTone.Optional, UpdateOfferTone.Required -> gateway.dispatch(WebIntent.DownloadUpdate)
+                            UpdateOfferTone.Downloading -> {
+                                close()
+                                actions.navigate(Route.Downloads)
+                            }
+                            UpdateOfferTone.Ready -> {
+                                close()
+                                gateway.dispatch(WebIntent.InstallDownloadedUpdate)
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.Center),
                 )
             }
         }

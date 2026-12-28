@@ -265,6 +265,7 @@ fun IcodeApp(
                     snapshot.pendingDiscard?.let { DiscardChangesSheet(it, gateway) }
                     // gpg-agent's question, over whatever asked it: a commit, the terminal, the assistant.
                     snapshot.gpgPrompts.firstOrNull()?.let { GpgPromptSheet(it, gateway) }
+                    AppUpdatePromptHost(snapshot, gateway, navigation.current, resumeGeneration, busy = captureMode || questions.hasAny || snapshot.pendingDiscard != null || snapshot.gpgPrompts.isNotEmpty() || snapshot.explorer.question != null) { navigation.actions.navigate(Route.Downloads) }
                     FileViewerHost(fileViewer) {
                         val pageOpen = navigation.current == Route.Notifications
                         val toAll = { navigation.actions.navigate(Route.Notifications) }

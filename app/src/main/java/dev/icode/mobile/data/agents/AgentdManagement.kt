@@ -81,6 +81,7 @@ internal class AgentdManagement(private val client: AgentdClient) {
             error = if (installed) raw.str("error")?.takeIf { it.isNotBlank() } else null,
             installJob = parseInstallJob(raw.obj("job")),
             providerCount = providerCount,
+            updateAvailable = raw.bool("update_available") == true,
         )
     }
 

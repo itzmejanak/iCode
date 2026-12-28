@@ -17,11 +17,32 @@ internal class ICodeWebClient(private val baseUrl: String = BuildConfig.ICODE_WE
     /** This build updates from its own channel (docs/build-and-release.md); development and staging from none. */
     val updates: Boolean get() = configured && BuildConfig.UPDATE_CHANNEL.isNotEmpty()
 
+    /** Result of a conditional GET carrying `If-None-Match`. */
+    sealed interface JsonFetch {
+        data object NotModified : JsonFetch
+        data class Fetched(val json: JSONObject, val etag: String?) : JsonFetch
+    }
+
     fun appConfig(): WebJson.Config = WebJson.config(getJson("/api/v1/app/config"))
+
+    /** Conditional fetch for app config; returns null when unchanged (`304 Not Modified`). */
+    fun appConfigIfModified(etag: String?): Pair<WebJson.Config, String?>? = when (val fetch = getJsonIfModified("/api/v1/app/config", etag)) {
+        JsonFetch.NotModified -> null
+        is JsonFetch.Fetched -> WebJson.config(fetch.json) to fetch.etag
+    }
 
     /** The newest release on this build's channel: another channel's is another package, which this one cannot update to. */
     fun latestRelease(): WebJson.Latest =
-        WebJson.latest(getJson("/api/v1/app/releases/latest?channel=${BuildConfig.UPDATE_CHANNEL}&abi=arm64-v8a&versionCode=${BuildConfig.VERSION_CODE}"))
+        WebJson.latest(getJson(latestReleasePath()))
+
+    /** Conditional fetch for latest release; returns null when unchanged (`304 Not Modified`). */
+    fun latestReleaseIfModified(etag: String?): Pair<WebJson.Latest, String?>? = when (val fetch = getJsonIfModified(latestReleasePath(), etag)) {
+        JsonFetch.NotModified -> null
+        is JsonFetch.Fetched -> WebJson.latest(fetch.json) to fetch.etag
+    }
+
+    private fun latestReleasePath(): String =
+        "/api/v1/app/releases/latest?channel=${BuildConfig.UPDATE_CHANNEL}&abi=arm64-v8a&versionCode=${BuildConfig.VERSION_CODE}"
 
     fun notices(): List<dev.icode.mobile.domain.notices.Notice> =
         WebJson.notices(getJson("/api/v1/app/notices?placement=app&versionCode=${BuildConfig.VERSION_CODE}"))
@@ -114,12 +135,24 @@ internal class ICodeWebClient(private val baseUrl: String = BuildConfig.ICODE_WE
             setRequestProperty("User-Agent", "iCode/${BuildConfig.VERSION_NAME} (Android)")
         }
 
-    private fun getJson(path: String): JSONObject {
+    private fun getJson(path: String): JSONObject = when (val fetch = getJsonIfModified(path, etag = null)) {
+        is JsonFetch.Fetched -> fetch.json
+        JsonFetch.NotModified -> throw WebException("HTTP 304")
+    }
+
+    private fun getJsonIfModified(path: String, etag: String?): JsonFetch {
         if (!configured) throw WebException("No website configured")
         val connection = open(path, "GET")
         try {
-            if (connection.responseCode != 200) throw WebException("HTTP ${connection.responseCode}")
-            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            etag?.takeIf { it.isNotBlank() }?.let { connection.setRequestProperty("If-None-Match", it) }
+            return when (val status = connection.responseCode) {
+                200 -> JsonFetch.Fetched(
+                    json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }),
+                    etag = connection.getHeaderField("ETag"),
+                )
+                304 -> JsonFetch.NotModified
+                else -> throw WebException("HTTP $status")
+            }
         } finally {
             connection.disconnect()
         }

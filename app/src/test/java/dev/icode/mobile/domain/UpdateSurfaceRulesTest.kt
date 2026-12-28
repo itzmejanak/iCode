@@ -62,4 +62,34 @@ class UpdateSurfaceRulesTest {
         assertEquals("INSTALL", readyOffer.badgeLabel)
         assertEquals("Install update", readyOffer.primaryLabel)
     }
+
+    @Test
+    fun `autoPrompt shows optional once per version and re-prompts for newer release`() {
+        val v1 = UpdateCheck.Available("1.1.0", "https://example.invalid/1.1.0.apk", "aaa", required = false)
+        assertNotNull(UpdateSurfaceRules.autoPrompt(WebState(update = v1), null, null, -1, 0))
+        assertNull(UpdateSurfaceRules.autoPrompt(WebState(update = v1, promptedUpdateVersion = "1.1.0"), null, null, -1, 1))
+        assertNull(UpdateSurfaceRules.autoPrompt(WebState(update = v1, dismissedUpdateVersion = "1.1.0"), null, null, -1, 1))
+
+        val v2 = UpdateCheck.Available("1.1.1", "https://example.invalid/1.1.1.apk", "bbb", required = false)
+        val prompted = UpdateSurfaceRules.autoPrompt(WebState(update = v2, promptedUpdateVersion = "1.1.0"), null, null, -1, 1)
+        assertNotNull(prompted)
+        assertEquals("1.1.1", prompted!!.versionName)
+    }
+
+    @Test
+    fun `autoPrompt snoozes required per session watches active download and prompts ready once`() {
+        val required = UpdateCheck.Available("1.2.0", "https://example.invalid/1.2.0.apk", "ccc", required = true)
+        assertNotNull(UpdateSurfaceRules.autoPrompt(WebState(update = required), null, null, -1, 0))
+        assertNull(UpdateSurfaceRules.autoPrompt(WebState(update = required), null, null, 0, 0))
+        assertNotNull(UpdateSurfaceRules.autoPrompt(WebState(update = required), null, null, 0, 1))
+
+        val downloading = UpdateCheck.Downloading("1.2.0", 30L, 100L, "https://example.invalid/1.2.0.apk", "ccc", required = true)
+        assertNull(UpdateSurfaceRules.autoPrompt(WebState(update = downloading), null, null, -1, 1))
+        assertNotNull(UpdateSurfaceRules.autoPrompt(WebState(update = downloading), null, "1.2.0", -1, 1))
+
+        val ready = UpdateCheck.ReadyToInstall("1.2.0", "/tmp/1.2.0.apk", "https://example.invalid/1.2.0.apk", "ccc", required = false)
+        val web = WebState(update = ready, promptedUpdateVersion = "1.2.0", dismissedUpdateVersion = "1.2.0")
+        assertNotNull(UpdateSurfaceRules.autoPrompt(web, promptedReadyVersion = null, watchingDownloadVersion = null, snoozedRequiredSession = -1, currentSession = 1))
+        assertNull(UpdateSurfaceRules.autoPrompt(web, promptedReadyVersion = "1.2.0", watchingDownloadVersion = null, snoozedRequiredSession = -1, currentSession = 1))
+    }
 }

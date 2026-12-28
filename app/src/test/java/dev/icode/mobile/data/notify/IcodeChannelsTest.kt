@@ -16,7 +16,7 @@ class IcodeChannelsTest {
     @Test fun `the ids users chose settings for are kept`() {
         assertEquals(
             listOf("icode.runtime", "icode.work-progress", "icode.phone-control", "icode.work-questions", "icode.problems", "icode.terminal-alerts", "icode.messages"),
-            IcodeChannel.entries.map { it.id } - "icode.finished",
+            IcodeChannel.entries.map { it.id } - setOf("icode.finished", "icode.app-updates"),
         )
     }
 

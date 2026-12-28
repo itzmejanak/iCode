@@ -203,6 +203,7 @@ private fun AgentRow(kind: CodingAgentKind, status: CodingAgentStatus, active: B
             when {
                 !status.installed -> SecondaryButton("Install", onInstall, compact = true)
                 AnswererSearchRules.needsAuth(status) -> StatusLabel("Sign in", IcodeColors.Amber)
+                status.updateAvailable -> StatusLabel("Update", IcodeColors.Blue)
                 else -> Unit
             }
             if (status.installed) Chevron()
