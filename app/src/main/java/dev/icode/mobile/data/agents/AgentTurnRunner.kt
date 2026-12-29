@@ -7,7 +7,6 @@ import dev.icode.mobile.data.runtime.RuntimeLayout
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.*
 import java.io.File
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -44,7 +43,10 @@ internal class AgentTurnRunner(
     private val runnerLock = Any()
     private var activeJob: Job? = null
     private var activeTurn: ActiveTurn? = null
-    @Volatile private var suppressDrain = false
+    private val queue = AgentQueue(ledger, update)
+
+    /** Which of the queued messages may be sent once the turn in hand is over. */
+    @Volatile private var mayFollow: (AgentQueuedMessage) -> Boolean = { true }
     val isRunning: Boolean get() = synchronized(runnerLock) { activeJob?.isActive == true }
     fun send(workspace: String?, session: String, input: String, attachmentLocations: List<String>, aloud: Boolean): Boolean {
         val kind = stateHolder.current.codingAgents.activeAgent ?: return false
@@ -53,9 +55,9 @@ internal class AgentTurnRunner(
             if (activeJob?.isActive == true) {
                 val inv = SlashCommandRules.parseInvocation(input, stateHolder.current.codingAgents.slashCommands[kind].orEmpty())
                 if (inv is SlashInvocation.Agent && inv.command.name.equals("stop", true)) { stop(); return true }
-                enqueueLocked(workspace, session, input, attachmentLocations, aloud); return true
+                queue.add(workspace, session, input, attachmentLocations, aloud); return true
             }
-            suppressDrain = false
+            mayFollow = { true }
             activeJob = scope.launch { execute(kind, driver, workspace, session, input, attachmentLocations, aloud) }
         }
         return true
@@ -66,30 +68,34 @@ internal class AgentTurnRunner(
         val previous = chats.withdraw(workspace, session) ?: return false
         synchronized(runnerLock) {
             if (activeJob?.isActive == true) { chats.append(workspace, session, previous); return true }
-            suppressDrain = false
+            mayFollow = { true }
             activeJob = scope.launch { execute(kind, driver, workspace, session, previous.text, emptyList(), false, previous.attachments) }
         }
         return true
     }
     fun steer(workspace: String?, session: String, queuedId: String) {
-        val next = removeQueued(session, queuedId) ?: return
         val kind = stateHolder.current.codingAgents.activeAgent ?: return
         val driver = drivers[kind] ?: return
+        val next = queue.take(session, queuedId) ?: return
         scope.launch {
-            val prev = synchronized(runnerLock) { suppressDrain = true; activeJob to activeTurn }
+            val prev = synchronized(runnerLock) { mayFollow = { false }; activeJob to activeTurn }
             val ep = (host.state.value as? AgentdState.Running)?.endpoint
             if (ep != null && prev.second != null) runCatching { drivers[prev.second!!.kind]?.abortTurn(ep, prev.second!!.remoteId) }
             prev.first?.cancelAndJoin()
-            synchronized(runnerLock) { suppressDrain = false; activeJob = scope.launch { execute(kind, driver, next.workspace ?: workspace, session, next.text, next.attachments, next.aloud) } }
+            synchronized(runnerLock) { mayFollow = { true }; activeJob = scope.launch { execute(kind, driver, next.workspace ?: workspace, session, next.text, next.attachments, next.aloud) } }
         }
     }
-    fun cancelQueued(session: String, queuedId: String) { removeQueued(session, queuedId) }
+    fun cancelQueued(session: String, queuedId: String) { queue.take(session, queuedId) }
     fun compact(workspace: String?, session: String): Boolean {
         val kind = stateHolder.current.codingAgents.activeAgent ?: return false
         return if (kind.capabilities.supportsCompaction) send(workspace, session, "/compact", emptyList(), false) else true
     }
     fun stop() {
-        val (job, turn) = synchronized(runnerLock) { suppressDrain = true; activeJob to activeTurn }
+        val (job, turn) = synchronized(runnerLock) {
+            val turn = activeTurn
+            mayFollow = { it.session != turn?.session }
+            activeJob to turn
+        }
         if (turn != null) scope.launch {
             val ep = (host.state.value as? AgentdState.Running)?.endpoint ?: return@launch
             drivers[turn.kind]?.abortTurn(ep, turn.remoteId)
@@ -97,7 +103,7 @@ internal class AgentTurnRunner(
         job?.cancel()
     }
     suspend fun stopIn(workspace: String) {
-        val job = synchronized(runnerLock) { if (activeTurn?.workspace != workspace) return; suppressDrain = true; activeJob }
+        val job = synchronized(runnerLock) { if (activeTurn?.workspace != workspace) return; mayFollow = { it.workspace != workspace }; activeJob }
         job?.cancelAndJoin()
     }
 
@@ -278,21 +284,9 @@ internal class AgentTurnRunner(
                 page.state { it.turnEnded().copy(failure = if (shown) failure else it.failure) }
                 page.ended(workspace, session, failure, stopped, began, shown)
             }
-            if (!stopped && !suppressDrain) drainNext(session)
+            if (stateHolder.current.codingAgents.activeAgent != null) queue.next(session, stopped, mayFollow)?.let { send(it.workspace, it.session, it.text, it.attachments, it.aloud) }
         }
     }
 
-    private fun drainNext(session: String) {
-        val queued = ledger.snapshot().queued[session]?.firstOrNull() ?: return
-        removeQueued(session, queued.id); send(queued.workspace, queued.session, queued.text, queued.attachments, queued.aloud)
-    }
-    private fun enqueueLocked(workspace: String?, session: String, input: String, files: List<String>, aloud: Boolean) {
-        val item = AgentQueuedMessage(UUID.randomUUID().toString(), workspace, session, input, files, aloud)
-        ledger.setQueued(session, ledger.snapshot().queued[session].orEmpty() + item); update { it.copy(queued = ledger.snapshot().queued) }
-    }
-    private fun removeQueued(session: String, queuedId: String): AgentQueuedMessage? {
-        val list = ledger.snapshot().queued[session].orEmpty(); val found = list.firstOrNull { it.id == queuedId } ?: return null
-        ledger.setQueued(session, list.filterNot { it.id == queuedId }); update { it.copy(queued = ledger.snapshot().queued) }; return found
-    }
     companion object { private const val COMMAND_POLL_MS = 1_500L }
 }
