@@ -33,7 +33,7 @@ internal class AndroidPhoneControl(
     private val targets = PhoneTargets(own)
     private val onElement = PhoneElementActs(targets, gestures, nodeActions, input, stage)
     private val onScreen = PhoneScreenActs(own, targets, gestures, nodeActions, input, stage)
-    private val batch = PhoneActionBatch(targets, onElement, onScreen, ::look, batchCapacity, audit)
+    private val batch = PhoneActionBatch(targets, onElement, onScreen, ::look, ::launch, batchCapacity, audit)
     private val lock = Mutex()
     @Volatile private var lastRead: PhoneTree.Read? = null
     @Volatile private var seen: PhoneTree.Read? = null

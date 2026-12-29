@@ -196,12 +196,16 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Found there and fixed:** Chrome holds a field to be in view when a sliver of it lies under Android's own bar, and then does not move it. The page is scrolled once towards it.
 - **Limit:** only what the app reports. Android's recycling lists (Settings, most chats) and Compose report nothing further down.
 
-### 5.3 Words, choices and waiting (N4, N5, N6)
+### 5.3 Words, choices and waiting (done, N4, N5, N6)
 
-- **Does:** new steps: a target by its words, choose an option, open, wait until something appears. "Tap Search, type, open the result" becomes one call. The time limit counts from the last proven step.
-- **Files:** `PhoneTarget.kt`, `PhoneBatch.kt` (the steps), `PhoneEngine.kt`.
-- **Needs:** 5.1, 5.2.
-- **Checked by:** tests: none, one and two matches; a drop-down; a wait that ends and one that does not.
+- **Does:** new steps for a batch: a control told by the words it says, *choose* an option, *open* an app, a link or a page of Settings, *until* some words are on the screen. "Tap Search, type, open the result" becomes one call. No tool offers them yet; that comes with `phone_act` (5.6).
+- **Words:** only the one control that says just these words is meant. None or several: nothing is touched, and the answer names what comes near, with its number. The control tapped just before is never pressed again by its words. A field is also known by the question before it.
+- **Choose:** opens the list, looks for the option in what opened alone, goes through a long list to its end and back, then reads what the control says now.
+- **Asked first:** a control or an option that another app shows is not touched unless that app was asked about, as with a key that leads elsewhere.
+- **Time:** 12 s since the last proven step, 45 s in all.
+- **Files:** `PhoneBatch.kt` (the steps), `PhoneEngine.kt`, new `PhoneWords.kt` (which control some words mean) and `PhoneFinder.kt` (looks and waits), `PhoneActionBatch.kt`, `AndroidPhoneControl.kt`; `PhoneNumbers.kt`: a drop-down keeps its number while its list lies over it.
+- **Checked by:** `PhoneWordsTest`, `PhoneEngineTest`, `PhoneNumbersTest`; 23 rules broken on purpose, all 23 noticed. On the phone, on the proof pages: 5 steps on a page that comes late in 2.3 to 2.5 s, two drop-downs, a box and a button in 3.4 to 4.0 s, Chrome called to the front and an option chosen there in 1.6 to 3.8 s, each in one call. The usual jobs: 76 of 76 steps right.
+- **A long list:** in one of 120 options the 60th further down took 4.3 s, and one near the start, looked for from there, 9.7 s. A search that runs out of its 12 s says so, and does not say that the option is missing.
 
 ### 5.4 iCode's own clipboard (C3, C4)
 

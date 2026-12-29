@@ -11,21 +11,54 @@ data class PhoneFieldEntry(
     val replace: Boolean = true,
 )
 
-/** One step inside an adaptive guarded micro-sequence (`phone_actions`). */
+/** Which control a step is for. */
+sealed interface PhoneAim {
+    /** One the model has read. */
+    data class Number(val number: Int) : PhoneAim
+
+    /** One that may still come, by what it says ([PhoneWords]). */
+    data class Words(val words: String) : PhoneAim
+}
+
+/** One step of several in one call. */
 sealed interface PhoneStep {
-    /** The control it is for; null when it names none. */
+    /** The number of the control it is for; null when it names none. */
     val element: Int? get() = null
 
-    data class Tap(override val element: Int, val hold: Boolean = false, val doubleTap: Boolean = false) : PhoneStep
-    data class Type(override val element: Int, val text: String, val replace: Boolean = true, val submit: Boolean = false) : PhoneStep
+    /** A step for one control. */
+    sealed interface OnControl : PhoneStep {
+        val aim: PhoneAim
+        override val element: Int? get() = (aim as? PhoneAim.Number)?.number
+    }
+
+    /** A step for what is in front, whatever is on it. */
+    sealed interface OnScreen : PhoneStep
+
+    data class Tap(override val aim: PhoneAim, val hold: Boolean = false, val doubleTap: Boolean = false) : OnControl {
+        constructor(element: Int, hold: Boolean = false, doubleTap: Boolean = false) : this(PhoneAim.Number(element), hold, doubleTap)
+    }
+
+    data class Type(override val aim: PhoneAim, val text: String, val replace: Boolean = true, val submit: Boolean = false) : OnControl {
+        constructor(element: Int, text: String, replace: Boolean = true, submit: Boolean = false) : this(PhoneAim.Number(element), text, replace, submit)
+    }
+
+    /** [option] picked in the list that the control opens. */
+    data class Choose(override val aim: PhoneAim, val option: String) : OnControl
+
+    /** Goes on once [words] are on the screen, and not without them. */
+    data class Until(val words: String, val seconds: Int = 5) : PhoneStep
+
     data class Scroll(
         val direction: PhoneDirection,
         override val element: Int? = null,
         val distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
         val count: Int = 1,
-    ) : PhoneStep
-    data class Key(val key: PhoneKey) : PhoneStep
-    data class Wait(val seconds: Int) : PhoneStep
+    ) : OnScreen
+    data class Key(val key: PhoneKey) : OnScreen
+    data class Wait(val seconds: Int) : OnScreen
+
+    /** An app, a link or a page of Settings. */
+    data class Open(val request: LaunchRequest) : OnScreen
 }
 
 /** Structured outcome of a local `phone_fill` or `phone_actions` run. */

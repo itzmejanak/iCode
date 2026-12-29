@@ -4,6 +4,8 @@ import android.os.SystemClock
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Several steps in one call: a form filled (`phone_fill`) or a short sequence (`phone_actions`). Each step
@@ -16,6 +18,7 @@ internal class PhoneActionBatch(
     private val onScreen: PhoneScreenActs,
     /** The screen as it is now. */
     private val look: suspend () -> PhoneTree.Read,
+    private val open: suspend (LaunchRequest) -> LaunchResult,
     private val batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
     private val audit: PhoneAuditLog? = null,
 ) {
@@ -46,27 +49,45 @@ internal class PhoneActionBatch(
         return run.report to (run.restsAt ?: PhoneSettler.settle(began, PhoneSettler.Profile.Quick))
     }
 
-    /** The phone for one batch, seen from the screen the model [read]. */
+    /** The phone for one batch, seen from the screen the model [read], or, for a control the model has not seen, from the last one looked at here. */
     private inner class OnPhone(private val tool: String, private val service: PhoneService, private var read: PhoneTree.Read) : PhoneEngine.Phone {
-        override fun name(number: Int): String = targets.known(read, number).let { "[$number] ${it.label.ifEmpty { it.role }}" }
+        private var seen: PhoneTree.Read = read
 
-        override suspend fun act(step: PhoneStep, again: Boolean): PhoneEngine.Act {
-            val done = when (step) {
-                is PhoneStep.Tap -> onElement.act(service, read, step.element, PhoneAct.Tap(step.hold, step.doubleTap), again)
-                is PhoneStep.Type -> onElement.act(service, read, step.element, PhoneAct.Type(step.text, step.replace, step.submit), again)
-                is PhoneStep.Scroll -> step.element?.let { onElement.act(service, read, it, PhoneAct.Scroll(step.direction, step.distance, step.count), again) }
-                    ?: onScreen.scroll(service, read, step.direction, step.distance, step.count)
-                is PhoneStep.Key -> onScreen.key(service, read, step.key)
-                is PhoneStep.Wait -> {
-                    val seconds = step.seconds.coerceIn(1, MAX_WAIT_SECONDS)
-                    delay(seconds * 1_000L)
-                    PhoneDone("Waited ${seconds}s", SystemClock.uptimeMillis(), PhoneSettler.Profile.Quick)
+        private fun reading(number: Int) = if (read.screen.element(number) == null) seen else read
+
+        override fun name(number: Int): String = targets.known(reading(number), number).let { "[$number] ${it.label.ifEmpty { it.role }}" }
+
+        override suspend fun act(number: Int, act: PhoneAct, again: Boolean) = onElement.act(service, reading(number), number, act, again).told()
+
+        override suspend fun act(step: PhoneStep.OnScreen, again: Boolean): PhoneEngine.Act = when (step) {
+            is PhoneStep.Scroll -> onScreen.scroll(service, seen, step.direction, step.distance, step.count).told()
+            is PhoneStep.Key -> onScreen.key(service, seen, step.key).told()
+            is PhoneStep.Wait -> {
+                val seconds = step.seconds.coerceIn(1, MAX_WAIT_SECONDS)
+                delay(seconds * 1_000L)
+                PhoneDone("Waited ${seconds}s", SystemClock.uptimeMillis(), PhoneSettler.Profile.Quick).told()
+            }
+            is PhoneStep.Open -> {
+                val began = SystemClock.uptimeMillis()
+                val opened = open(step.request)
+                PhoneEngine.Act(opened.summary) {
+                    val at = PhoneSettler.settle(began, PhoneSettler.Profile.Navigation)
+                    PhoneEngine.Outcome(opened.note?.let { "${opened.summary}. $it" } ?: opened.summary, if (opened.verified) PhoneProof.Seen else PhoneProof.None.takeIf { opened.chooserRequired }, at)
                 }
             }
-            return PhoneEngine.Act(done.said, done.written?.let { it::lost }) { between -> done.prove(between, look).let { PhoneEngine.Outcome(it.said, it.proof, it.at) } }
         }
 
-        override suspend fun arrived(): String = look().also { read = it }.screen.app
+        private fun PhoneDone.told() = PhoneEngine.Act(said, written?.let { it::lost }) { between -> prove(between, look).let { PhoneEngine.Outcome(it.said, it.proof, it.at) } }
+
+        override suspend fun screen(): PhoneScreen = look().also { seen = it }.screen
+
+        /** A page that is being drawn changes without rest, and one look takes some 25 ms. */
+        override suspend fun change(atMost: Long) {
+            delay(minOf(atMost, REST_MILLIS))
+            withTimeoutOrNull((atMost - REST_MILLIS).coerceIn(0L, POLL_MILLIS)) { service.eventTicks.first { it >= seen.at } }
+        }
+
+        override suspend fun arrived(): String = look().also { read = it; seen = it }.screen.app
 
         override fun interrupted(completed: Int, total: Int) {
             if (completed > 0) audit?.record(ControlLayer.Ui, tool, "$completed/$total verified", ControlTier.Notify, VerificationClass.ScreenDelta, "interrupted", PhoneErrorCode.USER_INTERRUPTED.wire)
@@ -75,5 +96,7 @@ internal class PhoneActionBatch(
 
     private companion object {
         const val MAX_WAIT_SECONDS = 5
+        const val REST_MILLIS = 60L
+        const val POLL_MILLIS = 250L
     }
 }

@@ -61,6 +61,18 @@ class PhoneNumbersTest {
     }
 
     @Test
+    fun `a drop-down keeps its number while its list lies over it and its choice changes`() {
+        fun set(label: String) = "s" to element(label, "app", "dropdown")
+        look(set("Choose · Country"), row("b", "Ben"))
+        look(row("o", "Nepal", app = "list"))
+        assertEquals(listOf(1, 2), look(set("Nepal · Country"), row("b", "Ben")))
+        look(row("o", "Large", app = "list"))
+        assertEquals("another one's view", listOf(5, 2), look(set("Large · Size"), row("b", "Ben")))
+        look(row("o", "Large", app = "list"))
+        assertEquals("which of two is not known", listOf(6, 7), look(set("Small · Size"), "t" to element("Large · Size", "app", "dropdown")).take(2))
+    }
+
+    @Test
     fun `a field keeps its number while its text changes, one without a view gets a new one`() {
         fun field(text: String) = "f" to element("Your answer", "app", "field").copy(states = listOf("\"$text\""))
         assertEquals(listOf(1), look(field("one")))

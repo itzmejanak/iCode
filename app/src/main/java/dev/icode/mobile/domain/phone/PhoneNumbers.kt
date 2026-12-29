@@ -61,10 +61,13 @@ class PhoneNumbers<V : Any> {
     private fun inTree(one: List<Int>, other: List<Int>): Int =
         one.zip(other).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a.compareTo(b) } ?: one.size.compareTo(other.size)
 
-    /** Seen on the last look, it may say something else in part; seen longer ago, it has to say the same. One of many that look the same has to be in the same row. */
+    /**
+     * Seen on the last look, it may say something else in part; seen longer ago, it has to say the same, but for a
+     * drop-down, whose list lay over it while its choice changed. One of many that look the same has to be in the same row.
+     */
     private fun still(was: Known, now: PhoneElement, row: PhoneRow, screen: PhoneScreen): Boolean {
         val last = before?.takeIf { was.at == looks }
-        if (last == null && was.element.label != now.label && !was.element.terminal) return false
+        if (last == null && was.element.label != now.label && !was.element.terminal && now.role != PhoneWords.DROPDOWN) return false
         if (was.element.label == now.label && !was.element.terminal && !was.row.same(row)) return false
         return PhoneTarget.still(was.element, now, last ?: screen, screen)
     }

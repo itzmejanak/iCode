@@ -74,14 +74,188 @@ class PhoneEngineTest {
     }
 
     @Test
-    fun `it ends when its time is up, and says how far it was when the user stops it`() = runBlocking {
+    fun `its time counts from what was last proven, and there is an end to that too`() = runBlocking {
         phone.onAct = { now += 5_000L }
-        val run = run(type(1), type(2), type(3), type(4))
-        assertEquals(3, run.report.completed)
-        assertEquals("its time was up", run.report.stoppedReason)
+        assertNull("each text was read back", run(type(1), type(2), type(3), type(4)).report.stoppedReason)
+        val idle = run(*Array(4) { PhoneStep.Wait(5) })
+        assertEquals("waiting proves nothing", 3, idle.report.completed)
+        assertEquals("its time was up", idle.report.stoppedReason)
+        val long = run(*Array(12) { type(it + 1) })
+        assertEquals(9, long.report.completed)
+        assertEquals("its time was up", long.report.stoppedReason)
+    }
+
+    @Test
+    fun `it says how far it was when the user stops it`() = runBlocking {
         phone.onAct = { if (it == "type 2") throw CancellationException("stopped") }
         assertTrue(runCatching { run(type(1), type(2)) }.exceptionOrNull() is CancellationException)
         assertEquals("1/2", phone.interrupted)
+    }
+
+    @Test
+    fun `a control told by its words is waited for, and one told by its number is not`() = runBlocking {
+        phone.shows(button(1, "Search"))
+        phone.onAct = { if (it == "tap 1") phone.shows(button(1, "Search"), then = listOf(field(7, "Search apps"))) else if (it == "type 7") phone.shows(field(7, "Search apps"), then = listOf(button(9, "Chess"))) }
+        val run = run(tap(1), PhoneStep.Type(said("Search"), "chess"), PhoneStep.Tap(said("Chess")))
+        assertNull(run.report.stoppedReason)
+        assertEquals(listOf("act tap 1", "act type 7", "act tap 9"), phone.log.filter { it.startsWith("act") })
+        assertEquals("[9] c9: did tap 9", run.report.steps.last())
+    }
+
+    @Test
+    fun `none or two that say it stop it untouched, the first step without a long wait`() = runBlocking {
+        phone.shows(button(1, "Follow"), button(2, "Follow"), button(3, "Save as draft"))
+        assertEquals("step 1: 2 controls say “Follow”: [1] Follow, [2] Follow. Give the number of the one that is meant", run(PhoneStep.Tap(said("Follow"))).report.stoppedReason)
+        assertTrue("$now", now in 1L..1_000L)
+        now = 0
+        assertEquals("step 1: Nothing to tap says “Save”, only [3] Save as draft comes near", run(PhoneStep.Tap(said("Save"))).report.stoppedReason)
+        assertTrue("$now", now in 1L..1_000L)
+        now = 0
+        assertEquals("step 2: Nothing to tap says “Save”, only [3] Save as draft comes near", run(tap(3), PhoneStep.Tap(said("Save"))).report.stoppedReason)
+        assertTrue("$now", now in 4_000L..6_000L)
+        now = 0
+        assertTrue(run(tap(3), PhoneStep.Tap(said("Follow"))).report.stoppedReason!!.startsWith("step 2: 2 controls say"))
+        assertTrue("$now", now in 1L..1_000L)
+        assertEquals(listOf("act tap 3", "act tap 3"), phone.log.filter { it.startsWith("act") })
+    }
+
+    @Test
+    fun `words never press again what was pressed just before`() = runBlocking {
+        phone.shows(button(1, "Next"))
+        val twice = run(PhoneStep.Tap(said("Next")), PhoneStep.Tap(said("Next")))
+        assertEquals("step 2: “Next” is still only [1], which was tapped just before: give its number to tap it again", twice.report.stoppedReason)
+        assertEquals("nor after a rest", 2, run(PhoneStep.Tap(said("Next")), PhoneStep.Wait(1), PhoneStep.Tap(said("Next"))).report.completed)
+        phone.onAct = { if (it == "tap 1") phone.shows(button(1, "Next"), then = listOf(button(2, "Next"))) }
+        assertEquals(2, run(PhoneStep.Tap(said("Next")), PhoneStep.Tap(said("Next"))).report.completed)
+        phone.onAct = {}
+        phone.shows(button(1, "Next"), field(4, "Name"))
+        assertEquals("another page of the same form", 3, run(PhoneStep.Tap(said("Next")), type(4), PhoneStep.Tap(said("Next"))).report.completed)
+    }
+
+    @Test
+    fun `nothing is done by its words in an app the user was not asked about`() = runBlocking {
+        phone.shows(button(1, "Allow").copy(app = "com.permissions"))
+        val run = PhoneEngine { now }.run(listOf(PhoneStep.Tap(said("Allow"))), phone) { app -> "$app was not asked about".takeIf { app != "com.chat" } }
+        assertEquals("step 1: com.permissions was not asked about", run.report.stoppedReason)
+        assertTrue(phone.log.none { it.startsWith("act") })
+    }
+
+    @Test
+    fun `a wait ends when the words are there, or stops the batch when they do not come`() = runBlocking {
+        phone.shows(button(1, "Send"))
+        phone.onAct = { if (it == "tap 1") phone.shows(button(1, "Send"), then = listOf(button(5, "Message sent"))) }
+        val sent = run(tap(1), PhoneStep.Until("sent"), type(1))
+        assertEquals(3, sent.report.completed)
+        assertEquals("“sent” is there: [5] Message sent", sent.report.steps[1])
+        now = 0
+        phone.onAct = {}
+        val never = run(PhoneStep.Until("Paid", seconds = 3), tap(1))
+        assertEquals("step 1: “Paid” did not appear within 3 s", never.report.stoppedReason)
+        assertEquals(3_000L, now)
+        assertEquals("as often as something changes, not without rest", 1, phone.log.count { it == "act tap 1" })
+    }
+
+    @Test
+    fun `an option is chosen in the list that opens, and the control says it`() = runBlocking {
+        phone.dropDown(listOf("Small", "Medium", "Large"), size = 3)
+        val run = run(PhoneStep.Choose(PhoneAim.Number(1), "large"), type(8))
+        assertNull(run.report.stoppedReason)
+        assertEquals("[1] c1: chose “large”", run.report.steps.first())
+        assertEquals("Large · Size", phone.screen.element(1)?.label)
+        phone.log.clear()
+        assertEquals("[1] c1: “large” was chosen already", run(PhoneStep.Choose(PhoneAim.Number(1), "large")).report.steps.single())
+        assertTrue(phone.log.none { it.startsWith("act") })
+    }
+
+    @Test
+    fun `an option further down or up is scrolled to, and one that is not there is told with those that are`() = runBlocking {
+        val lands = List(20) { "Land $it" }
+        phone.dropDown(lands, size = 4)
+        assertEquals(1, run(PhoneStep.Choose(PhoneAim.Number(1), "Land 17")).report.completed)
+        assertEquals("Land 17 · Size", phone.screen.element(1)?.label)
+        phone.dropDown(lands, size = 4, from = 12)
+        assertEquals(1, run(PhoneStep.Choose(PhoneAim.Number(1), "Land 2")).report.completed)
+        phone.dropDown(listOf("Small", "Medium"), size = 4)
+        phone.also { it.shows(*it.screen.elements.toTypedArray(), button(90, "Rotate").copy(app = "android")) }
+        now = 0
+        assertEquals("step 1: The list has no “Large”: Small, Medium", run(PhoneStep.Choose(PhoneAim.Number(1), "Large")).report.stoppedReason)
+        assertTrue("$now", now in 500L..1_000L)
+    }
+
+    @Test
+    fun `a list too long to go through is not said to lack the option`() = runBlocking {
+        phone.dropDown(List(200) { "Land $it" }, size = 4)
+        val scrolls = phone.onAct
+        phone.onAct = { act -> if (act.startsWith("scroll")) now += 500L; scrolls(act) }
+        assertEquals("step 1: “Peru” did not come up in 12 s of scrolling through the list", run(PhoneStep.Choose(PhoneAim.Number(1), "Peru")).report.stoppedReason)
+    }
+
+    @Test
+    fun `options that come one after another are waited for, as long as more come`() = runBlocking {
+        phone.dropDown(emptyList(), size = 0, choice = "Free")
+        val opens = phone.onAct
+        val slow = listOf(600L to "Pro", 1_200L to "Team", 1_800L to "Company")
+        var opened = 0L
+        phone.onAct = { act -> if (act == "tap 1") opened = now else if (act == "tap 102") phone.shows(element(1, "dropdown", "Company · Size")) else opens(act) }
+        phone.onChange = { if (now >= opened) phone.shows(element(1, "dropdown", "Free · Size"), *slow.withIndex().filter { now - opened >= it.value.first }.map { (index, it) -> button(100 + index, it.second) }.toTypedArray()) }
+        assertEquals("[1] c1: chose “Company”", run(PhoneStep.Choose(PhoneAim.Number(1), "Company")).report.steps.singleOrNull())
+    }
+
+    @Test
+    fun `a control is read again where it stood when it has another number, and what it says in short is told`() = runBlocking {
+        phone.shows(button(1, "Plan Free"))
+        phone.onAct = { act -> if (act == "tap 1") phone.shows(button(100, "Pro")) else phone.shows(button(7, "Rotate").copy(app = "android"), button(1, "Plan Pro").copy(number = 30, path = listOf(1, 1))) }
+        assertEquals("[1] c1: chose “Pro”", run(PhoneStep.Choose(PhoneAim.Number(1), "Pro")).report.steps.single())
+        phone.shows(element(1, "dropdown", "+91 · Code"))
+        phone.onAct = { act -> if (act == "tap 1") phone.shows(button(100, "Nepal (+977)")) else phone.shows(element(1, "dropdown", "+977 · Code")) }
+        assertEquals("[1] c1: chose “Nepal (+977)”, it says “+977 · Code” now", run(PhoneStep.Choose(PhoneAim.Number(1), "Nepal (+977)")).report.steps.single())
+        phone.shows(element(1, "dropdown", "Free trial · Plan"))
+        phone.onAct = { act -> if (act == "tap 1") phone.shows(button(100, "Free")) else phone.shows(element(1, "dropdown", "Free trial · Plan")) }
+        assertEquals("it said so before, so that proves nothing", "[1] c1: tapped “Free”, it says “Free trial · Plan” as before", run(PhoneStep.Choose(PhoneAim.Number(1), "Free")).report.steps.single())
+        phone.shows(button(1, "Sort"))
+        phone.onAct = { act -> if (act == "tap 1") phone.shows(button(100, "Newest")) else phone.shows(button(1, "Sort")) }
+        assertEquals("[1] c1: tapped “Newest” in what it opened", run(PhoneStep.Choose(PhoneAim.Number(1), "Newest")).report.steps.single())
+    }
+
+    @Test
+    fun `an option is looked for in what opened alone, and a list that is open already is not closed`() = runBlocking {
+        val size = element(1, "dropdown", "Small · Size")
+        phone.shows(size, button(2, "Large"))
+        phone.onAct = { act -> if (act == "tap 1") phone.shows(size, button(2, "Large"), button(100, "Large")) else phone.shows(element(1, "dropdown", "Large · Size")) }
+        assertEquals(1, run(PhoneStep.Choose(PhoneAim.Number(1), "Large")).report.completed)
+        assertEquals(listOf("act tap 1", "act tap 100"), phone.log.filter { it.startsWith("act") })
+        phone.log.clear()
+        phone.shows(size.copy(states = listOf("expanded")), button(100, "Large"))
+        assertEquals(1, run(PhoneStep.Choose(PhoneAim.Number(1), "Large")).report.completed)
+        assertEquals(listOf("act tap 100"), phone.log.filter { it.startsWith("act") })
+    }
+
+    @Test
+    fun `an option that another app shows is not taken unasked`() = runBlocking {
+        phone.shows(element(1, "dropdown", "None · File"))
+        phone.onAct = { phone.shows(button(100, "Photo").copy(app = "com.files")) }
+        val run = PhoneEngine { now }.run(listOf(PhoneStep.Choose(PhoneAim.Number(1), "Photo")), phone) { app -> "$app was not asked about".takeIf { app != "com.chat" } }
+        assertEquals("step 1: com.files was not asked about", run.report.stoppedReason)
+        assertEquals(listOf("act tap 1"), phone.log.filter { it.startsWith("act") })
+    }
+
+    @Test
+    fun `a drop-down that does not say what was chosen is not done`() = runBlocking {
+        phone.dropDown(listOf("Small", "Large"), size = 4, takes = false)
+        val run = run(PhoneStep.Choose(PhoneAim.Number(1), "Large"), type(8))
+        assertEquals("step 1: [1] c1: “Large” was tapped, but it still says “Small · Size”", run.report.stoppedReason)
+        assertEquals(0, run.report.completed)
+    }
+
+    @Test
+    fun `an app that is opened is asked about before anything is done in it`() = runBlocking {
+        val steps = listOf(PhoneStep.Open(LaunchRequest(label = "Shop")), tap(2))
+        phone.front = "com.shop"
+        val stopped = PhoneEngine { now }.run(steps, phone) { app -> "$app was not asked about".takeIf { app != "com.chat" } }
+        assertEquals("step 1: com.shop was not asked about", stopped.report.stoppedReason)
+        phone.missing += 2
+        phone.onArrival = { phone.missing.clear() }
+        assertEquals("what is on its screen is looked for there", 2, run(*steps.toTypedArray()).report.completed)
     }
 
     @Test
@@ -102,7 +276,9 @@ class PhoneEngineTest {
 
     private fun type(element: Int, submit: Boolean = false) = PhoneStep.Type(element, "text", submit = submit)
 
-    private class Phone : PhoneEngine.Phone {
+    private fun said(words: String) = PhoneAim.Words(words)
+
+    private inner class Phone : PhoneEngine.Phone {
         val log = mutableListOf<String>()
         val missing = mutableSetOf<Int>()
         val proofs = mutableMapOf<String, PhoneProof>()
@@ -110,29 +286,83 @@ class PhoneEngineTest {
         val lost = mutableMapOf<String, () -> () -> String?>()
         var onAct: (String) -> Unit = {}
         var onArrival: () -> Unit = {}
+        var onChange: () -> Unit = {}
         var interrupted: String? = null
         var front = "com.chat"
+        var screen = screenOf()
+            private set
+        /** What is on the screen after the next change. */
+        private var coming: PhoneScreen? = null
+
+        fun shows(vararg elements: PhoneElement, then: List<PhoneElement>? = null) { screen = screenOf(*elements); coming = then?.let { screenOf(*it.toTypedArray()) } }
+
+        /** Control 1 opens a list of [options], of which [size] show, the first at [from]; it says the one tapped if it [takes] it. */
+        fun dropDown(options: List<String>, size: Int, from: Int = 0, takes: Boolean = true, choice: String = options.first()) {
+            var at = from
+            var chosen = choice
+            fun closed() = shows(element(1, "dropdown", "$chosen · Size"), field(8, "Notes"))
+            fun open() = shows(element(1, "dropdown", "$chosen · Size"), element(50, "list", "", PhoneAbility.Scroll), *options.withIndex().drop(at).take(size).map { (index, name) -> button(100 + index, name) }.toTypedArray())
+            closed()
+            onAct = { act ->
+                when {
+                    act == "tap 1" -> open()
+                    act == "scroll Down" -> { at = minOf(at + size, maxOf(0, options.size - size)); open() }
+                    act == "scroll Up" -> { at = maxOf(at - size, 0); open() }
+                    act.startsWith("tap 1") -> { if (takes) chosen = options[act.removePrefix("tap ").toInt() - 100]; closed() }
+                }
+            }
+        }
 
         override fun name(number: Int): String = if (number in missing) throw PhoneException("no element $number") else "[$number] c$number"
 
-        override suspend fun act(step: PhoneStep, again: Boolean): PhoneEngine.Act {
-            val name = when (step) {
-                is PhoneStep.Tap -> "tap ${step.element}"
-                is PhoneStep.Type -> "type ${step.element}"
+        override suspend fun act(number: Int, act: PhoneAct, again: Boolean): PhoneEngine.Act = did(
+            when (act) {
+                is PhoneAct.Tap -> "tap $number"
+                is PhoneAct.Type -> "type $number"
+                is PhoneAct.Scroll -> "scroll ${act.direction}"
+                is PhoneAct.Progress -> "slide $number"
+            },
+        )
+
+        override suspend fun act(step: PhoneStep.OnScreen, again: Boolean): PhoneEngine.Act = did(
+            when (step) {
                 is PhoneStep.Scroll -> "scroll"
                 is PhoneStep.Key -> "key ${step.key}"
                 is PhoneStep.Wait -> "wait"
-            }
+                is PhoneStep.Open -> "open ${step.request.label}"
+            },
+        )
+
+        private fun did(name: String): PhoneEngine.Act {
             onAct(name)
             log += "act $name"
-            return PhoneEngine.Act("did $name", lost[name]?.invoke() ?: { null }.takeIf { step is PhoneStep.Type }) { between ->
+            return PhoneEngine.Act("did $name", lost[name]?.invoke() ?: { null }.takeIf { name.startsWith("type") }) { between ->
                 log += "prove $name" + if (between) " briefly" else ""
-                PhoneEngine.Outcome("did $name", proofs[name] ?: PhoneProof.Seen.takeIf { step is PhoneStep.Tap }, at = 900L)
+                PhoneEngine.Outcome("did $name", proofs[name] ?: PhoneProof.Seen.takeIf { name.startsWith("tap") }, at = 900L)
             }
+        }
+
+        override suspend fun screen(): PhoneScreen = screen
+
+        override suspend fun change(atMost: Long) {
+            now += minOf(atMost, 100L)
+            coming?.let { screen = it; coming = null }
+            onChange()
         }
 
         override suspend fun arrived(): String { log += "arrived"; onArrival(); return front }
 
         override fun interrupted(completed: Int, total: Int) { interrupted = "$completed/$total" }
+    }
+
+    private companion object {
+        fun screenOf(vararg elements: PhoneElement) = PhoneScreen(1, "com.chat", null, elements.toList(), keyboard = false)
+
+        fun button(number: Int, label: String) = element(number, "button", label)
+
+        fun field(number: Int, label: String) = element(number, "field", label, PhoneAbility.Type)
+
+        fun element(number: Int, role: String, label: String, ability: PhoneAbility = PhoneAbility.Tap) =
+            PhoneElement(number, role, label, emptyList(), setOf(ability), PhoneBounds(0, number * 100, 100, number * 100 + 80), "com.chat", listOf(0, number))
     }
 }

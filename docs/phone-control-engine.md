@@ -108,10 +108,11 @@ Every phone act, one or many, from the assistant or a coding agent, goes through
 
 | Part | Its one job |
 |---|---|
-| `PhoneTarget` | A control by its number, or by words ("Search", a field's label). Exactly one match, or refused before touching. |
+| `PhoneTarget` | Whether a control is still the one that was read, wherever it moved. |
+| `PhoneWords`, `PhoneFinder` | A control by its words ("Search", a field's question), an option of a list, words that are to appear. Exactly one match, or refused before touching. |
 | `PhoneReports` | The presses the phone reports while an act runs, and whose they were. The loop goes on when the proof arrives, with a limit when it does not. |
 | `PhoneNumbers`, `PhoneRow` | The number a control keeps for as long as it exists, and what tells it from others that look the same: the words in its row. |
-| `PhoneStep` | What is wanted: tap, type, scroll, key, wait; later also choose, open, wait until. |
+| `PhoneStep` | What is wanted: tap, type, choose, scroll, key, open, wait, until. |
 | `PhoneEngine` | The loop, without Android in it, so it is tested without a phone. |
 | `PhoneElementActs`, `PhoneScreenActs` | How each act is done, on a control or without one. Another way is tried only when the first provably did nothing. |
 | `PhoneStepOutcome` | The result type iCode has, extended: confirmed, not confirmed, or refused, always with the screen after it. |
