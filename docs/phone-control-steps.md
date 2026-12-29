@@ -1,6 +1,6 @@
 # Phone control engine: the steps
 
-Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done, Phase 3 begun.** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
+Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done. Phase 3 built; 3.7 is half done.** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
 
 ## Every step
 
@@ -68,51 +68,46 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 - **Needs:** 2.5, so that the numbers before it are the old ones.
 - **Checked by:** tests from what the phone handed over; the same jobs on the phone, next to 2.5.
 
-### 3.1 The same control, wherever it moved (W6)
+### 3.1 The same control, wherever it moved (W6, D3; built)
 
-- **Does:** a control is known by Android's own identity and confirmed by what it is (kind, name, id), not by its position. Gone: searched once; exactly one match, or refused.
-- **Files:** new `domain/phone/PhoneTarget.kt` (rules), `data/phone/PhoneTargets.kt`. Changed `AndroidPhoneControl.kt`, `PhoneActionBatch.kt`. The position rule goes from `PhoneBatchGuards.kt`.
-- **Needs:** 2.5.
-- **Checked by:** tests: moved far, recycled for another row, two of the same name, gone.
+- **Does:** a control is known by Android's own identity and confirmed by what it is (kind, name, id), not by its position. Before each step the screen is read again, which takes 25 ms. Gone: searched by what it was, exactly one match, or refused. A window that came or went refuses only what is behind it.
+- **Files:** new `domain/phone/PhoneTarget.kt` (rules), `data/phone/PhoneTargets.kt`. The position rules are gone from `PhoneBatchGuards.kt` and `PhoneSnapshotObserver.kt`.
+- **Checked by:** `PhoneTargetTest`: moved far, handed to another row, two of the same name, gone.
 
-### 3.2 In view before it is touched (W3)
+### 3.2 In view before it is touched (W3; built)
 
-- **Does:** brings the control into view and waits until it is there. An old position is never used. Covered by a bar: scrolled clear of it, or refused.
-- **Files:** `PhoneTargets.kt`; `liveBounds` and `readBounds` go from `PhoneNodeActions.kt`.
-- **Needs:** 3.1.
-- **Checked by:** tests: empty rectangle, half out of view, covered.
+- **Does:** brings the control into view and waits until it stands still. An old position is never used. A finger goes where nothing lies over the control; covered all over, the control is told to click instead.
+- **Files:** `PhoneTargets.kt`; `liveBounds` and `readBounds` are gone.
+- **Checked by:** `PhoneTargetTest`: empty rectangle, partly and wholly covered.
 
-### 3.3 The keyboard proven to be this field's (W2, W5)
+### 3.3 The keyboard proven to be this field's (W2, W5; built)
 
-- **Does:** before typing or clearing by keyboard, the focused control is the target, **and** the connection is new since it got focus or holds the same text as the target. Otherwise nothing is typed or erased.
-- **Files:** `PhoneImeBridge.kt` (298 lines, so its terminal part moves to `PhoneTerminalTyping.kt`), `PhoneInput.kt`.
-- **Needs:** 3.1.
-- **Checked by:** tests: the last field's connection still there, focus moved in between, clearing refused without proof.
+- **Does:** the field itself is asked to take the focus, not the place where it was. Then the connection must be new since, or hold the same text. Otherwise nothing is typed or erased. Where nothing shows what has the focus, text is only added.
+- **Files:** `PhoneImeBridge.kt`, `PhoneInput.kt`; terminals moved to `PhoneTerminalTyping.kt`.
+- **Checked by:** `PhoneTypingTest`: the last field's connection still there, no focus, another field's text.
 
-### 3.4 One way to type, chosen once (W1, W4, D5)
+### 3.4 One way to type, chosen once (W1, W4, D5; built)
 
-- **Does:** a field that accepts its text directly gets it directly, `<textarea>` included. The keyboard is for rich editors and terminals. After a way that may have written something, no second way is tried. Below Android 13, where iCode has no keyboard connection, pasting stands in for it, with the same proof.
-- **Files:** `PhoneInput.kt`; `PhoneInputStrategyCache.kt` **deleted**, its text comparison moves to `domain/phone/`.
-- **Needs:** 3.2, 3.3. Measured: every `<textarea>` hears a text that is set directly, a rich editor does not. Still to find: how Chrome tells the two apart.
-- **Checked by:** `PhoneInputMatchingTest` moved over, new tests for each kind of field.
+- **Does:** a field that accepts its text directly gets it directly. In a web page that is an `<input>`; a box with several lines gets it by its own proven keyboard connection. **Changed from the plan:** Chrome shows a `<textarea>` and a rich editor exactly alike, and only the keyboard is right for both. It takes about 70 ms. After a way that may have written something, no other is tried.
+- **Files:** `PhoneInput.kt`, new `domain/phone/PhoneTyping.kt`; `PhoneInputStrategyCache.kt` deleted.
+- **Checked by:** `PhoneTypingTest`, with the cases of the old `PhoneInputMatchingTest`.
 
-### 3.5 Every field read again at the end (W7)
+### 3.5 Every field read again (W7; built)
 
-- **Does:** after the last step, each field written is read once more. One that no longer holds its text is named in the answer, not reported as "ok".
-- **Files:** `PhoneActionBatch.kt`.
-- **Needs:** 3.4.
-- **Checked by:** a test where a later step spoils an earlier field.
+- **Does:** each field written is read once more before a button is tapped, and at the end. One that lost its text is named, and nothing is tapped. A value the page tidied (`1000` to `1,000.00`) counts as kept.
+- **Files:** new `domain/phone/PhoneKept.kt`, `PhoneActionBatch.kt`. **Done early from 4.4:** filling a form and running steps are one loop, and each step is the same code as the act alone (`PhoneElementActs.kt`).
+- **Checked by:** `PhoneKeptTest`.
 
-### 3.6 A scroll never reloads the page (D8)
+### 3.6 Taps and scrolls that do no harm (D8, D9; built)
 
-- **Does:** at the end of what can be scrolled, iCode says so instead of pulling further. A web page is scrolled by Android's scroll action where it offers one, which cannot pull to refresh.
-- **Files:** `AndroidPhoneControl.kt` `swipe`, `PhoneNodeActions.kt`, `PhoneActionBatch.kt`.
-- **Needs:** 3.1.
-- **Checked by:** a test of the rule; on the phone, scrolling up at the top of a half-filled form.
+- **Does:** scrolling up where nothing can go further up is not done, and iCode says so. A page's real button, link or box is told to click, so it cannot be missed when the page moves; what may listen to the finger alone is touched. Two touches close together are kept 340 ms apart, and what follows a touch waits until it is a click.
+- **Files:** `PhoneNodeActions.kt`, `PhoneElementActs.kt`, `PhoneGestures.kt`, `PhoneSwipes.kt`, `PhoneScrollCapture.kt`.
+- **Checked by:** tests of each rule; on the phone, scrolling up in a half-filled form, and the drop-down job.
 
-### 3.7 On the phone (asks the owner)
+### 3.7 On the phone
 
-- **Checked by:** **no wrong-field write in 50 rounds**, next to the numbers of 2.5. Terminals (#53), the hidden keyboard (#60) and the keyboard session (#58) still work.
+- **Done:** no wrong-field write in 52 runs of the forms that failed, and one round of all jobs with every step right. See section 8 of the design.
+- **Not checked yet:** a terminal (#53), the hidden keyboard as a user sees it (#60), and real sites such as Google Forms and GitHub.
 
 ## Phase 4: the phone reports, one engine
 
@@ -125,7 +120,7 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 
 ### 4.2 Waiting ends on proof (D1)
 
-- **Does:** each act waits for its own proof, with a limit, instead of for silence. A text that was set directly is proven by reading the field, because the phone does not report it (2.4). No report and no change on a second look: "not confirmed", said plainly.
+- **Does:** each act waits for its own proof, with a limit, instead of for silence. A text that was set directly is proven by reading the field, because the phone does not report it (2.4). No report and no change on a second look: "not confirmed", said plainly. A screen read between two windows is empty (seen in 3.7): it is waited for too, not handed over.
 - **Files:** `PhoneSettler.kt`, `PhoneNodeActions.kt`, and `PhoneControlResult.kt`: the result type we have gets "not confirmed" and "no effect". No second type.
 - **Needs:** 4.1.
 - **Checked by:** tests with a hand-moved clock: early, late, never.
@@ -140,7 +135,7 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 ### 4.4 The engine, for batches
 
 - **Does:** find, bring into view, act, prove, next. `phone_fill` and `phone_actions` run on it. What iCode refuses to touch is checked at **every step, on the screen as it is then**, because a batch now goes on when a window opens.
-- **Files:** new `domain/phone/PhoneGoal.kt`, `data/phone/PhoneEngine.kt`. **Deleted** `PhoneActionBatch.kt`, `PhoneBatchGuards.kt`.
+- **Files:** new `domain/phone/PhoneGoal.kt`, `data/phone/PhoneEngine.kt`. **Deleted** `PhoneActionBatch.kt`, `PhoneBatchGuards.kt`. Smaller than planned: 3.5 made one loop of the two, on `PhoneElementActs.kt`, which the single acts use too.
 - **Needs:** 4.2, 4.3.
 - **Checked by:** tests, among them: a permission dialog appears mid-batch and is not touched.
 

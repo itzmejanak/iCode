@@ -3,6 +3,7 @@ package dev.icode.mobile.data.phone
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
@@ -20,8 +21,8 @@ import dev.icode.mobile.domain.phone.PhoneWindow
  * app; keyboards and accessibility overlays (including iCode's own) are noted, never read.
  */
 internal object PhoneTree {
-    /** A screen as read, and its elements' nodes by their paths. */
-    class Read(val screen: PhoneScreen, val nodes: Map<List<Int>, AccessibilityNodeInfo>)
+    /** A screen as read [at] a moment, its elements' nodes by their paths, and the window in [front], -1 when unknown. */
+    class Read(val screen: PhoneScreen, val nodes: Map<List<Int>, AccessibilityNodeInfo>, val at: Long, val front: Int)
 
     fun read(service: AccessibilityService, id: Int, ownPackage: String = service.packageName): Read {
         val phoneSvc = service as? PhoneService
@@ -51,6 +52,8 @@ internal object PhoneTree {
         snapshotVersion: Long,
         windowVersion: Long,
     ): Read {
+        val at = SystemClock.uptimeMillis()
+        var front = -1
         val nodes = HashMap<List<Int>, AccessibilityNodeInfo>()
         val metrics = service.resources.displayMetrics
         val display = PhoneBounds(0, 0, metrics.widthPixels, metrics.heightPixels).takeUnless { it.empty }
@@ -78,6 +81,7 @@ internal object PhoneTree {
             val activeWinId = activeRoot.windowId
             val activeType = activeRoot.window?.type
             val isOwnOverlay = activeType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY || activeWinId in skippedOverlayIds
+            if (!isOwnOverlay) front = activeWinId
             if (activePkg.isNotEmpty() && !isOwnOverlay && activeWinId !in parsedWindowIds) {
                 val index = windows.size
                 val parsedRoot = node(activeRoot, listOf(index), 0, nodes, childIndex = -1)
@@ -99,7 +103,7 @@ internal object PhoneTree {
             snapshotVersion = snapshotVersion,
             windowVersion = windowVersion,
         )
-        return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap())
+        return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap(), at, front)
     }
 
     private fun window(

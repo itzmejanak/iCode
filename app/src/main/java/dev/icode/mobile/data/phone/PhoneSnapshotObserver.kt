@@ -2,19 +2,15 @@ package dev.icode.mobile.data.phone
 
 import android.app.KeyguardManager
 import android.content.Context
-import android.graphics.Rect
-import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.domain.phone.ControlLayer
 import dev.icode.mobile.domain.phone.ForegroundSnapshot
 import dev.icode.mobile.domain.phone.PhoneControlException
-import dev.icode.mobile.domain.phone.PhoneElement
 import dev.icode.mobile.domain.phone.PhoneErrorCode
 import dev.icode.mobile.domain.phone.PhoneSnapshotEventRules
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
 import dev.icode.mobile.domain.phone.ShizukuState
-import kotlin.math.abs
 
 /**
  * Authoritative foreground and snapshot-freshness observer backed by [PhoneService] and optional
@@ -89,18 +85,20 @@ internal class PhoneSnapshotObserver(
         )
     }
 
-    /** Instant pre-action freshness guard raising [PhoneErrorCode.SCREEN_CHANGED] before touching the screen. */
+    /**
+     * Raises [PhoneErrorCode.SCREEN_CHANGED] before an act on a screen that is another one by now. An act
+     * [onElement] is not stopped by a window that came or went: [PhoneTargets] looks for the element itself.
+     */
     fun verifyFreshness(
         service: PhoneService,
         read: PhoneTree.Read?,
         expectedVersion: Long?,
-        targetElement: PhoneElement? = null,
-        targetNode: AccessibilityNodeInfo? = null,
+        onElement: Boolean = false,
     ) {
         if (expectedVersion != null && expectedVersion > service.snapshotVersion) {
             throw screenChanged(expectedVersion, service.snapshotVersion, service.foregroundPackage)
         }
-        if (read != null && read.screen.windowVersion > 0L && service.windowVersion != read.screen.windowVersion) {
+        if (!onElement && read != null && read.screen.windowVersion > 0L && service.windowVersion != read.screen.windowVersion) {
             throw screenChanged(read.screen.snapshotVersion, service.snapshotVersion, service.foregroundPackage)
         }
         if (read != null) {
@@ -112,48 +110,6 @@ internal class PhoneSnapshotObserver(
             }
             if (expectedVersion != null && read.screen.snapshotVersion > 0L && expectedVersion < read.screen.snapshotVersion) {
                 throw screenChanged(expectedVersion, service.snapshotVersion, activePkg ?: service.foregroundPackage)
-            }
-        }
-        val contentAdvanced = (read != null && read.screen.snapshotVersion > 0L && service.snapshotVersion > read.screen.snapshotVersion) ||
-            (expectedVersion != null && service.snapshotVersion > expectedVersion)
-        if (contentAdvanced && targetElement != null) {
-            if (targetNode == null || !targetNode.refresh() || !targetNode.isVisibleToUser) {
-                throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
-            }
-            val live = Rect().also(targetNode::getBoundsInScreen)
-            if (!live.isEmpty && !targetElement.bounds.empty) {
-                val tolerance = shiftTolerancePx(targetElement.bounds)
-                val dx = abs(live.centerX() - targetElement.bounds.centerX)
-                val dy = abs(live.centerY() - targetElement.bounds.centerY)
-                if (dx > tolerance || dy > tolerance) {
-                    throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
-                }
-            }
-            val liveViewId = targetNode.viewIdResourceName
-            if (targetElement.viewId != null && !liveViewId.isNullOrEmpty() && liveViewId != targetElement.viewId) {
-                throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
-            }
-            if (targetElement.role == "field") {
-                val editableNow = targetNode.isEditable || targetNode.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
-                if (!editableNow) {
-                    throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
-                }
-                val liveHint = (targetNode.hintText?.toString() ?: targetNode.contentDescription?.toString()).orEmpty().trim().lowercase()
-                val expectedHint = targetElement.label.trim().lowercase()
-                if (expectedHint.isNotEmpty() && liveHint.isNotEmpty() && !liveHint.contains(expectedHint) && !expectedHint.contains(liveHint)) {
-                    throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
-                }
-            } else if (targetElement.label.isNotEmpty()) {
-                val liveText = (targetNode.text?.toString() ?: targetNode.contentDescription?.toString()).orEmpty().trim().lowercase()
-                val expectedLabel = targetElement.label.trim().lowercase()
-                if (liveText.isNotEmpty() && !liveText.contains(expectedLabel) && !expectedLabel.contains(liveText)) {
-                    throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
-                }
-            } else if (targetElement.className.isNotEmpty()) {
-                val liveClass = targetNode.className?.toString().orEmpty()
-                if (liveClass.isNotEmpty() && liveClass != targetElement.className) {
-                    throw screenChanged(expectedVersion ?: read?.screen?.snapshotVersion ?: 0L, service.snapshotVersion, service.foregroundPackage)
-                }
             }
         }
     }
@@ -173,16 +129,4 @@ internal class PhoneSnapshotObserver(
             actualVersion = actual,
         ),
     )
-
-    companion object {
-        private const val MAX_SHIFT_TOLERANCE_PX = 48
-        private const val MIN_SHIFT_TOLERANCE_PX = 16
-
-        /** Adaptive element-proportional shift tolerance so tiny icons cannot jump onto neighbors. */
-        fun shiftTolerancePx(bounds: dev.icode.mobile.domain.phone.PhoneBounds): Int {
-            val smallest = minOf(bounds.width, bounds.height)
-            return if (smallest <= 0) MIN_SHIFT_TOLERANCE_PX
-            else (smallest / 2).coerceIn(MIN_SHIFT_TOLERANCE_PX, MAX_SHIFT_TOLERANCE_PX)
-        }
-    }
 }

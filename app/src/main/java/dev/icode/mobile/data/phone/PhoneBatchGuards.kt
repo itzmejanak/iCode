@@ -3,12 +3,9 @@ package dev.icode.mobile.data.phone
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
-import dev.icode.mobile.domain.phone.PhoneElement
-import dev.icode.mobile.domain.phone.PhoneScreen
-import kotlin.math.abs
 
 /**
- * Shared safety, deadline, dialog, and in-page freshness guards for [PhoneActionBatch] (#90).
+ * When a batch stops by itself (#90): its time is up, another app came, or a dialog the model has not seen.
  */
 internal object PhoneBatchGuards {
     const val BATCH_DEADLINE_MS = 12_000L
@@ -47,33 +44,6 @@ internal object PhoneBatchGuards {
         if (root == null) return false
         val budget = intArrayOf(MAX_DIALOG_NODES)
         return scanDialog(root, depth = 0, remaining = budget)
-    }
-
-    /** Rejects recycled or shifted nodes after an in-page structural change inside a batch. */
-    fun verifyElementStillValid(node: AccessibilityNodeInfo, element: PhoneElement, screen: PhoneScreen): Boolean {
-        if (!node.isVisibleToUser) return false
-        val live = Rect().also(node::getBoundsInScreen)
-        if (!live.isEmpty && !element.bounds.empty) {
-            val tol = PhoneSnapshotObserver.shiftTolerancePx(element.bounds)
-            if (abs(live.centerX() - element.bounds.centerX) > tol || abs(live.centerY() - element.bounds.centerY) > tol) {
-                return false
-            }
-        }
-        if (element.viewId != null && !node.viewIdResourceName.isNullOrEmpty() && node.viewIdResourceName != element.viewId) {
-            return false
-        }
-        if (element.role == "field") {
-            val editableNow = node.isEditable || node.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
-            if (!editableNow) return false
-        } else if (element.label.isNotEmpty()) {
-            val liveText = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim().lowercase()
-            val expected = element.label.trim().lowercase()
-            if (liveText.isNotEmpty() && !liveText.contains(expected) && !expected.contains(liveText)) return false
-        } else if (element.className.isNotEmpty()) {
-            val liveCls = node.className?.toString().orEmpty()
-            if (liveCls.isNotEmpty() && liveCls != element.className) return false
-        }
-        return true
     }
 
     private fun scanDialog(root: AccessibilityNodeInfo?, depth: Int, remaining: IntArray): Boolean {

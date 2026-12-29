@@ -1,6 +1,6 @@
 # Phone control engine: one loop that finds, acts and proves
 
-Status: **Phases 1 and 2 done, Phase 3 begun.** The work, step by step, is in [phone-control-steps.md](phone-control-steps.md). Covers issues #92 (text lands in the wrong field) and #93 (the design behind it). Nothing here changes what a user sees, so no HTML design is needed. If a later step adds something visible, its HTML comes first.
+Status: **Phases 1 and 2 done. Phase 3 built and measured; terminals and real sites are still to be tried.** The work, step by step, is in [phone-control-steps.md](phone-control-steps.md). Covers issues #92 (text lands in the wrong field) and #93 (the design behind it). Nothing here changes what a user sees, so no HTML design is needed. If a later step adds something visible, its HTML comes first.
 
 ## 1. Goal
 
@@ -41,6 +41,8 @@ Each row was checked in iCode's code at `c9a0aaee`. The platform facts were chec
 | D6 | **Every page in Chrome counted as still loading**, so each screen was read 3.5 s late. Chrome keeps the place of its progress bar on the screen, empty, and iCode took the place for the bar. | `PhoneTree.kt` `isLoadingNode` |
 | D7 | **Fields, choices and checkboxes in Chrome came without a name.** Chrome 159 hands the name over as Android's "supplemental description", which iCode did not read. The model saw "radio · unchecked" three times and had to guess. | `PhoneTree.kt` `node` |
 | D8 | **Scrolling up at the top of a page reloads it**, and a half-filled form is lost: Chrome takes the swipe for "pull to refresh". | `AndroidPhoneControl.kt` `swipe` |
+
+| D9 | **Two quick taps close together are a double tap** to a browser that shows a page in its desktop size. It zooms, and neither tap is a click. A batch taps that fast. The false waiting of D6 had hidden it. | `PhoneGestures.kt` `tap` |
 
 ### Extra trips to the model (N+1)
 
@@ -112,7 +114,9 @@ Every phone act, one or many, from the assistant or a coding agent, goes through
 | `PhoneEngine` | The loop. Another way is tried only when the first provably did nothing. |
 | `PhoneStepOutcome` | The result type iCode has, extended: confirmed, not confirmed, no effect, or refused, always with the screen after it. |
 
-**Typing.** A field that accepts its text directly gets it directly, `<textarea>` included. The keyboard is only for rich editors and terminals, and only once the focused control is the target *and* the connection is its own (a new session since it got focus, or the same text in both). Without that proof nothing is typed or cleared.
+**Typing.** A field that accepts its text directly gets it directly. In a web page that is an `<input>`: a box with several lines may be a rich editor, which Chrome shows exactly like a `<textarea>` and whose page does not notice a text set directly. Those get it by keyboard, and only once the focused control is the target *and* the connection is its own (a new session since it got focus, or the same text in both). The field is asked for the focus itself, so there is no place to miss; the proof is there some 30 ms later. Without it nothing is typed or cleared.
+
+**Tapping in a page.** A real button, link or box is told to click: that cannot miss, and needs no waiting. What opens a list, and what the page draws out of plain boxes, may listen to the finger alone and is touched, where nothing lies over it.
 
 **iCode's own clipboard.** Two steps inside `phone_act`: *copy* keeps the full text of a control under a name, *paste* puts it in a field. The text goes from app to app inside iCode: exact, any length the app gives, in the same call, and the user's own clipboard is untouched. It lives in memory, ends with the turn, and never takes a password field.
 
@@ -128,7 +132,7 @@ Becoming the phone's keyboard would lift the limit too, but it would replace the
 
 **Kept as they are:** what iCode refuses to touch, policy tiers, audit, hand-over, the Smart Batching setting, the hidden keyboard (#60), terminals (#53), the cursor and glow.
 
-**Removed once the engine works:** `PhoneBatchGuards`, `PhoneInputStrategyCache`, both loops of `PhoneActionBatch`, the position rules in `PhoneSnapshotObserver`, and the second copy of tap, type and scroll.
+**Removed in Phase 3:** `PhoneInputStrategyCache`, one of the two loops of `PhoneActionBatch`, the position rules in `PhoneSnapshotObserver` and `PhoneBatchGuards`, and the second copy of tap, type and scroll. **Once the engine works:** the rest of `PhoneBatchGuards`.
 
 ## 6. The tools
 
@@ -185,7 +189,7 @@ Each phase is cut into small steps, with files and checks, in [phone-control-ste
 |---|---|---|
 | **1. The loop** (built, not tried with a real key) | Stop at the first failed act; earlier messages stay unchanged during a turn; effort and caching for Claude (M1–M4). No phone needed. | Tests show each one; one real chat with a Claude key, if the owner has one |
 | **2. Proof** | A test page: growing text boxes, same-named fields, a drop-down, a rich editor, a bar over the bottom, late content. Counts wrong-field writes, false "done", time and calls. Tries the clipboard window. | #92 is reproduced on the phone and today's numbers are written down |
-| **3. Right field** | `PhoneTarget` and the typing rule (W1–W7, D5) | No wrong-field write in 50 runs of the page |
+| **3. Right field** (built and measured) | `PhoneTarget` and the typing rule (W1–W7, D5), no harm from taps and scrolls (D8, D9) | No wrong-field write in 50 runs of the page |
 | **4. The phone reports, one engine** | Text and focus events, no 100 ms delay, waiting ends on proof; single acts and batches share the loop; old paths deleted (D1–D4) | No false "done"; each act faster than in Phase 2; the page passes one by one and as a batch |
 | **5. The tools** | The 9 phone tools, iCode's clipboard, screen with every launch and refusal, fields below the fold, targets by words, wait until (N1–N6, C1–C4); then `icode_setup` | The counts in section 7, measured with the old and the new tools on the same jobs |
 | **6. Finish** | Coding agents checked on the same engine, docs, then #92 and #93 closed with the owner's OK | |
@@ -229,7 +233,34 @@ The same 16 runs, before and after D6 and D7 were fixed: **586 s became 62 s**, 
 
 #92 itself is unchanged by this, as expected: 1 of 12 texts right in the growing form before, none after. And **two jobs fail in a new way**, because the false waiting had hidden it: in the moving page a text went nowhere one by one as well, and in the drop-down batch three taps were answered "done" that the page never got. So 3.0 is not released without 3.1 to 3.4, and the taps wait for their proof (D1).
 
-**Setting the text directly is the cure for W1.** Tried on the phone in 8 `<textarea>`s, the React-style one among them: each held its text, its page heard it, and no other field got any of it. A rich editor showed the text and did not hear it, so the keyboard stays for those.
+**Two cures for W1 were tried on the phone.** Setting the text directly was right in 8 `<textarea>`s, but a rich editor showed the text without its page hearing it, and nothing Chrome hands over tells the two apart. Asking the field itself for the focus gave it a new keyboard connection within 25 to 34 ms, 9 times of 9, for both kinds, and the page heard the text. The second one was built.
+
+### What Phase 3 changed
+
+The same 16 runs on the same phone, through the same tools, judged by the pages:
+
+| | Phase 2 | After 3.0 | After 3.6 |
+|---|---|---|---|
+| Steps right | 42 of 68 | 47 of 68 | **68 of 68** |
+| Calls | 134 | 96 | **85** |
+| Time in iCode | 586 s | 62 s | **43 s** |
+
+| Job | One by one: right, calls, time | As a batch: right, calls, time |
+|---|---|---|
+| Four single lines | 4 of 4, 5 calls, 1.1 s | 4 of 4, 2 calls, 0.7 s |
+| Six growing boxes under a bar | 6 of 6, 8 calls, 3.1 s | 6 of 6, 4 calls, 2.0 s |
+| Text and choices, two fields of one name | 4 of 4, 5 calls, 1.7 s | 4 of 4, 2 calls, 1.6 s |
+| Issue form with a rich editor | 3 of 3, 4 calls, 1.3 s | 3 of 3, 2 calls, 0.6 s |
+| Drop-downs and a checkbox | 4 of 4, 7 calls, 4.8 s | 4 of 4, 5 calls, 4.4 s |
+| A page that comes late and moves | 4 of 4, 7 calls, 3.7 s | 4 of 4, 5 calls, 3.4 s |
+| Android's own form | 6 of 6, 9 calls, 2.7 s | 6 of 6, 5 calls, 2.3 s |
+| Android's own list of 40 rows | 3 of 3, 8 calls, 5.0 s | 3 of 3, 7 calls, 4.9 s |
+
+- **#92 did not show up in 52 runs** of the two forms that failed (growing boxes, and two fields of one name): 260 of 260 steps right, no text in another field, no false "done". Nor in 24 more after the last change to the typing code (120 of 120).
+- **10 of those 52 batches stopped early**, each before touching anything wrong. The test runner had read the page of the run before, and iCode refused the fields that were gone. Two later rounds were spoiled the same way: the runner once picked Chrome's address bar, and once read before the next screen was there. It now waits for the right screen: 8 such batches in a row, none stopped.
+- **Between two windows iCode can read an empty screen** and hand it to the model as "nothing in front". Seen once. Waiting for the screen to be there is Phase 4 (4.2).
+- **Scrolling up in a half-filled form** no longer reloads it: the texts were still there after a search up and down the page for a choice that does not exist.
+- **A tap is not yet proven by the phone itself** (D1). A page's real controls cannot be missed any more, but one that ignores a click is still answered "done". That is Phase 4.
 
 ## 9. Risks
 

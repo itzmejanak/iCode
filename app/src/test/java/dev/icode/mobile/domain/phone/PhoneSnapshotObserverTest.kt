@@ -144,9 +144,5 @@ class PhoneSnapshotObserverTest {
             tracker.onEvent(PhoneSnapshotEventRules.TYPE_WINDOW_CONTENT_CHANGED, PhoneSnapshotEventRules.CONTENT_CHANGE_TYPE_PANE_TITLE, "com.example.app", null, 3, null, "dev.icode.mobile", false),
         )
         assertEquals(snap0 + 2, tracker.snapshotVersion)
-
-        assertEquals(16, dev.icode.mobile.data.phone.PhoneSnapshotObserver.shiftTolerancePx(PhoneBounds(0, 0, 20, 20)))
-        assertEquals(30, dev.icode.mobile.data.phone.PhoneSnapshotObserver.shiftTolerancePx(PhoneBounds(0, 0, 60, 80)))
-        assertEquals(48, dev.icode.mobile.data.phone.PhoneSnapshotObserver.shiftTolerancePx(PhoneBounds(0, 0, 400, 200)))
     }
 }

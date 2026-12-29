@@ -93,8 +93,28 @@ object PhoneSwipes {
         return x to bounds.centerY
     }
 
+    /**
+     * Whether a finger that scrolls up would pull the page down instead, which reloads it and loses what
+     * was filled in: nothing under the finger can go further up. [canGoUp] is each scrolling view there.
+     */
+    fun pullsPageDown(web: Boolean, canGoUp: List<Boolean>): Boolean = if (canGoUp.isEmpty()) web else canGoUp.none { it }
+
+    /**
+     * How long to wait before a tap at ([x], [y]), so that it and the [last] one, [sinceMillis] ago, are two
+     * taps. Close together in time and place they are a double tap: a browser zooms and neither is a click.
+     */
+    fun pauseBeforeTap(last: PhonePoint?, x: Int, y: Int, sinceMillis: Long, slop: Int): Long {
+        if (last == null || sinceMillis >= APART_MILLIS) return 0L
+        val dx = last.x - x
+        val dy = last.y - y
+        return if (dx * dx + dy * dy > slop.toFloat() * slop) 0L else APART_MILLIS - sinceMillis
+    }
+
     /** [text] as Android's `input text` takes it in a shell: spaces as `%s`, and quoted for `sh`. */
     fun inputText(text: String): String = "'" + text.replace(" ", "%s").replace("'", "'\\''") + "'"
+
+    /** Android's double-tap time, 300 ms, and a little. */
+    const val APART_MILLIS = 340L
 
     /** How far a swipe reaches each way from the middle: three fifths of the screen in all, about a page. */
     private const val SMALL_REACH = 0.14f

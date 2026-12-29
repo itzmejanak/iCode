@@ -158,7 +158,7 @@ class PhoneTerminalTest {
         )
         assertFalse(PhoneTerminal.isTerminalNode(surface, "com.example.ssh"))
         assertTrue(PhoneTerminal.isTerminalNode(surface, "com.example.ssh", imeNullInputType = true))
-        assertTrue(dev.icode.mobile.data.phone.PhoneImeBridge.isAsciiLines("echo\thi\nls"))
-        assertFalse(dev.icode.mobile.data.phone.PhoneImeBridge.isAsciiLines("printf %s hi"))
+        assertTrue(dev.icode.mobile.data.phone.PhoneTerminalTyping.isAsciiLines("echo\thi\nls"))
+        assertFalse(dev.icode.mobile.data.phone.PhoneTerminalTyping.isAsciiLines("printf %s hi"))
     }
 }

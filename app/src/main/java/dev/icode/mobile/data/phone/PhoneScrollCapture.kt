@@ -1,7 +1,6 @@
 package dev.icode.mobile.data.phone
 
 import android.os.SystemClock
-import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhonePoint
@@ -25,11 +24,12 @@ internal object PhoneScrollCapture {
         service: PhoneService,
         own: String,
         gestures: PhoneGestures,
+        nodeActions: PhoneNodeActions,
         stage: PhoneActionStage,
         direction: PhoneDirection,
         distance: PhoneScrollDistance,
         count: Int,
-        initialScreen: PhoneScreen?,
+        initial: PhoneTree.Read?,
         nextReadId: () -> Int,
         recordRead: (PhoneTree.Read) -> Unit,
         onSettled: (Long) -> Unit,
@@ -41,13 +41,19 @@ internal object PhoneScrollCapture {
         val dur = PhoneSwipes.scrollDurationMillis(distance)
         val intermediates = mutableListOf<PhoneScreen>()
         val startedSweep = SystemClock.uptimeMillis()
-        var previous = initialScreen
+        var latest = initial
+        var previous = initial?.screen
         var done = 0
         var reachedEnd = false
 
         for (i in 0 until total) {
             currentCoroutineContext().ensureActive()
             if (i > 0 && SystemClock.uptimeMillis() - startedSweep >= SWEEP_BUDGET_MS) break
+            if (nodeActions.atTop(latest, direction, x1, y1)) {
+                if (i == 0) return PhoneElementActs.AT_TOP
+                reachedEnd = true
+                break
+            }
             if (i == 0 && previous != null) intermediates += previous
             stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), dur)
             val started = SystemClock.uptimeMillis()
@@ -57,6 +63,7 @@ internal object PhoneScrollCapture {
             onSettled(settled)
             val read = withContext(Dispatchers.Default) { PhoneTree.read(service, nextReadId(), own) }
             recordRead(read)
+            latest = read
             val curr = read.screen
             if (previous != null && !PhoneWeb.changed(previous, curr)) {
                 reachedEnd = true
@@ -106,10 +113,16 @@ internal object PhoneScrollCapture {
                         ?.let { currentRead.nodes[it.path]?.takeIf { n -> n.refresh() } }
                         ?: break
                 }
-            val live = nodeActions.liveBounds(node, el.bounds, currentRead.screen, service)
+            val live = PhoneTargets.place(node).takeUnless { it.empty } ?: el.bounds
             stage.beforeScroll(live, direction)
             val started = SystemClock.uptimeMillis()
-            nodeActions.scroll(service, node, live, direction, distance, count = 1)
+            try {
+                nodeActions.scroll(service, node, live, direction, distance, count = 1, inWeb = el.inWeb)
+            } catch (end: PhoneException) {
+                if (i == 0) throw end
+                reachedEnd = true
+                break
+            }
             done++
             val settled = PhoneSettler.settle(started, profile = PhoneSettler.Profile.Quick)
             onSettled(settled)

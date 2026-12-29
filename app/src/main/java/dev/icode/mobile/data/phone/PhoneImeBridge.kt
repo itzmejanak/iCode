@@ -1,7 +1,6 @@
 package dev.icode.mobile.data.phone
 
 import android.accessibilityservice.InputMethod.AccessibilityInputConnection
-import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.text.InputType
@@ -9,22 +8,18 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
-import dev.icode.mobile.data.phone.shizuku.ShizukuShell
-import dev.icode.mobile.domain.phone.PhoneBounds
+import androidx.annotation.RequiresApi
 import dev.icode.mobile.domain.phone.PhoneException
-import dev.icode.mobile.domain.phone.PhoneNode
-import dev.icode.mobile.domain.phone.PhoneSwipes
 import dev.icode.mobile.domain.phone.PhoneTerminal
-import dev.icode.mobile.domain.phone.ShizukuState
+import dev.icode.mobile.domain.phone.PhoneTyping
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Main-thread-safe Android 13+ (API 33+) `AccessibilityService.InputMethod` bridge and verified
- * terminal-emulator text delivery (#58). Validates target package, rejects dummy `TYPE_NULL`
- * window sessions for normal fields, lets rapid `onStartInput` bounces settle, and keeps all
- * `AccessibilityInputConnection` operations ordered on the service main thread.
+ * iCode's keyboard connection, Android 13+ (`AccessibilityService.InputMethod`, #58). It writes only where
+ * the connection is proven to be the field's own ([awaitOwn], #92), checks the app it is in, rejects dummy
+ * `TYPE_NULL` sessions for normal fields, and keeps what it sends in order on the service's main thread.
  */
 internal object PhoneImeBridge {
     /** Main-thread validated lookup of the active `AccessibilityInputConnection`. */
@@ -82,20 +77,54 @@ internal object PhoneImeBridge {
         }
     }
 
-    /** Clears existing text on the InputConnection channel (strictly ordered before `commitText`, #58). */
-    suspend fun clearViaInputConnection(
-        service: PhoneService,
-        expectedPackage: String?,
-        alreadySelected: Boolean,
-        surroundingHint: Int,
-    ): Boolean {
+    /**
+     * Waits until the keyboard's connection is [node]'s own ([PhoneTyping.connected]) and gives its session;
+     * null when it never is. [since] is the session before the field was given the focus; null when it had it.
+     */
+    suspend fun awaitOwn(service: PhoneService, node: AccessibilityNodeInfo, expectedPackage: String?, since: Long?, timeoutMillis: Long): Long? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val began = SystemClock.uptimeMillis()
+        val first = service.imeSessionId
+        while (true) {
+            val waited = SystemClock.uptimeMillis() - began
+            val session = service.imeSessionId
+            val focused = node.refresh() && node.isFocused
+            val connection = if (focused) readActiveConnection(service, expectedPackage) else null
+            if (connection != null) {
+                // A field that had the focus already is connected once nothing changes any more.
+                val fresh = if (since != null) session > since else session == first && waited >= QUIET_MILLIS
+                val field = node.text?.toString()?.takeUnless { node.isPassword }
+                if (PhoneTyping.connected(focused = true, fresh, field, text(connection)?.first) && service.imeSessionId == session) return session
+            }
+            if (waited >= timeoutMillis) return null
+            delay(OWN_POLL_MILLIS)
+        }
+    }
+
+    /** Puts [text] in place of all the field of [session] holds, or after it. False when the connection is another one by now. */
+    suspend fun write(service: PhoneService, session: Long, expectedPackage: String?, text: String, replace: Boolean): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val connection = readActiveConnection(service, expectedPackage) ?: return false
+        val end = text(connection)?.second
         return withContext(Dispatchers.Main.immediate) {
-            val conn = activeConnectionOnMain(service, expectedPackage, allowNullInputType = false) ?: return@withContext false
-            if (!alreadySelected) conn.performContextMenuAction(android.R.id.selectAll)
-            conn.commitText("", 1, null)
-            if (surroundingHint > 0) conn.deleteSurroundingText(surroundingHint + 32, surroundingHint + 32)
+            if (service.imeSessionId != session || activeConnectionOnMain(service, expectedPackage, allowNullInputType = false) == null) return@withContext false
+            if (end != null) connection.setSelection(if (replace) 0 else end, end) else if (replace) connection.performContextMenuAction(android.R.id.selectAll)
+            connection.commitText(text.replace("\r\n", "\n").replace('\r', '\n'), 1, null)
             true
+        }
+    }
+
+    /** What the connected field holds, for one whose view does not show it. */
+    suspend fun held(service: PhoneService, expectedPackage: String?): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return readActiveConnection(service, expectedPackage)?.let { text(it)?.first }
+    }
+
+    /** The text of the connected field and where it ends. It asks the app, so never on the main thread. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private suspend fun text(connection: AccessibilityInputConnection): Pair<String, Int>? = withContext(Dispatchers.IO) {
+        runCatching { connection.getSurroundingText(MAX_HELD, MAX_HELD, 0) }.getOrNull()?.let { around ->
+            around.text.toString() to around.offset.coerceAtLeast(0) + around.text.length
         }
     }
 
@@ -199,100 +228,12 @@ internal object PhoneImeBridge {
         connection.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
     }
 
-    /**
-     * Terminal-safe delivery: never sends `Ctrl+A`+`DEL`, wakes the terminal's `InputConnection`
-     * with a physical tap when needed, verifies delivery against `contentDescription` when
-     * observable, falls back to virtual-keyboard `KeyEvent`s and Shizuku, and fails honestly.
-     */
-    suspend fun typeIntoTerminal(
-        service: PhoneService,
-        gestures: PhoneGestures,
-        shizuku: ShizukuShell,
-        node: AccessibilityNodeInfo?,
-        x: Int,
-        y: Int,
-        text: String,
-        pkg: String?,
-    ) {
-        var conn = waitForConnection(service, pkg, timeoutMillis = INITIAL_IME_WAIT_MILLIS, allowNullInputType = true)
-        if ((conn == null || node?.isFocused != true) && (x > 0 || y > 0)) {
-            gestures.tap(service, x, y)
-            conn = waitForConnection(service, pkg, timeoutMillis = TAP_IME_WAIT_MILLIS, allowNullInputType = true)
-            node?.refresh()
-        }
-        val beforeDesc = node?.contentDescription?.toString()
-        val verifiable = node != null && !beforeDesc.isNullOrBlank() && !PhoneTerminal.looksLikeSecretPrompt(beforeDesc)
-
-        var delivered = false
-        if (conn != null) {
-            val imeWrote = if (service.imeInputType == InputType.TYPE_NULL && isAsciiLines(text)) {
-                sendKeyChars(service, pkg, text, allowNullInputType = true)
-            } else {
-                commitLines(service, pkg, text, allowNullInputType = true, sendNewlinesAsEnter = true)
-            }
-            if (imeWrote) {
-                if (verifiable) waitForDescChange(node, beforeDesc)
-                return
-            }
-        }
-        if (isAsciiLines(text) && shizuku.state() == ShizukuState.Ready) {
-            if (node?.isFocused != true && (x > 0 || y > 0)) { gestures.tap(service, x, y); delay(FOCUS_GAP_MILLIS) }
-            if (sendLinesViaShizuku(shizuku, text)) delivered = !verifiable || waitForDescChange(node, beforeDesc)
-        }
-        if (!delivered) {
-            val detail = if (shizuku.state() != ShizukuState.Ready) "no active terminal input connection accepted it and Shizuku is not enabled"
-            else "neither the terminal's input connection nor Shizuku changed the prompt"
-            throw PhoneException("This terminal view did not accept text ($detail). Tap the terminal first or use phone_hand_over.")
-        }
-    }
-
-    suspend fun sendLinesViaShizuku(shizuku: ShizukuShell, text: String): Boolean {
-        val parts = mutableListOf<String>()
-        val lines = PhoneTerminal.splitLines(text)
-        lines.forEachIndexed { lineIdx, line ->
-            val segments = line.split('\t')
-            segments.forEachIndexed { segIdx, seg ->
-                if (seg.isNotEmpty()) parts += "input text ${PhoneSwipes.inputText(seg)}"
-                if (segIdx < segments.lastIndex) parts += "input keyevent ${KeyEvent.KEYCODE_TAB}"
-            }
-            if (lineIdx < lines.lastIndex) parts += "input keyevent ${KeyEvent.KEYCODE_ENTER}"
-        }
-        if (parts.isEmpty()) return true
-        return shizuku.run(parts.joinToString(" && "))?.ok == true
-    }
-
-    fun looksLikeTerminalNode(node: AccessibilityNodeInfo, pkg: String?, imeNullInputType: Boolean = false): Boolean {
-        val rect = Rect().also(node::getBoundsInScreen)
-        val phoneNode = PhoneNode(
-            className = node.className?.toString().orEmpty(), text = node.text?.toString(),
-            description = node.contentDescription?.toString(), viewId = node.viewIdResourceName,
-            bounds = PhoneBounds(rect.left, rect.top, rect.right, rect.bottom),
-            editable = node.isEditable, enabled = node.isEnabled, focusable = node.isFocusable, focused = node.isFocused,
-            supportsSetText = node.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }, visible = node.isVisibleToUser,
-        )
-        return PhoneTerminal.isTerminalNode(phoneNode, pkg.orEmpty(), imeNullInputType = imeNullInputType)
-    }
-
-    fun isAsciiLines(text: String): Boolean = !text.contains("%s") && text.all { it == '\n' || it == '\r' || it == '\t' || it.code in PRINTABLE }
-
-    private suspend fun waitForDescChange(node: AccessibilityNodeInfo?, beforeDesc: String?): Boolean {
-        if (node == null) return true
-        val deadline = SystemClock.uptimeMillis() + VERIFY_DESC_MILLIS
-        while (true) {
-            delay(VERIFY_POLL_MILLIS)
-            if (node.refresh() && node.contentDescription?.toString() != beforeDesc) return true
-            if (SystemClock.uptimeMillis() >= deadline) return false
-        }
-    }
-
     private val PRINTABLE = 0x20..0x7e
     private const val POLL_MILLIS = 35L
     private const val WAIT_MILLIS = 320L
     private const val SETTLE_START_MILLIS = 45L
     private const val LINE_GAP_MILLIS = 30L
-    private const val FOCUS_GAP_MILLIS = 120L
-    private const val INITIAL_IME_WAIT_MILLIS = 200L
-    private const val TAP_IME_WAIT_MILLIS = 650L
-    private const val VERIFY_DESC_MILLIS = 300L
-    private const val VERIFY_POLL_MILLIS = 40L
+    private const val OWN_POLL_MILLIS = 8L
+    private const val QUIET_MILLIS = 60L
+    private const val MAX_HELD = 100_000
 }

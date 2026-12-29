@@ -1,68 +1,44 @@
 package dev.icode.mobile.data.phone
 
-import android.graphics.Rect
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import dev.icode.mobile.domain.phone.PhoneAbility
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneException
-import dev.icode.mobile.domain.phone.PhoneScreen
+import dev.icode.mobile.domain.phone.PhonePoint
 import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneSwipes
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Node-level execution helpers for [AndroidPhoneControl] (docs/voice-and-phone-control.md):
- * live bounds refresh with `ACTION_SHOW_ON_SCREEN`, browser-safe touch-first clicking vs native
- * semantic clicking, element-scroll swipe fallback, and slider progress control.
+ * browser-safe touch-first clicking vs native semantic clicking, element-scroll swipe fallback that never
+ * pulls a page down to reload it, and slider progress control.
  */
 internal class PhoneNodeActions(private val gestures: PhoneGestures) {
-    /** Re-reads live screen bounds after refresh, scrolling the node on-screen if clipped near an edge. */
-    suspend fun liveBounds(node: AccessibilityNodeInfo, fallback: PhoneBounds, screen: PhoneScreen, service: PhoneService? = null): PhoneBounds {
-        var live = readBounds(node, fallback, screen)
-        if (live.empty || isClippedNearEdge(live, screen)) {
-            val seen = service?.lastEvent ?: 0L
-            if (node.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)) {
-                if (service != null) {
-                    withTimeoutOrNull(SHOW_ON_SCREEN_MILLIS) { service.eventTicks.first { it > seen } }
-                } else {
-                    delay(80L)
-                }
-                node.refresh()
-                live = readBounds(node, fallback, screen)
-            }
-        }
-        return live.takeUnless { it.empty } ?: fallback
-    }
-
     suspend fun tap(
         service: PhoneService,
         node: AccessibilityNodeInfo,
-        bounds: PhoneBounds,
+        /** Where it lies free; null when it is covered, and then it is told to click instead of touched. */
+        at: PhonePoint?,
         act: PhoneAct.Tap,
-        inWeb: Boolean,
+        /** Touched before it is told to click, see [dev.icode.mobile.domain.phone.PhoneTarget.told]. */
+        byTouch: Boolean,
         refused: String,
     ): String {
+        suspend fun touch() = at != null && gestures.tap(service, at.x.toInt(), at.y.toInt(), hold = act.hold, doubleTap = act.doubleTap)
         if (act.doubleTap) {
-            if (!bounds.empty && gestures.tap(service, bounds.centerX, bounds.centerY, doubleTap = true)) return "Double-tapped"
+            if (touch()) return "Double-tapped"
             throw PhoneException(refused)
         }
         val action = if (act.hold) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
         val word = if (act.hold) "Held" else "Tapped"
-        // Inside a webpage, a physical touch fires touchstart/pointerdown/touchend/click cleanly
-        // (handling JS-only divs, pointer listeners, icons, and canvas controls); native views
-        // keep fast semantic ACTION_CLICK first with touch fallback.
-        if (inWeb && !bounds.empty) {
-            if (gestures.tap(service, bounds.centerX, bounds.centerY, hold = act.hold)) return "$word (by touch)"
-            if (node.performAction(action)) return word
-            throw PhoneException(refused)
-        }
+        if (byTouch && touch()) return "$word (by touch)"
         if (node.performAction(action)) return word
-        if (!bounds.empty && gestures.tap(service, bounds.centerX, bounds.centerY, hold = act.hold)) return "$word (by touch)"
+        if (!byTouch && touch()) return "$word (by touch)"
         throw PhoneException(refused)
     }
 
@@ -71,9 +47,11 @@ internal class PhoneNodeActions(private val gestures: PhoneGestures) {
         node: AccessibilityNodeInfo,
         bounds: PhoneBounds,
         direction: PhoneDirection,
-        distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
-        count: Int = 1,
+        distance: PhoneScrollDistance,
+        count: Int,
+        inWeb: Boolean,
     ): String {
+        if (direction == PhoneDirection.Up && !canGoUp(node, inWeb)) throw PhoneException(PhoneElementActs.AT_TOP)
         val reps = count.coerceIn(1, MAX_SCROLL_COUNT)
         val exact = when (direction) {
             PhoneDirection.Up -> AccessibilityAction.ACTION_SCROLL_UP
@@ -102,6 +80,7 @@ internal class PhoneNodeActions(private val gestures: PhoneGestures) {
                 if (i > 0) {
                     delay(REPEAT_SWIPE_GAP_MILLIS)
                     if (service.lastWindowChange > startWin) break
+                    if (direction == PhoneDirection.Up && node.refresh() && !canGoUp(node, inWeb)) break
                 }
                 if (!gestures.drag(service, x1, y1, x2, y2, dur)) break
                 done++
@@ -124,6 +103,23 @@ internal class PhoneNodeActions(private val gestures: PhoneGestures) {
             if (done > 0) return "Scrolled ${direction.name.lowercase()}" + if (done > 1) " ×$done" else ""
         }
         throw PhoneException("It did not scroll ${direction.name.lowercase()}: it may be at its end")
+    }
+
+    /** Whether a finger at ([x], [y]) that scrolls up would find nothing to scroll, and pull the page down instead. */
+    fun atTop(read: PhoneTree.Read?, direction: PhoneDirection, x: Int, y: Int): Boolean {
+        if (read == null || direction != PhoneDirection.Up) return false
+        val under = read.screen.elements.filter { PhoneAbility.Scroll in it.abilities }
+            .mapNotNull { element -> read.nodes[element.path]?.takeIf { it.refresh() && PhoneTargets.place(it).contains(x, y) }?.let { canGoUp(it, element.inWeb) } }
+        return PhoneSwipes.pullsPageDown(read.screen.web, under)
+    }
+
+    /** What a view says of itself. One in an app that names no direction at all may go anywhere. */
+    private fun canGoUp(node: AccessibilityNodeInfo, inWeb: Boolean): Boolean {
+        val ids = node.actionList.orEmpty().mapTo(HashSet()) { it.id }
+        val sideways = AccessibilityAction.ACTION_SCROLL_LEFT.id in ids || AccessibilityAction.ACTION_SCROLL_RIGHT.id in ids
+        val up = AccessibilityAction.ACTION_SCROLL_UP.id in ids || (AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD in ids && !sideways)
+        val down = AccessibilityAction.ACTION_SCROLL_DOWN.id in ids || (AccessibilityNodeInfo.ACTION_SCROLL_FORWARD in ids && !sideways)
+        return up || !(inWeb || down)
     }
 
     suspend fun progress(
@@ -151,28 +147,9 @@ internal class PhoneNodeActions(private val gestures: PhoneGestures) {
         throw PhoneException(refused)
     }
 
-    private fun readBounds(node: AccessibilityNodeInfo, fallback: PhoneBounds, screen: PhoneScreen): PhoneBounds {
-        val rect = Rect().also(node::getBoundsInScreen)
-        val fresh = PhoneBounds(rect.left, rect.top, rect.right, rect.bottom)
-        if (fresh.empty) return fallback
-        val display = if (screen.displayWidth > 0 && screen.displayHeight > 0) {
-            PhoneBounds(0, 0, screen.displayWidth, screen.displayHeight)
-        } else {
-            null
-        }
-        return display?.let { fresh.intersect(it) } ?: fresh
-    }
-
-    private fun isClippedNearEdge(bounds: PhoneBounds, screen: PhoneScreen): Boolean {
-        if (screen.displayHeight <= 0 || screen.displayWidth <= 0) return false
-        return bounds.bottom > screen.displayHeight - EDGE_MARGIN_PX || bounds.top < EDGE_MARGIN_PX
-    }
-
     private companion object {
-        const val SHOW_ON_SCREEN_MILLIS = 150L
         const val REPEAT_SWIPE_GAP_MILLIS = 90L
         const val MAX_SCROLL_COUNT = 5
-        const val EDGE_MARGIN_PX = 24
         const val MIN_SWIPE_BOX = 60
     }
 }
