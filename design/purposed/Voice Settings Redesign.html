@@ -111,8 +111,6 @@
   .tb .ttl { flex: 1; min-width: 0; padding-left: 12px; }
   .tb .ttl b { display: block; font: 700 22px/1.15 'Chakra Petch', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tb .ttl small { display: block; font: 400 11px/1.3 'Chakra Petch', sans-serif; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-  .tb .tact { font: 700 14px 'Chakra Petch', sans-serif; color: var(--accent); background: transparent; border: 0; padding: 8px 12px; margin-right: 6px; cursor: pointer; white-space: nowrap; }
-  .tb .tact.off { color: var(--text-muted); cursor: default; }
   .pg { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; scrollbar-width: none; }
   .pg::-webkit-scrollbar { display: none; }
   .pg.behind { filter: blur(2px); opacity: .55; pointer-events: none; }
@@ -124,6 +122,8 @@
   .bitem.active { color: var(--accent); }
   .bitem.alert { color: var(--error); font-weight: 600; }
   .bcount { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface-el); color: var(--text-primary); font: 700 12px 'Chakra Petch', sans-serif; display: inline-grid; place-items: center; }
+  .bbar .btn { margin-left: auto; flex-shrink: 0; text-transform: uppercase; }
+  .bbar .btn:disabled { opacity: 1; background: var(--surface-el); border-color: var(--surface-el); color: var(--text-muted); }
   .bcount.lit { background: var(--error); color: #fff; }
   .tb.behind, .bbar.behind { filter: blur(2px); opacity: .55; pointer-events: none; }
 
@@ -133,7 +133,6 @@
   .sec { display: flex; flex-direction: column; gap: 8px; }
   .slbl { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 700 12px 'Chakra Petch', sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
   .inuse { display: inline-flex; align-items: center; gap: 6px; font: 700 12px 'Chakra Petch', sans-serif; color: var(--green); }
-  .inuse::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: var(--green); }
   .route { display: flex; align-items: center; gap: 6px; font: 400 11px 'IBM Plex Mono', monospace; color: var(--text-muted); padding: 0 2px; margin-top: -4px; }
   .route svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -237,10 +236,10 @@
 <body>
 <div class="wrap">
   <header class="hero">
-    <div class="eyebrow">Settings › Assistant › Voice · Redesign <span class="tag-pill">PROPOSED · EXISTING COMPONENTS ONLY</span></div>
+    <div class="eyebrow">Settings › Assistant › Voice · Redesign <span class="tag-pill">REVISION 3 · SAVE IN THE BOTTOM BAR, BUILT · EXISTING COMPONENTS ONLY</span></div>
     <h1>Voice Settings — Two Screens, Bottom-Bar Navigation, Far Less on Each</h1>
     <p class="subtitle">
-      Covers every screen and state under <code>VoiceSettingsScreen.kt</code>, <code>SpeechProvidersScreen.kt</code> and <code>SpeechProviderScreen.kt</code>.
+      Covers every screen and state under <code>VoiceSettingsScreen.kt</code>, <code>SpeechProviderLists.kt</code> and <code>SpeechProviderScreen.kt</code>.
       The hierarchy changes: the separate providers page becomes a tab of the Voice screen, and the long provider form splits into tabs, both on the
       native <code>IcodeBottomBar</code> the Phone Control Policy page uses. Nothing the code does is removed.
     </p>
@@ -309,7 +308,7 @@
   <section class="grid">
     <div class="card hero-card">
       <div class="c-head"><div class="c-badges"><span class="badge accent">Proposed</span><span class="badge">SpeechProviderScreen.kt</span></div><div class="c-title">OpenAI</div>
-        <p class="c-desc">Saved, edited, new and invalid, plus both confirm sheets. Save sits in the top bar while something changed; a problem marks its tab. Test and Hear it are icons on their rows.</p></div>
+        <p class="c-desc">Saved, edited, new and invalid, plus both confirm sheets. Save sits at the right of the bottom bar while something changed, by the thumb and just above the keyboard; a problem marks its tab. Test and Hear it are icons on their rows.</p></div>
       <div class="situ"><span class="tb-label">Tab</span>
         <button class="chip state active" data-ptab="general">General</button>
         <button class="chip state" data-ptab="listening">Listening</button>
@@ -378,11 +377,13 @@
         <tr><td class="before-col">"Play Sample" card of its own</td><td class="after-col">▶ inside the Voice row; ■ while it plays</td><td class="why-col">An action sits on the thing it acts on</td></tr>
         <tr><td class="before-col">Subtitles such as "Android · Android's text-to-speech"</td><td class="after-col">Provider, then a short destination: "This phone"</td><td class="why-col">Say where audio goes in three words</td></tr>
         <tr><td class="before-col">Providers list with a paragraph underneath</td><td class="after-col">Role tags per row; a failure as the row's red subtitle</td><td class="why-col">A fact lives on the row it is about</td></tr>
-        <tr><td class="before-col">Full-width "Use for Listening" buttons and "In use: it hears the microphone"</td><td class="after-col">At the end of its own tab: <strong>Use for listening</strong>, or ● In use</td><td class="why-col">The action lives with the fields it acts on</td></tr>
+        <tr><td class="before-col">Full-width "Use for Listening" buttons and "In use: it hears the microphone"</td><td class="after-col">At the end of its own tab: <strong>Use for listening</strong>, or a green <em>In use</em></td><td class="why-col">The action lives with the fields it acts on</td></tr>
         <tr><td class="before-col">"Where it goes" captions all over the form</td><td class="after-col">One mono line at the top of its tab: <code>Audio → api.openai.com</code></td><td class="why-col">Keep the privacy fact, drop the sentence</td></tr>
         <tr><td class="before-col">"Test" and "Hear It" buttons with results typed between fields</td><td class="after-col">Icons on the Model and Voice rows; what it heard shows under the row</td><td class="why-col">State changes in place</td></tr>
-        <tr><td class="before-col">Save and Remove always at the foot of the form</td><td class="after-col"><strong>Save</strong> in the top bar while something changed, a count on the tab with a problem; Remove a quiet last row of General</td><td class="why-col">Nothing to tap until there is something to save</td></tr>
-        <tr><td class="before-col">Local model card with a status word and a text percentage</td><td class="after-col"><code>IcodeLiquidCard</code>; the Download button says "not downloaded" by itself</td><td class="why-col">Progress uses the one progress card; nothing says the same thing twice</td></tr>
+        <tr><td class="before-col">Save and Remove always at the foot of the form</td><td class="after-col"><strong>Save</strong> at the right of the bottom bar while something changed, a count on the tab with a problem; Remove a quiet last row of General</td><td class="why-col">Nothing to tap until there is something to save</td></tr>
+        <tr><td class="before-col">The on-device voice's model is chosen, and downloaded nowhere</td><td class="after-col">The same card on the Speaking tab; the Voice choice appears only for a model with more than one voice</td><td class="why-col">Hearing and speaking offline are set up the same way</td></tr>
+        <tr><td class="before-col">A disabled Save, and one line somewhere saying why</td><td class="after-col">The problem under its own field, and a count on that field's tab</td><td class="why-col">Say it where it is fixed</td></tr>
+        <tr><td class="before-col">Local model card with a status word and a text percentage</td><td class="after-col"><code>IcodeLiquidCard</code>; the Download button says "not downloaded" by itself, and the test button "ready"</td><td class="why-col">Progress uses the one progress card; nothing says the same thing twice</td></tr>
       </tbody>
     </table>
   </div>
@@ -392,16 +393,17 @@
     <div class="spec"><h3>Made consistent</h3><ul>
       <li><strong>One pair of role words everywhere:</strong> <em>Listening</em> and <em>Speaking</em> name the tabs, the groups and the chooser sheets (the sheets were "Speech Recognition" and "Voice").</li>
       <li><strong>One bar:</strong> every second-level screen navigates with <code>IcodeBottomBar</code>, as the Phone Control Policy page does; the active tab in the accent, a count where there is one.</li>
-      <li><strong>Top bars behave alike:</strong> a subtitle per tab, and the tab's one action at the right (add, save).</li>
+      <li><strong>Top bars behave alike:</strong> a subtitle per tab. What is saved is saved from the right of the bottom bar, on every tab, as a small filled button: orange text there would read as one more tab.</li>
       <li><strong>One set of tags:</strong> Hears, Speaks, a key for "needs an API key", a server for "you name the server"; green only while in use.</li>
-      <li><strong>Status colours mean one thing:</strong> green ready or in use, red failed or refused, amber blocked.</li>
+      <li><strong>Status colours mean one thing:</strong> green here or in use, red failed or refused, amber blocked. No dots and no "Ready" or "Failed" tags beside them.</li>
+      <li><strong>One name for where things go:</strong> the same words on the Voice tab, the sheets, the providers list and the provider's own page (<code>SpeechRules.where</code>).</li>
       <li><strong>Sentence case</strong> for every label and button (the code mixes "Add Provider", "Try Again", "Save").</li>
     </ul></div>
     <div class="spec"><h3>Components</h3><ul>
       <li><strong>Navigation:</strong> <code>IcodeBottomBar</code> with <code>BottomBarItem(label, active, count, countTone, alert)</code></li>
       <li><strong>Page:</strong> <code>IcodeTopBar</code> (per-tab subtitle and action), <code>IcodePageColumn</code>, <code>IcodeSection</code>, <code>SettingRow</code>, <code>IcodeToggle</code></li>
       <li><strong>Choices:</strong> <code>IcodeSelect</code> (Card), <code>LabeledTextField</code></li>
-      <li><strong>State:</strong> <code>IcodeTag</code>, <code>StatusLabel</code>, <code>IcodeLoadingLine</code>, <code>IcodeLiquidCard</code></li>
+      <li><strong>State:</strong> <code>IcodeTag</code>, <code>IcodeLoadingLine</code>, <code>IcodeLiquidCard</code></li>
       <li><strong>Overlays:</strong> <code>IcodeBottomSheet</code>, <code>IcodeConfirmSheet</code>; no new window types</li>
     </ul></div>
     <div class="spec"><h3>Behaviour kept as coded</h3><ul>
@@ -442,8 +444,8 @@
 
   // ── Providers, from SpeechProviderKind ──
   const P = {
-    android: { name: 'Android', hears: true, speaks: true, destL: 'This phone', destS: 'This phone', builtin: true },
-    local: { name: 'On-device', initials: 'OD', hears: true, speaks: true, destL: 'Offline', destS: 'Offline' },
+    android: { name: 'Android', hears: true, speaks: true, destL: "Android's speech service", destS: 'This phone', builtin: true },
+    local: { name: 'On-device', initials: 'OD', hears: true, speaks: true, destL: 'This phone, offline', destS: 'This phone, offline' },
     openai: { name: 'OpenAI', initials: 'OA', hears: true, speaks: true, destL: 'api.openai.com', destS: 'api.openai.com', key: true },
     deepgram: { name: 'Deepgram', initials: 'DG', hears: true, speaks: true, destL: 'api.deepgram.com', destS: 'api.deepgram.com', key: true },
     eleven: { name: 'ElevenLabs', initials: 'EL', hears: false, speaks: true, destS: 'api.elevenlabs.io', key: true },
@@ -455,6 +457,10 @@
   const added = ['openai', 'deepgram', 'eleven']; // providers on this phone besides Android
 
   // ── What each kind's tabs hold (SpeechProviderKind) ──
+  const VOICE_MODELS = {
+    piper: { name: 'Piper LJSpeech EN', mb: 26, voices: [] },
+    kokoro: { name: 'Kokoro 82M EN', mb: 104, voices: null },
+  };
   const KOKORO = ['af_heart', 'af_bella', 'af_nicole', 'af_sarah', 'af_sky', 'am_adam', 'am_michael', 'bf_emma', 'bf_isabella', 'bm_george', 'bm_lewis'];
   const FORMS = {
     openai: {
@@ -464,7 +470,7 @@
     },
     local: {
       listening: { localModel: true },
-      speaking: { voices: KOKORO, models: ['tts-kokoro-en', 'tts-kokoro-multi', 'tts-piper-ljspeech'], speed: true },
+      speaking: { localVoice: true, speed: true },
     },
     android: {
       listening: { androidLink: ['Voice input', "Android's speech recognition"] },
@@ -490,7 +496,7 @@
     mic: true, readAloud: true, listener: 'android', speaker: 'android', sample: false, sheet: null, sysdlg: false,
     tab: 'voice', provSheet: false, fail: false,
     pp: { mode: 'saved', test: 'idle', hear: false, keyFrom: 'assistant', ptab: 'general' },
-    pp2: { kind: 'local', model: 'needs', voices: 'loaded', hear: false, test: 'idle', ptab: 'general' },
+    pp2: { kind: 'local', model: 'needs', voiceModel: 'piper', voices: 'loaded', hear: false, test: 'idle', ptab: 'general' },
   };
 
   // ── Small builders ──
@@ -509,8 +515,8 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const tabList = kind => ['general', ...(P[kind].hears ? ['listening'] : []), ...(P[kind].speaks ? ['speaking'] : [])];
 
-  /** IcodeBottomBar: plain labels, the active one in the accent, a count pill where there is one. */
-  const navBar = (items, active) => `<div class="bbar" role="tablist">${items.map(it => `<button class="bitem${it.id === active ? ' active' : ''}${it.alert ? ' alert' : ''}" role="tab" aria-selected="${it.id === active}" data-act="tab" data-tab="${it.id}">${it.icon || ''}${it.label}${it.count != null ? `<span class="bcount${it.alert ? ' lit' : ''}">${it.count}</span>` : ''}</button>`).join('')}</div>`;
+  /** IcodeBottomBar: plain labels, the active one in the accent, a count pill where there is one; [trailing] at its right end. */
+  const navBar = (items, active, trailing = '') => `<div class="bbar" role="tablist">${items.map(it => `<button class="bitem${it.id === active ? ' active' : ''}${it.alert ? ' alert' : ''}" role="tab" aria-selected="${it.id === active}" data-act="tab" data-tab="${it.id}">${it.icon || ''}${it.label}${it.count != null ? `<span class="bcount${it.alert ? ' lit' : ''}">${it.count}</span>` : ''}</button>`).join('')}${trailing}</div>`;
 
   /** The top bar and screen chrome. [action] is the tab's one top-bar action; [bar] the bottom navigation. */
   function shell(inner, { title, sub, action = '', bar = '', dim = false } = {}) {
@@ -598,14 +604,26 @@
   const hearTrail = (ctx, act) => `<button class="ibtn acc${ctx.hear ? ' on' : ''}" data-act="${act}" aria-label="${ctx.hear ? 'Stop' : 'Hear it'}">${ctx.hear ? I.stop : I.play}</button>`;
   const liq = (attrs, inner) => `<div class="card-i liq${attrs.err ? ' err' : ''}" data-frac="${attrs.frac}" data-tone="${attrs.tone || 'accent'}"${attrs.live ? ' data-live="1"' : ''}><canvas></canvas><div class="inner">${inner}</div></div>`;
 
-  function localModelCard(ctx) {
-    const st = ctx.model, t = testParts(ctx), name = 'Parakeet Unified EN 0.6B INT8', mb = 478;
-    const fb = ctx.test === 'listening' ? `<div class="rs" style="padding:0 2px">${t.desc}</div>` : ctx.test === 'heard' ? `<div class="rs" style="padding:0 2px">${t.desc}</div>` : '';
-    if (st === 'ready') return liq({ frac: 1, tone: 'done' }, `<div class="liq-head"><span class="ibadge" style="color:var(--green)">${I.chip}</span><div class="txt"><div class="rt">Speech model<span class="tag on">Ready</span></div><div class="rs">${name} · Offline</div></div>${t.trail}</div>${fb}`);
-    if (st === 'failed') return liq({ frac: .31, tone: 'err', err: true }, `<div class="liq-head"><span class="ibadge" style="color:var(--error)">${I.chip}</span><div class="txt"><div class="rt">Speech model<span class="tag err">Failed</span></div><div class="rs err">Connection reset while downloading</div></div></div><div class="liq-foot"><span class="sp"></span><button class="btn pri compact" data-act="dl">Try again</button></div>`);
-    return liq({ frac: st === 'downloading' ? .62 : 0, live: st === 'downloading' }, `<div class="liq-head"><span class="ibadge">${I.chip}</span><div class="txt"><div class="rt">Speech model</div><div class="rs">${name}</div></div>${t.trail}</div>${fb}<div class="liq-foot">${st === 'downloading'
-      ? `<span class="spin"></span><div class="rs mono" style="color:var(--accent)">296 of ${mb} MB</div><span class="sp"></span><button class="btn sec compact" data-act="dlCancel">Cancel</button>`
-      : `<div class="rs" style="white-space:nowrap">${mb} MB · For this phone's language</div><span class="sp"></span><button class="btn pri compact" data-act="dl">Download</button>`}</div>`);
+  /** One on-device model. Its download fills the card; what can be done with it comes once it is here. */
+  function modelCard(label, name, mb, note, st, trail = '', result = '') {
+    const head = (tone, line, act = '') => `<div class="liq-head"><span class="ibadge"${tone ? ` style="color:var(--${tone})"` : ''}>${I.chip}</span><div class="txt"><div class="rt">${label}</div><div class="rs${tone === 'error' ? ' err' : ''}">${line}</div></div>${act}</div>`;
+    const foot = (words, button) => `<div class="liq-foot">${words}<span class="sp"></span>${button}</div>`;
+    const size = `<div class="rs" style="white-space:nowrap">${mb} MB · ${note}</div>`;
+    if (st === 'ready') return liq({ frac: 1, tone: 'done' }, head('green', `${name} · Offline`, trail) + result);
+    if (st === 'failed') return liq({ frac: .31, tone: 'err', err: true }, head('error', 'Connection reset while downloading') + foot(size, '<button class="btn pri compact" data-act="dl">Try again</button>'));
+    if (st === 'downloading') return liq({ frac: .62, live: true }, head('', name) + foot(`<div class="rs mono" style="color:var(--accent)">${Math.round(mb * .62)} of ${mb} MB</div>`, '<button class="btn sec compact" data-act="dlCancel">Cancel</button>'));
+    if (st === 'waiting') return liq({ frac: 0 }, head('', name) + foot('<div class="rs">After the model that is downloading now</div>', ''));
+    return liq({ frac: 0 }, head('', name) + foot(size, '<button class="btn pri compact" data-act="dl">Download</button>'));
+  }
+  function speechModelCard(ctx) {
+    const t = testParts(ctx), said = t.desc && t.desc[0] === '!' ? `<div class="rs err" style="padding:0 2px">${t.desc.slice(1)}</div>` : t.desc ? `<div class="rs" style="padding:0 2px">${t.desc}</div>` : '';
+    return modelCard('Speech model', 'Parakeet Unified EN 0.6B INT8', 478, "For this phone's language", ctx.model, t.trail, said);
+  }
+  function voiceModelFields(ctx) {
+    const m = VOICE_MODELS[ctx.voiceModel], play = hearTrail(ctx, 'hear2'), several = ctx.voiceModel === 'kokoro';
+    return sel('Model', m.name, `${m.mb} MB`, 'voiceModel')
+      + modelCard('Voice model', m.name, m.mb, 'Speaks offline', ctx.model, several ? '' : play)
+      + (several ? sel('Voice', KOKORO[0], null, null, ctx.model === 'ready' ? play : undefined) : '');
   }
 
   function generalTab(kind, ctx, problem) {
@@ -625,7 +643,7 @@
   function listeningTab(kind, ctx, live, provId) {
     const p = P[kind], f = FORMS[kind], l = f.listening;
     let h = `<div class="sec">${sectionLabel('Listening')}${routeLine('Audio', p.destL)}`;
-    if (l.localModel) h += localModelCard(ctx);
+    if (l.localModel) h += speechModelCard(ctx);
     else if (l.models) { const t = live ? testParts(ctx) : {}; h += sel('Model', l.models[0], live ? t.desc : null, null, live ? t.trail : undefined); }
     else if (l.modelTyped) h += field('Model', '', "The server's model");
     else if (l.androidLink) h += link(...l.androidLink);
@@ -639,7 +657,8 @@
     if (s.androidLink) h += link(...s.androidLink);
     else {
       const ht = live ? hearTrail(ctx, kind === 'openai' ? 'hear' : 'hear2') : undefined;
-      if (s.voices === 'listed') {
+      if (s.localVoice) h += voiceModelFields(ctx);
+      else if (s.voices === 'listed') {
         const v = ctx.voices;
         h += v === 'loading' ? `<div class="loading-line"><span class="spin"></span>Asking ${p.name} for its voices…</div>`
           : v === 'failed' ? `<div class="card-i err" style="padding:10px 12px"><div class="rs err">${p.name} did not answer</div><button class="btn sec compact" style="margin-top:8px" data-act="retryVoices">Try again</button></div>`
@@ -656,6 +675,12 @@
     if (live) h += useRow('speaking', provId);
     return h;
   }
+  /** Only what is true of this one: its own key goes, and Android takes over what it did. */
+  function removing(kind, ctx, provId) {
+    const did = [S.listener === provId && 'listen', S.speaker === provId && 'read aloud'].filter(Boolean);
+    const words = [ctx.keyFrom !== 'assistant' && 'Its API key is forgotten on this phone.', did.length && `Android will ${did.join(' and ')} again.`].filter(Boolean);
+    return words.join(' ') || 'Its settings are forgotten on this phone.';
+  }
   /** The one provider screen, for every kind. */
   function providerScreen(kind, ctx, provId) {
     const p = P[kind], isNew = ctx.mode === 'new', dirty = ctx.mode === 'edited', live = !isNew && !dirty;
@@ -668,13 +693,13 @@
     const changed = isNew || dirty;
     const body = tab === 'general' ? generalTab(kind, ctx, problem) : tab === 'listening' ? listeningTab(kind, ctx, live, provId) : speakingTab(kind, ctx, live, provId);
     const confirm = ctx.mode === 'remove' || ctx.mode === 'discard';
-    const bar = navBar(tabs.map(t => ({ id: t, label: cap(t), count: problem && t === 'general' ? 1 : null, alert: !!problem && t === 'general' })), tab);
+    const bar = navBar(tabs.map(t => ({ id: t, label: cap(t), count: problem && t === 'general' ? 1 : null, alert: !!problem && t === 'general' })), tab,
+      changed ? `<button class="btn pri compact" data-act="save"${problem ? ' disabled' : ''}>${isNew ? 'Add' : 'Save'}</button>` : '');
     return shell(page(body, confirm), {
       title: isNew ? `Add ${p.name}` : p.name,
       sub: p.builtin ? 'Built in' : p.hears && p.speaks ? 'Hears · Speaks' : 'Speaks',
-      action: changed ? `<button class="tact${problem ? ' off' : ''}" data-act="save"${problem ? ' aria-disabled="true"' : ''}>${isNew ? 'Add' : 'Save'}</button>` : '',
       bar, dim: confirm,
-    }) + (ctx.mode === 'remove' ? confirmSheet(`Remove ${p.name}?`, `Its API key is forgotten on this phone. Android will listen and read aloud again.`, 'Remove', 'removeYes') : '')
+    }) + (ctx.mode === 'remove' ? confirmSheet(`Remove ${p.name}?`, removing(kind, ctx, provId), 'Remove', 'removeYes') : '')
       + (ctx.mode === 'discard' ? confirmSheet('Discard changes?', `Your edits to ${p.name} are not saved.`, 'Discard', 'discardYes') : '')
       + '<div class="toast"></div>';
   }
@@ -778,6 +803,7 @@
       case 'removeYes': S.pp.mode = 'saved'; toast('OpenAI removed'); break;
       case 'discardYes': S.pp.mode = 'saved'; break;
       case 'save': if (frame === 'pp2') toast('Provider added'); else { toast(S.pp.mode === 'new' ? 'Provider added' : 'Saved'); S.pp.mode = 'saved'; } break;
+      case 'voiceModel': S.pp2.voiceModel = S.pp2.voiceModel === 'piper' ? 'kokoro' : 'piper'; break;
       case 'dl': S.pp2.model = 'downloading'; setTimeout(() => { if (S.pp2.model === 'downloading') { S.pp2.model = 'ready'; render(); syncChips(); } }, 3200); break;
       case 'dlCancel': S.pp2.model = 'needs'; break;
       case 'retryVoices': S.pp2.voices = 'loading'; setTimeout(() => { S.pp2.voices = 'loaded'; render(); syncChips(); }, 1200); break;
@@ -798,7 +824,7 @@
     set('[data-pps]', b => S.pp2.kind === 'eleven' ? b.dataset.pps === S.pp2.voices : b.dataset.pps === S.pp2.model);
     set('[data-ptab2]', b => b.dataset.ptab2 === S.pp2.ptab);
     const k = S.pp2.kind;
-    const groups = { local: ['Model', [['needs', 'Not downloaded'], ['downloading', 'Downloading'], ['failed', 'Failed'], ['ready', 'Ready']]], eleven: ['Voices', [['loading', 'Loading'], ['failed', 'Failed'], ['loaded', 'Loaded']]], compat: ['Address', [['empty', 'Missing'], ['http', 'Plain http'], ['ok', 'Valid']]], android: null, azure: null };
+    const groups = { local: ['Model', [['needs', 'Not downloaded'], ['downloading', 'Downloading'], ['failed', 'Failed'], ['waiting', 'Another is coming'], ['ready', 'Here']]], eleven: ['Voices', [['loading', 'Loading'], ['failed', 'Failed'], ['loaded', 'Loaded']]], compat: ['Address', [['empty', 'Missing'], ['http', 'Plain http'], ['ok', 'Valid']]], android: null, azure: null };
     const g = groups[k];
     document.getElementById('subSitu').innerHTML = g ? `<span class="tb-label">${g[0]}</span>` + g[1].map(([id, l]) => `<button class="chip state" data-pps="${id}">${l}</button>`).join('') : '';
     document.getElementById('tabSitu').innerHTML = `<span class="tb-label">Tab</span>` + tabList(k).map(t => `<button class="chip state" data-ptab2="${t}">${cap(t)}</button>`).join('');
@@ -813,7 +839,7 @@
     if (b.dataset.ptab) S.pp.ptab = b.dataset.ptab;
     if (b.dataset.ptab2) S.pp2.ptab = b.dataset.ptab2;
     if (b.dataset.ppk) { S.pp2.kind = b.dataset.ppk; S.pp2.voices = 'loaded'; S.pp2.model = { local: 'needs', compat: 'empty' }[b.dataset.ppk] || 'empty'; S.pp2.test = 'idle'; S.pp2.hear = false; S.pp2.ptab = 'general'; }
-    if (b.dataset.pps) { if (S.pp2.kind === 'eleven') S.pp2.voices = b.dataset.pps; else S.pp2.model = b.dataset.pps; S.pp2.ptab = S.pp2.kind === 'eleven' ? 'speaking' : 'listening'; }
+    if (b.dataset.pps) { if (S.pp2.kind === 'eleven') S.pp2.voices = b.dataset.pps; else S.pp2.model = b.dataset.pps; if (S.pp2.kind === 'eleven') S.pp2.ptab = 'speaking'; else if (S.pp2.kind === 'compat') S.pp2.ptab = 'general'; else if (S.pp2.ptab === 'general') S.pp2.ptab = 'listening'; }
     if (b.dataset.themeSet) { document.documentElement.setAttribute('data-theme', b.dataset.themeSet); document.body.setAttribute('data-theme', b.dataset.themeSet); drawAll(); }
     if (b.dataset.accent) { const r = document.documentElement.style; r.setProperty('--accent', b.dataset.accent); r.setProperty('--accent-rgb', b.dataset.rgb); r.setProperty('--on-accent', b.dataset.on); drawAll(); }
     syncChips(); render();

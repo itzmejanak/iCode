@@ -54,6 +54,26 @@ Upload recognition can buffer raw PCM in memory for up to 120 seconds before sen
 
 While speech is playing, `VoiceFocus` requests transient audio focus with ducking and releases it afterward. The intended result is that other audio lowers while iCode speaks and returns afterward. Actual focus, ducking, interruption, and restoration behavior is **Needs Verification** on real devices and media apps.
 
+## Live conversation
+
+**Status: Needs Verification**
+
+`LiveVoiceCoordinator` runs one live conversation at a time, over either `PipelineLiveSession` (any listener, any assistant, any voice) or `OpenAiRealtimeSession`. The microphone stays open while the assistant speaks or works. One rule holds for both: **a sound never touches the assistant's work; only recognized words do.**
+
+| What is heard over the assistant | What happens |
+|---|---|
+| A click, a cough, a door (under about 320 ms) | The voice softens for a moment and goes on |
+| A longer sound with no words in it, a hum, or "okay" | The voice pauses and goes on from the same place |
+| "Okay" or "yes" after the assistant asked something | It is the answer |
+| "Quiet", "wait" | The voice stops; the work goes on |
+| "Stop", "cancel" | The voice and the work stop |
+| Anything else, while it has only talked | It stops, and answers that |
+| Anything else, once it has used a tool | The work goes on; the words are sent when it is done |
+
+`DualStageBargeIn` decides only whether to listen, and `SpokenOver` what the words mean. A tap while the voice speaks silences it and listens; a tap while it only thinks cancels. A phone call, another app's sound, or unplugged headphones quiet the voice and never stop the work.
+
+With OpenAI Realtime the server is told neither to answer nor to interrupt by itself (`create_response` and `interrupt_response` are off) and to reduce background noise. `RealtimeConversation` pauses the sound when the server hears something, and decides once the transcript arrives. This path is tested against a local server only, never yet against OpenAI's.
+
 ## Microphone, audio focus, and background ownership
 
 **Status: Needs Verification**
