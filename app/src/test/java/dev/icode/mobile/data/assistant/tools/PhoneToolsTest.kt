@@ -509,6 +509,13 @@ class PhoneToolsTest {
         assertTrue(runCatching { internal.checkRoute("phone_new") }.exceptionOrNull() is AssistantToolException)
     }
 
+    @Test fun `a control further down is named, and a password typed there is not shown`() {
+        val secret = PhoneElement(9, "field", "Password", listOf("password"), setOf(PhoneAbility.Type), PhoneBounds(0, 3000, 100, 3001), "com.bank", listOf(0, 9))
+        phone.latest = PhoneScreen(1, "com.whatsapp", null, emptyList(), keyboard = false, below = listOf(secret))
+        assertEquals("Type (7 chars) into [9] “Password”", tool("phone_type").summary(args("element" to 9, "text" to "hunter2")))
+        assertEquals("app:com.bank", (tool("phone_type") as AssistantPlaceActor).place(args("element" to 9, "text" to "hunter2"))?.root)
+    }
+
     @Test fun `an act before any screen was read asks about the app in front`() {
         fun root(name: String, vararg pairs: Pair<String, Any>) = (tool(name) as AssistantPlaceActor).place(args(*pairs))?.root
         assertNull(root("phone_type", "text" to "hi"))

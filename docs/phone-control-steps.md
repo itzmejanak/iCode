@@ -186,12 +186,15 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Checked by:** `PhoneNeedsTest`: each of the 12 groups at Never, Confirm, Notify and Free, with old and new names. `AssistantGateTest`: two apps in one call, one denied, allowed once and for the chat. 16 rules broken on purpose, all 16 noticed.
 - **Not checked:** on the phone, two questions one after the other: no tool opens two apps in one call before 5.6.
 
-### 5.2 What is below the fold (N3)
+### 5.2 What is below the fold (done, N3)
 
-- **Does:** lists the fields and buttons the app already reports further down, marked as below. Acting on one brings it into view.
-- **Files:** `PhoneReading.kt` split, `PhoneTree.kt`, `PhoneScreen.kt`.
-- **Needs:** 4.4.
-- **Checked by:** tests, and how much longer a screen becomes, measured.
+- **Does:** the fields, choices and buttons the app already reports further down are listed after the screen, with the words before each. An act on one brings it into view. What has scrolled off the top is still known by its number, though not listed again.
+- **How:** all the app reports beyond the part in view is read like the rest and numbered with it. So a control is told from its look-alikes by the same words wherever the page is scrolled.
+- **Files:** `PhoneReading.kt` split into `PhoneReading.kt` and `PhoneElements.kt`; new `PhoneBeyond.kt`; `PhoneScreen.kt`, `PhoneNumbers.kt`, `PhoneTree.kt`, `PhoneTargets.kt`, `PhoneSummaries.kt`; the proof runner (`PhoneProofJobs.kt`) uses the list as a model would.
+- **Checked by:** `PhoneBeyondTest`; 12 rules broken on purpose, all 12 noticed. On the phone the long form of #92 takes 2 calls instead of 4 or 5, 18 of 18 texts right; all jobs 76 of 76 steps right, as fast as before.
+- **How much longer a screen becomes:** 11 and 32% on the two test pages with something below, nothing on the others. At most 40 elements are listed, the rest is counted.
+- **Found there and fixed:** Chrome holds a field to be in view when a sliver of it lies under Android's own bar, and then does not move it. The page is scrolled once towards it.
+- **Limit:** only what the app reports. Android's recycling lists (Settings, most chats) and Compose report nothing further down.
 
 ### 5.3 Words, choices and waiting (N4, N5, N6)
 

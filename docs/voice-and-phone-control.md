@@ -128,7 +128,7 @@ The model-facing text view:
 - includes app and system windows;
 - numbers readable or actionable elements in reading order;
 - reports roles, labels, selected or checked state, editing state, and available actions;
-- omits hidden and off-screen nodes;
+- omits hidden nodes; of what the app reports further down its page it lists the fields, choices and buttons apart (`PhoneBeyond`), and an act on one brings it into view;
 - omits pure layout nodes unless their text belongs to an actionable parent;
 - omits iCode's accessibility overlays;
 - reports that the keyboard is open without reading keyboard keys;

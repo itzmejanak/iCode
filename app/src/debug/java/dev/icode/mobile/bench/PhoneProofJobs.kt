@@ -2,6 +2,7 @@ package dev.icode.mobile.bench
 
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.PhoneAbility
+import dev.icode.mobile.domain.phone.PhoneBeyond
 import dev.icode.mobile.domain.phone.PhoneElement
 import dev.icode.mobile.domain.phone.PhoneScreen
 import org.json.JSONArray
@@ -136,7 +137,7 @@ internal object PhoneProofJobs {
      * first one after its heading, and never one behind the next of the other [headings].
      */
     fun find(screen: PhoneScreen, app: String, step: ProofDo, headings: Set<String> = emptySet()): PhoneElement? {
-        val all = screen.elements.filter { it.app == app }
+        val all = screen.told().filter { it.app == app }
         val can = if (step.act == ProofAct.Type) PhoneAbility.Type else PhoneAbility.Tap
         val able = all.filter { can in it.abilities }
         val heading = step.heading ?: return step.labels.firstNotNullOfOrNull { label -> able.firstOrNull { it.label.equals(label, true) } }
@@ -151,6 +152,9 @@ internal object PhoneProofJobs {
         return next?.takeIf { step.act == ProofAct.Type || step.labels.any { label -> it.label.equals(label, true) } }
     }
 
+    /** What the model is told of the screen: what is in view, and the fields and buttons further down. */
+    private fun PhoneScreen.told(): List<PhoneElement> = elements + PhoneBeyond.listed(this).first
+
     /** The next call for the steps [left] of a job with these [headings]: the first alone, or in a [batch] as many of them as [screen] shows; null when it does not show the first. */
     fun plan(screen: PhoneScreen, app: String, left: List<ProofTask>, headings: Set<String>, batch: Boolean, capacity: PhoneBatchCapacity = PhoneBatchCapacity.Auto): ProofCall? {
         val here = left.take(if (batch) capacity.maxSteps else 1)
@@ -158,7 +162,7 @@ internal object PhoneProofJobs {
             .takeWhile { it.second != null }
             .map { (task, element) -> task to element!!.number }
         if (here.isEmpty()) return null
-        val told = here.joinToString { (task, number) -> screen.elements.first { it.number == number }.let { "${task.step.item ?: task.step.labels.first()} at [$number] “${it.label}” ${it.bounds.top}–${it.bounds.bottom}" } }
+        val told = here.joinToString { (task, number) -> screen.element(number)!!.let { "${task.step.item ?: task.step.labels.first()} at [$number] “${it.label}” ${it.bounds.top}–${it.bounds.bottom}" } }
         val arguments = JSONObject()
         val tool = when {
             here.size == 1 -> here.single().let { (task, number) ->

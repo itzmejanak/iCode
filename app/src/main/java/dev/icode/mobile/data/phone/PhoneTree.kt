@@ -106,7 +106,7 @@ internal object PhoneTree {
             snapshotVersion = snapshotVersion,
         )
         val dialog = windows.withIndex().firstNotNullOfOrNull { (index, window) -> window.root?.let { PhoneWeb.dialog(it, listOf(index)) } }?.let { path -> nodes[path]?.let { Dialog(path, it) } }
-        return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap(), at, front, dialog)
+        return Read(screen, (screen.elements + screen.beyond).mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap(), at, front, dialog)
     }
 
     private fun window(

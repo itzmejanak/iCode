@@ -17,7 +17,7 @@ internal object PhoneSummaries {
     /** The words of [tool]'s act with [arguments], on [screen]. Never throws. */
     fun of(tool: String, arguments: JSONObject, screen: PhoneScreen?): String = runCatching {
         val element = arguments.optInt("element", 0).takeIf { it > 0 }
-        val named = element?.let { number -> "[$number]" + (screen?.elements?.firstOrNull { it.number == number }?.label?.takeIf { it.isNotEmpty() }?.let { " “${it.take(LABEL)}”" } ?: "") }
+        val named = element?.let { number -> "[$number]" + (screen?.element(number)?.label?.takeIf { it.isNotEmpty() }?.let { " “${it.take(LABEL)}”" } ?: "") }
         when (tool) {
             "phone_open_app" -> "Open ${arguments.optString("name")}"
             "phone_clipboard" -> PhoneClipboardRules.redactedSummary(
@@ -57,7 +57,7 @@ internal object PhoneSummaries {
                 }
                 ) + (named ?: "the picture at (${arguments.optInt("x")}, ${arguments.optInt("y")})")
             "phone_type" -> {
-                val target = element?.let { number -> screen?.elements?.firstOrNull { it.number == number } }
+                val target = element?.let { number -> screen?.element(number) }
                 val isPassword = target?.states?.contains("password") == true
                 val typed = if (isPassword) "(${arguments.optString("text").length} chars)" else "“${arguments.optString("text").take(TEXT)}”"
                 "Type $typed into ${named ?: "the focused field"}" + if (arguments.optBoolean("submit")) " and submit" else ""
@@ -95,7 +95,7 @@ internal object PhoneSummaries {
      * package; null for an app named by the act (phone_open_app), which the launcher finds.
      */
     fun app(tool: String, arguments: JSONObject, screen: PhoneScreen?): Pair<String?, String>? {
-        val element = arguments.optInt("element", 0).takeIf { it > 0 }?.let { number -> screen?.elements?.firstOrNull { it.number == number } }
+        val element = arguments.optInt("element", 0).takeIf { it > 0 }?.let { number -> screen?.element(number) }
         return when (tool) {
             "phone_open_app" -> null
             "phone_open" -> if (arguments.optString("link").isNotBlank()) LINKS else null to SETTINGS
@@ -115,7 +115,7 @@ internal object PhoneSummaries {
     fun auditSummary(tool: String, arguments: JSONObject, screen: PhoneScreen?): String = when (tool) {
         "phone_type" -> {
             val element = arguments.optInt("element", 0).takeIf { it > 0 }
-            val named = element?.let { number -> "[$number]" + (screen?.elements?.firstOrNull { it.number == number }?.label?.takeIf { it.isNotEmpty() }?.let { " “${it.take(LABEL)}”" } ?: "") }
+            val named = element?.let { number -> "[$number]" + (screen?.element(number)?.label?.takeIf { it.isNotEmpty() }?.let { " “${it.take(LABEL)}”" } ?: "") }
             "Type (${arguments.optString("text").length} chars) into ${named ?: "the focused field"}" + if (arguments.optBoolean("submit")) " and submit" else ""
         }
         else -> of(tool, arguments, screen)

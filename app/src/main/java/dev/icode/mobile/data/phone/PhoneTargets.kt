@@ -38,7 +38,7 @@ internal class PhoneTargets(private val own: String) {
 
     /** The element of [read] with this [number], unless iCode may not touch it. */
     fun known(read: PhoneTree.Read, number: Int): PhoneElement {
-        val element = read.screen.elements.firstOrNull { it.number == number }
+        val element = read.screen.element(number)
             ?: throw PhoneException("Screen ${read.screen.id} has no element $number: read the screen again")
         PhoneRefusals.refusal(read.screen, element, own)?.let { throw PhoneException(it) }
         return element
@@ -56,25 +56,26 @@ internal class PhoneTargets(private val own: String) {
             if (!target.moved() && node.isVisibleToUser && (!touch || free(was, read.screen))) return target
         }
         val deadline = SystemClock.uptimeMillis() + LOOK_MILLIS
-        var shown = false
+        var tries = 0
         while (true) {
             val heard = service.lastEvent
             val now = look(service, read)
-            val same = node?.let { now.nodes.entries.firstOrNull { (_, other) -> other == it } }?.key?.let { path -> now.screen.elements.first { it.path == path } }
-            val target = now.screen.elements.firstOrNull { it.number == number }?.let { Target(it, now.nodes.getValue(it.path), now.screen) }
+            val same = node?.let { now.nodes.entries.firstOrNull { (_, other) -> other == it } }?.key?.let { path -> (now.screen.elements + now.screen.beyond).first { it.path == path } }
+            val target = now.screen.element(number)?.let { Target(it, now.nodes.getValue(it.path), now.screen) }
             val behind = target != null && covered(read, now, target)
-            if (target != null && !behind) {
+            val beyond = target != null && target.element in now.screen.beyond
+            if (target != null && !behind && !beyond) {
                 PhoneRefusals.refusal(now.screen, target.element, own)?.let { throw PhoneException(it) }
-                if (shown || !touch || free(target.element, now.screen)) return target
+                if (tries > 0 || !touch || free(target.element, now.screen)) return target
             }
             val hidden = target?.node ?: node.takeIf { same == null }
-            if (!shown && !behind && hidden != null && hidden.refresh()) {
-                shown = true
-                show(hidden)
+            if (!behind && hidden != null && (tries == 0 || (tries == 1 && beyond)) && hidden.refresh()) {
+                if (tries++ == 0) moved(hidden) { hidden.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.id) }
+                else moved(hidden) { towards(hidden, up = target?.element in now.screen.above) }
                 continue
             }
             val left = deadline - SystemClock.uptimeMillis()
-            if (left <= 0) throw changed(read, service, says(was, same, behind))
+            if (left <= 0) throw changed(read, service, says(was, same, behind, beyond))
             withTimeoutOrNull(minOf(left, POLL_MILLIS)) { service.eventTicks.first { it > heard } }
         }
     }
@@ -128,10 +129,19 @@ internal class PhoneTargets(private val own: String) {
         return clear && PhoneTarget.point(element, screen) != null
     }
 
-    /** Scrolled into view, and waited for until it stands still. */
-    private suspend fun show(node: AccessibilityNodeInfo) {
+    /**
+     * Its page scrolled once towards [node]. An app shows nothing that it holds to be in view already, as a
+     * sliver of it is under Android's own bars.
+     */
+    private fun towards(node: AccessibilityNodeInfo, up: Boolean): Boolean {
+        val page = generateSequence(node.parent) { it.parent }.firstOrNull { it.isScrollable } ?: return false
+        return page.performAction(if (up) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+    }
+
+    /** Does what [scrolls] to [node], and waits until it stands still. */
+    private suspend fun moved(node: AccessibilityNodeInfo, scrolls: () -> Boolean) {
         val from = place(node)
-        if (!node.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)) return
+        if (!scrolls()) return
         val began = SystemClock.uptimeMillis()
         var last = from
         while (SystemClock.uptimeMillis() - began < SHOW_MILLIS) {
@@ -143,10 +153,11 @@ internal class PhoneTargets(private val own: String) {
         }
     }
 
-    private fun says(was: PhoneElement, now: PhoneElement?, behind: Boolean): String {
+    private fun says(was: PhoneElement, now: PhoneElement?, behind: Boolean, beyond: Boolean): String {
         val name = name(was)
         return when {
             behind -> "Something opened in front of $name"
+            beyond -> "$name is there, but did not come into view: scroll to it"
             now != null -> "$name is another control now: “${now.label.ifEmpty { now.role }}”"
             else -> "$name is not on the screen any more"
         }

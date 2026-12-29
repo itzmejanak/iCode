@@ -130,6 +130,9 @@ data class PhoneScreen(
     val title: String?,
     val elements: List<PhoneElement>,
     val keyboard: Boolean,
+    /** What the app reports further down than it is scrolled, and further up, numbered like the rest ([PhoneBeyond]). */
+    val below: List<PhoneElement> = emptyList(),
+    val above: List<PhoneElement> = emptyList(),
     /** Elements past [PhoneReading.MAX_ELEMENTS] not listed. */
     val more: Int = 0,
     /** True when the foreground screen is a browser or contains a visible web document. */
@@ -147,6 +150,12 @@ data class PhoneScreen(
 
     /** True when a terminal canvas is on screen but exposed zero readable text to accessibility. */
     val hasOpaqueTerminal: Boolean get() = elements.any { it.terminal && it.terminalOutput.isBlank() }
+
+    /** What is not in view and comes when the page is scrolled. */
+    val beyond: List<PhoneElement> get() = above + below
+
+    /** What has [number], in view or beyond it. */
+    fun element(number: Int): PhoneElement? = elements.firstOrNull { it.number == number } ?: beyond.firstOrNull { it.number == number }
 
     /** The smallest listed element whose visible bounds contain ([x], [y]), or null. */
     fun elementAt(x: Int, y: Int): PhoneElement? =
