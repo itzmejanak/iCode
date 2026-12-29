@@ -22,12 +22,13 @@ Built and tested. Left over: one real chat with a Claude key, if the owner has o
 
 Nothing in the app itself changes. Everything new is in the debug build only (`app/src/debug/java/dev/icode/mobile/bench/`).
 
-### 2.1 The test page
+### 2.1 The test page (built)
 
 - **Does:** a local web page with the cases of #92: text boxes that grow, fields with the same name, a drop-down, a rich editor, a bar over the bottom, late content, a field that keeps its own copy of its text as React does. The page itself tells iCode what every field received. So the judge is not the code being tested.
-- **Files:** new `PhoneProofPage.kt`, `PhoneProofServer.kt`, `PhoneProofScore.kt` (the counting, plain Kotlin), `app/src/testDebug/…/PhoneProofScoreTest.kt`.
+- **Files:** new `app/src/debug/assets/phone-proof.html`, `PhoneProofServer.kt`, `PhoneProofScore.kt` (the counting), and their tests in `app/src/testDebug/`.
 - **Needs:** nothing.
-- **Checked by:** tests of the counting: text in the wrong field, "done" without a result, refused though the field was there. The page opened once on the computer.
+- **Checked by:** tests of the counting: text in the wrong field, "done" without a result, refused though the field was there, text the page shows but never heard of. Every case worked by hand-like input in the computer's Chrome, the same version as the phone's.
+- **Cases:** single lines, which worked in #92 and should pass today; six growing boxes under a bar; text and choices with two fields of the same name; an issue form; drop-downs; a page that comes late and moves.
 
 ### 2.2 The runner
 
