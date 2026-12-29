@@ -207,12 +207,17 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Checked by:** `PhoneWordsTest`, `PhoneEngineTest`, `PhoneNumbersTest`; 23 rules broken on purpose, all 23 noticed. On the phone, on the proof pages: 5 steps on a page that comes late in 2.3 to 2.5 s, two drop-downs, a box and a button in 3.4 to 4.0 s, Chrome called to the front and an option chosen there in 1.6 to 3.8 s, each in one call. The usual jobs: 76 of 76 steps right.
 - **A long list:** in one of 120 options the 60th further down took 4.3 s, and one near the start, looked for from there, 9.7 s. A search that runs out of its 12 s says so, and does not say that the option is missing.
 
-### 5.4 iCode's own clipboard (C3, C4)
+### 5.4 iCode's own clipboard (done, C3, C4)
 
-- **Does:** *copy* keeps a control's full text under a name, *paste* puts it in a field. In memory only, gone with the turn, never from a password field, never logged.
-- **Files:** new `data/phone/PhoneCarry.kt`; `PhoneBatch.kt`, `PhoneActionBatch.kt`.
-- **Needs:** 5.3.
-- **Checked by:** tests: long text exact, password refused, empty after the turn, the user's clipboard untouched.
+- **Does:** *copy* keeps all a control says under a name, *paste* types it into a field. The answer says how many characters were copied, not what they are. A password is never copied, and a batch that pastes a name nobody copied is refused before anything is touched.
+- **How long it lives:** a `PhoneCarry` belongs to whoever runs the batch and is in memory alone. The tools of one turn will own it (5.6), so it is gone with them and no other turn can see it.
+- **Files:** new `PhoneCarry.kt` and `PhoneTexts.kt`; `PhoneBatch.kt`, `PhoneEngine.kt`, `PhoneFinder.kt`, `PhoneWords.kt`, `PhoneActionBatch.kt`, `PhoneElementActs.kt`, `PhoneControl.kt`. For what was found on the way: `PhoneInput.kt`, `PhoneTyping.kt`.
+- **Found on the way and fixed**, all with long texts in a page:
+  - Chrome shows accessibility the first 10,000 bytes of a text and no more. Copying takes the rest from the keyboard connection, which has all of it. Where that cannot be had, nothing is copied and iCode says so.
+  - A long text shows up to half a second late. iCode took what the field showed before for its content, and then said that the right text was lost.
+  - Chrome is busy for some three seconds with a text of 1,000 lines. iCode gave up after 2.5 s; it now waits up to 8.
+- **Checked by:** `PhoneEngineTest`, `PhoneWordsTest`, `PhoneTypingTest`; 10 rules broken on purpose, all 10 noticed. On the phone, from an app to a page and back: exact with 3 to 22,289 characters, line ends, Devanagari and signs like 👋 in it. The phone's clipboard was not written once while iCode's own test screen was in front; in another app nobody can listen for that.
+- **Limit:** below Android 13, a field that takes no text directly still gets it through the phone's clipboard, as before.
 
 ### 5.5 The phone's clipboard (C1, C2)
 

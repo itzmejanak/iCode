@@ -141,6 +141,41 @@ class PhoneEngineTest {
     }
 
     @Test
+    fun `a text goes from one control to another whole and exact, also in a later call`() = runBlocking {
+        val long = List(400) { "Line $it, “näh”, नमस्ते, 👋" }.joinToString("\n")
+        val carry = PhoneCarry()
+        phone.texts[1] = long
+        val run = PhoneEngine { now }.run(listOf(PhoneStep.Copy(PhoneAim.Number(1), "note"), PhoneStep.Paste(PhoneAim.Number(2), "note")), phone, carry)
+        assertEquals(listOf("[1] c1: copied ${long.length} characters as “note”", "[2] c2: pasted “note”: did type 2"), run.report.steps)
+        assertEquals(listOf(long), phone.typed)
+        assertEquals(1, PhoneEngine { now }.run(listOf(PhoneStep.Paste(PhoneAim.Number(3), "note", submit = true)), phone, carry).report.completed)
+        assertEquals(listOf(long, long), phone.typed)
+        assertTrue("what was copied is not told", "Line 1" !in run.report.format() && "नमस्ते" !in run.report.format())
+    }
+
+    @Test
+    fun `a password is not copied, nor nothing, and no form is begun for a text that is not there`() = runBlocking {
+        phone.texts[1] = null
+        assertEquals("step 1: A password is not copied: the user types it", run(PhoneStep.Copy(PhoneAim.Number(1), "a")).report.stoppedReason)
+        phone.texts[1] = ""
+        assertEquals("step 1: There is no text in it to copy", run(PhoneStep.Copy(PhoneAim.Number(1), "a")).report.stoppedReason)
+        phone.log.clear()
+        val carry = PhoneCarry().apply { keep("street", "Main road") }
+        val missing = runCatching { PhoneEngine { now }.run(listOf(type(1), PhoneStep.Paste(PhoneAim.Number(2), "town")), phone, carry) }
+        assertEquals("Nothing was copied as “town”, only as “street”", missing.exceptionOrNull()?.message)
+        assertEquals("another turn's texts are not this one's", "Nothing was copied as “street”", runCatching { run(PhoneStep.Paste(PhoneAim.Number(2), "street")) }.exceptionOrNull()?.message)
+        assertTrue(phone.log.isEmpty())
+    }
+
+    @Test
+    fun `a pasted text that is gone again keeps the button from being tapped`() = runBlocking {
+        phone.texts[1] = "Main road"
+        phone.lost["type 2"] = { { "" } }
+        val run = run(PhoneStep.Copy(PhoneAim.Number(1), "a"), PhoneStep.Paste(PhoneAim.Number(2), "a"), tap(3))
+        assertTrue(run.report.stoppedReason!!.startsWith("step 3: [2] c2 lost its text again"))
+    }
+
+    @Test
     fun `a wait ends when the words are there, or stops the batch when they do not come`() = runBlocking {
         phone.shows(button(1, "Send"))
         phone.onAct = { if (it == "tap 1") phone.shows(button(1, "Send"), then = listOf(button(5, "Message sent"))) }
@@ -286,6 +321,9 @@ class PhoneEngineTest {
         val lost = mutableMapOf<String, () -> () -> String?>()
         var onAct: (String) -> Unit = {}
         var onArrival: () -> Unit = {}
+        /** What controls say in full; null for a password. */
+        val texts = mutableMapOf<Int, String?>()
+        val typed = mutableListOf<String>()
         var onChange: () -> Unit = {}
         var interrupted: String? = null
         var front = "com.chat"
@@ -318,11 +356,13 @@ class PhoneEngineTest {
         override suspend fun act(number: Int, act: PhoneAct, again: Boolean): PhoneEngine.Act = did(
             when (act) {
                 is PhoneAct.Tap -> "tap $number"
-                is PhoneAct.Type -> "type $number"
+                is PhoneAct.Type -> "type $number".also { typed += act.text }
                 is PhoneAct.Scroll -> "scroll ${act.direction}"
                 is PhoneAct.Progress -> "slide $number"
             },
         )
+
+        override suspend fun text(number: Int): String? = texts.getValue(number)
 
         override suspend fun act(step: PhoneStep.OnScreen, again: Boolean): PhoneEngine.Act = did(
             when (step) {

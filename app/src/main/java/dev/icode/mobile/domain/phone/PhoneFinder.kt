@@ -13,7 +13,7 @@ internal class PhoneFinder(
     private var pressed: Int? = null
 
     fun did(step: PhoneStep, number: Int?) {
-        pressed = when (step) { is PhoneStep.Tap -> number; is PhoneStep.Wait -> pressed; else -> null }
+        pressed = when (step) { is PhoneStep.Tap -> number; is PhoneStep.Wait, is PhoneStep.Copy -> pressed; else -> null }
     }
 
     /**
@@ -23,7 +23,8 @@ internal class PhoneFinder(
     suspend fun control(step: PhoneStep.OnControl, first: Boolean): Int {
         val words = when (val aim = step.aim) { is PhoneAim.Number -> return aim.number; is PhoneAim.Words -> aim.words }
         val by = when (step) {
-            is PhoneStep.Type -> setOf(PhoneAbility.Type)
+            is PhoneStep.Type, is PhoneStep.Paste -> setOf(PhoneAbility.Type)
+            is PhoneStep.Copy -> emptySet()
             is PhoneStep.Tap -> if (step.hold) setOf(PhoneAbility.Hold, PhoneAbility.Tap) else setOf(PhoneAbility.Tap)
             is PhoneStep.Choose -> setOf(PhoneAbility.Tap)
         }

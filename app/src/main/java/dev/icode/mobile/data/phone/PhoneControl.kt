@@ -3,6 +3,7 @@ package dev.icode.mobile.data.phone
 import dev.icode.mobile.domain.phone.ClipboardRequest
 import dev.icode.mobile.domain.phone.ClipboardResult
 import dev.icode.mobile.domain.phone.ControlLayer
+import dev.icode.mobile.domain.phone.PhoneCarry
 import dev.icode.mobile.domain.phone.ForegroundSnapshot
 import dev.icode.mobile.domain.phone.LaunchRequest
 import dev.icode.mobile.domain.phone.LaunchResult
@@ -110,8 +111,8 @@ internal interface PhoneControl {
     suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int? = null): PhoneBatchReport =
         throw UnsupportedOperationException("Batch fill not implemented")
 
-    /** Executes an adaptive guarded micro-sequence locally, aborting immediately on unexpected UI, and in an app [refusal] has words for. */
-    suspend fun runSteps(steps: List<PhoneStep>, refusal: (app: String) -> String? = { null }): PhoneBatchReport =
+    /** Executes an adaptive guarded micro-sequence locally, aborting immediately on unexpected UI, and in an app [refusal] has words for. [carry] has the texts copied before. */
+    suspend fun runSteps(steps: List<PhoneStep>, carry: PhoneCarry = PhoneCarry(), refusal: (app: String) -> String? = { null }): PhoneBatchReport =
         throw UnsupportedOperationException("Batch steps not implemented")
 
     /** Element [number] of the latest screen read, acted on; then the screen settles. What happened, in words. */

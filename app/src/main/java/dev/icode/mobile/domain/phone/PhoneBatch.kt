@@ -45,6 +45,12 @@ sealed interface PhoneStep {
     /** [option] picked in the list that the control opens. */
     data class Choose(override val aim: PhoneAim, val option: String) : OnControl
 
+    /** All the control says, kept under [name] ([PhoneCarry]). */
+    data class Copy(override val aim: PhoneAim, val name: String) : OnControl
+
+    /** What was kept under [name], typed into the control. */
+    data class Paste(override val aim: PhoneAim, val name: String, val replace: Boolean = true, val submit: Boolean = false) : OnControl
+
     /** Goes on once [words] are on the screen, and not without them. */
     data class Until(val words: String, val seconds: Int = 5) : PhoneStep
 

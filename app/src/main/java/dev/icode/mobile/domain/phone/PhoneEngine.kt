@@ -16,6 +16,9 @@ class PhoneEngine(private val clock: () -> Long) {
         /** Does [act] on element [number] as it is then; throws a [PhoneException] when it is refused. [again]: a step went before it. */
         suspend fun act(number: Int, act: PhoneAct, again: Boolean): Act
 
+        /** All that element [number] says, exact and in full; null for a password, which is not read. */
+        suspend fun text(number: Int): String?
+
         /** Does [step] on what is in front. */
         suspend fun act(step: PhoneStep.OnScreen, again: Boolean): Act
 
@@ -41,10 +44,11 @@ class PhoneEngine(private val clock: () -> Long) {
     /** [restsAt] is null when the last step done was not waited for. */
     class Run(val report: PhoneBatchReport, val restsAt: Long?)
 
-    /** [refusal] says why nothing may be done in an app the steps come to; null when it may. */
-    suspend fun run(steps: List<PhoneStep>, phone: Phone, refusal: (app: String) -> String? = { null }): Run {
+    /** [carry] has the texts copied before; [refusal] says why nothing may be done in an app the steps come to, null when it may. */
+    suspend fun run(steps: List<PhoneStep>, phone: Phone, carry: PhoneCarry = PhoneCarry(), refusal: (app: String) -> String? = { null }): Run {
         // Every control is checked before the first is touched, but for those of a screen still to come.
         steps.takeWhile { !it.leaves }.forEach { step -> step.element?.let(phone::name) }
+        checkPastes(steps, carry)
         val finder = PhoneFinder(clock, phone, refusal)
         val trace = mutableListOf<String>()
         val kept = PhoneKept()
@@ -63,7 +67,7 @@ class PhoneEngine(private val clock: () -> Long) {
                     val name = number?.let(phone::name)
                     fun named(said: String) = if (name == null) said else "$name: $said"
                     val done = try {
-                        done(step, number, phone, finder, again = index > 0, between = next != null)
+                        done(step, number, phone, finder, carry, again = index > 0, between = next != null)
                     } catch (unproven: PhoneFinder.Unproven) {
                         throw PhoneException(named(unproven.message.orEmpty()))
                     }
@@ -91,20 +95,39 @@ class PhoneEngine(private val clock: () -> Long) {
 
     private class Done(val outcome: Outcome, val lost: (() -> String?)? = null)
 
-    private suspend fun done(step: PhoneStep, number: Int?, phone: Phone, finder: PhoneFinder, again: Boolean, between: Boolean): Done {
+    private suspend fun done(step: PhoneStep, number: Int?, phone: Phone, finder: PhoneFinder, carry: PhoneCarry, again: Boolean, between: Boolean): Done {
         val act = when (step) {
             is PhoneStep.Until -> return Done(finder.until(step))
             is PhoneStep.Choose -> return Done(finder.choose(checkNotNull(number), step.option, again, between))
             is PhoneStep.Tap -> phone.act(checkNotNull(number), PhoneAct.Tap(step.hold, step.doubleTap), again)
             is PhoneStep.Type -> phone.act(checkNotNull(number), PhoneAct.Type(step.text, step.replace, step.submit), again)
+            is PhoneStep.Copy -> return Done(Outcome(copied(phone.text(checkNotNull(number)), step.name, carry), PhoneProof.Seen, null))
+            is PhoneStep.Paste -> phone.act(checkNotNull(number), PhoneAct.Type(carry[step.name].orEmpty(), step.replace, step.submit), again)
             is PhoneStep.Scroll -> if (number == null) phone.act(step, again) else phone.act(number, PhoneAct.Scroll(step.direction, step.distance, step.count), again)
             is PhoneStep.OnScreen -> phone.act(step, again)
         }
-        return Done(if (!between || step.shows) act.prove(between) else Outcome(act.said, null, null), act.lost)
+        val outcome = if (!between || step.shows) act.prove(between) else Outcome(act.said, null, null)
+        return Done(if (step is PhoneStep.Paste) Outcome("pasted “${step.name}”: ${outcome.said}", outcome.proof, outcome.at) else outcome, act.lost)
+    }
+
+    private fun copied(text: String?, name: String, carry: PhoneCarry): String {
+        if (text == null) throw PhoneException("A password is not copied: the user types it")
+        if (text.isEmpty()) throw PhoneException("There is no text in it to copy")
+        carry.keep(name, text)
+        return "copied ${text.length} characters as “$name”"
+    }
+
+    /** A form is not left half filled for a text that nobody copied. */
+    private fun checkPastes(steps: List<PhoneStep>, carry: PhoneCarry) {
+        val names = carry.names.toMutableSet()
+        steps.forEach { step ->
+            if (step is PhoneStep.Copy) names += step.name
+            if (step is PhoneStep.Paste && step.name !in names) throw PhoneException("Nothing was copied as “${step.name}”" + if (names.isEmpty()) "" else ", only as ${names.joinToString { "“$it”" }}")
+        }
     }
 
     /** What it does has to be on the screen before the next step. The others leave the screen as it is, or are read back at once. */
-    private val PhoneStep.shows: Boolean get() = this is PhoneStep.Tap || this is PhoneStep.Scroll || (this is PhoneStep.Type && submit) || leaves
+    private val PhoneStep.shows: Boolean get() = this is PhoneStep.Tap || this is PhoneStep.Scroll || (this is PhoneStep.Type && submit) || (this is PhoneStep.Paste && submit) || leaves
 
     private val PhoneStep.leaves: Boolean get() = this is PhoneStep.Open || (this is PhoneStep.Key && key.global)
 

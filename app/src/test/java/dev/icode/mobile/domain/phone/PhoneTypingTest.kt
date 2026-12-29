@@ -68,6 +68,17 @@ class PhoneTypingTest {
     }
 
     @Test
+    fun `a long text of which a browser shows the beginning alone is kept, and another one is not`() {
+        val long = "नमस्ते\n".repeat(2_000)
+        val shown = String(long.toByteArray().copyOf(9_999), Charsets.UTF_8).trimEnd('\uFFFD')
+        assertTrue(PhoneTyping.cut(shown))
+        assertTrue(PhoneTyping.kept(long, shown))
+        assertFalse(PhoneTyping.kept("Other$long", shown))
+        assertFalse("not as long as the browser shows", PhoneTyping.cut("a".repeat(9_000)) || PhoneTyping.cut("a".repeat(12_000)))
+        assertFalse(PhoneTyping.kept(long, long.take(500)))
+    }
+
+    @Test
     fun `at the top a finger that scrolls up would reload the page`() {
         assertTrue("a page that fits the screen", PhoneSwipes.pullsPageDown(web = true, canGoUp = emptyList()))
         assertTrue(PhoneSwipes.pullsPageDown(web = true, canGoUp = listOf(false, false)))

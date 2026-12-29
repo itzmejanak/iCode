@@ -57,10 +57,13 @@ object PhoneTyping {
      * `1,000.00`, does; one that is empty, or has another field's text behind its own, does not.
      */
     fun kept(held: String, now: String): Boolean {
-        if (same(held, now)) return true
+        if (same(held, now) || (cut(now) && lines(held).startsWith(lines(now)))) return true
         val (was, has) = letters(held) to letters(now)
         return was.isNotEmpty() && has.contains(was, ignoreCase = true) && has.length <= was.length + TIDIED
     }
+
+    /** Whether [shown] may be the beginning of a longer text: Chrome shows the first 10,000 bytes and no more. */
+    fun cut(shown: String): Boolean = shown.length in SHOWN / 4..SHOWN && shown.toByteArray().size in SHOWN - 3..SHOWN
 
     /** After what was there comes [text], with nothing but spaces and signs beside it. */
     private fun appended(after: String, before: String, text: String): Boolean {
@@ -76,5 +79,6 @@ object PhoneTyping {
     private fun letters(text: String?): String = text.orEmpty().filter(Char::isLetterOrDigit)
 
     private const val COMPARED = 24
+    private const val SHOWN = 10_000
     private const val TIDIED = 4
 }

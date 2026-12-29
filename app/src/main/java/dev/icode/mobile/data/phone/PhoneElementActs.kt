@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.phone
 
 import android.os.SystemClock
+import dev.icode.mobile.domain.phone.PhoneAbility
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhonePoint
@@ -61,6 +62,10 @@ internal class PhoneElementActs(
             }
         }
     }
+
+    /** All that a page's field holds that shows [part] of it; null when that cannot be had. */
+    suspend fun whole(service: PhoneService, target: PhoneTargets.Target, part: String): String? =
+        if (PhoneAbility.Type in target.element.abilities) input.whole(service, target.node, PhoneTarget.point(target.element, target.screen), part) else null
 
     companion object {
         const val REFUSED = "Android refused that action: hand this step to the user with phone_hand_over"

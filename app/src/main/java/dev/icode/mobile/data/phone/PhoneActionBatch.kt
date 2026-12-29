@@ -34,18 +34,18 @@ internal class PhoneActionBatch(
         return run("phone_fill", service, read, steps)
     }
 
-    suspend fun runSequence(service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>, refusal: (app: String) -> String?): Pair<PhoneBatchReport, Long> {
+    suspend fun runSequence(service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>, carry: PhoneCarry, refusal: (app: String) -> String?): Pair<PhoneBatchReport, Long> {
         if (steps.isEmpty()) throw PhoneException("Give at least one step to run")
         val capacity = batchCapacity()
         if (steps.size > capacity.maxSteps) {
             throw PhoneException(if (!capacity.smartBatching) "Smart Batching is off (step-by-step): run 1 step per call" else "Run at most ${capacity.maxSteps} steps per phone_actions call")
         }
-        return run("phone_actions", service, read, steps, refusal)
+        return run("phone_actions", service, read, steps, carry, refusal)
     }
 
-    private suspend fun run(tool: String, service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>, refusal: (app: String) -> String? = { null }): Pair<PhoneBatchReport, Long> {
+    private suspend fun run(tool: String, service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>, carry: PhoneCarry = PhoneCarry(), refusal: (app: String) -> String? = { null }): Pair<PhoneBatchReport, Long> {
         val began = SystemClock.uptimeMillis()
-        val run = engine.run(steps, OnPhone(tool, service, read), refusal)
+        val run = engine.run(steps, OnPhone(tool, service, read), carry, refusal)
         return run.report to (run.restsAt ?: PhoneSettler.settle(began, PhoneSettler.Profile.Quick))
     }
 
@@ -58,6 +58,13 @@ internal class PhoneActionBatch(
         override fun name(number: Int): String = targets.known(reading(number), number).let { "[$number] ${it.label.ifEmpty { it.role }}" }
 
         override suspend fun act(number: Int, act: PhoneAct, again: Boolean) = onElement.act(service, reading(number), number, act, again).told()
+
+        override suspend fun text(number: Int): String? {
+            val target = targets.find(service, reading(number), number, touch = false, again = true)
+            val said = saidBy(target.node)
+            if (said == null || !target.element.inWeb || !PhoneTyping.cut(said)) return said
+            return onElement.whole(service, target, said) ?: throw PhoneException("The browser shows only the beginning of this text, so it was not copied")
+        }
 
         override suspend fun act(step: PhoneStep.OnScreen, again: Boolean): PhoneEngine.Act = when (step) {
             is PhoneStep.Scroll -> onScreen.scroll(service, seen, step.direction, step.distance, step.count).told()

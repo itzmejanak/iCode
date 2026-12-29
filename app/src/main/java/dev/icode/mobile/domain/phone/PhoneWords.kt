@@ -6,8 +6,12 @@ package dev.icode.mobile.domain.phone
  * taken, as it may be another control.
  */
 object PhoneWords {
-    /** The controls of [screen] that say [words] and take one of the acts in [by]: the one that is meant, several that say the same, or none. */
+    /**
+     * The controls of [screen] that say [words] and take one of the acts in [by]: the one that is meant, several that
+     * say the same, or none. With none in [by] it is only read: a field first, or else whatever has the words in it.
+     */
     fun meant(words: String, screen: PhoneScreen, by: Set<PhoneAbility>): List<PhoneElement> {
+        if (by.isEmpty()) meant(words, screen, setOf(PhoneAbility.Type)).ifEmpty { null }?.let { return it }
         val all = screen.above + screen.elements + screen.below
         val able = able(all, by)
         val wanted = plain(words)
@@ -16,6 +20,7 @@ object PhoneWords {
             { element -> parts(element).any { it == wanted } },
             { element -> PhoneAbility.Type in by && wanted in questions(element, all) },
             { element -> PhoneAbility.Type in by && alone(element, able) && holds(element.label, wanted) },
+            { element -> by.isEmpty() && holds(element.label, wanted) },
         )
         val found = ways.map(able::filter).firstOrNull { it.isNotEmpty() }.orEmpty()
         return found.filter { outer -> found.none { it !== outer && it.path.size > outer.path.size && it.path.subList(0, outer.path.size) == outer.path } }
@@ -26,7 +31,8 @@ object PhoneWords {
         val found = meant(words, screen, by)
         if (found.size > 1) return "${found.size} controls say “$words”: ${found.told()}. Give the number of the one that is meant"
         val near = able(screen.elements + screen.beyond, by).filter { holds(it.label, plain(words)) }
-        return "Nothing to ${if (PhoneAbility.Type in by) "type in" else "tap"} says “$words”" + if (near.isEmpty()) "" else ", only ${near.told()} ${if (near.size == 1) "comes" else "come"} near"
+        val what = if (by.isEmpty()) "Nothing" else if (PhoneAbility.Type in by) "Nothing to type in" else "Nothing to tap"
+        return "$what says “$words”" + if (near.isEmpty()) "" else ", only ${near.told()} ${if (near.size == 1) "comes" else "come"} near"
     }
 
     /** What in view has [words] in it, as whole words. What stands in a field was typed there. */
@@ -39,7 +45,7 @@ object PhoneWords {
     fun chosen(option: String, control: PhoneElement): Boolean =
         parts(control).let { if (control.role == DROPDOWN) it.take(1) else it }.any { it == plain(option) }
 
-    private fun able(elements: List<PhoneElement>, by: Set<PhoneAbility>) = elements.filter { element -> !element.terminal && element.abilities.any { it in by } }
+    private fun able(elements: List<PhoneElement>, by: Set<PhoneAbility>) = elements.filter { element -> !element.terminal && (by.isEmpty() || element.abilities.any { it in by }) }
 
     private fun parts(element: PhoneElement) = element.label.split(" · ").map(::plain)
 

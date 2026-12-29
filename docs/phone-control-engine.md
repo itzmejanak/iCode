@@ -114,6 +114,7 @@ Every phone act, one or many, from the assistant or a coding agent, goes through
 | `PhoneNumbers`, `PhoneRow` | The number a control keeps for as long as it exists, and what tells it from others that look the same: the words in its row. |
 | `PhoneStep` | What is wanted: tap, type, choose, scroll, key, open, wait, until. |
 | `PhoneEngine` | The loop, without Android in it, so it is tested without a phone. |
+| `PhoneCarry` | The texts *copy* kept, by name, for as long as the turn lasts. |
 | `PhoneElementActs`, `PhoneScreenActs` | How each act is done, on a control or without one. Another way is tried only when the first provably did nothing. |
 | `PhoneStepOutcome` | The result type iCode has, extended: confirmed, not confirmed, or refused, always with the screen after it. |
 

@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.phone.PhoneAbility
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneBatchReport
 import dev.icode.mobile.domain.phone.PhoneBounds
+import dev.icode.mobile.domain.phone.PhoneCarry
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneElement
 import dev.icode.mobile.domain.phone.PhoneFieldEntry
@@ -87,7 +88,7 @@ class PhoneBatchToolsTest {
             return PhoneBatchReport(fields.size + if (tapAfter != null) 1 else 0, fields.size + if (tapAfter != null) 1 else 0, listOf("[1] Name: ok", "[2] Email: ok"))
         }
 
-        override suspend fun runSteps(steps: List<PhoneStep>, refusal: (app: String) -> String?): PhoneBatchReport {
+        override suspend fun runSteps(steps: List<PhoneStep>, carry: PhoneCarry, refusal: (app: String) -> String?): PhoneBatchReport {
             refusedApp = refusal("com.launcher")
             ranSteps = steps
             return PhoneBatchReport(1, steps.size, listOf("[3] Submit: Tapped"), stoppedReason = "after step 1: unexpected modal dialog appeared")

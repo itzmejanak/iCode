@@ -114,7 +114,7 @@ internal class AndroidPhoneControl(
 
     override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport = batched { service, read -> batch.fillFields(service, read, fields, tapAfter) }
 
-    override suspend fun runSteps(steps: List<PhoneStep>, refusal: (app: String) -> String?): PhoneBatchReport = batched { service, read -> batch.runSequence(service, read, steps, refusal) }
+    override suspend fun runSteps(steps: List<PhoneStep>, carry: PhoneCarry, refusal: (app: String) -> String?): PhoneBatchReport = batched { service, read -> batch.runSequence(service, read, steps, carry, refusal) }
 
     override suspend fun act(number: Int, act: PhoneAct): String = proven { service, read -> onElement.act(service, read ?: throw PhoneException(UNREAD), number, act, again = false) }
 

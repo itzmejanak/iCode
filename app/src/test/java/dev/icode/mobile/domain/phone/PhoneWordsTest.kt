@@ -67,6 +67,16 @@ class PhoneWordsTest {
     }
 
     @Test
+    fun `what is only read is a field first, or else what has the words in it`() {
+        val screen = screen(text(1, "Email"), field(2, "Email"), text(3, "Order number: 12345"), text(4, "Total 5"), text(5, "Total 7"))
+        fun read(words: String) = PhoneWords.meant(words, screen, emptySet()).map { it.number }
+        assertEquals(listOf(2), read("Email"))
+        assertEquals(listOf(3), read("order number"))
+        assertEquals(listOf(4, 5), read("Total"))
+        assertEquals("Nothing says “Name”", PhoneWords.why("Name", screen, emptySet()))
+    }
+
+    @Test
     fun `one further down is meant too, and a terminal never`() {
         assertEquals(listOf(9), meant("Send", screen(button(1, "Back")).copy(below = listOf(button(9, "Send")))))
         assertEquals(emptyList<Int>(), typed("bash", screen(field(1, "bash").copy(terminal = true))))
