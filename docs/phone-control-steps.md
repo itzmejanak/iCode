@@ -41,7 +41,7 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 ### 2.3 Two trials (done)
 
 - **Does:** (a) an iCode window takes the focus for a moment and reads the clipboard: does it work, and does it close the app's menus? (b) which text and focus events the phone sends, and whether switching them on while the service runs disturbs the keyboard (#58).
-- **Files:** new `PhoneTrials.kt`, which goes once 2.5 has its answers. `PhoneService.kt` lets one listener hear its events, because nothing else can; 4.1 needs the same place. Test text only; it is compared, never logged. The user's own clipboard is read first, kept in memory and put back.
+- **Files:** new `PhoneTrials.kt`, which goes with 3.4, its last question. `PhoneService.kt` lets one listener hear its events, because nothing else can; 4.1 needs the same place. Test text only; it is compared, never logged. The user's own clipboard is read first, kept in memory and put back.
 - **Needs:** 2.2.
 - **Checked by:** debug build. The answers come in 2.4.
 
@@ -61,7 +61,7 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 
 ## Phase 3: the right field
 
-### 3.0 Read what Chrome says (D6, D7)
+### 3.0 Read what Chrome says (D6, D7; built and measured)
 
 - **Does:** a finished page no longer counts as loading, and fields, choices and checkboxes carry their names. Found in 2.4. First, because 3.1 confirms a control by its name.
 - **Files:** `PhoneTree.kt`, `PhoneReading.kt`, `PhoneWeb.kt`, one field more in `PhoneScreen.kt`, new `PhoneWebReadingTest.kt`.
@@ -93,7 +93,7 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 
 - **Does:** a field that accepts its text directly gets it directly, `<textarea>` included. The keyboard is for rich editors and terminals. After a way that may have written something, no second way is tried. Below Android 13, where iCode has no keyboard connection, pasting stands in for it, with the same proof.
 - **Files:** `PhoneInput.kt`; `PhoneInputStrategyCache.kt` **deleted**, its text comparison moves to `domain/phone/`.
-- **Needs:** 3.2, 3.3. First measured on the test page: does a React-style `<textarea>` hear a text that is set directly?
+- **Needs:** 3.2, 3.3. Measured: every `<textarea>` hears a text that is set directly, a rich editor does not. Still to find: how Chrome tells the two apart.
 - **Checked by:** `PhoneInputMatchingTest` moved over, new tests for each kind of field.
 
 ### 3.5 Every field read again at the end (W7)

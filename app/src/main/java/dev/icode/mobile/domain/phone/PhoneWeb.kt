@@ -6,6 +6,27 @@ package dev.icode.mobile.domain.phone
  * change-detection rules testable on the JVM with no Android dependency.
  */
 object PhoneWeb {
+    /**
+     * Whether a view that is shown says something is still loading. One known by its id alone counts only
+     * without [children]: Chrome keeps the place of its bar on the screen, empty, on every finished page.
+     */
+    fun loads(className: String, viewId: String?, role: String?, progress: Float?, children: Int, childLoads: Boolean): Boolean {
+        val incomplete = progress == null || progress < 1f
+        return (incomplete && (BARS.any { it in className } || role.equals("progressbar", ignoreCase = true))) ||
+            (viewId != null && LOADING_IDS.any { viewId.contains(it, ignoreCase = true) } && (childLoads || (children == 0 && incomplete)))
+    }
+
+    /** What a view [says] together with its [name] from elsewhere: neither twice, when one is in the other. */
+    fun named(says: String?, name: String?): String? = when {
+        says == null || name == null -> says ?: name
+        name.contains(says, ignoreCase = true) -> name
+        says.contains(name, ignoreCase = true) -> says
+        else -> "$says · $name"
+    }
+
+    private val BARS = listOf("ProgressBar", "CircularProgressIndicator", "LinearProgressIndicator")
+    private val LOADING_IDS = listOf("progress_bar", "loading_indicator")
+
     /** Packages known to host third-party web browsing on Android. */
     val BROWSER_PACKAGES = setOf(
         "com.android.chrome",

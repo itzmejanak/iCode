@@ -6,10 +6,12 @@ import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneNode
 import dev.icode.mobile.domain.phone.PhoneReading
 import dev.icode.mobile.domain.phone.PhoneScreen
+import dev.icode.mobile.domain.phone.PhoneWeb
 import dev.icode.mobile.domain.phone.PhoneWindow
 
 /**
@@ -160,13 +162,14 @@ internal object PhoneTree {
         val extras = info.extras
         val roleDescription = extras?.getCharSequence(EXTRA_ROLE_DESCRIPTION)?.toString()?.takeIf { it.isNotBlank() }
             ?: extras?.getCharSequence(EXTRA_CHROME_ROLE)?.toString()?.takeIf { it.isNotBlank() }
-        val loading = isLoadingNode(info, className, viewId, roleDescription, bounds, progress, children.any { it.loading })
+        val loading = shown(info, bounds) && PhoneWeb.loads(className, viewId, roleDescription, progress, info.childCount, children.any { it.loading })
         @Suppress("DEPRECATION") // getChecked() is Android 16's; isChecked() is on every version iCode runs on.
         val checked = info.isChecked
         return PhoneNode(
             className = className,
             text = info.text?.toString(),
             description = info.contentDescription?.toString(),
+            supplement = AccessibilityNodeInfoCompat.wrap(info).supplementalDescription?.toString(),
             hint = info.hintText?.toString(),
             viewId = viewId,
             roleDescription = roleDescription,
@@ -194,21 +197,7 @@ internal object PhoneTree {
         )
     }
 
-    private fun isLoadingNode(
-        info: AccessibilityNodeInfo,
-        className: String,
-        viewId: String?,
-        roleDescription: String?,
-        bounds: Rect,
-        progress: Float?,
-        childLoading: Boolean,
-    ): Boolean {
-        if (!info.isVisibleToUser || bounds.width() <= 0 || bounds.height() <= 0) return false
-        val incomplete = progress == null || progress < 1f
-        return (incomplete && (className.contains("ProgressBar") || className.contains("CircularProgressIndicator") ||
-            className.contains("LinearProgressIndicator") || roleDescription.equals("progressbar", ignoreCase = true))) ||
-            (viewId != null && (viewId.contains("progress_bar", ignoreCase = true) || viewId.contains("loading_indicator", ignoreCase = true)) && (childLoading || incomplete))
-    }
+    private fun shown(node: AccessibilityNodeInfo, bounds: Rect) = node.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0
 
     private fun scanLoading(node: AccessibilityNodeInfo?, depth: Int, remaining: IntArray): Boolean {
         if (node == null || depth > MAX_LOADING_SCAN_DEPTH || remaining[0] <= 0) return false
@@ -220,7 +209,7 @@ internal object PhoneTree {
             ?: node.extras?.getCharSequence(EXTRA_CHROME_ROLE)?.toString()
         val range = node.rangeInfo
         val progress = range?.takeIf { it.max > it.min }?.let { ((it.current - it.min) / (it.max - it.min)).coerceIn(0f, 1f) }
-        if (isLoadingNode(node, cls, vid, role, bounds, progress, childLoading = false)) return true
+        if (shown(node, bounds) && PhoneWeb.loads(cls, vid, role, progress, node.childCount, childLoads = false)) return true
         for (i in 0 until node.childCount) {
             if (remaining[0] <= 0) return false
             if (scanLoading(node.getChild(i), depth + 1, remaining)) return true

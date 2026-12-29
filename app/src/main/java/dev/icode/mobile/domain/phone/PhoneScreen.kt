@@ -30,6 +30,8 @@ data class PhoneNode(
     val text: String? = null,
     /** What it says to a screen reader: an icon's only label. */
     val description: String? = null,
+    /** What more it says of itself: where Chrome keeps the name of a field, a choice or a checkbox. */
+    val supplement: String? = null,
     /** An empty field's prompt. */
     val hint: String? = null,
     /** `com.whatsapp:id/send`: its resource name, a label of last resort. */

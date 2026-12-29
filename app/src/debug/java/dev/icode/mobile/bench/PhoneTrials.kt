@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
@@ -12,6 +13,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.data.phone.PhoneService
+import dev.icode.mobile.data.phone.PhoneTree
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -42,8 +44,30 @@ internal class PhoneTrials(
 
     suspend fun run(say: (String) -> Unit) {
         listOf(ProofCase.Mixed, ProofCase.Lines, ProofCase.Choices).forEach { names(it, say) }
+        listOf(ProofCase.Editor, ProofCase.Growing, ProofCase.Mixed).forEach { sets(it, say) }
         clipboard(say)
         events(say)
+    }
+
+    // A text set directly: does the page's own code hear it? Asked for 3.4, before the keyboard is given up for it
+
+    private suspend fun sets(case: ProofCase, say: (String) -> Unit) {
+        val run = open(case)
+        val job = PhoneProofJobs.all.single { it.place == case }
+        job.tasks(run).filter { it.step.act == ProofAct.Type }.forEach { task ->
+            val read = PhoneTree.read(service, 0)
+            val node = PhoneProofJobs.find(read.screen, front, task.step, job.headings)?.let { read.nodes[it.path] } ?: return@forEach say("set, ${case.id} ${task.step.item}: not in view")
+            val taken = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, task.wanted) })
+            // Longer than the React-style field takes to draw its own copy again.
+            delay(REST_MILLIS * 2)
+            val states = reports.after(run, System.currentTimeMillis(), PAGE_MILLIS)?.states.orEmpty()
+            val item = states.lastOrNull()?.items?.get(task.step.item)
+            node.refresh()
+            say(
+                "set, ${case.id} ${task.step.item} (${node.className}, several lines ${yes(node.isMultiLine)}): taken ${yes(taken)}, shown ${yes(item?.shown == task.wanted)}, heard ${yes(item?.heard == task.wanted)}" +
+                    ", in no other field ${yes(states.none { state -> state.items.any { (name, other) -> name != task.step.item && task.mark in other.shown } })}, read back ${yes(node.text?.toString()?.trim() == task.wanted.trim())}",
+            )
+        }
     }
 
     // What Chrome hands over: where the names of its fields and choices are

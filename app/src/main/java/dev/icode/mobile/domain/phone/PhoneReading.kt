@@ -211,7 +211,7 @@ object PhoneReading {
             PhoneTerminal.tailPreview(rawTerminal).ifEmpty { idName(node.viewId).orEmpty() }
         } else {
             val raw = when {
-                editable -> listOfNotNull(clean(node.description) ?: clean(node.hint) ?: idName(node.viewId)).joinToString()
+                editable -> listOfNotNull(own(node) ?: clean(node.hint) ?: idName(node.viewId)).joinToString()
                 words.isNotEmpty() -> words.joinToString(" · ")
                 abilities.isNotEmpty() -> idName(node.viewId).orEmpty()
                 else -> ""
@@ -235,7 +235,7 @@ object PhoneReading {
         depth <= 4 && nodes.any { own(it) != null || hasDescendantText(it.children, depth + 1) }
 
     private fun own(node: PhoneNode): String? =
-        (if (node.password || isEditable(node)) null else clean(node.text)) ?: clean(node.description)
+        PhoneWeb.named((if (node.password || isEditable(node)) null else clean(node.text)) ?: clean(node.description), clean(node.supplement))
 
     private fun isEditable(node: PhoneNode): Boolean = node.editable || node.supportsSetText
 

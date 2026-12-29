@@ -223,9 +223,17 @@ On the test phone, 30 December 2026, 24 runs of 8 jobs through the assistant's o
 - **D6 to D8 were new.** D6 is most of the time: 3.5 s of each call on a web page. D7 is why no choice and no checkbox could be told apart. Because of D8, the text and choices the drop-down job had set were lost again.
 - **One text went nowhere** in the batch on the moving page: not in its field, not in another, and "done" all the same.
 
+### What reading Chrome right changed (step 3.0)
+
+The same 16 runs, before and after D6 and D7 were fixed: **586 s became 62 s**, 134 calls became 96, and 42 of 68 right steps became 47. Four single lines take 0.9 s instead of 18.9 s.
+
+#92 itself is unchanged by this, as expected: 1 of 12 texts right in the growing form before, none after. And **two jobs fail in a new way**, because the false waiting had hidden it: in the moving page a text went nowhere one by one as well, and in the drop-down batch three taps were answered "done" that the page never got. So 3.0 is not released without 3.1 to 3.4, and the taps wait for their proof (D1).
+
+**Setting the text directly is the cure for W1.** Tried on the phone in 8 `<textarea>`s, the React-style one among them: each held its text, its page heard it, and no other field got any of it. A rich editor showed the text and did not hear it, so the keyboard stays for those.
+
 ## 9. Risks
 
-- **Setting text on some web editors** may show it without the page noticing. Checked in Phase 2: a React-style one-line field hears it. Its `<textarea>` is still written by keyboard today, so 3.4 measures that one before the old way goes.
+- **Setting text on some web editors** may show it without the page noticing. Checked on the phone: React-style fields hear it, one line or several. Rich editors do not, and keep the keyboard.
 - **Changing the service's events while it runs** may disturb the keyboard session, which #58 fixed. On the phone it did not when they were switched on: the field kept the focus and its session, and typing went on working after they were switched off. So they are on only while a turn acts.
 - **No delay means more scroll and window events.** Content events, the most frequent, are not merged today either. Phase 4 measures it.
 - **Unchanged earlier screens make a long turn bigger**: in the measured turn, 2.4 million characters in all against 0.9 million, most of them already read. Providers that reuse the start charge a part of the price for those; one that does not would cost more, so only four providers do this. Sending a screen that did not change as "the same" is left for Phase 4.
