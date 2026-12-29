@@ -69,6 +69,15 @@ class PhoneProofScoreTest {
     }
 
     @Test
+    fun `not confirmed is right when it was not done, and a false doubt when it was`() {
+        val unsure = tools.copy(said = ProofSaid.NotConfirmed)
+        assertEquals(1, PhoneProofScore.of(listOf(empty, empty), listOf(unsure)).right)
+        val done = PhoneProofScore.of(listOf(empty, page("tools" to tools.wanted, "cost" to "", "bar" to "0")), listOf(unsure))
+        assertEquals(listOf(ProofFault.FalseDoubt to 0), done.faults())
+        assertEquals(0, done.right)
+    }
+
+    @Test
     fun `done for an item the page never had is a false done`() {
         val verdict = PhoneProofScore.of(listOf(empty), listOf(tools.copy(item = "city")))
         assertEquals(listOf(ProofFault.FalseDone to 0), verdict.faults())

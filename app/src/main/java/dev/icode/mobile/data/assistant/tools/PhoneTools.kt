@@ -134,8 +134,11 @@ internal class PhoneTools(
                 phone.clear()
                 val before = phone.latest
                 val done = act(arguments)
+                val proof = phone.proof
                 PhoneBatchTools.applyFinish(phone, arguments)
                 val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
+                // The acts after it build on this one: they wait until the model has seen what became of it.
+                if (!last && proof == PhoneProof.None) throw AssistantToolException(done)
                 if (!last) return@narrateAndAudit done
                 var after = phone.screen(settle = false)
                 var diff = PhoneDiff.summarize(before, after)
@@ -147,7 +150,7 @@ internal class PhoneTools(
                 val opaquePopup = PhoneWeb.expandedWithoutPopup(before, after)
                 val autoLook = step.seesPictures && (after.elements.isEmpty() || unchanged || opaquePopup || (after.web && name == "phone_open" && arguments.has("link")))
                 val notice = when {
-                    unchanged -> PhoneBatchTools.unchangedHint(step.seesPictures)
+                    unchanged -> PhoneBatchTools.unchangedHint(step.seesPictures, arrived = proof == PhoneProof.Reported)
                     opaquePopup -> "\n(Note: a dropdown expanded without exposing options in the tree — check the attached picture and tap the desired option by x, y.)"
                     diff.line.isNotEmpty() -> "\n${diff.line}"
                     else -> ""

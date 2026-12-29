@@ -1,6 +1,6 @@
 # Phone control engine: one loop that finds, acts and proves
 
-Status: **Phases 1 and 2 done. Phase 3 built and measured; terminals and real sites are still to be tried.** The work, step by step, is in [phone-control-steps.md](phone-control-steps.md). Covers issues #92 (text lands in the wrong field) and #93 (the design behind it). Nothing here changes what a user sees, so no HTML design is needed. If a later step adds something visible, its HTML comes first.
+Status: **Phases 1 and 2 done. Phase 3 built and measured; real sites are still to be tried. Phase 4 begun: a tap is proven (4.1, 4.2).** The work, step by step, is in [phone-control-steps.md](phone-control-steps.md). Covers issues #92 (text lands in the wrong field) and #93 (the design behind it). Nothing here changes what a user sees, so no HTML design is needed. If a later step adds something visible, its HTML comes first.
 
 ## 1. Goal
 
@@ -86,13 +86,13 @@ In a workspace the model is offered 70 tools, 24 of them for the phone. The phon
 
 ## 3. Is "two-way" control a good idea?
 
-Yes, and Android already offers it. It can report which control got text, what it held before, which got focus, and how far something scrolled. iCode listens to four kinds of event only (window state, window content, windows, scroll) and never asked for text or focus.
+Yes, and Android already offers it. It can report which control got text, what it held before, which got focus, and how far something scrolled. Until Phase 4 iCode listened to four kinds of event only (window state, window content, windows, scroll).
 
 Three limits shape the design:
 
 - **Events are proof when they come, not when they are missing.** Some apps and drawn canvases send none. Then the control is read again; if that shows nothing either, the result says "not confirmed".
 - **A text set directly is not reported.** Android reports a changed text only for the field that has the focus, and setting a text does not give it. So where iCode sets the text, the proof is the field read again; the reports prove what goes through the keyboard. Seen on the phone, in Chrome and in Android's own fields.
-- **Text events cover the user's own typing too.** They are used only while a turn acts on the phone, and dropped unread otherwise.
+- **Text events cover the user's own typing too.** So iCode does not ask for them, nor for focus: Phase 3 proves a text by reading its field, which works for both ways of typing. It asks for **presses** only. The user's own come with them and are dropped unread: a press is looked at only while an act of iCode's waits for it, and only in the window of its control.
 
 ## 4. Where this differs from #93
 
@@ -109,10 +109,12 @@ Every phone act, one or many, from the assistant or a coding agent, goes through
 | Part | Its one job |
 |---|---|
 | `PhoneTarget` | A control by its number, or by words ("Search", a field's label). Exactly one match, or refused before touching. |
-| `PhoneReports` | What the phone reports while an act runs. Replaces fixed waiting: the loop goes on when the proof arrives, with a limit when it does not. |
+| `PhoneReports` | The presses the phone reports while an act runs, and whose they were. The loop goes on when the proof arrives, with a limit when it does not. |
 | `PhoneGoal` | What is wanted: set text, press, choose an option, switch on or off, scroll to, open, wait until. Each has its ways in order, what each needs, and its proof. |
 | `PhoneEngine` | The loop. Another way is tried only when the first provably did nothing. |
-| `PhoneStepOutcome` | The result type iCode has, extended: confirmed, not confirmed, no effect, or refused, always with the screen after it. |
+| `PhoneStepOutcome` | The result type iCode has, extended: confirmed, not confirmed, or refused, always with the screen after it. |
+
+**Proof of a tap** (`PhoneProving`). The phone reported the press on the control that was meant, on something in it, or on the row around a plain text; or else the screen shows something new. A press reported on **another** control is no proof, whatever changed. A window that only slides in is no answer. With neither, a second look 300 ms later, and then "not confirmed". A batch stops there, and the acts behind it in the same reply wait until the model has seen the screen. A press that arrived and changed nothing is told as that, so that it is not pressed twice.
 
 **Typing.** A field that accepts its text directly gets it directly. In a web page that is an `<input>`: a box with several lines may be a rich editor, which Chrome shows exactly like a `<textarea>` and whose page does not notice a text set directly. Those get it by keyboard, and only once the focused control is the target *and* the connection is its own (a new session since it got focus, or the same text in both). The field is asked for the focus itself, so there is no place to miss; the proof is there some 30 ms later. Without it nothing is typed or cleared.
 
@@ -190,7 +192,7 @@ Each phase is cut into small steps, with files and checks, in [phone-control-ste
 | **1. The loop** (built, not tried with a real key) | Stop at the first failed act; earlier messages stay unchanged during a turn; effort and caching for Claude (M1–M4). No phone needed. | Tests show each one; one real chat with a Claude key, if the owner has one |
 | **2. Proof** | A test page: growing text boxes, same-named fields, a drop-down, a rich editor, a bar over the bottom, late content. Counts wrong-field writes, false "done", time and calls. Tries the clipboard window. | #92 is reproduced on the phone and today's numbers are written down |
 | **3. Right field** (built and measured) | `PhoneTarget` and the typing rule (W1–W7, D5), no harm from taps and scrolls (D8, D9) | No wrong-field write in 50 runs of the page |
-| **4. The phone reports, one engine** | Text and focus events, no 100 ms delay, waiting ends on proof; single acts and batches share the loop; old paths deleted (D1–D4) | No false "done"; each act faster than in Phase 2; the page passes one by one and as a batch |
+| **4. The phone reports, one engine** | Reports of presses, no 100 ms delay, waiting ends on proof; single acts and batches share the loop; old paths deleted (D1–D4) | No false "done"; each act faster than in Phase 2; the page passes one by one and as a batch |
 | **5. The tools** | The 9 phone tools, iCode's clipboard, screen with every launch and refusal, fields below the fold, targets by words, wait until (N1–N6, C1–C4); then `icode_setup` | The counts in section 7, measured with the old and the new tools on the same jobs |
 | **6. Finish** | Coding agents checked on the same engine, docs, then #92 and #93 closed with the owner's OK | |
 
@@ -260,13 +262,29 @@ The same 16 runs on the same phone, through the same tools, judged by the pages:
 - **10 of those 52 batches stopped early**, each before touching anything wrong. The test runner had read the page of the run before, and iCode refused the fields that were gone. Two later rounds were spoiled the same way: the runner once picked Chrome's address bar, and once read before the next screen was there. It now waits for the right screen: 8 such batches in a row, none stopped.
 - **Between two windows iCode can read an empty screen** and hand it to the model as "nothing in front". Seen once. Waiting for the screen to be there is Phase 4 (4.2).
 - **Scrolling up in a half-filled form** no longer reloads it: the texts were still there after a search up and down the page for a choice that does not exist.
-- **A tap is not yet proven by the phone itself** (D1). A page's real controls cannot be missed any more, but one that ignores a click is still answered "done". That is Phase 4.
+- **A tap was not yet proven by the phone itself** (D1): one that did nothing was still answered "done".
+
+### What steps 4.1 and 4.2 changed
+
+Two jobs were added where a tap cannot do what it should: a page whose rows jump under the finger, so that the click lands on the row above, and a button that takes a click and does nothing with it. **Before, iCode answered "done" 8 times of 8. Now it answers "not confirmed", 10 times of 10**, and names the row that got the press.
+
+| The same 16 runs, one round each | After 3.6 | After 4.2 |
+|---|---|---|
+| Steps right | 68 of 68 | 68 of 68 |
+| Calls | 85 | **80** |
+| Time in iCode | 43 s | **35 s** |
+
+- **The phone reports a press 5 to 60 ms after a click**, and some 330 ms after a touch in a page that zooms on a double tap. In no run was a tap doubted that had worked.
+- **Options of a list are not reported**, Android's own nor Chrome's: the list is gone by then. There the screen is the proof.
+- **The keyboard stays away while iCode types** (#60): hidden in 100 looks during a round, and there again when a field is tapped by hand afterwards.
+- **A terminal gets what was typed** (#53): in Termux five commands of five came out whole, with quotes, `|`, `&`, `$` and an accent, one by one and as a batch. Other terminal apps were not tried.
 
 ## 9. Risks
 
 - **Setting text on some web editors** may show it without the page noticing. Checked on the phone: React-style fields hear it, one line or several. Rich editors do not, and keep the keyboard.
-- **Changing the service's events while it runs** may disturb the keyboard session, which #58 fixed. On the phone it did not when they were switched on: the field kept the focus and its session, and typing went on working after they were switched off. So they are on only while a turn acts.
-- **No delay means more scroll and window events.** Content events, the most frequent, are not merged today either. Phase 4 measures it.
+- **Changing the service's events while it runs** loses the first report: Chrome learns late that presses are wanted. Tried in 4.1: the first tap in Chrome after switching on was answered wrongly, both times. Asked for from the start, it was right after three fresh starts. So presses are asked for as long as Phone Control is on.
+- **No delay means more scroll and window events.** Content events, the most frequent, were not merged before either. What it costs the battery in a day is not measured.
+- **Some apps never report a press**, those that draw their controls themselves above all. Where such a tap changes nothing on the screen either, iCode says "not confirmed" though it may have worked. It then looks instead of pressing again.
 - **Unchanged earlier screens make a long turn bigger**: in the measured turn, 2.4 million characters in all against 0.9 million, most of them already read. Providers that reuse the start charge a part of the price for those; one that does not would cost more, so only four providers do this. Sending a screen that did not change as "the same" is left for Phase 4.
 - **Fewer, larger tools can confuse a small model.** The old tools are deleted only if the new ones do at least as well on the same jobs.
 - **Permissions are found by a tool's name.** A renamed phone tool would pass a "Never" setting, and uninstalling would no longer always ask (`PhoneCapabilities.kt` `forTool`, `AssistantGate.kt` `destructivePkgOp`). So permissions change before the tools do.

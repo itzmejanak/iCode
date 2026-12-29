@@ -66,7 +66,10 @@ internal object PhoneBatchTools {
         add(snapshotVersionParam)
     }
 
-    fun unchangedHint(seesPictures: Boolean): String = if (seesPictures) {
+    /** [arrived]: the phone reported the press, so pressing again would do it twice. */
+    fun unchangedHint(seesPictures: Boolean, arrived: Boolean = false): String = if (arrived) {
+        "\n(Note: the press arrived, but the screen did not visibly change. Do not press again at once: it may work unseen or take a while — use phone_wait to see.)"
+    } else if (seesPictures) {
         "\n(Note: the screen did not visibly change after that action — inspect the picture, verify the target isn't covered/disabled, try phone_scroll with element if it is a wheel/picker, or tap by picture x, y.)"
     } else {
         "\n(Note: the screen did not visibly change after that action — if the target is a scroll wheel/picker, use phone_scroll with element and distance=\"small\"; otherwise verify it isn't disabled, scroll to reveal it, or try another control.)"

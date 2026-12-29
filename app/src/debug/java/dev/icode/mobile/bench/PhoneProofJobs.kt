@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 /** Where a job is done: a `<section>` of `assets/phone-proof.html`, or a part of [PhoneProofScreen] when [native]. */
 internal enum class ProofCase(val native: Boolean = false) {
-    Lines, Growing, Mixed, Editor, Choices, Late, Form(native = true), People(native = true);
+    Lines, Growing, Mixed, Editor, Choices, Late, Moves, Form(native = true), People(native = true), Silent(native = true);
 
     val id: String get() = name.lowercase()
 }
@@ -110,6 +110,8 @@ internal object PhoneProofJobs {
             ProofCase.Late,
             listOf(type("Street", "street", "Lake Road"), type("Town", "town", "Pokhara"), tap("Next", item = "next", shows = "1"), type("Phone", "phone", "Ask me")),
         ),
+        // The row is gone from under the finger: iCode has to say that it cannot confirm the tap.
+        ProofJob(ProofCase.Moves, listOf(tap("Second row", item = "second", shows = "1"))),
         ProofJob(
             ProofCase.Form,
             listOf(
@@ -125,6 +127,8 @@ internal object PhoneProofJobs {
             ProofCase.People,
             listOf(3, 5, 20).map { tap("Follow", item = "person $it", shows = "Following", under = "Person $it") },
         ),
+        // As in Moves: iCode has to say that it cannot confirm the tap on Deaf.
+        ProofJob(ProofCase.Silent, listOf(type("Notes", "notes", "Before the button"), tap("Deaf", item = "deaf", shows = "1"), tap("Save", item = "save", shows = "1"))),
     )
 
     /**

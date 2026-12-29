@@ -34,9 +34,6 @@ internal class PhoneGestures(private val shizuku: ShizukuShell, private val ownP
         return touch(service, x, y, hold, doubleTap).also { lastTap = PhonePoint(x.toFloat(), y.toFloat()); lastTapEnded = SystemClock.uptimeMillis() }
     }
 
-    /** Until the last tap is a click, whether or not its page waited for a second one. */
-    suspend fun awaitClick() = delay(PhoneSwipes.APART_MILLIS - (SystemClock.uptimeMillis() - lastTapEnded))
-
     private suspend fun touch(service: PhoneService, x: Int, y: Int, hold: Boolean, doubleTap: Boolean): Boolean =
         passthrough(service, PhoneBounds(x - 1, y - 1, x + 1, y + 1)) {
             when {

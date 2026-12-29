@@ -107,23 +107,23 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 ### 3.7 On the phone
 
 - **Done:** no wrong-field write in 52 runs of the forms that failed, and one round of all jobs with every step right. See section 8 of the design.
-- **Not checked yet:** a terminal (#53), the hidden keyboard as a user sees it (#60), and real sites such as Google Forms and GitHub.
+- **Not checked yet:** real sites such as Google Forms and GitHub. A terminal (#53) and the hidden keyboard (#60) were checked with 4.2.
 
 ## Phase 4: the phone reports, one engine
 
-### 4.1 The phone's own reports (D2)
+### 4.1 The phone's own reports (D2; built)
 
-- **Does:** iCode hears which control got text or focus, without the 100 ms delay. Only while a turn acts; the user's own typing is dropped unread. Switched on live, which 2.4 showed to be safe.
-- **Files:** new `domain/phone/PhoneReport.kt`, `data/phone/PhoneReports.kt`. Changed `PhoneService.kt` (296 lines, so its overlay interfaces move to their own file), both `phone_service.xml`.
-- **Needs:** 3.7.
-- **Checked by:** tests: right control, wrong control, outside a turn.
+- **Does:** iCode hears which control was pressed, without the 100 ms delay. **Changed from the plan:** only presses, not text or focus, because 3.3 and 3.4 prove a text by reading its field; and asked for as long as Phone Control is on, because switching them on for a turn lost the first one. A press of the user's own is dropped unread.
+- **Files:** new `domain/phone/PhoneReport.kt` (rules), `data/phone/PhoneReports.kt`; `PhoneService.kt`, its overlay interfaces now in `PhoneOverlayHost.kt`; both `phone_service.xml`.
+- **Checked by:** `PhoneReportTest`: right control, what is in it, a neighbour, the page around, gone. `PhoneReportsTest`: outside an act, another window, never asked for texts.
 
-### 4.2 Waiting ends on proof (D1)
+### 4.2 Waiting ends on proof (D1; built)
 
-- **Does:** each act waits for its own proof, with a limit, instead of for silence. A text that was set directly is proven by reading the field, because the phone does not report it (2.4). No report and no change on a second look: "not confirmed", said plainly. A screen read between two windows is empty (seen in 3.7): it is waited for too, not handed over.
-- **Files:** `PhoneSettler.kt`, `PhoneNodeActions.kt`, and `PhoneControlResult.kt`: the result type we have gets "not confirmed" and "no effect". No second type.
-- **Needs:** 4.1.
-- **Checked by:** tests with a hand-moved clock: early, late, never.
+- **Does:** a tap waits for its own proof, with a limit, instead of for silence. No report and no change on a second look, or a report from another control: "not confirmed", said plainly. A batch stops there. A scroll in a batch that moved nothing says so. A screen read between two windows is empty (seen in 3.7): it is waited for, not handed over.
+- **Files:** `PhoneSettler.kt`, `PhoneElementActs.kt`, `PhoneActionBatch.kt`, `AndroidPhoneControl.kt`, `PhoneControl.kt`, `PhoneControlResult.kt` (`Acted`), and the wording in `PhoneTools.kt` and `PhoneBatchTools.kt`.
+- **Checked by:** `PhoneReportTest` with a hand-moved clock: early, late, never; `PhoneToolsTest`; on the phone, the two new jobs `moves` and `silent`.
+- **Not covered by a test on the computer:** that a batch stops at a step that is not confirmed. Only the phone jobs `moves` and `silent` show it.
+- **Left for 4.5:** a tap on a point of a picture, a drag and a key are not proven yet. They still go by "the screen did not visibly change".
 
 ### 4.3 Numbers that stay
 

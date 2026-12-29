@@ -10,7 +10,7 @@ internal data class ProofItem(val shown: String, val heard: String = shown)
 internal data class ProofState(val at: Long, val items: Map<String, ProofItem>)
 
 /** What iCode answered for a step. */
-internal enum class ProofSaid { Done, Refused, NotRun }
+internal enum class ProofSaid { Done, NotConfirmed, Refused, NotRun }
 
 /**
  * A step asked of iCode: [item] should hold [wanted] after it. [mark] is in every word of its text and in no
@@ -33,12 +33,15 @@ internal enum class ProofFault {
 
     /** iCode refused, though the item was there. */
     FalseRefusal,
+
+    /** iCode could not confirm it, though it was done. */
+    FalseDoubt,
 }
 
 /** One fault: the [step] that did it, null when it cannot be told; the [item] it was seen on, and what that [saw]. */
 internal data class ProofFinding(val fault: ProofFault, val step: Int?, val item: String, val saw: String)
 
-/** [right]: steps answered as done, that were, and did nothing else. */
+/** [right]: steps answered as done, that were, and did nothing else; and those not confirmed, that were not done. */
 internal data class ProofVerdict(val steps: Int, val right: Int, val findings: List<ProofFinding>) {
     fun count(fault: ProofFault): Int = findings.count { it.fault == fault }
 }
@@ -56,7 +59,7 @@ internal object PhoneProofScore {
             val spoiled = strange.any { finding -> finding.step != null && steps[finding.step].mark in seen.last().shown }
             strange + (if (spoiled) emptyList() else kept(name, seen, own)) + answers(name, seen, own, present = name in states.last().items)
         }
-        val right = steps.withIndex().count { (index, step) -> step.said == ProofSaid.Done && findings.none { it.step == index } }
+        val right = steps.withIndex().count { (index, step) -> (step.said == ProofSaid.Done || step.said == ProofSaid.NotConfirmed) && findings.none { it.step == index } }
         return ProofVerdict(steps.size, right, findings)
     }
 
@@ -98,6 +101,7 @@ internal object PhoneProofScore {
             val there = if (last) seen.isNotEmpty() && end == step.wanted else seen.any { it.shown == step.wanted }
             when {
                 step.said == ProofSaid.Done && !there -> ProofFinding(ProofFault.FalseDone, index, name, end)
+                step.said == ProofSaid.NotConfirmed && there -> ProofFinding(ProofFault.FalseDoubt, index, name, end)
                 step.said == ProofSaid.Refused && present -> ProofFinding(ProofFault.FalseRefusal, index, name, end)
                 else -> null
             }

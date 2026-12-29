@@ -11,6 +11,7 @@ import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
@@ -62,8 +63,11 @@ class PhoneProofScreen : Activity() {
         shown.clear()
         heard.clear()
         last = null
-        val people = intent.getStringExtra(CASE) == ProofCase.People.id
-        val content = if (people) people() else form()
+        val content = when (intent.getStringExtra(CASE)) {
+            ProofCase.People.id -> people()
+            ProofCase.Silent.id -> silent()
+            else -> form()
+        }
         content.fitsSystemWindows = true
         setContentView(content)
         // So that whoever reads the screen knows this one from the one before it.
@@ -92,10 +96,28 @@ class PhoneProofScreen : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
         add(size)
-        var saves = 0
-        shown["save"] = { saves.toString() }
-        add(Button(this@PhoneProofScreen).apply { text = "Save"; isAllCaps = false; setOnClickListener { saves++; hear("save", saves.toString()) } })
-        ScrollView(this@PhoneProofScreen).also { it.addView(this) }
+        counts("save", Button(context), "Save")
+        ScrollView(context).also { it.addView(this) }
+    }
+
+    /** A button that takes a click and does nothing with it, as an app does that draws its controls itself; and one that does its work unseen. */
+    private fun silent(): View = column().run {
+        words("Notes")
+        field("notes", hint = "Notes")
+        counts("deaf", object : Button(context) {
+            override fun performAccessibilityAction(action: Int, arguments: Bundle?) = action == AccessibilityNodeInfo.ACTION_CLICK || super.performAccessibilityAction(action, arguments)
+        }, "Deaf")
+        counts("save", Button(context), "Save")
+        this
+    }
+
+    private fun LinearLayout.counts(name: String, button: Button, text: String) {
+        var taps = 0
+        shown[name] = { taps.toString() }
+        button.text = text
+        button.isAllCaps = false
+        button.setOnClickListener { taps++; hear(name, taps.toString()) }
+        add(button)
     }
 
     /** Forty rows, and only as many views as fit: a row that leaves the screen comes back as another person's. */

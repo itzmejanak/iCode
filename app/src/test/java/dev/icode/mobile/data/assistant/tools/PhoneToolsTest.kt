@@ -16,6 +16,7 @@ import dev.icode.mobile.domain.phone.LaunchRequest
 import dev.icode.mobile.domain.phone.LaunchResult
 import dev.icode.mobile.domain.phone.PackageCatalogQuery
 import dev.icode.mobile.domain.phone.PackageCatalogResult
+import dev.icode.mobile.domain.phone.PhoneProof
 import dev.icode.mobile.domain.phone.PackageEntry
 import dev.icode.mobile.domain.phone.PackageVisibilitySource
 import dev.icode.mobile.domain.phone.PhoneAbility
@@ -56,6 +57,7 @@ class PhoneToolsTest {
         var snapshotVersion = 10L
         override var on = true
         override var latest: PhoneScreen? = null
+        override var proof: PhoneProof? = null
         override fun resetTurnApp() { resetCount++ }
         override fun label(packageName: String) = mapOf("com.whatsapp" to "WhatsApp", "com.android.settings" to "Settings", "com.android.chrome" to "Chrome")[packageName] ?: packageName
         override fun appNamed(name: String) = if (name.equals("whatsapp", true)) "WhatsApp" to "com.whatsapp" else null
@@ -355,6 +357,25 @@ class PhoneToolsTest {
         assertTrue(result.contains("screen did not visibly change"))
         assertTrue(step.take() != null)
         assertTrue(phone.markedPictureRequested)
+    }
+
+    @Test fun `a press that arrived and changed nothing is not to be pressed again`() = runBlocking {
+        tool("phone_screen").run(JSONObject())
+        phone.proof = PhoneProof.Reported
+        val arrived = tool("phone_tap").run(args("element" to 1))
+        assertTrue(arrived, "the press arrived, but the screen did not visibly change" in arrived && "Do not press again" in arrived)
+    }
+
+    @Test fun `an act that is not confirmed holds back those after it, and is told with the screen when it is the last`() = runBlocking {
+        tool("phone_screen").run(JSONObject())
+        phone.proof = PhoneProof.None
+        val (first, second) = listOf("1", "2").map { AssistantCall(it, "phone_tap", "{}", "Tap", AssistantToolKind.Change) }
+        step.calls = listOf(first, second)
+        step.current = first
+        val held = runCatching { tool("phone_tap").run(args("element" to 1)) }.exceptionOrNull()
+        assertTrue(held is AssistantToolException && "Screen " in held.message!!)
+        step.current = second
+        assertTrue("Screen " in tool("phone_tap").run(args("element" to 2)))
     }
 
     @Test fun `opaque canvas terminal auto-attaches high-detail picture or reports honestly when text-only`() = runBlocking {

@@ -41,6 +41,9 @@ sealed interface PhoneStepOutcome {
         val agentObservations: Int = 0,
     ) : PhoneStepOutcome
 
+    /** An act on the screen that was carried out, and what shows that it arrived; [instead]: the control that got the press. */
+    data class Acted(val summary: String, val proof: PhoneProof, val instead: String? = null) : PhoneStepOutcome
+
     /** First-class interruption outcome keeping completed verified steps separate from pending work. */
     data class Interrupted(
         val completedSteps: List<String>,
@@ -61,6 +64,11 @@ sealed interface PhoneStepOutcome {
 
     fun format(): String = when (this) {
         is Success -> payload
+        is Acted -> when {
+            proof != PhoneProof.None -> summary
+            instead != null -> "$summary, but not confirmed: the phone reported the press on ${if (instead.isEmpty()) "another control" else "“$instead”"} instead"
+            else -> "$summary, but not confirmed: the phone reported no press and nothing on the screen changed"
+        }
         is Interrupted -> buildString {
             append("[${PhoneErrorCode.USER_INTERRUPTED.wire}] Stopped by user (${layer.label})")
             if (completedSteps.isNotEmpty()) {

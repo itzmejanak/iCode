@@ -91,6 +91,15 @@
   </div>
 </section>
 
+<!-- Rows that jump while they are touched: the click lands on the row that is there by then. -->
+<section data-case="moves">
+  <div id="rows">
+    <div class="card row" tabindex="0">First row</div>
+    <div class="card row" tabindex="0" data-item="second">Second row</div>
+    <div class="card row" tabindex="0">Third row</div>
+  </div>
+</section>
+
 <script>
 'use strict';
 const LOOK_MS = 100, BEAT_MS = 250, RETRY_MS = 100, TRIES = 50, REDRAW_MS = 300;
@@ -113,7 +122,7 @@ function shown(el) {
   if (el.matches('select')) return el.options[el.selectedIndex].text;
   if (el.matches('[type=checkbox]')) return el.checked ? 'on' : 'off';
   if (el.matches('[role=radiogroup]')) return (el.querySelector(':checked') || { value: '' }).value;
-  if (el.matches('button')) return el.dataset.value || el.dataset.count || '0';
+  if (el.matches('button, .row')) return el.dataset.value || el.dataset.count || '0';
   return el.value;
 }
 
@@ -136,7 +145,7 @@ document.querySelectorAll('[data-item]').forEach(el => {
   if (el.matches('textarea')) el.addEventListener('input', () => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; });
   if ('copy' in el.dataset) return keepsCopy(el);
   if (isText(el)) el.addEventListener('input', () => { heard[name] = shown(el); });
-  else if (!el.matches('button')) el.addEventListener('change', () => { heard[name] = shown(el); });
+  else if (!el.matches('button, .row')) el.addEventListener('change', () => { heard[name] = shown(el); });
   else if (!el.dataset.value) el.addEventListener('click', () => { el.dataset.count = Number(el.dataset.count || 0) + 1; heard[name] = shown(el); });
 });
 
@@ -175,6 +184,16 @@ if (one) {
     one.hidden = true;
     document.getElementById('two').hidden = false;
   }, 900));
+}
+
+const rows = document.getElementById('rows');
+if (rows) {
+  rows.querySelectorAll('.row').forEach(row => row.addEventListener('click', () => {}));
+  rows.addEventListener('pointerdown', () => setTimeout(() => {
+    const more = rows.firstElementChild.cloneNode(true);
+    more.textContent = 'New row';
+    rows.prepend(more);
+  }, 60), { once: true });
 }
 
 /** Everything, whenever something changed, in order; between changes a beat, so that silence is known to be calm. */

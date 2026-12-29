@@ -78,6 +78,17 @@ class PhoneProofRunnerTest {
     }
 
     @Test
+    fun `an act iCode cannot confirm is not done, and is not asked for again`() {
+        phone.unsure = "email"
+        listOf(false, true).forEach { batch ->
+            val result = run(batch)
+            assertEquals(4, result.verdict!!.right)
+            assertEquals(0, result.refusals.size)
+            assertEquals("", phone.texts.getValue("email"))
+        }
+    }
+
+    @Test
     fun `a field below the screen is scrolled to, one that never comes is said`() {
         phone.visible = 2
         assertEquals(4, run(batch = true).verdict!!.right)
@@ -141,6 +152,8 @@ class PhoneProofRunnerTest {
     private inner class PretendPhone : PhoneControl {
         val texts = linkedMapOf("name" to "", "email" to "", "city" to "", "job" to "")
         var landsIn: (String) -> String = { it }
+        /** The field that takes nothing, while iCode says that it cannot confirm it. */
+        var unsure: String? = null
         var refuse: (field: String, tries: Int) -> Boolean = { _, _ -> false }
         var visible = 4
         var hidden: String? = null
@@ -178,8 +191,10 @@ class PhoneProofRunnerTest {
             return PhoneScreen(++reads, app, null, elements, keyboard = false, snapshotVersion = reads.toLong()).also { latest = it }
         }
 
+        private fun fieldAt(number: Int) = latest!!.elements.single { it.number == number }.label.lowercase()
+
         private fun type(number: Int, text: String) {
-            val field = latest!!.elements.single { it.number == number }.label.lowercase()
+            val field = fieldAt(number)
             if (interrupted) throw refused(PhoneErrorCode.USER_INTERRUPTED)
             val nth = (tries[field] ?: 0) + 1
             tries[field] = nth
@@ -192,12 +207,14 @@ class PhoneProofRunnerTest {
         private fun refused(code: PhoneErrorCode) = PhoneControlException(PhoneStepOutcome.Error(code, "No", ControlLayer.Ui))
 
         override suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long?): String {
+            if (fieldAt(number) == unsure) return "Typed, but not confirmed"
             type(number, (act as PhoneAct.Type).text)
             return "Typed"
         }
 
         override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?, expectedVersion: Long?): PhoneBatchReport {
             fields.forEachIndexed { done, field ->
+                if (fieldAt(field.element) == unsure) return PhoneBatchReport(done, fields.size, List(done) { "Typed" }, "not confirmed")
                 try {
                     type(field.element, field.text)
                 } catch (stopped: PhoneControlException) {

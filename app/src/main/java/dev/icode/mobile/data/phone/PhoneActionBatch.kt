@@ -19,6 +19,8 @@ internal class PhoneActionBatch(
     private val targets: PhoneTargets,
     private val acts: PhoneElementActs,
     private val input: PhoneInput,
+    /** The screen as it is now. */
+    private val look: suspend () -> PhoneTree.Read,
     private val batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
     private val audit: PhoneAuditLog? = null,
 ) {
@@ -51,7 +53,7 @@ internal class PhoneActionBatch(
         val began = SystemClock.uptimeMillis()
         val windows = service.windowVersion
         val hadDialog = read.screen.web && PhoneBatchGuards.hasVisibleWebDialog(service.rootInActiveWindow)
-        var last = PhoneElementActs.Done("", began, PhoneSettler.Profile.Quick)
+        var rests = 0L
         var left = false
 
         for ((index, step) in steps.withIndex()) {
@@ -66,18 +68,19 @@ internal class PhoneActionBatch(
                 stopped = "step ${index + 1}: ${(refused as? PhoneControlException)?.error?.message ?: refused.message}"
                 break
             }
-            last = done
-            val number = element(step)
-            val name = number?.let { n -> targets.known(read, n).let { "[$n] ${it.label.ifEmpty { it.role }}" } }
-            trace += if (name == null) done.said else "$name: ${done.said}"
+            val next = steps.getOrNull(index + 1)
+            val name = element(step)?.let { n -> targets.known(read, n).let { "[$n] ${it.label.ifEmpty { it.role }}" } }
+            val opens = step is PhoneStep.Tap || (step is PhoneStep.Type && step.submit)
+            val proven = if (next == null || opens || step is PhoneStep.Scroll) acts.prove(done, between = next != null, look) else null
+            val said = (proven?.said ?: done.said).let { if (name == null) it else "$name: $it" }
+            rests = proven?.at ?: rests
+            if (proven?.proof == PhoneProof.None) { stopped = "step ${index + 1}: $said"; break }
+            trace += said
             if (step is PhoneStep.Tap) kept.tapped()
             done.written?.let { kept.wrote(trace.lastIndex, name.orEmpty(), it::lost) }
             left = left || (step is PhoneStep.Key && step.key.global)
 
-            val next = steps.getOrNull(index + 1)
             if (next == null || left) continue
-            val opens = step is PhoneStep.Tap || (step is PhoneStep.Type && step.submit)
-            if (opens) acts.settle(done)
             // A step on an element finds out itself whether something came in front of it.
             PhoneBatchGuards.surpriseReason(
                 service, own, read.screen.app, startWindowVersion = if (element(next) == null) windows else Long.MAX_VALUE,
@@ -85,7 +88,8 @@ internal class PhoneActionBatch(
             )?.let { stopped = "after step ${index + 1}: $it" }
             if (stopped != null) break
         }
-        val settledAt = PhoneSettler.settle(last.began, last.settle)
+        // Stopped on the way, the last step done was not waited for yet.
+        val settledAt = if (trace.size == steps.size) rests else PhoneSettler.settle(began, PhoneSettler.Profile.Quick)
         val gone = kept.atEnd(trace)
         if (gone.isNotEmpty() && stopped == null) stopped = "${gone.joinToString()} did not keep the text"
         return PhoneBatchReport(trace.size - gone.size, steps.size, trace, stopped) to settledAt
@@ -97,7 +101,7 @@ internal class PhoneActionBatch(
             is PhoneStep.Tap -> acts.act(service, read, step.element, PhoneAct.Tap(step.hold, step.doubleTap), again)
             is PhoneStep.Type -> acts.act(service, read, step.element, PhoneAct.Type(step.text, step.replace, step.submit), again)
             is PhoneStep.Scroll -> step.element?.let { acts.act(service, read, it, PhoneAct.Scroll(step.direction, step.distance, step.count), again) }
-                ?: acts.scrollScreen(service, read, step.direction, step.distance, step.count)
+                ?: acts.scrollScreen(service, if (again) look() else read, step.direction, step.distance, step.count)
             is PhoneStep.Key -> {
                 val began = now()
                 if (step.key.global) {

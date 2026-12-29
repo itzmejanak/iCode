@@ -107,12 +107,17 @@ internal class PhoneProofRunner(
         private suspend fun act(call: ProofCall) {
             looks = 0
             asked += call.told
-            val refusal = ask(call.tool, call.arguments)
+            val answer = ask(call.tool, call.arguments)
+            val unsure = UNSURE in answer.text
+            val refusal = answer.text.takeIf { answer.refused }
+            if (unsure && refusal == null) { said[left.removeFirst()] = ProofSaid.NotConfirmed; return }
             val done = if (refusal == null) call.covers else COMPLETED.find(refusal)?.groupValues?.get(1)?.toInt()?.coerceAtMost(call.covers) ?: 0
             repeat(done) { said[left.removeFirst()] = ProofSaid.Done }
             if (done > 0) tries = 0
             if (refusal == null) return
             if (refusal.startsWith("[${PhoneErrorCode.USER_INTERRUPTED.wire}]")) throw ProofStopped("The user took the phone")
+            // Not a refusal: it was tried, and iCode says that it cannot tell what became of it.
+            if (unsure) { left.removeFirstOrNull()?.let { said[it] = ProofSaid.NotConfirmed }; return }
             refusals += refusal.lineSequence().first()
             val next = left.firstOrNull() ?: return
             if (tasks[next].step.item in reports.of(run).states.lastOrNull()?.items.orEmpty()) refusedThere++
@@ -149,23 +154,27 @@ internal class PhoneProofRunner(
             return phone.latest?.takeIf { it.app == app } ?: throw ProofStopped("${phone.latest?.app ?: "Nothing"} is in front, not $app")
         }
 
-        /** Calls a tool; what it refused with, null when it did not. */
-        private suspend fun ask(tool: String, arguments: JSONObject): String? {
+        /** Calls a tool, and gives what it answered. */
+        private suspend fun ask(tool: String, arguments: JSONObject): Answer {
             calls++
             val began = clock()
             return try {
-                tools.getValue(tool).run(arguments)
-                null
+                Answer(tools.getValue(tool).run(arguments), refused = false)
             } catch (refused: AssistantToolException) {
-                refused.message.orEmpty()
+                Answer(refused.message.orEmpty(), refused = true)
             } finally {
                 millis += clock() - began
             }
         }
     }
 
+    private class Answer(val text: String, val refused: Boolean)
+
     private companion object {
         const val MAX_CALLS = 60
+
+        /** How iCode says that it cannot tell whether an act arrived. */
+        const val UNSURE = "not confirmed"
 
         /** A model tries again a time or two, then gives up. */
         const val MAX_TRIES = 3
@@ -185,7 +194,7 @@ internal object PhoneProofTally {
         val good = runs.filter { it.verdict != null }
         fun faults(fault: ProofFault) = good.sumOf { it.verdict!!.count(fault) }
         return "${job.id} ${if (batch) "batch" else "single"}: ${good.sumOf { it.verdict!!.right }}/${good.sumOf { it.verdict!!.steps }} steps right in ${good.size} runs" +
-            " | wrong field ${faults(ProofFault.WrongItem)}, wrong text ${faults(ProofFault.WrongText)}, not heard ${faults(ProofFault.NotHeard)}, false done ${faults(ProofFault.FalseDone)}" +
+            " | wrong field ${faults(ProofFault.WrongItem)}, wrong text ${faults(ProofFault.WrongText)}, not heard ${faults(ProofFault.NotHeard)}, false done ${faults(ProofFault.FalseDone)}, false doubt ${faults(ProofFault.FalseDoubt)}" +
             " | refused ${good.sumOf { it.refusals.size }}, of them there ${good.sumOf { it.refusedThere }}, given up ${faults(ProofFault.FalseRefusal)}, unseen ${good.sumOf { it.unseen.size }}" +
             " | calls ${middle(good.map { it.calls.toLong() })}, ms ${middle(good.map { it.millis })}, broken ${runs.size - good.size}"
     }

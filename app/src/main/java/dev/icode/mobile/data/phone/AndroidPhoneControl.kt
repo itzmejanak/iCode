@@ -34,9 +34,10 @@ internal class AndroidPhoneControl(
     private val input = PhoneInput(gestures, shizuku)
     private val targets = PhoneTargets(own)
     private val acts = PhoneElementActs(targets, gestures, nodeActions, input, stage)
-    private val batch = PhoneActionBatch(own, targets, acts, input, batchCapacity, audit)
+    private val batch = PhoneActionBatch(own, targets, acts, input, ::look, batchCapacity, audit)
     private val lock = Mutex()
     @Volatile private var lastRead: PhoneTree.Read? = null
+    @Volatile private var seen: PhoneTree.Read? = null
     @Volatile private var turnApp: String? = null
     @Volatile private var lastSettledAt: Long = 0L
     private var reads = 0
@@ -59,15 +60,31 @@ internal class AndroidPhoneControl(
         (PhonePlaces.app(name, launcher.apps()) as? PhonePlaces.Found.One)?.value?.let { it.label to it.packageName }
     private fun service(): PhoneService = PhoneService.current.value ?: throw PhoneException(OFF)
 
+    /** Before every act: what the last one showed is not this one's. */
+    private fun acting(): PhoneService = service().also { proof = null; seen = null }
+
+    @Volatile override var proof: PhoneProof? = null
+        private set
+
+    private suspend fun look(): PhoneTree.Read = withContext(Dispatchers.Default) { PhoneTree.read(service(), ++reads, own) }
+
+    /** The screen the last act was proven on, as long as nothing has happened since. */
+    private fun fresh(service: PhoneService): PhoneTree.Read? = seen?.takeIf { service.lastEvent < it.at && SystemClock.uptimeMillis() - it.at <= FRESH_SETTLE_MILLIS }
+
+    /** Waits for [done], and keeps what it showed. */
+    private suspend fun proven(done: PhoneElementActs.Done): String =
+        acts.prove(done, between = false, ::look).let { lastSettledAt = it.at; seen = it.seen; proof = it.proof; it.said }
+
     override suspend fun screen(settle: Boolean): PhoneScreen = lock.withLock { screenLocked(settle) }
 
     private suspend fun screenLocked(settle: Boolean): PhoneScreen {
         val svc = service()
+        if (!settle) fresh(svc)?.let { read -> lastRead = read; recordApp(read.screen.app); return read.screen }
         val now = SystemClock.uptimeMillis()
         val recentlySettled = lastSettledAt > 0L && now - lastSettledAt <= FRESH_SETTLE_MILLIS && svc.lastEvent <= lastSettledAt
         if (settle && !recentlySettled) PhoneSettler.settle(since = 0L, profile = PhoneSettler.Profile.Quick)
         val read = PhoneSettler.waitWhileLoading(
-            readScreen = { withContext(Dispatchers.Default) { PhoneTree.read(service(), ++reads, own) } },
+            readScreen = ::look,
             isStillLoading = { PhoneTree.hasVisibleLoadingIndicator(service()) },
         )
         lastRead = read; recordApp(read.screen.app); return read.screen
@@ -86,7 +103,7 @@ internal class AndroidPhoneControl(
     override suspend fun packages(query: PackageCatalogQuery): PackageCatalogResult = catalog?.query(query) ?: super.packages(query)
     override suspend fun launch(request: LaunchRequest): LaunchResult = (intentLauncher?.launch(request) ?: super.launch(request)).also { recordApp(it.launchedPackage) }
     override suspend fun clipboard(request: ClipboardRequest): ClipboardResult = clipboard?.execute(request) ?: super.clipboard(request)
-    override suspend fun recheckScreen(): PhoneScreen = lock.withLock { PhoneSettler.waitForLateAnimation(service()); screenLocked(settle = false) }
+    override suspend fun recheckScreen(): PhoneScreen = lock.withLock { service().let { if (fresh(it) == null) PhoneSettler.waitForLateAnimation(it) }; screenLocked(settle = false) }
     override suspend fun waitFor(seconds: Int): String { service(); val c = seconds.coerceIn(1, MAX_WAIT_SECONDS); delay(c * 1_000L); return "Waited ${c}s" }
 
     override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?, expectedVersion: Long?): PhoneBatchReport = lock.withLock {
@@ -104,19 +121,18 @@ internal class AndroidPhoneControl(
 
     override suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long?): String = lock.withLock {
         val (svc, read) = readFor(expectedVersion, onElement = true)
-        val done = acts.act(svc, read, number, act, again = false)
-        lastSettledAt = PhoneSettler.settle(done.began, done.settle); done.said
+        proven(acts.act(svc, read, number, act, again = false))
     }
 
     private fun readFor(expectedVersion: Long?, onElement: Boolean): Pair<PhoneService, PhoneTree.Read> {
-        val svc = service()
+        val svc = acting()
         val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
         observer?.verifyFreshness(svc, read, expectedVersion, onElement)
         return svc to read
     }
 
     override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean, expectedVersion: Long?): String = lock.withLock {
-        val service = service(); observer?.verifyFreshness(service, lastRead, expectedVersion)
+        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
         PhoneRefusals.refusalAt(lastRead?.screen, x, y, own)?.let { throw PhoneException(it) }
         stage.beforeTap(PhonePoint(x.toFloat(), y.toFloat()), bounds = null, holdMillis = if (hold) PhoneGestures.HOLD_MILLIS else 0L)
         val started = SystemClock.uptimeMillis()
@@ -127,7 +143,7 @@ internal class AndroidPhoneControl(
 
     override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?): String = lock.withLock {
         service().withKeyboardSuppressed {
-            val service = service(); val read = lastRead; observer?.verifyFreshness(service, read, expectedVersion)
+            val service = acting(); val read = lastRead; observer?.verifyFreshness(service, read, expectedVersion)
             PhoneRefusals.refusalForScreen(read?.screen, own)?.let { throw PhoneException(it) }
             val started = SystemClock.uptimeMillis()
             val terminalElement = if (read != null && service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) == null) read.screen.elements.firstOrNull { it.terminal } else null
@@ -141,21 +157,20 @@ internal class AndroidPhoneControl(
     }
 
     override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?): String = lock.withLock {
-        val service = service(); observer?.verifyFreshness(service, lastRead, expectedVersion)
+        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
         PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
-        val done = acts.scrollScreen(service, lastRead, direction, distance, count)
-        lastSettledAt = PhoneSettler.settle(done.began, done.settle); done.said
+        proven(acts.scrollScreen(service, lastRead, direction, distance, count))
     }
 
     override suspend fun scrollWithCapture(element: Int?, direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?): String = lock.withLock {
-        val svc = service(); val read = lastRead; observer?.verifyFreshness(svc, read, expectedVersion)
+        val svc = acting(); val read = lastRead; observer?.verifyFreshness(svc, read, expectedVersion)
         PhoneRefusals.refusalForScreen(read?.screen, own)?.let { throw PhoneException(it) }
         if (element != null && read != null) PhoneScrollCapture.scrollElementAndCapture(svc, own, read, element, nodeActions, stage, direction, distance, count, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it })
         else PhoneScrollCapture.swipeAndCapture(svc, own, gestures, nodeActions, stage, direction, distance, count, read, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it }, PhoneElementActs.REFUSED)
     }
 
     override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long, expectedVersion: Long?): String = lock.withLock {
-        val service = service(); observer?.verifyFreshness(service, lastRead, expectedVersion)
+        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
         PhoneRefusals.refusalAt(lastRead?.screen, x1, y1, own)?.let { throw PhoneException(it) }
         PhoneRefusals.refusalAt(lastRead?.screen, x2, y2, own)?.let { throw PhoneException(it) }
         stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), durationMillis)
@@ -166,7 +181,7 @@ internal class AndroidPhoneControl(
     }
 
     override suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long?): String = lock.withLock {
-        val service = service(); observer?.verifyFreshness(service, lastRead, expectedVersion)
+        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
         PhoneRefusals.refusalAt(lastRead?.screen, x, y, own)?.let { throw PhoneException(it) }
         val started = SystemClock.uptimeMillis()
         if (!gestures.pinch(service, x, y, scale)) throw PhoneException(PhoneElementActs.REFUSED)
@@ -177,7 +192,7 @@ internal class AndroidPhoneControl(
     override suspend fun key(key: PhoneKey, expectedVersion: Long?): String = lock.withLock { keyLocked(key, expectedVersion) }
 
     private suspend fun keyLocked(key: PhoneKey, expectedVersion: Long?): String {
-        val service = service(); observer?.verifyFreshness(service, lastRead, expectedVersion)
+        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
         PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
         val started = SystemClock.uptimeMillis()
         if (key.global) {
@@ -225,7 +240,7 @@ internal class AndroidPhoneControl(
     }
 
     private suspend fun opened(open: suspend () -> String): String = lock.withLock {
-        service(); stage.onScreenChange(); val started = SystemClock.uptimeMillis()
+        acting(); stage.onScreenChange(); val started = SystemClock.uptimeMillis()
         withContext(Dispatchers.Default) { open() }.also { lastSettledAt = PhoneSettler.settle(started, PhoneSettler.Profile.Navigation) }
     }
 

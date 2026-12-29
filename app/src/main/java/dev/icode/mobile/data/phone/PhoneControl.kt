@@ -16,6 +16,7 @@ import dev.icode.mobile.domain.phone.PhoneErrorCode
 import dev.icode.mobile.domain.phone.PhoneFieldEntry
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
+import dev.icode.mobile.domain.phone.PhoneProof
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
@@ -51,6 +52,9 @@ internal interface PhoneControl {
 
     /** The latest screen read; null before the first. */
     val latest: PhoneScreen?
+
+    /** What showed that the last act on an element arrived; null when that act has no such proof. */
+    val proof: PhoneProof? get() = null
 
     /** Package name of the last external app operated during the current/latest turn (#75). */
     val lastApp: String? get() = null
