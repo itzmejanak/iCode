@@ -54,6 +54,18 @@ class PhoneProofJobsTest {
     }
 
     @Test
+    fun `a field whose page is not all there yet is not looked for in the browser's own bar`() {
+        val job = job(ProofCase.Lines)
+        val step = job.steps.single { it.item == "job" }
+        val page = PhoneElement(1, "text", "Job", emptyList(), emptySet(), PhoneBounds(0, 0, 100, 9), APP, listOf(0, 0), inWeb = true)
+        val bar = PhoneElement(2, "field", "Search or type URL", emptyList(), setOf(PhoneAbility.Type), PhoneBounds(0, 10, 100, 19), APP, listOf(0, 1))
+        val field = bar.copy(label = "Job", inWeb = true)
+        fun screen(vararg elements: PhoneElement) = PhoneScreen(1, APP, null, elements.toList(), keyboard = false)
+        assertNull(PhoneProofJobs.find(screen(page, bar), APP, step, job.headings))
+        assertEquals(field, PhoneProofJobs.find(screen(page, field), APP, step, job.headings))
+    }
+
+    @Test
     fun `a person's button is the one beside their name`() {
         val (third, fifth, last) = job(ProofCase.People).steps
         val screen = screen(words("Person 20"), button("Follow"), words("Person 3"), button("Following"), words("Person 4"), button("Follow"), words("Person 5"), button("Follow"))

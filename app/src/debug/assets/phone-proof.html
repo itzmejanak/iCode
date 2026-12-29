@@ -94,7 +94,9 @@
 <script>
 'use strict';
 const LOOK_MS = 100, BEAT_MS = 250, RETRY_MS = 100, TRIES = 50, REDRAW_MS = 300;
-const kase = location.pathname.split('/')[1];
+const [, kase, run] = location.pathname.split('/');
+// So that whoever reads the screen knows this page from the one before it.
+document.title += ' ' + run;
 document.querySelectorAll('section').forEach(s => { if (s.dataset.case !== kase) s.remove(); });
 
 const heard = {};

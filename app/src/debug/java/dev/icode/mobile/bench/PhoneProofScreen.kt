@@ -66,6 +66,8 @@ class PhoneProofScreen : Activity() {
         val content = if (people) people() else form()
         content.fitsSystemWindows = true
         setContentView(content)
+        // So that whoever reads the screen knows this one from the one before it.
+        title = "${PhoneProofReceiver.TITLE} $run"
         shown.forEach { (name, now) -> heard[name] = now() }
         window.decorView.post(beat)
     }

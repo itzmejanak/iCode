@@ -19,7 +19,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Starts the proof runs from the computer, in the debug app as the user has it installed: no test install,
@@ -27,7 +29,7 @@ import kotlinx.coroutines.launch
  *
  * `adb shell am broadcast -n dev.icode.mobile.debug/dev.icode.mobile.bench.PhoneProofReceiver`, with
  * `--es jobs growing,form` (all without), `--es way single` or `batch` (both without), `--ei runs 5`
- * (1 without), or `--ez trials true` for [PhoneTrials] instead, or `--ez stop true`. The answers go to the log as `PhoneProof` and, run by run, to
+ * (1 without), or `--ez stop true`. The answers go to the log as `PhoneProof` and, run by run, to
  * `files/phone-proof/<when>.jsonl`.
  */
 class PhoneProofReceiver : BroadcastReceiver() {
@@ -39,10 +41,9 @@ class PhoneProofReceiver : BroadcastReceiver() {
             PhoneService.current.value == null -> "Phone control is off in iCode"
             else -> runCatching { ProofOrder.of(intent.getStringExtra("jobs"), intent.getStringExtra("way"), intent.getIntExtra("runs", 1)) }.fold(
                 onSuccess = { order ->
-                    val trials = intent.getBooleanExtra("trials", false)
-                    val file = File(app.filesDir, "phone-proof").apply { mkdirs() }.resolve("${System.currentTimeMillis()}.${if (trials) "txt" else "jsonl"}")
-                    work = scope.launch { if (trials) withPhone(app, file) { tryOut(it) } else withPhone(app, file) { runAll(it, order) } }
-                    "Started ${if (trials) "the trials" else "${order.size} runs"}: ${file.path}"
+                    val file = File(app.filesDir, "phone-proof").apply { mkdirs() }.resolve("${System.currentTimeMillis()}.jsonl")
+                    work = scope.launch { withPhone(app, file) { runAll(it, order) } }
+                    "Started ${order.size} runs: ${file.path}"
                 },
                 onFailure = { it.message },
             )
@@ -64,11 +65,6 @@ class PhoneProofReceiver : BroadcastReceiver() {
         } finally {
             "${PhoneProofTally.of(results)}\n${results.size} of ${order.size} runs".trim().lines().forEach { Log.i(TAG, it) }
         }
-    }
-
-    private suspend fun tryOut(bench: Bench) = PhoneTrials(bench.app, bench.phone, PhoneProofScreen.reports, bench.show, nextRun = { ++runs }).run { line ->
-        Log.i(TAG, line)
-        bench.file.appendText("$line\n")
     }
 
     /** Does [work] with the phone made ready for it, as in a turn of the assistant, and given back whatever happens. */
@@ -94,7 +90,7 @@ class PhoneProofReceiver : BroadcastReceiver() {
         try {
             PhoneProofServer(app.assets.open(PAGE).use { it.readBytes() }, PhoneProofScreen.reports).start().use { server ->
                 var tab = false
-                work(Bench(app, phone, { case, run -> show(app, launcher, server, case, run, tab).also { if (!case.native) tab = true } }, file))
+                work(Bench(app, phone, { case, run -> show(app, phone, launcher, server, case, run, tab).also { if (!case.native) tab = true } }, file))
             }
         } catch (stopped: ProofStopped) {
             end = "Stopped: ${stopped.message}"
@@ -113,27 +109,36 @@ class PhoneProofReceiver : BroadcastReceiver() {
     }
 
     /** Brings [case] to the front; the package that then is. With a [tab] open already, the page in it goes to the next run by itself. */
-    private fun show(app: Context, launcher: PhoneLauncher, server: PhoneProofServer, case: ProofCase, run: Int, tab: Boolean): String {
+    private suspend fun show(app: Context, phone: AndroidPhoneControl, launcher: PhoneLauncher, server: PhoneProofServer, case: ProofCase, run: Int, tab: Boolean): String {
         if (case.native) {
             PhoneProofScreen.reports.open(run)
             app.startActivity(PhoneProofScreen.intent(app, case, run))
-            return app.packageName
+        } else {
+            val address = server.open(case, run)
+            if (tab) launcher.openPackage(CHROME) else app.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()).setPackage(CHROME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        val address = server.open(case, run)
-        if (tab) launcher.openPackage(CHROME) else app.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()).setPackage(CHROME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        return CHROME
+        // The screen before may still be the one that is read, and its fields take a text that then is gone.
+        val name = "$TITLE $run"
+        withTimeoutOrNull(SHOWN_MILLIS) {
+            while (phone.peekScreen()?.let { it.title == name || it.elements.any { element -> element.inWeb && element.label == name } } != true) delay(LOOK_MILLIS)
+        } ?: throw ProofStopped("The screen of run $run does not show")
+        return if (case.native) app.packageName else CHROME
     }
 
-    private companion object {
-        const val TAG = "PhoneProof"
-        const val PAGE = "phone-proof.html"
-        const val CHROME = "com.android.chrome"
-        const val LONGEST_MILLIS = 60 * 60 * 1000L
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    internal companion object {
+        /** What each test screen is called, with the number of its run behind it. */
+        const val TITLE = "iCode phone proof"
+        private const val TAG = "PhoneProof"
+        private const val PAGE = "phone-proof.html"
+        private const val CHROME = "com.android.chrome"
+        private const val SHOWN_MILLIS = 10_000L
+        private const val LOOK_MILLIS = 50L
+        private const val LONGEST_MILLIS = 60 * 60 * 1000L
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-        @Volatile var work: Job? = null
+        @Volatile private var work: Job? = null
 
         /** Counted on for as long as the process lives: no run ever has another's number, nor its texts. */
-        @Volatile var runs = 0
+        @Volatile private var runs = 0
     }
 }

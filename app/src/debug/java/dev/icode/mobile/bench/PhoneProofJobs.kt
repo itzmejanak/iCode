@@ -142,7 +142,8 @@ internal object PhoneProofJobs {
             // The heading is out of sight: only a field that carries its name itself is surely the one.
             ?: return if (step.under == null) able.singleOrNull { it.says(heading) } else null
         val others = headings.filterNot { it.equals(heading, true) }
-        val next = all.drop(start + 1).takeWhile { element -> others.none { element.label.equals(it, true) } }.firstOrNull { it in able }
+        // A page that is just being shown may have the heading and not yet its field: the browser's own is never it.
+        val next = all.drop(start + 1).takeWhile { element -> element.inWeb == all[start].inWeb && others.none { element.label.equals(it, true) } }.firstOrNull { it in able }
         return next?.takeIf { step.act == ProofAct.Type || step.labels.any { label -> it.label.equals(label, true) } }
     }
 
