@@ -22,8 +22,10 @@ import dev.icode.mobile.domain.phone.PhoneControlException
 import dev.icode.mobile.domain.phone.PhoneControlRouter
 import dev.icode.mobile.domain.phone.PhoneErrorCode
 import dev.icode.mobile.domain.phone.PhoneLaunchRules
+import dev.icode.mobile.domain.phone.PhoneNeeds
 import dev.icode.mobile.domain.phone.PhonePolicyCategory
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
+import dev.icode.mobile.domain.phone.RouteDecision
 import dev.icode.mobile.domain.phone.RouteRequest
 import dev.icode.mobile.domain.phone.VerificationClass
 import kotlin.coroutines.cancellation.CancellationException
@@ -44,39 +46,33 @@ internal class PhoneInternalTools(
     /** CapabilityStatus.Ready internal tools usable even when the Accessibility Service is off (#81). */
     fun readyTools(): List<AssistantTool> = listOf(CapabilitiesTool(), PackagesTool(), LaunchTool(), PhoneClipboardTool(phone, this), PhoneSettingsTool(phone, this), PhoneNotificationsTool(phone, this), PhoneMediaTool(phone, this), PhonePackageOpsTool(phone, this))
 
-    /** Evaluates [PhoneControlRouter.route] for read-only tools and throws on blocked preconditions. */
+    /** Refuses a call the phone or the user's settings do not let run now; for the tools that only read. */
     fun checkRoute(toolName: String, arguments: JSONObject = JSONObject()) {
-        val spec = specFor(toolName, arguments) ?: return
-        val decision = PhoneControlRouter.route(
-            RouteRequest(spec.id, hasCanonicalTarget = spec.layer == ControlLayer.Internal),
-            DeviceControlState(phone.on, phone.shizukuReady, phone.isICodeForeground, phone.isScreenLocked),
-            policy().phoneTiers,
-        )
-        decision.blocked?.let { err ->
-            val safeTarget = PhoneSummaries.auditSummary(toolName, arguments, phone.latest)
-            phone.audit?.record(spec.layer, toolName, safeTarget, decision.tier, spec.verification, "blocked", err.code.wire)
-            throw AssistantToolException(err.format())
+        decide(toolName, arguments, PhoneSummaries.auditSummary(toolName, arguments, phone.latest))
+    }
+
+    /** How a call goes, by the strictest of what it needs ([PhoneNeeds]); one that may not run is noted and refused. */
+    private fun decide(toolName: String, arguments: JSONObject, safeTarget: String): RouteDecision {
+        val tiers = policy().phoneTiers
+        val parts = PhoneNeeds.of(toolName, arguments)?.parts.orEmpty()
+        if (parts.isEmpty()) throw AssistantToolException(PhoneNeeds(emptyList()).refusal(tiers)!!.format())
+        val device = DeviceControlState(phone.on, phone.shizukuReady, phone.isICodeForeground, phone.isScreenLocked)
+        val decisions = parts.map { PhoneControlRouter.route(RouteRequest(it.id, hasCanonicalTarget = it.layer == ControlLayer.Internal), device, tiers) }
+        decisions.firstOrNull { !it.allowed }?.let { decision ->
+            val error = decision.blocked!!
+            phone.audit?.record(decision.layer, toolName, safeTarget, decision.tier, decision.verification, "blocked", error.code.wire)
+            throw AssistantToolException(error.format())
         }
+        return decisions.maxBy { it.tier }
     }
 
     /** Routes, emits redacted live narration, and records one bounded redacted audit entry. */
     suspend fun narrateAndAudit(toolName: String, arguments: JSONObject, summary: String, block: suspend () -> String): String {
-        val spec = specFor(toolName, arguments)
         val safeTarget = PhoneSummaries.auditSummary(toolName, arguments, phone.latest)
-        val decision = spec?.let {
-            PhoneControlRouter.route(
-                RouteRequest(it.id, hasCanonicalTarget = it.layer == ControlLayer.Internal),
-                DeviceControlState(phone.on, phone.shizukuReady, phone.isICodeForeground, phone.isScreenLocked),
-                policy().phoneTiers,
-            )
-        }
-        val layer = decision?.layer ?: spec?.layer ?: ControlLayer.Ui
-        val tier = decision?.tier ?: spec?.let { policy().tierFor(it.policyCategory) } ?: ControlTier.Notify
-        val verify = decision?.verification ?: spec?.verification ?: VerificationClass.None
-        decision?.blocked?.let { err ->
-            phone.audit?.record(layer, toolName, safeTarget, tier, verify, "blocked", err.code.wire)
-            throw AssistantToolException(err.format())
-        }
+        val decision = decide(toolName, arguments, safeTarget)
+        val layer = decision.layer
+        val tier = decision.tier
+        val verify = decision.verification
         if (tier != ControlTier.Free) step.progress(PhoneControlRouter.narrate(layer, safeTarget))
         return try {
             val result = block()
@@ -95,14 +91,6 @@ internal class PhoneInternalTools(
             throw failed
         }
     }
-
-    private fun specFor(toolName: String, arguments: JSONObject) = PhoneCapabilityMatrix.forTool(
-        toolName = toolName,
-        action = arguments.optString("action").takeIf { it.isNotBlank() },
-        hasIntent = arguments.optString("link").isNotBlank() || arguments.optString("action").isNotBlank() ||
-            arguments.optString("data_uri").isNotBlank() || arguments.optString("file_path").isNotBlank(),
-        resolveOnly = arguments.optBoolean("resolve_only", false),
-    )
 
     private inner class ForegroundTool : AssistantTool {
         override val name = AssistantToolName.PhoneForeground.id
@@ -199,16 +187,16 @@ internal class PhoneInternalTools(
 
         override fun place(arguments: JSONObject): AssistantElsewhere? {
             if (arguments.optBoolean("resolve_only", false)) return null
-            val pkg = arguments.textOrNull("package_name")
-            if (pkg != null) return AssistantElsewhere(phone.label(pkg), AssistantPermissions.appRoot(pkg), AssistantElsewhere.Kind.App)
-            if (arguments.textOrNull("settings") != null || arguments.textOrNull("settings_app") != null) {
-                return AssistantElsewhere("Settings", AssistantPermissions.appRoot("com.android.settings"), AssistantElsewhere.Kind.App)
-            }
-            if (arguments.textOrNull("data_uri") != null || arguments.textOrNull("action") != null || arguments.textOrNull("file_path") != null) {
-                return AssistantElsewhere("Links", AssistantPermissions.appRoot("links"), AssistantElsewhere.Kind.App)
-            }
-            val label = arguments.textOrNull("label") ?: return null
-            return phone.appNamed(label)?.let { (n, p) -> AssistantElsewhere(n, AssistantPermissions.appRoot(p), AssistantElsewhere.Kind.App) }
+            val named = arguments.textOrNull("package_name")
+            // In the order the launcher looks at them: what it does not read is not asked about.
+            val pkg = when {
+                arguments.textOrNull("settings") != null || arguments.textOrNull("settings_app") != null -> "com.android.settings"
+                arguments.textOrNull("action") != null || arguments.textOrNull("data_uri") != null || arguments.textOrNull("file_path") != null ->
+                    named ?: return AssistantElsewhere("Links", AssistantPermissions.appRoot("links"), AssistantElsewhere.Kind.App)
+                arguments.textOrNull("component") != null -> PhoneLaunchRules.parseComponent(arguments.optString("component"), named)?.first
+                else -> named ?: arguments.textOrNull("label")?.let(phone::appNamed)?.second
+            } ?: return null
+            return AssistantElsewhere(if (pkg == "com.android.settings") "Settings" else phone.label(pkg), AssistantPermissions.appRoot(pkg), AssistantElsewhere.Kind.App)
         }
 
         override suspend fun run(arguments: JSONObject): String {

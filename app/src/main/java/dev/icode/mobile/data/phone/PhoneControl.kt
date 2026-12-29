@@ -53,6 +53,9 @@ internal interface PhoneControl {
     /** The latest screen read; null before the first. */
     val latest: PhoneScreen?
 
+    /** The package of the app in front now, for an act asked for before any screen was read. */
+    val appInFront: String? get() = null
+
     /** What showed that the last act on an element arrived; null when that act has no such proof. */
     val proof: PhoneProof? get() = null
 
@@ -107,8 +110,8 @@ internal interface PhoneControl {
     suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int? = null): PhoneBatchReport =
         throw UnsupportedOperationException("Batch fill not implemented")
 
-    /** Executes an adaptive guarded micro-sequence locally, aborting immediately on unexpected UI. */
-    suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport =
+    /** Executes an adaptive guarded micro-sequence locally, aborting immediately on unexpected UI, and in an app [refusal] has words for. */
+    suspend fun runSteps(steps: List<PhoneStep>, refusal: (app: String) -> String? = { null }): PhoneBatchReport =
         throw UnsupportedOperationException("Batch steps not implemented")
 
     /** Element [number] of the latest screen read, acted on; then the screen settles. What happened, in words. */

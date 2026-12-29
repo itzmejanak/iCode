@@ -143,10 +143,7 @@ internal class PhoneGestures(private val shizuku: ShizukuShell, private val ownP
 
     private fun allowShizukuFallback(service: PhoneService): Boolean {
         if (shizuku.state() != ShizukuState.Ready) return false
-        val fg = service.foregroundPackage.ifEmpty {
-            runCatching { service.rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
-        }
-        return !PhoneRefusals.isSensitivePackage(fg, service.tracker.foregroundWindowTitle, ownPackage)
+        return !PhoneRefusals.isSensitivePackage(service.appInFront, service.tracker.foregroundWindowTitle, ownPackage)
     }
 
     companion object {

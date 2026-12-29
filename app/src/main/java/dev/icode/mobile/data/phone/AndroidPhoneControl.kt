@@ -47,6 +47,7 @@ internal class AndroidPhoneControl(
     override val isICodeForeground: Boolean get() = foregroundCheck()
     override val isScreenLocked: Boolean get() = lockedCheck()
     override val latest: PhoneScreen? get() = lastRead?.screen
+    override val appInFront: String? get() = PhoneService.current.value?.appInFront?.ifEmpty { null }
     override val lastApp: String? get() = turnApp
     override fun resetTurnApp() { if (turnApp != null) { turnApp = null; onLastAppChanged(null) } }
     override fun openPackage(packageName: String): Boolean = launcher.openPackage(packageName)
@@ -113,7 +114,7 @@ internal class AndroidPhoneControl(
 
     override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport = batched { service, read -> batch.fillFields(service, read, fields, tapAfter) }
 
-    override suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport = batched { service, read -> batch.runSequence(service, read, steps) }
+    override suspend fun runSteps(steps: List<PhoneStep>, refusal: (app: String) -> String?): PhoneBatchReport = batched { service, read -> batch.runSequence(service, read, steps, refusal) }
 
     override suspend fun act(number: Int, act: PhoneAct): String = proven { service, read -> onElement.act(service, read ?: throw PhoneException(UNREAD), number, act, again = false) }
 

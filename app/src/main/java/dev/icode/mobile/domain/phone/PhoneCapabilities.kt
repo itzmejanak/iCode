@@ -158,27 +158,8 @@ object PhoneCapabilityMatrix {
 
     fun byId(id: String): PhoneCapabilitySpec? = byIdMap[id]
 
-    fun forTool(toolName: String, action: String? = null, hasIntent: Boolean = false, resolveOnly: Boolean = false): PhoneCapabilitySpec? = when (toolName) {
-        "phone_clipboard" -> when (action?.trim()?.lowercase()) {
-            "get", "read" -> byIdMap["phone_clipboard_get"]
-            "clear", "undo", "restore" -> byIdMap["phone_clipboard_clear"]
-            else -> byIdMap["phone_clipboard_set"]
-        }
-        "phone_launch" -> if (resolveOnly) byIdMap["phone_launch_resolve"] else if (hasIntent) byIdMap["phone_launch_intent"] else byIdMap["phone_launch"]
-        "phone_open" -> if (hasIntent && !resolveOnly) byIdMap["phone_open"] else byIdMap["phone_open_settings"]
-        "phone_settings" -> byIdMap["settings_device_state"]
-        "phone_notifications" -> byIdMap["notifications_access"]
-        "phone_media" -> byIdMap["media_file_query"]
-        "phone_package_ops" -> byIdMap["package_management_ops"]
-        else -> byIdMap[toolName] ?: entries.firstOrNull { it.toolName == toolName }
-    }
-
-    fun policyCategoryForTool(
-        toolName: String,
-        action: String? = null,
-        hasIntent: Boolean = false,
-        resolveOnly: Boolean = false,
-    ): PhonePolicyCategory? = forTool(toolName, action, hasIntent, resolveOnly)?.policyCategory
+    /** The entry of a tool that does one thing; what a call of any tool needs is for [PhoneNeeds] to say. */
+    fun forTool(toolName: String): PhoneCapabilitySpec? = byIdMap[toolName] ?: entries.firstOrNull { it.toolName == toolName }
 
     fun formatMatrix(
         tiers: Map<PhonePolicyCategory, ControlTier>,

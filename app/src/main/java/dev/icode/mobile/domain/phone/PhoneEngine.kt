@@ -16,8 +16,8 @@ class PhoneEngine(private val clock: () -> Long) {
         /** Does [step] on the screen as it is then; throws a [PhoneException] when it is refused. [again]: one went before it. */
         suspend fun act(step: PhoneStep, again: Boolean): Act
 
-        /** A key of Android's own was pressed: the steps after it are for the screen it leads to. */
-        suspend fun arrived()
+        /** A key of Android's own was pressed: the steps after it are for the screen it leads to. The app that is in front there. */
+        suspend fun arrived(): String
 
         /** The user stopped it, after [completed] of [total] steps. */
         fun interrupted(completed: Int, total: Int)
@@ -32,7 +32,8 @@ class PhoneEngine(private val clock: () -> Long) {
     /** [restsAt] is null when the last step done was not waited for. */
     class Run(val report: PhoneBatchReport, val restsAt: Long?)
 
-    suspend fun run(steps: List<PhoneStep>, phone: Phone): Run {
+    /** [refusal] says why nothing may be done in an app the steps come to; null when it may. */
+    suspend fun run(steps: List<PhoneStep>, phone: Phone, refusal: (app: String) -> String? = { null }): Run {
         // Every control is checked before the first is touched, but for those of a screen still to come.
         steps.takeWhile { !it.leaves }.forEach { step -> step.element?.let(phone::name) }
         val trace = mutableListOf<String>()
@@ -56,7 +57,7 @@ class PhoneEngine(private val clock: () -> Long) {
                     trace += said
                     if (step is PhoneStep.Tap) kept.tapped()
                     act.lost?.let { kept.wrote(trace.lastIndex, step.element ?: 0, name.orEmpty(), it) }
-                    if (step.leaves && next != null) phone.arrived()
+                    if (step.leaves && next != null) refusal(phone.arrived())?.let { throw PhoneException(it) }
                 } catch (refused: PhoneException) {
                     stopped = "step ${index + 1}: ${(refused as? PhoneControlException)?.error?.message ?: refused.message}"
                     break

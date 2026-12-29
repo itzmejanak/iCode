@@ -1,9 +1,14 @@
 package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.domain.AssistantCall
+import dev.icode.mobile.domain.AssistantElsewhere
 import dev.icode.mobile.domain.AssistantQuestion
 import dev.icode.mobile.domain.AssistantReply
+import dev.icode.mobile.domain.AssistantToolKind
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import org.json.JSONObject
 
 /**
  * The step a turn is on, for the tools that need it (docs/voice-and-phone-control.md): the calls of
@@ -60,11 +65,22 @@ internal class AssistantStep(
  */
 internal interface AssistantPlaceActor {
     /** The place [arguments] act in; null when it cannot be known yet, or the call needs no asking. Never throws. */
-    fun place(arguments: org.json.JSONObject): dev.icode.mobile.domain.AssistantElsewhere?
+    fun place(arguments: JSONObject): AssistantElsewhere?
+
+    /** Every place [arguments] act in, for a call whose steps open others: each is asked about. */
+    fun places(arguments: JSONObject): List<AssistantElsewhere> = listOfNotNull(place(arguments))
 
     /**
      * How a call with no place is asked about: as a read — an app not known yet, a server's tool set to
      * run — unless the tool's own kind holds there, as a command in the chat's own terminal tab does.
      */
-    val placeless: dev.icode.mobile.domain.AssistantToolKind get() = dev.icode.mobile.domain.AssistantToolKind.Read
+    val placeless: AssistantToolKind get() = AssistantToolKind.Read
+}
+
+/**
+ * Where the call running now may act, by the chat's mode and the user's answers: for one that comes to
+ * another place on its way. [AssistantGate] puts it in the call's context; without a gate nothing is asked.
+ */
+internal class AssistantAllowed(val allows: (AssistantElsewhere) -> Boolean) : AbstractCoroutineContextElement(AssistantAllowed) {
+    companion object Key : CoroutineContext.Key<AssistantAllowed>
 }

@@ -178,12 +178,13 @@ Saved together: the single acts and the batch share the same code, so neither ha
 
 Old and new tools exist side by side until 5.7; only the debug build can choose.
 
-### 5.1 Permissions first
+### 5.1 Permissions first (done)
 
-- **Does:** today permissions are found by a tool's **name**. A new name would pass a "Never" setting, and uninstalling would no longer always ask. So: an unknown phone tool is refused, a call with several steps follows the strictest of them, and each app it opens is asked about with today's question. Ending up in an app nobody was asked about stops the call.
-- **Files:** `PhoneCapabilities.kt`, `AssistantGate.kt`, `AssistantStep.kt`.
-- **Needs:** 4.5.
-- **Checked by:** tests for every permission group at Never, Confirm and Free, with old and new names.
+- **Was:** permissions were found by a tool's name and by arguments the tool may not even read, in two places. `phone_open` with a link and `resolve_only` opened the link without the question. A launch with both a Settings page and an app asked about the app and opened Settings. An act before any screen was read asked nobody.
+- **Does:** `PhoneNeeds` alone says what a call needs, from what the call will do, for the old names and the new ones. A phone tool without a group is refused. A call with several steps follows the strictest of them. Each app it opens is asked about with today's question. Coming to an app nobody was asked about stops a batch there. Install, uninstall and force-stop always ask, whatever the tool is called.
+- **Files:** new `domain/phone/PhoneNeeds.kt`; `PhoneCapabilities.kt`, `AssistantGate.kt`, `AssistantStep.kt`, `PhoneInternalTools.kt`; for stopping a batch `PhoneEngine.kt`, `PhoneActionBatch.kt`, `PhoneBatchTools.kt`; for the app in front `PhoneService.kt`, `PhoneControl.kt`.
+- **Checked by:** `PhoneNeedsTest`: each of the 12 groups at Never, Confirm, Notify and Free, with old and new names. `AssistantGateTest`: two apps in one call, one denied, allowed once and for the chat. 16 rules broken on purpose, all 16 noticed.
+- **Not checked:** on the phone, two questions one after the other: no tool opens two apps in one call before 5.6.
 
 ### 5.2 What is below the fold (N3)
 

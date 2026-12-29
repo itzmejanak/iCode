@@ -84,6 +84,18 @@ class PhoneEngineTest {
         assertEquals("1/2", phone.interrupted)
     }
 
+    @Test
+    fun `nothing is done in an app the user was not asked about, which a key led to`() = runBlocking {
+        val steps = listOf(tap(1), PhoneStep.Key(PhoneKey.Home), tap(2))
+        phone.front = "com.launcher"
+        val stopped = PhoneEngine { now }.run(steps, phone) { app -> "$app was not asked about".takeIf { app != "com.chat" } }
+        assertTrue("act tap 2" !in phone.log)
+        assertEquals("the key was pressed", 2, stopped.report.completed)
+        assertEquals("step 2: com.launcher was not asked about", stopped.report.stoppedReason)
+        phone.front = "com.chat"
+        assertNull(PhoneEngine { now }.run(steps, phone) { app -> "$app was not asked about".takeIf { app != "com.chat" } }.report.stoppedReason)
+    }
+
     private suspend fun run(vararg steps: PhoneStep) = PhoneEngine { now }.run(steps.toList(), phone)
 
     private fun tap(element: Int) = PhoneStep.Tap(element)
@@ -99,6 +111,7 @@ class PhoneEngineTest {
         var onAct: (String) -> Unit = {}
         var onArrival: () -> Unit = {}
         var interrupted: String? = null
+        var front = "com.chat"
 
         override fun name(number: Int): String = if (number in missing) throw PhoneException("no element $number") else "[$number] c$number"
 
@@ -118,7 +131,7 @@ class PhoneEngineTest {
             }
         }
 
-        override suspend fun arrived() { log += "arrived"; onArrival() }
+        override suspend fun arrived(): String { log += "arrived"; onArrival(); return front }
 
         override fun interrupted(completed: Int, total: Int) { interrupted = "$completed/$total" }
     }

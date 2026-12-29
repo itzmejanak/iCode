@@ -10,17 +10,15 @@ import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantReach
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.LineChanges
-import dev.icode.mobile.domain.phone.ControlTier
-import dev.icode.mobile.domain.phone.PhoneCapabilityMatrix
-import dev.icode.mobile.domain.phone.PhoneErrorCode
-import dev.icode.mobile.domain.phone.PhoneStepOutcome
+import dev.icode.mobile.domain.phone.PhoneNeeds
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
  * The gate every call passes (docs/assistant-and-mcp.md): what it reaches outside the
  * chat's place, less what the chat opened, and the chat's mode decide whether it asks, once. An act in
  * an app on the phone asks about the app alone, as a folder outside does: allowed there for the chat,
- * it runs (docs/voice-and-phone-control.md).
+ * it runs (docs/voice-and-phone-control.md). What a phone tool needs of the user's settings, [PhoneNeeds] says.
  */
 internal class AssistantGate(
     private val tool: AssistantTool,
@@ -52,57 +50,48 @@ internal class AssistantGate(
     }
 
     private suspend fun runGated(arguments: JSONObject): String {
-        val hasIntent = arguments.optString("link").isNotBlank() || arguments.optString("action").isNotBlank() ||
-            arguments.optString("data_uri").isNotBlank() || arguments.optString("file_path").isNotBlank()
-        val category = PhoneCapabilityMatrix.policyCategoryForTool(
-            toolName = tool.name,
-            action = arguments.optString("action").takeIf { it.isNotBlank() },
-            hasIntent = hasIntent,
-            resolveOnly = arguments.optBoolean("resolve_only", false),
-        )
-        val tier = category?.let { policy().tierFor(it) }
-        if (category != null && tier == ControlTier.Never) {
-            throw AssistantToolException(
-                PhoneStepOutcome.Error(
-                    code = PhoneErrorCode.PERMISSION_DENIED,
-                    message = "${category.label} is disabled (Never) in Settings › Assistant › Phone Control",
-                    layer = category.layer,
-                    recovery = "Ask the user to adjust this category tier in Settings › Assistant › Phone Control",
-                ).format(),
-            )
-        }
-        val opAction = arguments.optString("action").trim().lowercase()
-        val destructivePkgOp = tool.name == "phone_package_ops" && opAction in setOf("install", "uninstall", "force_stop")
-        val forceConfirm = tool.asksAlways || tier == ControlTier.Confirm || destructivePkgOp
+        val needs = PhoneNeeds.of(tool.name, arguments)
+        val tiers = needs?.let { policy().phoneTiers }.orEmpty()
+        needs?.refusal(tiers)?.let { throw AssistantToolException(it.format()) }
+        val always = tool.asksAlways || needs?.asks(tiers) == true
         val opened = chats.roots(workspace, session)
         val outside = place.outside(tool.reach(arguments)).filterNot { path -> opened.any { AssistantPermissions.within(path, it) } }
         val actor = tool as? AssistantPlaceActor
-        val actsIn = actor?.place(arguments)
-        val elsewhere = actsIn?.takeIf { !AssistantPermissions.placeAllowed(opened, it) }
+        val actsIn = actor?.places(arguments).orEmpty()
+        val elsewhere = actsIn.filterNot { AssistantPermissions.placeAllowed(opened, it) }
+        val allowed = opened.toMutableSet()
         // A place answers for its calls: asked about until opened, then they run.
         val kind = when {
             actor == null -> tool.kind
-            actsIn != null -> AssistantToolKind.Read
+            actsIn.isNotEmpty() -> AssistantToolKind.Read
             else -> actor.placeless
         }
-        val asks = AssistantPermissions.ask(permission(), kind, outside.isNotEmpty() || elsewhere != null, forceConfirm)
+        val asks = AssistantPermissions.ask(permission(), kind, outside.isNotEmpty() || elsewhere.isNotEmpty(), always)
         if (asks != null) {
             val call = calling() ?: throw AssistantToolException("Nothing to ask about")
-            val reach = when {
-                asks != AssistantAsk.Outside -> null
-                elsewhere != null -> AssistantReach(listOf(elsewhere.name), listOf(elsewhere.root), place = elsewhere)
-                else -> AssistantReach(outside, outside.mapNotNull(place::rootOf).distinct())
+            val reaches = when {
+                asks != AssistantAsk.Outside -> listOf(null)
+                elsewhere.isNotEmpty() -> elsewhere.map { AssistantReach(listOf(it.name), listOf(it.root), place = it) }
+                else -> listOf(AssistantReach(outside, outside.mapNotNull(place::rootOf).distinct()))
             }
-            when (questions.approve(call, tool.detail(arguments), tool.code(arguments), reach, forceConfirm)) {
-                AssistantAnswer.Allow -> Unit
-                AssistantAnswer.AllowInChat -> {
-                    if (reach != null) chats.open(workspace, session, reach.roots) else chats.allowInWorkspace(workspace, session)
-                    page.refresh(workspace, session)
+            for (reach in reaches) {
+                // The answer before may cover it, as any app does for Android's own bars.
+                if (reach?.place?.let { AssistantPermissions.placeAllowed(allowed, it) } == true) continue
+                when (questions.approve(call, tool.detail(arguments), tool.code(arguments), reach, always)) {
+                    AssistantAnswer.Allow -> Unit
+                    AssistantAnswer.AllowInChat -> {
+                        if (reach != null) chats.open(workspace, session, reach.roots) else chats.allowInWorkspace(workspace, session)
+                        page.refresh(workspace, session)
+                    }
+                    AssistantAnswer.Deny -> throw AssistantToolException(AssistantPermissions.denied(asks, outside, reach?.place))
                 }
-                AssistantAnswer.Deny -> throw AssistantToolException(AssistantPermissions.denied(asks, outside, elsewhere))
+                allowed += reach?.roots ?: actsIn.map { it.root }
             }
         }
-        return tool.run(arguments).also {
+        val onItsWay = AssistantAllowed { place ->
+            AssistantPermissions.ask(permission(), AssistantToolKind.Read, outside = !AssistantPermissions.placeAllowed(allowed, place)) == null
+        }
+        return withContext(onItsWay) { tool.run(arguments) }.also {
             (tool as? AssistantFileChanger)?.lastChanges?.let { changes -> calling()?.let { counted(it, changes) } }
         }
     }

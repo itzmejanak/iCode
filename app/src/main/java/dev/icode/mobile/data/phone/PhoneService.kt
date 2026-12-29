@@ -37,6 +37,10 @@ class PhoneService : AccessibilityService() {
     internal val tracker = PhoneSnapshotTracker()
     internal val foregroundPackage: String get() = tracker.foregroundPackage
     internal val foregroundActivity: String? get() = tracker.foregroundActivity
+
+    /** The package of the app in front, iCode's own panels left out; empty when Android says none. */
+    internal val appInFront: String
+        get() = foregroundPackage.ifEmpty { runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("") }
     internal val snapshotVersion: Long get() = tracker.snapshotVersion
     internal val windowVersion: Long get() = tracker.windowVersion
     @Volatile private var overlayWindowIds: Set<Int> = emptySet()

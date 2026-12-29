@@ -5,18 +5,19 @@ import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.phone.PhoneControl
+import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.phone.ClipboardAction
 import dev.icode.mobile.domain.phone.ClipboardRequest
 import dev.icode.mobile.domain.phone.ClipboardResult
 import dev.icode.mobile.domain.phone.ControlLayer
+import dev.icode.mobile.domain.phone.ControlTier
 import dev.icode.mobile.domain.phone.ForegroundSnapshot
 import dev.icode.mobile.domain.phone.LaunchRequest
 import dev.icode.mobile.domain.phone.LaunchResult
 import dev.icode.mobile.domain.phone.PackageCatalogQuery
 import dev.icode.mobile.domain.phone.PackageCatalogResult
-import dev.icode.mobile.domain.phone.PhoneProof
 import dev.icode.mobile.domain.phone.PackageEntry
 import dev.icode.mobile.domain.phone.PackageVisibilitySource
 import dev.icode.mobile.domain.phone.PhoneAbility
@@ -29,6 +30,8 @@ import dev.icode.mobile.domain.phone.PhoneErrorCode
 import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
+import dev.icode.mobile.domain.phone.PhonePolicyCategory
+import dev.icode.mobile.domain.phone.PhoneProof
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
@@ -57,6 +60,7 @@ class PhoneToolsTest {
         var gone = false
         override var on = true
         override var latest: PhoneScreen? = null
+        override var appInFront: String? = null
         override var proof: PhoneProof? = null
         override fun resetTurnApp() { resetCount++ }
         override fun label(packageName: String) = mapOf("com.whatsapp" to "WhatsApp", "com.android.settings" to "Settings", "com.android.chrome" to "Chrome")[packageName] ?: packageName
@@ -485,6 +489,33 @@ class PhoneToolsTest {
         assertTrue(ok.contains("verified: true"))
         assertEquals("WhatsApp", (tool("phone_launch") as AssistantPlaceActor).place(args("package_name" to "com.whatsapp"))?.name)
         assertNull((tool("phone_launch") as AssistantPlaceActor).place(args("action" to "view", "resolve_only" to true)))
+    }
+
+    @Test fun `a launch asks about what it opens, not about an app it does not read`() {
+        fun root(vararg pairs: Pair<String, Any>) = (tool("phone_launch") as AssistantPlaceActor).place(args(*pairs))?.root
+        assertEquals("app:com.android.settings", root("settings" to "Wi-Fi", "package_name" to "com.whatsapp"))
+        assertEquals("app:com.other", root("component" to "com.other/.Main", "package_name" to "com.whatsapp"))
+        assertEquals("app:com.whatsapp", root("component" to ".Main", "package_name" to "com.whatsapp"))
+        assertEquals("app:com.whatsapp", root("action" to "send", "package_name" to "com.whatsapp"))
+        assertEquals("app:links", root("data_uri" to "https://example.com"))
+    }
+
+    @Test fun `a call is stopped by the one step the user set to Never`() = runBlocking {
+        val internal = PhoneInternalTools(phone, step) { AgentPolicy(phoneTiers = PhonePolicyCategory.defaults() + (PhonePolicyCategory.AppLaunch to ControlTier.Never)) }
+        val steps = JSONObject("""{"steps":[{"act":"tap","element":1},{"act":"open","app":"Maps"}]}""")
+        val refused = runCatching { internal.narrateAndAudit("phone_act", steps, "Act") { "ran" } }.exceptionOrNull()
+        assertTrue(refused!!.message!!.startsWith("[PERMISSION_DENIED] App & component launch"))
+        assertEquals("ran", internal.narrateAndAudit("phone_act", JSONObject("""{"steps":[{"act":"tap","element":1}]}"""), "Act") { "ran" })
+        assertTrue(runCatching { internal.checkRoute("phone_new") }.exceptionOrNull() is AssistantToolException)
+    }
+
+    @Test fun `an act before any screen was read asks about the app in front`() {
+        fun root(name: String, vararg pairs: Pair<String, Any>) = (tool(name) as AssistantPlaceActor).place(args(*pairs))?.root
+        assertNull(root("phone_type", "text" to "hi"))
+        phone.appInFront = "com.whatsapp"
+        assertEquals("app:com.whatsapp", root("phone_type", "text" to "hi"))
+        assertEquals("app:com.whatsapp", root("phone_scroll", "direction" to "down"))
+        assertNull("an app nobody knows is not the one in front", root("phone_open_app", "name" to "Nothing"))
     }
 
     @Test fun `phone_clipboard supports round-trip, undo, BACKGROUND_RESTRICTED, redacts audit, and is exposed to MCP`() = runBlocking {

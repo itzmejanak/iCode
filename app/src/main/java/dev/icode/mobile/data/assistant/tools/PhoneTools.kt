@@ -115,7 +115,7 @@ internal class PhoneTools(
         override fun place(arguments: JSONObject): AssistantElsewhere? = runCatching {
             (
                 PhoneSummaries.app(name, arguments, phone.latest)?.let { (label, packageName) -> (label ?: phone.label(packageName)) to packageName }
-                    ?: if (name == "phone_open_app") phone.appNamed(arguments.optString("name")) else null
+                    ?: if (name == "phone_open_app") phone.appNamed(arguments.optString("name")) else phone.appInFront?.let { phone.label(it) to it }
                 )?.let { (label, packageName) -> AssistantElsewhere(label, AssistantPermissions.appRoot(packageName), AssistantElsewhere.Kind.App) }
         }.getOrNull()
 

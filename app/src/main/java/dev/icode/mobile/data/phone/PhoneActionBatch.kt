@@ -31,18 +31,18 @@ internal class PhoneActionBatch(
         return run("phone_fill", service, read, steps)
     }
 
-    suspend fun runSequence(service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>): Pair<PhoneBatchReport, Long> {
+    suspend fun runSequence(service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>, refusal: (app: String) -> String?): Pair<PhoneBatchReport, Long> {
         if (steps.isEmpty()) throw PhoneException("Give at least one step to run")
         val capacity = batchCapacity()
         if (steps.size > capacity.maxSteps) {
             throw PhoneException(if (!capacity.smartBatching) "Smart Batching is off (step-by-step): run 1 step per call" else "Run at most ${capacity.maxSteps} steps per phone_actions call")
         }
-        return run("phone_actions", service, read, steps)
+        return run("phone_actions", service, read, steps, refusal)
     }
 
-    private suspend fun run(tool: String, service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>): Pair<PhoneBatchReport, Long> {
+    private suspend fun run(tool: String, service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>, refusal: (app: String) -> String? = { null }): Pair<PhoneBatchReport, Long> {
         val began = SystemClock.uptimeMillis()
-        val run = engine.run(steps, OnPhone(tool, service, read))
+        val run = engine.run(steps, OnPhone(tool, service, read), refusal)
         return run.report to (run.restsAt ?: PhoneSettler.settle(began, PhoneSettler.Profile.Quick))
     }
 
@@ -66,7 +66,7 @@ internal class PhoneActionBatch(
             return PhoneEngine.Act(done.said, done.written?.let { it::lost }) { between -> done.prove(between, look).let { PhoneEngine.Outcome(it.said, it.proof, it.at) } }
         }
 
-        override suspend fun arrived() { read = look() }
+        override suspend fun arrived(): String = look().also { read = it }.screen.app
 
         override fun interrupted(completed: Int, total: Int) {
             if (completed > 0) audit?.record(ControlLayer.Ui, tool, "$completed/$total verified", ControlTier.Notify, VerificationClass.ScreenDelta, "interrupted", PhoneErrorCode.USER_INTERRUPTED.wire)

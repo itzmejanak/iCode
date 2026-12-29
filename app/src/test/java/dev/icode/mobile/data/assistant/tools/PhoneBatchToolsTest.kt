@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.assistant.tools
 
+import dev.icode.mobile.data.assistant.AssistantAllowed
 import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.phone.PhoneControl
@@ -18,9 +19,11 @@ import dev.icode.mobile.domain.phone.PhoneShot
 import dev.icode.mobile.domain.phone.PhoneStep
 import dev.icode.mobile.domain.phone.PhoneSwipes
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,6 +32,8 @@ class PhoneBatchToolsTest {
         var filled: List<PhoneFieldEntry> = emptyList()
         var tapAfter: Int? = null
         var ranSteps: List<PhoneStep> = emptyList()
+        /** What the batch would be told of coming to another app. */
+        var refusedApp: String? = null
         var lastAct: Pair<Int, PhoneAct>? = null
         var finished: PhoneFinish? = null
         var screenReads = 0
@@ -82,7 +87,8 @@ class PhoneBatchToolsTest {
             return PhoneBatchReport(fields.size + if (tapAfter != null) 1 else 0, fields.size + if (tapAfter != null) 1 else 0, listOf("[1] Name: ok", "[2] Email: ok"))
         }
 
-        override suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport {
+        override suspend fun runSteps(steps: List<PhoneStep>, refusal: (app: String) -> String?): PhoneBatchReport {
+            refusedApp = refusal("com.launcher")
             ranSteps = steps
             return PhoneBatchReport(1, steps.size, listOf("[3] Submit: Tapped"), stoppedReason = "after step 1: unexpected modal dialog appeared")
         }
@@ -101,6 +107,18 @@ class PhoneBatchToolsTest {
         assertEquals(PhoneFinish.App, phone.finished)
         assertEquals(1, phone.screenReads)
         assertTrue(out.contains("Completed 3/3 steps"))
+    }
+
+    @Test fun `a batch may go on in an app the user allowed, not in another, and anywhere when nothing is asked`() = runBlocking {
+        val phone = StubPhone()
+        val tool = PhoneTools(phone, AssistantStep()).all().first { it.name == "phone_actions" }
+        val args = JSONObject("""{"steps":[{"act":"key","key":"home"},{"act":"tap","element":1}]}""")
+        runCatching { withContext(AssistantAllowed { it.root == "app:com.chat" }) { tool.run(args) } }
+        assertTrue(phone.refusedApp!!.endsWith("is in front now, and the user was not asked about acting there. Go on with a new call"))
+        runCatching { withContext(AssistantAllowed { it.root == "app:com.launcher" }) { tool.run(args) } }
+        assertNull(phone.refusedApp)
+        runCatching { tool.run(args) }
+        assertNull(phone.refusedApp)
     }
 
     @Test fun `phone_actions parses typed steps and surfaces early surprise abort`() = runBlocking {

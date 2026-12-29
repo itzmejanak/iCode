@@ -12,11 +12,14 @@ import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.phone.ControlTier
 import dev.icode.mobile.domain.phone.PhonePolicyCategory
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -215,5 +218,102 @@ class AssistantGateTest {
         assertTrue(stateHolder.current.assistant.approval!!.always)
         questions.answer("c1", AssistantAnswer.Allow)
         assertEquals("opened", job.await())
+    }
+
+    /** What it came to; one that asks again and is not answered fails here instead of waiting for ever. */
+    private suspend fun <T> Deferred<T>.done(): T = withTimeout(5_000L) { await() }
+
+    /** The phone tool [name], run with [arguments] in Full access with [tier] for [category]: its answer, or "asked" when the user would be. */
+    private fun outcome(name: String, category: PhonePolicyCategory, tier: ControlTier, vararg arguments: Pair<String, Any>): String = runBlocking {
+        permission = AssistantPermission.FullAccess
+        val tool = object : AssistantTool {
+            override val name = name
+            override val description = name
+            override val parameters = emptyList<AssistantParameter>()
+            override val kind = AssistantToolKind.Change
+            override fun summary(arguments: JSONObject) = name
+            override suspend fun run(arguments: JSONObject) = "ran"
+        }
+        val policy = AgentPolicy(phoneTiers = PhonePolicyCategory.entries.associateWith { ControlTier.Free } + (category to tier))
+        val gate = AssistantGate(tool, runtime.workspace, chats, page, questions, runtime.root.path, "needs", { permission }, { tap.copy(tool = name) }, { policy }) { _, _ -> }
+        val answer = scope.async { runCatching { gate.run(JSONObject(arguments.toMap())) }.fold({ it }, { it.message.orEmpty() }) }
+        until { answer.isCompleted || stateHolder.current.assistant.approval != null }
+        if (!answer.isCompleted) { questions.answer("c1", AssistantAnswer.Deny); answer.done(); "asked" } else answer.done()
+    }
+
+    @Test fun `a phone tool nobody gave a group is refused, a server's is not one of them`() {
+        assertTrue(outcome("phone_new", PhonePolicyCategory.UiInteraction, ControlTier.Free).startsWith("[PERMISSION_DENIED]"))
+        assertEquals("ran", outcome("phone__ring", PhonePolicyCategory.UiInteraction, ControlTier.Never))
+    }
+
+    @Test fun `an argument the tool does not read changes no group`() {
+        val link = arrayOf<Pair<String, Any>>("link" to "https://example.com", "resolve_only" to true)
+        assertEquals("asked", outcome("phone_open", PhonePolicyCategory.IntentLaunch, ControlTier.Confirm, *link))
+        assertTrue(outcome("phone_open", PhonePolicyCategory.IntentLaunch, ControlTier.Never, *link).startsWith("[PERMISSION_DENIED]"))
+        assertEquals("asked", outcome("phone_launch", PhonePolicyCategory.AppLaunch, ControlTier.Confirm, "label" to "Maps", "probe_duplicates" to true, "resolve_only" to true))
+        assertEquals("only looks", "ran", outcome("phone_launch", PhonePolicyCategory.AppLaunch, ControlTier.Confirm, "label" to "Maps", "resolve_only" to true))
+        assertEquals("null is nothing", "ran", outcome("phone_launch", PhonePolicyCategory.IntentLaunch, ControlTier.Confirm, "package_name" to "com.maps", "action" to JSONObject.NULL))
+    }
+
+    private fun app(name: String) = AssistantElsewhere(name, AssistantPermissions.appRoot("com.$name"), AssistantElsewhere.Kind.App)
+
+    /** A call that acts in [apps] and then says which of [others] it might go on in. */
+    private fun several(session: String, apps: List<String>, others: List<String>, tier: ControlTier = ControlTier.Free): AssistantGate {
+        val tool = object : AssistantTool, AssistantPlaceActor {
+            override val name = "phone_actions"
+            override val description = "Steps"
+            override val parameters = emptyList<AssistantParameter>()
+            override val kind = AssistantToolKind.Change
+            override fun summary(arguments: JSONObject) = "Run 3 phone actions"
+            override fun place(arguments: JSONObject) = places(arguments).firstOrNull()
+            override fun places(arguments: JSONObject) = apps.map(::app)
+            override suspend fun run(arguments: JSONObject): String {
+                val allowed = currentCoroutineContext()[AssistantAllowed]!!
+                return others.filter { allowed.allows(app(it)) }.joinToString().also { ran += it }
+            }
+        }
+        val policy = AgentPolicy(phoneTiers = PhonePolicyCategory.entries.associateWith { ControlTier.Free } + (PhonePolicyCategory.UiInteraction to tier))
+        return AssistantGate(tool, runtime.workspace, chats, page, questions, runtime.root.path, session, { permission }, { tap }, { policy }) { _, _ -> }
+    }
+
+    /** Answers the next question with [answer]: what it asked. */
+    private fun answer(answer: AssistantAnswer): String {
+        until { stateHolder.current.assistant.approval != null }
+        val asked = AssistantPermissions.question(stateHolder.current.assistant.approval!!, "Home")
+        questions.answer("c1", answer)
+        until { stateHolder.current.assistant.approval?.let { AssistantPermissions.question(it, "Home") } != asked }
+        return asked
+    }
+
+    @Test fun `each app a call opens is asked about, and it goes on in those alone`() = runBlocking {
+        val both = scope.async { several("m1", listOf("chat", "maps"), listOf("chat", "maps", "bank")).run(JSONObject()) }
+        assertEquals("Act in chat?", answer(AssistantAnswer.Allow))
+        assertEquals("Act in maps?", answer(AssistantAnswer.AllowInChat))
+        assertEquals("chat, maps", both.done())
+        val later = scope.async { several("m1", listOf("chat", "maps"), listOf("chat", "maps", "bank")).run(JSONObject()) }
+        assertEquals("allowed once is not allowed for later", "Act in chat?", answer(AssistantAnswer.Allow))
+        assertEquals("chat, maps", later.done())
+    }
+
+    @Test fun `one app denied keeps the whole call from running`() = runBlocking {
+        val call = scope.async { runCatching { several("m2", listOf("chat", "maps"), emptyList()).run(JSONObject()) } }
+        answer(AssistantAnswer.Allow)
+        answer(AssistantAnswer.Deny)
+        assertEquals("The user did not allow acting in maps", call.done().exceptionOrNull()?.message)
+        assertTrue(ran.isEmpty())
+    }
+
+    @Test fun `Android's own bars are not asked about after an app, and Full access may go on anywhere`() = runBlocking {
+        val call = scope.async { several("m3", listOf("chat", "android.systemui"), listOf("android.systemui", "bank")).run(JSONObject()) }
+        assertEquals("Act in chat?", answer(AssistantAnswer.Allow))
+        assertEquals("android.systemui", call.done())
+        permission = AssistantPermission.FullAccess
+        assertEquals("chat, bank", several("m4", listOf("chat"), listOf("chat", "bank")).run(JSONObject()))
+    }
+
+    @Test fun `a group that always asks asks once for the call, and that covers its apps alone`() = runBlocking {
+        val call = scope.async { several("m5", listOf("chat", "maps"), listOf("chat", "maps", "bank"), ControlTier.Confirm).run(JSONObject()) }
+        answer(AssistantAnswer.Allow)
+        assertEquals("chat, maps", call.done())
     }
 }

@@ -1,9 +1,12 @@
 package dev.icode.mobile.data.assistant.tools
 
+import dev.icode.mobile.data.assistant.AssistantAllowed
 import dev.icode.mobile.data.assistant.AssistantParameter
 import dev.icode.mobile.data.assistant.AssistantParameterType
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.phone.PhoneControl
+import dev.icode.mobile.domain.AssistantElsewhere
+import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.PhoneBatchReport
 import dev.icode.mobile.domain.phone.PhoneDirection
@@ -12,6 +15,7 @@ import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneStep
+import kotlinx.coroutines.currentCoroutineContext
 import org.json.JSONObject
 
 /**
@@ -135,7 +139,14 @@ internal object PhoneBatchTools {
             ?: throw AssistantToolException("Give a \"steps\" array of step objects")
         if (raw.length() == 0) throw AssistantToolException("Give at least one step in \"steps\"")
         val steps = (0 until raw.length()).map { i -> parseStep(i, raw.optJSONObject(i) ?: throw AssistantToolException("steps[$i] must be an object")) }
-        return completed(phone.runSteps(steps))
+        val allowed = currentCoroutineContext()[AssistantAllowed]
+        return completed(
+            phone.runSteps(steps) { app ->
+                val name = phone.label(app)
+                if (allowed?.allows?.invoke(AssistantElsewhere(name, AssistantPermissions.appRoot(app), AssistantElsewhere.Kind.App)) != false) null
+                else "$name is in front now, and the user was not asked about acting there. Go on with a new call"
+            },
+        )
     }
 
     /** A batch that stopped early did not do what it was asked: it is a refusal, and what it did do is in its words. */

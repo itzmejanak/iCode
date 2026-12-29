@@ -161,12 +161,7 @@ object PhoneControlRouter {
                 layer = spec.layer,
                 recovery = "Do not silently substitute another layer; report unavailability honestly",
             )
-            tier == ControlTier.Never -> PhoneStepOutcome.Error(
-                code = PhoneErrorCode.PERMISSION_DENIED,
-                message = "${spec.policyCategory.label} is disabled (Never) in Settings › Assistant › Phone Control",
-                layer = spec.layer,
-                recovery = "Ask the user to change the tier in Settings › Assistant › Phone Control",
-            )
+            tier == ControlTier.Never -> spec.policyCategory.refused()
             device.screenLocked -> PhoneStepOutcome.Error(
                 code = PhoneErrorCode.HAND_OVER,
                 message = "Screen is locked — unlock the phone first",
