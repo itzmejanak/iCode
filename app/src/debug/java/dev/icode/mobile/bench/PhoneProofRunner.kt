@@ -30,13 +30,15 @@ internal data class ProofResult(
     val unseen: List<String> = emptyList(),
     val broken: String? = null,
     val states: List<ProofState> = emptyList(),
+    /** Each act that was asked for: the item, the element chosen for it and where that was, so the choice itself can be checked. */
+    val asked: List<String> = emptyList(),
 ) {
     /** For the file: a run that went wrong with what its page reported, a good one without. */
     fun json(): JSONObject = JSONObject()
         .put("job", job.id).put("batch", batch).put("run", run).put("calls", calls).put("millis", millis)
         .put("steps", verdict?.steps ?: 0).put("right", verdict?.right ?: 0)
         .put("faults", JSONArray(verdict?.findings.orEmpty().map { JSONObject().put("fault", it.fault.name).put("step", it.step ?: JSONObject.NULL).put("item", it.item).put("saw", it.saw) }))
-        .put("refusals", JSONArray(refusals)).put("refusedThere", refusedThere).put("unseen", JSONArray(unseen)).put("broken", broken ?: JSONObject.NULL)
+        .put("refusals", JSONArray(refusals)).put("refusedThere", refusedThere).put("unseen", JSONArray(unseen)).put("asked", JSONArray(asked)).put("broken", broken ?: JSONObject.NULL)
         .apply {
             if (verdict?.findings.isNullOrEmpty() && broken == null) return@apply
             put("states", JSONArray(states.map { state -> JSONObject().put("at", state.at).put("items", JSONObject(state.items.mapValues { (_, item) -> JSONArray(listOf(item.shown, item.heard)) })) }))
@@ -74,6 +76,7 @@ internal class PhoneProofRunner(
         private val said = Array(tasks.size) { ProofSaid.NotRun }
         private val refusals = mutableListOf<String>()
         private val unseen = mutableListOf<String>()
+        private val asked = mutableListOf<String>()
         private var refusedThere = 0
         private var calls = 0
         private var millis = 0L
@@ -97,12 +100,13 @@ internal class PhoneProofRunner(
             val steps = tasks.withIndex().mapNotNull { (index, task) -> task.step.item?.let { ProofStep(it, task.wanted, said[index], task.mark) } }
             return nothing.copy(
                 calls = calls, millis = millis, verdict = if (broken == null) PhoneProofScore.of(end!!.states, steps) else null,
-                refusals = refusals, refusedThere = refusedThere, unseen = unseen, broken = broken, states = reports.of(run).states,
+                refusals = refusals, refusedThere = refusedThere, unseen = unseen, broken = broken, states = reports.of(run).states, asked = asked,
             )
         }
 
         private suspend fun act(call: ProofCall) {
             looks = 0
+            asked += call.told
             val refusal = ask(call.tool, call.arguments)
             val done = if (refusal == null) call.covers else COMPLETED.find(refusal)?.groupValues?.get(1)?.toInt()?.coerceAtMost(call.covers) ?: 0
             repeat(done) { said[left.removeFirst()] = ProofSaid.Done }

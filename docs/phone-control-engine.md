@@ -1,6 +1,6 @@
 # Phone control engine: one loop that finds, acts and proves
 
-Status: **Phase 1 built, the rest planned.** The work, step by step, is in [phone-control-steps.md](phone-control-steps.md). Covers issues #92 (text lands in the wrong field) and #93 (the design behind it). Nothing here changes what a user sees, so no HTML design is needed. If a later step adds something visible, its HTML comes first.
+Status: **Phases 1 and 2 done, Phase 3 begun.** The work, step by step, is in [phone-control-steps.md](phone-control-steps.md). Covers issues #92 (text lands in the wrong field) and #93 (the design behind it). Nothing here changes what a user sees, so no HTML design is needed. If a later step adds something visible, its HTML comes first.
 
 ## 1. Goal
 
@@ -10,7 +10,7 @@ Status: **Phase 1 built, the rest planned.** The work, step by step, is in [phon
 
 ## 2. What is wrong
 
-Each row was checked in iCode's code at `c9a0aaee`. The platform facts were checked in the source of Android 14 and Chrome 159.0.8154.112, the versions on the test phone (Infinix X6881, 1080×2436, the size named in the issues). None of it has been reproduced on the phone yet: that is Phase 2.
+Each row was checked in iCode's code at `c9a0aaee`. The platform facts were checked in the source of Android 14 and Chrome 159.0.8154.112, the versions on the test phone (Infinix X6881, 1080×2436, the size named in the issues). What the phone showed in Phase 2 is in section 8.
 
 ### Wrong field (#92)
 
@@ -33,6 +33,14 @@ Each row was checked in iCode's code at `c9a0aaee`. The platform facts were chec
 | D3 | Any window change refuses the act, even when the target is still there unchanged. | `PhoneSnapshotObserver.kt:103` |
 | D4 | Tab needs an open text field or Shizuku, so it stops working once focus leaves the fields. | `PhoneInput.kt:135-140` |
 | D5 | Typing into "the focused field" treats a web page as a native app, so a rich editor can show text its page never heard about. | `PhoneInput.kt:75` |
+
+### Reading the screen wrong (found on the phone, in neither issue)
+
+| # | Cause | Where |
+|---|---|---|
+| D6 | **Every page in Chrome counted as still loading**, so each screen was read 3.5 s late. Chrome keeps the place of its progress bar on the screen, empty, and iCode took the place for the bar. | `PhoneTree.kt` `isLoadingNode` |
+| D7 | **Fields, choices and checkboxes in Chrome came without a name.** Chrome 159 hands the name over as Android's "supplemental description", which iCode did not read. The model saw "radio · unchecked" three times and had to guess. | `PhoneTree.kt` `node` |
+| D8 | **Scrolling up at the top of a page reloads it**, and a half-filled form is lost: Chrome takes the swipe for "pull to refresh". | `AndroidPhoneControl.kt` `swipe` |
 
 ### Extra trips to the model (N+1)
 
@@ -78,9 +86,10 @@ In a workspace the model is offered 70 tools, 24 of them for the phone. The phon
 
 Yes, and Android already offers it. It can report which control got text, what it held before, which got focus, and how far something scrolled. iCode listens to four kinds of event only (window state, window content, windows, scroll) and never asked for text or focus.
 
-Two limits shape the design:
+Three limits shape the design:
 
 - **Events are proof when they come, not when they are missing.** Some apps and drawn canvases send none. Then the control is read again; if that shows nothing either, the result says "not confirmed".
+- **A text set directly is not reported.** Android reports a changed text only for the field that has the focus, and setting a text does not give it. So where iCode sets the text, the proof is the field read again; the reports prove what goes through the keyboard. Seen on the phone, in Chrome and in Android's own fields.
 - **Text events cover the user's own typing too.** They are used only while a turn acts on the phone, and dropped unread otherwise.
 
 ## 4. Where this differs from #93
@@ -112,7 +121,7 @@ The phone's clipboard stays for what only it can do:
 | Need | How |
 |---|---|
 | Put what the user copied into a field | The field pastes it itself. The app in front may read the clipboard, so iCode does not have to. |
-| Read what a "Copy link" button copied | An iCode window takes the focus for a moment, reads, and gives it back. It asks first, as today, and Android shows its own notice. Phase 2 checks that this works and does not close the app's menus. |
+| Read what a "Copy link" button copied | An iCode window takes the focus for a moment, reads, and gives it back. It asks first, as today, and Android shows its own notice. Tried on the phone: it takes 60 to 80 ms, and an open list stays open, Android's, Chrome's or one the page draws itself. |
 | Give the user something to paste | iCode writes it. Always allowed. |
 
 Becoming the phone's keyboard would lift the limit too, but it would replace the user's own keyboard. Not proposed.
@@ -191,10 +200,33 @@ Each phase is cut into small steps, with files and checks, in [phone-control-ste
 
 Measured on a made-up turn of 40 taps, with 200-line screens and a picture every third step, against a local server that refuses changed history as Claude does: 84% of the text sent had been sent before, unchanged. Shortening at every step, as before, it was 22%, and the server refused the turn as soon as thoughts were sent back.
 
+### What Phase 2 showed
+
+On the test phone, 30 December 2026, 24 runs of 8 jobs through the assistant's own tools, judged by the pages themselves. Chrome shows sites in desktop mode there, as its owner has it.
+
+| Job | One by one: right, calls, time | As a batch: right, calls, time |
+|---|---|---|
+| Four single lines | 4 of 4, 5 calls, 18.9 s | 4 of 4, 2 calls, 7.7 s |
+| Six growing boxes under a bar | **0 of 6**, 8 calls, 37.9 s | **1 of 6**, 5 calls, 23.5 s |
+| Text and choices, two fields of one name | **0 of 4**, 16 calls, 105 s | **0 of 4**, 15 calls, 102 s |
+| Issue form with a rich editor | 3 of 3, 4 calls, 15.4 s | 3 of 3, 2 calls, 7.9 s |
+| Drop-downs and a checkbox | **1 of 4**, 18 calls, 103 s | **1 of 4**, 18 calls, 114 s |
+| A page that comes late and moves | 4 of 4, 5 calls, 19.3 s | **3 of 4**, 4 calls, 17.2 s |
+| Android's own form | 6 of 6, 9 calls, 2.6 s | 6 of 6, 7–8 calls, 2.4 s |
+| Android's own list of 40 rows | 3 of 3, 6–9 calls, 4.5 s | 3 of 3, 7 calls, 4.2 s |
+
+73 of 100 steps were right. Single lines working and growing boxes failing is what #92 says.
+
+- **#92 is W2, let in by W1.** iCode chose the right field and tapped it, then typed through the connection of the field before. In the growing form 8 of 12 texts landed in another field, and iCode answered "done" for 11 of the 12.
+- **W4 is seen**: the same text went into the wrong field twice, a quarter of a second apart. **W6 is seen**: batches stopped only because a field had moved down. **W5 is not seen**: the fields that emptied did so all at once, which was D8.
+- **The false "screen changed" of #93 is seen** as #93 tells it: expected version 1313, was 1314, and the button was still there.
+- **D6 to D8 were new.** D6 is most of the time: 3.5 s of each call on a web page. D7 is why no choice and no checkbox could be told apart. Because of D8, the text and choices the drop-down job had set were lost again.
+- **One text went nowhere** in the batch on the moving page: not in its field, not in another, and "done" all the same.
+
 ## 9. Risks
 
-- **Setting text on some web editors** may show it without the page noticing. Phase 2 tests a React-style page before W1 is changed.
-- **Changing the service's events while it runs** may disturb the keyboard session, which #58 fixed. If it does, the events are declared once and ignored outside a turn.
+- **Setting text on some web editors** may show it without the page noticing. Checked in Phase 2: a React-style one-line field hears it. Its `<textarea>` is still written by keyboard today, so 3.4 measures that one before the old way goes.
+- **Changing the service's events while it runs** may disturb the keyboard session, which #58 fixed. On the phone it did not when they were switched on: the field kept the focus and its session, and typing went on working after they were switched off. So they are on only while a turn acts.
 - **No delay means more scroll and window events.** Content events, the most frequent, are not merged today either. Phase 4 measures it.
 - **Unchanged earlier screens make a long turn bigger**: in the measured turn, 2.4 million characters in all against 0.9 million, most of them already read. Providers that reuse the start charge a part of the price for those; one that does not would cost more, so only four providers do this. Sending a screen that did not change as "the same" is left for Phase 4.
 - **Fewer, larger tools can confuse a small model.** The old tools are deleted only if the new ones do at least as well on the same jobs.

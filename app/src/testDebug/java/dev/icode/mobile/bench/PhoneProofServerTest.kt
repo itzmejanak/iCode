@@ -42,6 +42,15 @@ class PhoneProofServerTest {
     }
 
     @Test
+    fun `a page of the run before is sent to the next one`() {
+        val before = server.open(ProofCase.Lines, run = 5)
+        assertEquals(204, say(before, """{"at":10}"""))
+        server.open(ProofCase.Late, run = 6)
+        assertEquals(200, say(before, """{"at":20}"""))
+        assertEquals("/late/6", answer)
+    }
+
+    @Test
     fun `waits for a word said after the act, or says there was none`() = runBlocking {
         val address = server.open(ProofCase.Lines, run = 3)
         say(address, """{"at":10,"items":{"name":["",""]}}""")
@@ -69,10 +78,12 @@ class PhoneProofServerTest {
         assertTrue(Regex("""https?://|\bsrc=|@import|<link""").find(html) == null)
     }
 
+    private var answer = ""
+
     private fun say(address: String, text: String): Int = (URI(address).toURL().openConnection() as HttpURLConnection).run {
         requestMethod = "POST"
         doOutput = true
         outputStream.use { it.write(text.toByteArray()) }
-        responseCode.also { disconnect() }
+        responseCode.also { code -> if (code == 200) answer = inputStream.reader().readText() }.also { disconnect() }
     }
 }

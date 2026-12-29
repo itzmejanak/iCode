@@ -41,8 +41,30 @@ internal class PhoneTrials(
     private var front = ""
 
     suspend fun run(say: (String) -> Unit) {
+        listOf(ProofCase.Mixed, ProofCase.Lines, ProofCase.Choices).forEach { names(it, say) }
         clipboard(say)
         events(say)
+    }
+
+    // What Chrome hands over: where the names of its fields and choices are
+
+    private suspend fun names(case: ProofCase, say: (String) -> Unit) {
+        open(case)
+        fun tell(node: AccessibilityNodeInfo, depth: Int) {
+            val id = node.viewIdResourceName.orEmpty()
+            if (node.isEditable || node.isCheckable || "progress" in id || node.className.contains("Spinner") || (node.isClickable && node.className.contains("Button") && "chrome:id" !in id)) {
+                val extras = node.extras.keySet().filter { "chrome" in it.lowercase() || "label" in it.lowercase() || "description" in it.lowercase() }
+                    .joinToString { key -> "${key.substringAfterLast('.')}=${node.extras.getCharSequence(key)}" }
+                @Suppress("DEPRECATION") // Its successor is Android 16's.
+                val label = node.labeledBy
+                say(
+                    "names, ${case.id}: ${node.className} id=$id visible=${node.isVisibleToUser} text=${node.text} description=${node.contentDescription} hint=${node.hintText} state=${node.stateDescription}" +
+                        " tooltip=${node.tooltipText} labeledBy=${label?.text ?: label?.contentDescription} range=${node.rangeInfo != null} children=${node.childCount} [$extras]",
+                )
+            }
+            if (depth < TREE_DEPTH) for (i in 0 until node.childCount) node.getChild(i)?.let { tell(it, depth + 1) }
+        }
+        service.rootInActiveWindow?.takeIf { it.packageName?.toString() == front }?.let { tell(it, 0) }
     }
 
     // The clipboard window
@@ -208,6 +230,7 @@ internal class PhoneTrials(
         const val FOCUS_MILLIS = 1_000L
         const val PAGE_MILLIS = 2_000L
         const val OPEN_MILLIS = 10_000L
+        const val TREE_DEPTH = 40
         const val WANTED = AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or AccessibilityEvent.TYPE_VIEW_FOCUSED or AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
     }
 }

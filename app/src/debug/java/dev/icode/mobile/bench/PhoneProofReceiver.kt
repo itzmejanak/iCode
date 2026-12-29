@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Browser
 import android.util.Log
 import androidx.core.net.toUri
 import dev.icode.mobile.data.phone.AndroidPhoneControl
@@ -94,7 +93,8 @@ class PhoneProofReceiver : BroadcastReceiver() {
         var end = "All done"
         try {
             PhoneProofServer(app.assets.open(PAGE).use { it.readBytes() }, PhoneProofScreen.reports).start().use { server ->
-                work(Bench(app, phone, { case, run -> show(app, server, case, run) }, file))
+                var tab = false
+                work(Bench(app, phone, { case, run -> show(app, launcher, server, case, run, tab).also { if (!case.native) tab = true } }, file))
             }
         } catch (stopped: ProofStopped) {
             end = "Stopped: ${stopped.message}"
@@ -112,16 +112,15 @@ class PhoneProofReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun show(app: Context, server: PhoneProofServer, case: ProofCase, run: Int): String {
+    /** Brings [case] to the front; the package that then is. With a [tab] open already, the page in it goes to the next run by itself. */
+    private fun show(app: Context, launcher: PhoneLauncher, server: PhoneProofServer, case: ProofCase, run: Int, tab: Boolean): String {
         if (case.native) {
             PhoneProofScreen.reports.open(run)
             app.startActivity(PhoneProofScreen.intent(app, case, run))
             return app.packageName
         }
-        val page = Intent(Intent.ACTION_VIEW, server.open(case, run).toUri()).setPackage(CHROME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            // Chrome opens one app's pages in one tab, so the runs leave a single one behind.
-            .putExtra(Browser.EXTRA_APPLICATION_ID, app.packageName)
-        app.startActivity(page)
+        val address = server.open(case, run)
+        if (tab) launcher.openPackage(CHROME) else app.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()).setPackage(CHROME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return CHROME
     }
 

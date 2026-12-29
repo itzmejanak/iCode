@@ -9,6 +9,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
@@ -19,6 +20,9 @@ import org.json.JSONObject
  */
 internal class PhoneProofServer(private val page: ByteArray, private val reports: ProofReports) : AutoCloseable {
     private var port = 0
+
+    /** Where the pages belong now: one that reports for an earlier run is sent there. */
+    @Volatile private var now = ""
     private val server: EmbeddedServer<*, *> = embeddedServer(CIO, host = HOST, port = 0) {
         routing {
             get(PATH) {
@@ -28,7 +32,11 @@ internal class PhoneProofServer(private val page: ByteArray, private val reports
                 val run = call.run() ?: return@post call.respond(HttpStatusCode.NotFound)
                 val said = call.receiveText()
                 val kept = runCatching { keep(run, JSONObject(said)) }.isSuccess
-                call.respond(if (kept) HttpStatusCode.NoContent else HttpStatusCode.BadRequest)
+                when {
+                    !kept -> call.respond(HttpStatusCode.BadRequest)
+                    now.endsWith("/$run") -> call.respond(HttpStatusCode.NoContent)
+                    else -> call.respondText(now)
+                }
             }
         }
     }
@@ -41,7 +49,8 @@ internal class PhoneProofServer(private val page: ByteArray, private val reports
     /** The address of [case] for a new [run]. */
     fun open(case: ProofCase, run: Int): String {
         reports.open(run)
-        return "http://$HOST:$port/${case.id}/$run"
+        now = "/${case.id}/$run"
+        return "http://$HOST:$port$now"
     }
 
     override fun close() = server.stop(0, 0)

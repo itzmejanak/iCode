@@ -1,6 +1,6 @@
 # Phone control engine: the steps
 
-Status: **Phase 1 done, but not tried with a real Claude key. Phases 2–6 planned.** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
+Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done, Phase 3 begun.** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
 
 ## Every step
 
@@ -38,26 +38,35 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 - **Stops by itself** when phone control goes off, the screen is locked, another app comes to the front, or the user takes the phone.
 - **Checked by:** tests on a pretend phone that makes the mistakes of #92 and #93: text in another field, a refusal that goes away, one that stays, a batch that stops halfway. The release manifest does not contain it; debug build.
 
-### 2.3 Two trials (built, not yet run on a phone)
+### 2.3 Two trials (done)
 
 - **Does:** (a) an iCode window takes the focus for a moment and reads the clipboard: does it work, and does it close the app's menus? (b) which text and focus events the phone sends, and whether switching them on while the service runs disturbs the keyboard (#58).
 - **Files:** new `PhoneTrials.kt`, which goes once 2.5 has its answers. `PhoneService.kt` lets one listener hear its events, because nothing else can; 4.1 needs the same place. Test text only; it is compared, never logged. The user's own clipboard is read first, kept in memory and put back.
 - **Needs:** 2.2.
 - **Checked by:** debug build. The answers come in 2.4.
 
-### 2.4 On the phone (asks the owner)
+### 2.4 On the phone (done)
 
-- **Does:** updates iCode debug, keeping its data. The owner turns on Phone Control for it. Then 50 rounds and the two trials. The phone cannot be used meanwhile, and its clipboard ends up holding test text.
+- **Does:** updates iCode debug, keeping its data. The owner turns on Phone Control for it. Then the two trials and the jobs. The phone cannot be used meanwhile.
+- **Fewer rounds than planned:** 24 runs, not 50 rounds. The faults come every time, and one round took 12 minutes. The 50 rounds are for 3.7, where a rare fault would count.
+- **Changed on the way:** the page stays in one tab, as each run had opened its own; it goes quiet when the runs end; each choice of a field is written down, so that a wrong one of the runner's would show.
 - **Needs:** 2.1–2.3 and the owner's OK.
 - **Checked by:** #92 seen on the phone, with its cause, W1 to W7, from the page's own record.
 
-### 2.5 Today's numbers
+### 2.5 Today's numbers (done: section 8 of the design)
 
 - **Does:** writes down wrong-field writes, false "done", false refusals, time and calls for each job, and both trial answers. Corrects this plan where the phone says otherwise.
 - **Files:** `docs/phone-control-engine.md`, this file.
 - **Checked by:** if #92 does **not** show up, the work stops here and the owner is told. Nothing is "fixed" that was not seen.
 
 ## Phase 3: the right field
+
+### 3.0 Read what Chrome says (D6, D7)
+
+- **Does:** a finished page no longer counts as loading, and fields, choices and checkboxes carry their names. Found in 2.4. First, because 3.1 confirms a control by its name.
+- **Files:** `PhoneTree.kt`, `PhoneReading.kt`, `PhoneWeb.kt`, one field more in `PhoneScreen.kt`, new `PhoneWebReadingTest.kt`.
+- **Needs:** 2.5, so that the numbers before it are the old ones.
+- **Checked by:** tests from what the phone handed over; the same jobs on the phone, next to 2.5.
 
 ### 3.1 The same control, wherever it moved (W6)
 
@@ -84,7 +93,7 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 
 - **Does:** a field that accepts its text directly gets it directly, `<textarea>` included. The keyboard is for rich editors and terminals. After a way that may have written something, no second way is tried. Below Android 13, where iCode has no keyboard connection, pasting stands in for it, with the same proof.
 - **Files:** `PhoneInput.kt`; `PhoneInputStrategyCache.kt` **deleted**, its text comparison moves to `domain/phone/`.
-- **Needs:** 3.2, 3.3, and what 2.5 says about the React-style field.
+- **Needs:** 3.2, 3.3. First measured on the test page: does a React-style `<textarea>` hear a text that is set directly?
 - **Checked by:** `PhoneInputMatchingTest` moved over, new tests for each kind of field.
 
 ### 3.5 Every field read again at the end (W7)
@@ -94,7 +103,14 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 - **Needs:** 3.4.
 - **Checked by:** a test where a later step spoils an earlier field.
 
-### 3.6 On the phone (asks the owner)
+### 3.6 A scroll never reloads the page (D8)
+
+- **Does:** at the end of what can be scrolled, iCode says so instead of pulling further. A web page is scrolled by Android's scroll action where it offers one, which cannot pull to refresh.
+- **Files:** `AndroidPhoneControl.kt` `swipe`, `PhoneNodeActions.kt`, `PhoneActionBatch.kt`.
+- **Needs:** 3.1.
+- **Checked by:** a test of the rule; on the phone, scrolling up at the top of a half-filled form.
+
+### 3.7 On the phone (asks the owner)
 
 - **Checked by:** **no wrong-field write in 50 rounds**, next to the numbers of 2.5. Terminals (#53), the hidden keyboard (#60) and the keyboard session (#58) still work.
 
@@ -102,14 +118,14 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 
 ### 4.1 The phone's own reports (D2)
 
-- **Does:** iCode hears which control got text or focus, without the 100 ms delay. Only while a turn acts; the user's own typing is dropped unread. Switched on live or declared once: 2.5 decides.
+- **Does:** iCode hears which control got text or focus, without the 100 ms delay. Only while a turn acts; the user's own typing is dropped unread. Switched on live, which 2.4 showed to be safe.
 - **Files:** new `domain/phone/PhoneReport.kt`, `data/phone/PhoneReports.kt`. Changed `PhoneService.kt` (296 lines, so its overlay interfaces move to their own file), both `phone_service.xml`.
-- **Needs:** 3.6.
+- **Needs:** 3.7.
 - **Checked by:** tests: right control, wrong control, outside a turn.
 
 ### 4.2 Waiting ends on proof (D1)
 
-- **Does:** each act waits for its own proof, with a limit, instead of for silence. No report and no change on a second look: "not confirmed", said plainly.
+- **Does:** each act waits for its own proof, with a limit, instead of for silence. A text that was set directly is proven by reading the field, because the phone does not report it (2.4). No report and no change on a second look: "not confirmed", said plainly.
 - **Files:** `PhoneSettler.kt`, `PhoneNodeActions.kt`, and `PhoneControlResult.kt`: the result type we have gets "not confirmed" and "no effect". No second type.
 - **Needs:** 4.1.
 - **Checked by:** tests with a hand-moved clock: early, late, never.

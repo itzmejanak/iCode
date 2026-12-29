@@ -12,7 +12,7 @@
 <style>
   body { margin: 0; padding: 12px 12px 96px; font: 16px sans-serif; background: #f0ebf8; color: #202124; }
   .card { background: #fff; border: 1px solid #dadce0; border-radius: 8px; margin: 0 0 12px; padding: 20px; }
-  [data-case=growing] .card { padding: 40px 20px; }
+  [data-case=growing] .card { padding: 8vh 20px; }
   .card > p, .card > label { display: block; margin: 0 0 12px; }
   input:not([type=radio]):not([type=checkbox]), textarea, .rich { box-sizing: border-box; width: 100%; padding: 8px 0; border: 0; border-bottom: 1px solid #999; font: inherit; background: none; }
   textarea { overflow: hidden; resize: none; }
@@ -93,7 +93,7 @@
 
 <script>
 'use strict';
-const LOOK_MS = 100, BEAT_MS = 250, RETRY_MS = 100, REDRAW_MS = 300;
+const LOOK_MS = 100, BEAT_MS = 250, RETRY_MS = 100, TRIES = 50, REDRAW_MS = 300;
 const kase = location.pathname.split('/')[1];
 document.querySelectorAll('section').forEach(s => { if (s.dataset.case !== kase) s.remove(); });
 
@@ -184,10 +184,16 @@ function look() {
   else if (!queue.length && Date.now() - beat > BEAT_MS) queue.push('{"at":' + Date.now() + '}');
   last = now;
 }
+let missed = 0;
 async function send() {
   while (queue.length) {
     const sent = await fetch(location.pathname, { method: 'POST', body: queue[0] }).catch(() => null);
+    // The runs are over and nobody listens: a tab left open goes quiet.
+    if (!sent && ++missed > TRIES) return;
     if (!sent) { await new Promise(r => setTimeout(r, RETRY_MS)); continue; }
+    missed = 0;
+    // The next run has begun: this same tab goes there, so the runs leave one tab behind.
+    if (sent.status === 200) return location.replace(await sent.text());
     beat = Date.now();
     queue.shift();
   }

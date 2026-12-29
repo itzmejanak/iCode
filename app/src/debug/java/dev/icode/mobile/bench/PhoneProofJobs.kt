@@ -62,7 +62,7 @@ internal data class ProofOrder(val job: ProofJob, val batch: Boolean) {
 }
 
 /** A call to one of iCode's phone tools that does the next [covers] steps. */
-internal class ProofCall(val tool: String, val arguments: JSONObject, val covers: Int)
+internal class ProofCall(val tool: String, val arguments: JSONObject, val covers: Int, val told: String)
 
 internal object PhoneProofJobs {
     val all: List<ProofJob> = listOf(
@@ -153,6 +153,7 @@ internal object PhoneProofJobs {
             .takeWhile { it.second != null }
             .map { (task, element) -> task to element!!.number }
         if (here.isEmpty()) return null
+        val told = here.joinToString { (task, number) -> screen.elements.first { it.number == number }.let { "${task.step.item ?: task.step.labels.first()} at [$number] “${it.label}” ${it.bounds.top}–${it.bounds.bottom}" } }
         val arguments = JSONObject()
         if (screen.snapshotVersion > 0) arguments.put("snapshot_version", screen.snapshotVersion)
         val tool = when {
@@ -174,7 +175,7 @@ internal object PhoneProofJobs {
                 )
             }
         }
-        return ProofCall(tool, arguments, here.size)
+        return ProofCall(tool, arguments, here.size, "$tool: $told")
     }
 
     /** [words] are in its label as whole words: "Person 3" is not in "Person 30". */
