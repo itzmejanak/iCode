@@ -4,6 +4,8 @@ import dev.icode.mobile.data.agents.AgentExecutionPolicy
 import dev.icode.mobile.data.agents.AgentMcpBridge
 import dev.icode.mobile.data.assistant.AssistantInstructions
 import dev.icode.mobile.data.assistant.AssistantStep
+import dev.icode.mobile.data.assistant.AssistantTool
+import dev.icode.mobile.data.assistant.engine.EngineSchema
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantMode
@@ -93,6 +95,23 @@ class PhoneArchitectureIntegrationTest {
         val bridged = AgentMcpBridge.filterSuperpowerTools(full).map { it.name }.toSet()
         assertEquals(full.map { it.name }.toSet(), bridged)
         assertTrue(bridged.containsAll(expectedInternal))
+    }
+
+    @Test fun `what is said of the nine tools names no other, and takes two thirds of the characters the 24 do`() {
+        val nine = PhoneToolSet(stubPhone, AssistantStep())
+        val named = Regex("""phone_[a-z_]+""")
+        fun sent(tools: List<AssistantTool>) = tools.joinToString("\n") { tool -> "${tool.name} ${tool.description} ${EngineSchema.schemaOf(tool.parameters)}" }
+        fun onlyOf(tools: List<AssistantTool>, text: String) = assertEquals(emptySet<String>(), named.findAll(text).map { it.value }.toSet() - tools.map { it.name }.toSet())
+        val ws = AssistantWorkspace(workspace = null, paths = TestRuntime(temp.newFolder("nine")).paths)
+        fun prompt(screen: Boolean, few: Boolean) = AssistantInstructions.of(ws, AssistantMode.Code, AssistantPermission.AskFirst, null, phoneTools = screen, internalPhoneTools = true, fewPhoneTools = few)
+        val without = AssistantInstructions.of(ws, AssistantMode.Code, AssistantPermission.AskFirst, null)
+
+        onlyOf(nine.all(), sent(nine.all()) + prompt(screen = true, few = true) + AgentExecutionPolicy.composePrompt("check apps", emptyList(), isNewSession = true, AgentPolicy(), nine.all()))
+        onlyOf(nine.readyTools(), sent(nine.readyTools()) + prompt(screen = false, few = true) + AgentExecutionPolicy.composePrompt("check apps", emptyList(), isNewSession = true, AgentPolicy(), nine.readyTools()))
+        val now = sent(nine.all()).length + prompt(screen = true, few = true).length - without.length
+        val before = sent(PhoneTools(stubPhone, AssistantStep()).all()).length + prompt(screen = true, few = false).length - without.length
+        assertTrue("$now of $before", now < before * 0.7)
+        listOf("SCREEN_CHANGED", "AMBIGUOUS", "BACKGROUND_RESTRICTED", "PERMISSION_DENIED", "USER_INTERRUPTED").forEach { assertTrue(it, it in prompt(screen = true, few = true)) }
     }
 
     @Test fun `native and external agent instructions communicate unified routing invariants`() {

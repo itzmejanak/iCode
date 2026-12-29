@@ -103,6 +103,18 @@ class PhoneEngineTest {
     }
 
     @Test
+    fun `on a page that still loads the first step waits too, also a moment longer than the page says so`() = runBlocking {
+        phone.loads()
+        phone.onChange = { if (now >= 2_000L) phone.shows() ; if (now >= 2_500L) phone.shows(button(9, "Save")) }
+        assertEquals("[9] c9: did tap 9", run(PhoneStep.Tap(said("Save"))).report.steps.single())
+        phone.onChange = {}
+        phone.loads()
+        now = 0
+        assertEquals("step 1: Nothing to tap says “Save”", run(PhoneStep.Tap(said("Save"))).report.stoppedReason)
+        assertTrue("$now", now in 4_000L..6_000L)
+    }
+
+    @Test
     fun `none or two that say it stop it untouched, the first step without a long wait`() = runBlocking {
         phone.shows(button(1, "Follow"), button(2, "Follow"), button(3, "Save as draft"))
         assertEquals("step 1: 2 controls say “Follow”: [1] Follow, [2] Follow. Give the number of the one that is meant", run(PhoneStep.Tap(said("Follow"))).report.stoppedReason)
@@ -117,6 +129,39 @@ class PhoneEngineTest {
         assertTrue(run(tap(3), PhoneStep.Tap(said("Follow"))).report.stoppedReason!!.startsWith("step 2: 2 controls say"))
         assertTrue("$now", now in 1L..1_000L)
         assertEquals(listOf("act tap 3", "act tap 3"), phone.log.filter { it.startsWith("act") })
+    }
+
+    @Test
+    fun `points of the picture, a slider and the focused field are steps like the others`() = runBlocking {
+        val run = run(PhoneStep.TapAt(5, 6), PhoneStep.TypeHere("a"), PhoneStep.TypeHere("b", submit = true), PhoneStep.Slide(PhoneAim.Number(2), 40), PhoneStep.Drag(1, 2, 3, 4, 350L), PhoneStep.Pinch(5, 5, 2f), type(3))
+        assertNull(run.report.stoppedReason)
+        assertEquals(
+            listOf("act tap at 5,6", "prove tap at 5,6 briefly", "act type here a", "act type here b", "prove type here b briefly", "act slide 2 to 40", "prove slide 2 to 40 briefly", "act drag", "prove drag briefly", "act pinch", "prove pinch briefly", "act type 3", "prove type 3"),
+            phone.log,
+        )
+    }
+
+    @Test
+    fun `a point is not touched once the screen has moved away under it`() = runBlocking {
+        listOf(PhoneStep.Scroll(PhoneDirection.Down), PhoneStep.Key(PhoneKey.Back), PhoneStep.Open(LaunchRequest(label = "Chess"))).forEach { moves ->
+            val refused = runCatching { run(tap(1), moves, PhoneStep.TapAt(5, 6)) }.exceptionOrNull()
+            assertTrue("$moves: $refused", refused is PhoneException && refused.message!!.startsWith("Step 2 moves the screen"))
+        }
+        assertTrue("nothing was touched", phone.log.isEmpty())
+        assertNull(run(PhoneStep.TapAt(5, 6), PhoneStep.Scroll(PhoneDirection.Down)).report.stoppedReason)
+    }
+
+    @Test
+    fun `a point is not tapped either once a field above has lost its text`() = runBlocking {
+        phone.lost["type 1"] = { { "" } }
+        assertTrue(run(type(1), PhoneStep.TapAt(5, 6)).report.stoppedReason!!.startsWith("step 2: [1] c1 lost its text again"))
+        assertTrue(phone.log.none { it.startsWith("act tap") })
+    }
+
+    @Test
+    fun `a scroll that tells what went by names its list, one that does not is an act on it`() = runBlocking {
+        run(PhoneStep.Scroll(PhoneDirection.Down, element = 4, capture = true), PhoneStep.Scroll(PhoneDirection.Down, element = 4))
+        assertEquals(listOf("act sweep 4", "act scroll Down"), phone.log.filter { it.startsWith("act") })
     }
 
     @Test
@@ -334,6 +379,8 @@ class PhoneEngineTest {
 
         fun shows(vararg elements: PhoneElement, then: List<PhoneElement>? = null) { screen = screenOf(*elements); coming = then?.let { screenOf(*it.toTypedArray()) } }
 
+        fun loads() { screen = screenOf().copy(loading = true) }
+
         /** Control 1 opens a list of [options], of which [size] show, the first at [from]; it says the one tapped if it [takes] it. */
         fun dropDown(options: List<String>, size: Int, from: Int = 0, takes: Boolean = true, choice: String = options.first()) {
             var at = from
@@ -358,7 +405,7 @@ class PhoneEngineTest {
                 is PhoneAct.Tap -> "tap $number"
                 is PhoneAct.Type -> "type $number".also { typed += act.text }
                 is PhoneAct.Scroll -> "scroll ${act.direction}"
-                is PhoneAct.Progress -> "slide $number"
+                is PhoneAct.Progress -> "slide $number to ${(act.fraction * 100).toInt()}"
             },
         )
 
@@ -366,7 +413,11 @@ class PhoneEngineTest {
 
         override suspend fun act(step: PhoneStep.OnScreen, again: Boolean): PhoneEngine.Act = did(
             when (step) {
-                is PhoneStep.Scroll -> "scroll"
+                is PhoneStep.Scroll -> if (step.capture) "sweep ${step.element}" else "scroll"
+                is PhoneStep.TapAt -> "tap at ${step.x},${step.y}"
+                is PhoneStep.TypeHere -> "type here ${step.text}"
+                is PhoneStep.Drag -> "drag"
+                is PhoneStep.Pinch -> "pinch"
                 is PhoneStep.Key -> "key ${step.key}"
                 is PhoneStep.Wait -> "wait"
                 is PhoneStep.Open -> "open ${step.request.label}"

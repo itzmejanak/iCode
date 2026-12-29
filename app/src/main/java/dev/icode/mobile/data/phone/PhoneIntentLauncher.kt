@@ -38,7 +38,7 @@ internal class PhoneIntentLauncher(
         request.hasExplicitIntent -> launchIntent(request)
         !request.component.isNullOrBlank() -> launchComponent(request)
         !request.packageName.isNullOrBlank() -> launchPackage(request)
-        !request.label.isNullOrBlank() -> launchByLabel(request)
+        !request.label.isNullOrBlank() -> launchPackage(named(request))
         else -> fail(PhoneErrorCode.UNSUPPORTED_TYPE, "Provide package_name, component, label, settings, action, data_uri, or file_path")
     }
 
@@ -57,7 +57,7 @@ internal class PhoneIntentLauncher(
         val pkg = request.packageName!!.trim()
         val intent = pm.getLaunchIntentForPackage(pkg)
             ?: if (pkg == SETTINGS_PACKAGE) Intent(Settings.ACTION_SETTINGS)
-            else fail(PhoneErrorCode.NOT_FOUND, "Package “$pkg” has no launchable activity", "Verify package_name with phone_packages")
+            else fail(PhoneErrorCode.NOT_FOUND, "Package “$pkg” has no launchable activity", "List the installed apps to see their packages")
         if (request.resolveOnly) return resolveOnly(intent, "Resolved package $pkg")
         val targetComponent = intent.component?.flattenToShortString()
         startChecked(intent)
@@ -80,11 +80,12 @@ internal class PhoneIntentLauncher(
         return verifiedResult("component", "Opened ${component.flattenToShortString()}", pkg, component.flattenToShortString(), request.verifyForeground)
     }
 
-    private suspend fun launchByLabel(request: LaunchRequest): LaunchResult {
+    /** [request] with the package of the one app it names; refuses a name of none or of several. */
+    private suspend fun named(request: LaunchRequest): LaunchRequest {
         val label = request.label!!.trim()
         val candidates = lookupCandidates(label)
         PhoneLaunchRules.disambiguate(label, candidates)?.let { throw PhoneControlException(it) }
-        return launchPackage(request.copy(packageName = candidates.single().packageName, label = null))
+        return request.copy(packageName = candidates.single().packageName, label = null)
     }
 
     private suspend fun launchSettings(request: LaunchRequest): LaunchResult {
@@ -105,10 +106,16 @@ internal class PhoneIntentLauncher(
         return verifiedResult("settings", label, SETTINGS_PACKAGE, intent.action, request.verifyForeground)
     }
 
-    private suspend fun launchIntent(request: LaunchRequest): LaunchResult {
+    private suspend fun launchIntent(given: LaunchRequest): LaunchResult {
+        // An app that is named with it is the one it goes to, by whichever of its names.
+        val component = given.component?.takeIf(String::isNotBlank)?.let {
+            PhoneLaunchRules.parseComponent(it, given.packageName) ?: fail(PhoneErrorCode.UNSUPPORTED_TYPE, "Component must be formatted as package/activity or package/.Activity")
+        }
+        val request = if (component == null && given.packageName.isNullOrBlank() && !given.label.isNullOrBlank()) named(given) else given
         val action = PhoneLaunchRules.normalizeAction(request.action ?: if (!request.filePath.isNullOrBlank()) Intent.ACTION_SEND else Intent.ACTION_VIEW)
         val intent = Intent(action)
         applyOptionalIntentFields(intent, request)
+        component?.let { (pkg, activity) -> intent.setClassName(pkg, activity) }
         val handlers = queryHandlers(intent)
         if (handlers.isEmpty()) fail(PhoneErrorCode.NOT_FOUND, "No installed app can handle intent action=$action")
         val exportedHandlers = handlers.filter { it.exported }
@@ -134,7 +141,7 @@ internal class PhoneIntentLauncher(
             return LaunchResult("chooser", "Opened chooser for $action", chooserRequired = true, handlers = exportedHandlers, note = "System chooser shown; user selects the target app")
         }
         startChecked(intent)
-        val expectedPkg = request.packageName ?: defaultPkg?.takeUnless { it == "android" } ?: exportedHandlers.singleOrNull()?.packageName
+        val expectedPkg = component?.first ?: request.packageName ?: defaultPkg?.takeUnless { it == "android" } ?: exportedHandlers.singleOrNull()?.packageName
         return verifiedResult("intent", "Launched $action", expectedPkg, intent.component?.flattenToShortString(), request.verifyForeground, exportedHandlers)
     }
 

@@ -49,7 +49,10 @@ internal class PhonePackageOpsTool(
         }
     }
 
-    override suspend fun run(arguments: JSONObject): String {
+    override suspend fun run(arguments: JSONObject): String = run(name, arguments)
+
+    /** As the call of [tool], by which it is allowed and noted. */
+    suspend fun run(tool: String, arguments: JSONObject): String {
         val action = PackageOpAction.fromId(arguments.optString("action"))
             ?: throw AssistantToolException("action must be inspect, app_info, install, uninstall, verify_state, or force_stop")
         val services = phone.devices ?: throw AssistantToolException(phoneOffError(ControlLayer.Internal).format())
@@ -61,6 +64,6 @@ internal class PhonePackageOpsTool(
             expectedVersionCode = if (arguments.has("expected_version_code") && !arguments.isNull("expected_version_code")) arguments.optLong("expected_version_code") else null,
             verify = !arguments.has("verify") || arguments.optBoolean("verify", true),
         )
-        return internal.narrateAndAudit(name, arguments, summary(arguments)) { services.packageOp(req).format() }
+        return internal.narrateAndAudit(tool, arguments, summary(arguments)) { services.packageOp(req).format() }
     }
 }

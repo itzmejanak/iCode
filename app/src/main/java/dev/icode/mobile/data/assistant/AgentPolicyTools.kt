@@ -198,7 +198,7 @@ private fun formatPolicy(policy: AgentPolicy): String = buildString {
     appendLine("- context_compaction: automatic at ${policy.autoCompactPercent}% of context window (system-managed)")
     appendLine("Phone batching:")
     if (batch.smartBatching) {
-        appendLine("- smart_batching: true (auto-batches up to ${batch.maxFields} visible form fields in phone_fill and up to ${batch.maxSteps} ordered actions in phone_actions, aborting immediately on unexpected dialogs or window switches)")
+        appendLine("- smart_batching: true (auto-batches up to ${batch.maxFields} form fields or ${batch.maxSteps} ordered actions in one phone call, aborting immediately on unexpected dialogs or window switches)")
     } else {
         appendLine("- smart_batching: false (step-by-step mode: 1 field / 1 action per call, re-reading the screen after every action)")
     }

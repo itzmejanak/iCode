@@ -45,8 +45,14 @@ data class PhoneNeeds(
                     else -> "phone_launch"
                 },
             )
-            "phone_open" -> one(if (arguments.gives("link")) "phone_open" else "phone_open_settings")
-            "phone_see" -> one("phone_screen")
+            "phone_open" -> one(
+                when (arguments.word("check").lowercase()) {
+                    "duplicates" -> "phone_launch"
+                    "handlers" -> "phone_launch_resolve"
+                    else -> if (arguments.gives("link", "action", "file")) "phone_launch_intent" else "phone_launch"
+                },
+            )
+            "phone_see" -> one(when (arguments.word("show").lowercase()) { "app" -> "phone_foreground"; "picture" -> "phone_look"; else -> "phone_screen" })
             "phone_act" -> steps(arguments)
             "phone_packages" -> one("phone_packages")
             "phone_package_ops" -> packages(arguments, otherwise = "package_management_ops")

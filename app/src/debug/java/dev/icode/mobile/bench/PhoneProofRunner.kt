@@ -3,6 +3,7 @@ package dev.icode.mobile.bench
 import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
+import dev.icode.mobile.data.assistant.tools.PhoneToolSet
 import dev.icode.mobile.data.assistant.tools.PhoneTools
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.domain.phone.PhoneErrorCode
@@ -61,6 +62,8 @@ internal class PhoneProofRunner(
     /** How long the page is watched after the last act: text that comes late still counts. */
     private val restMillis: Long = 700L,
     private val limitMillis: Long = 10_000L,
+    /** With the few tools of 5.6, not the 24. */
+    private val few: Boolean = false,
 ) {
     suspend fun run(job: ProofJob, run: Int, batch: Boolean): ProofResult {
         val app = show(job.place, run)
@@ -71,7 +74,8 @@ internal class PhoneProofRunner(
 
     /** One job as one turn of a model: its calls, and what it has seen so far. */
     private inner class Turn(private val tasks: List<ProofTask>, private val headings: Set<String>, private val app: String, private val run: Int, private val batch: Boolean) {
-        private val tools: Map<String, AssistantTool> = PhoneTools(phone, AssistantStep()).all(includeVision = false).associateBy { it.name }
+        private val tools: Map<String, AssistantTool> =
+            (if (few) PhoneToolSet(phone, AssistantStep()).all(includeVision = false) else PhoneTools(phone, AssistantStep()).all(includeVision = false)).associateBy { it.name }
         private val left = ArrayDeque(tasks.indices.toList())
         private val said = Array(tasks.size) { ProofSaid.NotRun }
         private val refusals = mutableListOf<String>()
@@ -88,7 +92,7 @@ internal class PhoneProofRunner(
             while (left.isNotEmpty() && calls < MAX_CALLS) {
                 val screen = screen()
                 val call = PhoneProofJobs.plan(screen, app, left.map(tasks::get), headings, batch)
-                if (call == null) look(screen) else act(call)
+                if (call == null) look(screen) else act(if (few) call.few() else call)
             }
             val end = reports.after(run, pageClock() + restMillis, limitMillis)
             val broken = when {
@@ -155,7 +159,9 @@ internal class PhoneProofRunner(
         }
 
         /** Calls a tool, and gives what it answered. */
-        private suspend fun ask(tool: String, arguments: JSONObject): Answer {
+        private suspend fun ask(name: String, given: JSONObject): Answer {
+            val call = ProofCall(name, given, covers = 0, told = name).let { if (few && name !in tools) it.few() else it }
+            val (tool, arguments) = call.tool to call.arguments
             calls++
             val began = clock()
             return try {

@@ -255,6 +255,26 @@ class AssistantGateTest {
         assertEquals("null is nothing", "ran", outcome("phone_launch", PhonePolicyCategory.IntentLaunch, ControlTier.Confirm, "package_name" to "com.maps", "action" to JSONObject.NULL))
     }
 
+    @Test fun `a tool that also only looks is asked about by the call, not by the tool`() = runBlocking {
+        permission = AssistantPermission.AskFirst
+        val apps = object : AssistantTool {
+            override val name = "phone_apps"
+            override val description = name
+            override val parameters = emptyList<AssistantParameter>()
+            override val kind = AssistantToolKind.Change
+            override fun kindOf(arguments: JSONObject) = if (arguments.has("action")) kind else AssistantToolKind.Read
+            override fun summary(arguments: JSONObject) = name
+            override suspend fun run(arguments: JSONObject) = "ran"
+        }
+        val free = AgentPolicy(phoneTiers = PhonePolicyCategory.entries.associateWith { ControlTier.Free })
+        val gate = AssistantGate(apps, runtime.workspace, chats, page, questions, runtime.root.path, "kinds", { permission }, { tap.copy(tool = "phone_apps") }, { free }) { _, _ -> }
+        assertEquals("ran", scope.async { gate.run(JSONObject().put("query", "maps")) }.done())
+        val changing = scope.async { runCatching { gate.run(JSONObject().put("action", "app_info")) } }
+        until { stateHolder.current.assistant.approval != null }
+        questions.answer("c1", AssistantAnswer.Deny)
+        assertTrue(changing.done().isFailure)
+    }
+
     private fun app(name: String) = AssistantElsewhere(name, AssistantPermissions.appRoot("com.$name"), AssistantElsewhere.Kind.App)
 
     /** A call that acts in [apps] and then says which of [others] it might go on in. */

@@ -170,7 +170,7 @@ internal class PhoneTargets(private val own: String) {
             code = PhoneErrorCode.SCREEN_CHANGED,
             message = what,
             layer = ControlLayer.Ui,
-            recovery = "Call phone_screen to see the screen as it is now, and go on from there",
+            recovery = "Read the screen as it is now, and go on from there",
         ),
     )
 

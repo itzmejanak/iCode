@@ -25,6 +25,9 @@ internal object AssistantInstructions {
         else -> "Changes and commands in “$name” run without asking; anything outside it is asked of the user first."
     }
 
+    /** The tools that read the phone's screen. */
+    val SCREEN_TOOLS = setOf("phone_see", "phone_screen")
+
     /** When the user decides (docs/assistant-and-mcp.md): asked with options, never guessed, nor asked in prose. */
     private const val ASKING =
         "When what is missing, or a choice, is the user's — what they want, a decision between approaches, a preference the " +
@@ -40,7 +43,7 @@ internal object AssistantInstructions {
 
     /**
      * The system prompt; [phoneTools]: the phone's tools are offered (docs/voice-and-phone-control.md);
-     * [aloud]: the answer is read aloud, so it is said short.
+     * [fewPhoneTools]: they are those of phone-control-engine.md, 6; [aloud]: the answer is read aloud, so it is said short.
      */
     fun of(
         workspace: AssistantWorkspace,
@@ -52,16 +55,17 @@ internal object AssistantInstructions {
         seesPictures: Boolean = true,
         policy: AgentPolicy = AgentPolicy(),
         internalPhoneTools: Boolean = phoneTools,
+        fewPhoneTools: Boolean = false,
     ): String = buildString {
         appendLine("You are the assistant built into iCode, a code editor on an Android phone.")
         appendLine()
         workspace(workspace, mode, permission)
         appendLine()
         if (phoneTools) {
-            appendLine(phoneGuidance(seesPictures, policy))
+            appendLine(if (fewPhoneTools) PhoneInstructions.of(seesPictures, policy) else phoneGuidance(seesPictures, policy))
             appendLine()
         } else if (internalPhoneTools) {
-            appendLine(internalPhoneGuidance())
+            appendLine(if (fewPhoneTools) PhoneInstructions.withoutScreen() else internalPhoneGuidance())
             appendLine()
         }
         appendLine(operatingGuidance(policy, phoneTools))

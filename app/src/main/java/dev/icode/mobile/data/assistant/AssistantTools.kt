@@ -24,8 +24,8 @@ internal interface AssistantTools {
 
     companion object {
         /** A reading mode is offered only what reads. */
-        fun offers(mode: AssistantMode, tool: AssistantTool): Boolean =
-            mode == AssistantMode.Code || mode == AssistantMode.Orchestrator || tool.kind == AssistantToolKind.Read
+        fun offered(mode: AssistantMode, tool: AssistantTool): AssistantTool? =
+            if (mode == AssistantMode.Code || mode == AssistantMode.Orchestrator) tool else tool.reading
 
         /** [own] core tools + [capabilities] first; then [mcp]'s servers', in what room is left ([McpRules.MAX_TOOLS]). */
         fun of(
@@ -37,9 +37,9 @@ internal interface AssistantTools {
             private val allCapabilities = mcp?.let { capabilities + mcpServerCapability(it) } ?: capabilities
 
             override suspend fun of(place: AssistantWorkspace, chat: String, step: AssistantStep, mode: AssistantMode, aloud: Boolean): Offered {
-                val mine = (own(place, chat, step) + allCapabilities.toolsFor(place, chat, step)).filter { offers(mode, it) }
-                val theirs = mcp?.offer(place.place, step, mine.map { it.name }.toSet(), McpRules.MAX_TOOLS - mine.size) { offers(mode, it) }
-                val liveScreen = if (aloud && mine.any { it.name == "phone_screen" }) phoneSnapshot() else ""
+                val mine = (own(place, chat, step) + allCapabilities.toolsFor(place, chat, step)).mapNotNull { offered(mode, it) }
+                val theirs = mcp?.offer(place.place, step, mine.map { it.name }.toSet(), McpRules.MAX_TOOLS - mine.size) { offered(mode, it) != null }
+                val liveScreen = if (aloud && mine.any { it.name in AssistantInstructions.SCREEN_TOOLS }) phoneSnapshot() else ""
                 return Offered(mine + theirs?.tools.orEmpty(), theirs?.instructions.orEmpty() + liveScreen)
             }
 

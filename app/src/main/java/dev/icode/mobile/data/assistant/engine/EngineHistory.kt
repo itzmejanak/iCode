@@ -199,7 +199,7 @@ internal object EngineHistory {
     private const val PHONE = "phone_"
 
     /** The tools that only read the screen. */
-    private val SCREEN_READS = setOf("phone_screen", "phone_look")
+    private val SCREEN_READS = setOf("phone_see", "phone_screen", "phone_look")
     private const val CHARS_A_TOKEN = 4L
 
     /** A 1280-pixel screen, at a token for some 750 pixels, rounded up. */

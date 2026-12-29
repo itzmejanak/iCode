@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.net.toUri
+import dev.icode.mobile.data.assistant.tools.PhoneToolChoice
 import dev.icode.mobile.data.phone.AndroidPhoneControl
 import dev.icode.mobile.data.phone.PhoneLauncher
 import dev.icode.mobile.data.phone.PhoneService
@@ -29,7 +30,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * `adb shell am broadcast -n dev.icode.mobile.debug/dev.icode.mobile.bench.PhoneProofReceiver`, with
  * `--es jobs growing,form` (all without), `--es way single` or `batch` (both without), `--ei runs 5`
- * (1 without), or `--ez stop true`. The answers go to the log as `PhoneProof` and, run by run, to
+ * (1 without), or `--ez stop true`. `--es tools few` or `old` chooses the phone tools, for these runs and for
+ * every turn of the assistant until iCode is closed ([PhoneToolChoice]). The answers go to the log as `PhoneProof` and, run by run, to
  * `files/phone-proof/<when>.jsonl`.
  */
 class PhoneProofReceiver : BroadcastReceiver() {
@@ -38,6 +40,10 @@ class PhoneProofReceiver : BroadcastReceiver() {
         resultData = when {
             intent.getBooleanExtra("stop", false) -> if (work?.isActive == true) "Stopping".also { work?.cancel() } else "Nothing runs"
             work?.isActive == true -> "Runs are under way already"
+            intent.hasExtra("tools") -> when (val tools = intent.getStringExtra("tools")) {
+                "few", "old" -> "The phone tools are the $tools ones".also { PhoneToolChoice.few = tools == "few" }
+                else -> "tools is few or old"
+            }
             PhoneService.current.value == null -> "Phone control is off in iCode"
             else -> runCatching { ProofOrder.of(intent.getStringExtra("jobs"), intent.getStringExtra("way"), intent.getIntExtra("runs", 1)) }.fold(
                 onSuccess = { order ->
@@ -55,7 +61,7 @@ class PhoneProofReceiver : BroadcastReceiver() {
 
     private suspend fun runAll(bench: Bench, order: List<ProofOrder>) {
         val results = mutableListOf<ProofResult>()
-        val runner = PhoneProofRunner(bench.phone, PhoneProofScreen.reports, bench.show, clock = SystemClock::elapsedRealtime)
+        val runner = PhoneProofRunner(bench.phone, PhoneProofScreen.reports, bench.show, clock = SystemClock::elapsedRealtime, few = PhoneToolChoice.few)
         try {
             order.forEach { (job, batch) ->
                 val result = runner.run(job, run = ++runs, batch)

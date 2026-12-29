@@ -17,8 +17,14 @@ internal object PhoneSummaries {
     /** The words of [tool]'s act with [arguments], on [screen]. Never throws. */
     fun of(tool: String, arguments: JSONObject, screen: PhoneScreen?): String = runCatching {
         val element = arguments.optInt("element", 0).takeIf { it > 0 }
-        val named = element?.let { number -> "[$number]" + (screen?.element(number)?.label?.takeIf { it.isNotEmpty() }?.let { " “${it.take(LABEL)}”" } ?: "") }
+        val named = named(arguments, screen)
         when (tool) {
+            "phone_see" -> "Read the screen"
+            "phone_act" -> steps(arguments).let { steps -> steps.singleOrNull()?.let { of(PhoneActSteps.oldName(it), it, screen) } ?: "Run ${steps.size} phone ${if (steps.size == 1) "action" else "actions"}" }
+            "phone_choose" -> "Choose “${arguments.optString("option").take(LABEL)}” in ${named ?: "a list"}"
+            "phone_copy" -> "Copy the text of ${named ?: "an element"}"
+            "phone_paste" -> "Paste “${arguments.optString("name").take(LABEL)}” into ${named ?: "a field"}"
+            "phone_apps" -> "Apps: ${arguments.optString("action").ifBlank { "list" }} ${arguments.optString("package_name").ifBlank { arguments.optString("query") }}".trim()
             "phone_open_app" -> "Open ${arguments.optString("name")}"
             "phone_clipboard" -> PhoneClipboardRules.redactedSummary(
                 action = ClipboardAction.fromId(arguments.optString("action")) ?: ClipboardAction.Get,
@@ -46,9 +52,7 @@ internal object PhoneSummaries {
                 arguments.optString("data_uri").isNotBlank() -> "Open ${sanitizeUri(arguments.optString("data_uri"))}"
                 else -> "Launch ${arguments.optString("action").ifBlank { arguments.optString("settings") }}"
             }
-            "phone_open" -> arguments.optString("link").takeIf { it.isNotBlank() }?.let { "Open ${sanitizeUri(it)}" }
-                ?: arguments.optString("app").takeIf { it.isNotBlank() }?.let { "Open App info of $it" }
-                ?: "Open Settings › ${arguments.optString("settings")}"
+            "phone_open" -> opening(arguments)
             "phone_tap" -> (
                 when {
                     arguments.optBoolean("double_tap") -> "Double-tap "
@@ -77,18 +81,37 @@ internal object PhoneSummaries {
             }
             "phone_drag" -> if (element != null && arguments.optString("direction").isNotBlank()) {
                 "Swipe ${named ?: "element"} ${arguments.optString("direction")}"
-            } else if (element != null) {
+            } else if (arguments.has("percent")) {
                 "Set ${named ?: "slider"} to ${arguments.optInt("percent")}%"
             } else {
-                "Drag (${arguments.optInt("x1")}, ${arguments.optInt("y1")}) to (${arguments.optInt("x2")}, ${arguments.optInt("y2")})"
+                "Drag (${arguments.optInt("x1", arguments.optInt("x"))}, ${arguments.optInt("y1", arguments.optInt("y"))}) to (${arguments.optInt("x2")}, ${arguments.optInt("y2")})"
             }
             "phone_pinch" -> (if (arguments.optDouble("scale", 1.0) >= 1.0) "Zoom in" else "Zoom out") +
                 " at (${arguments.optInt("x")}, ${arguments.optInt("y")})"
-            "phone_wait" -> "Wait ${arguments.optInt("seconds", 2)}s"
+            "phone_wait" -> arguments.optString("until").takeIf { it.isNotBlank() }?.let { "Wait for “${it.take(LABEL)}”" } ?: "Wait ${arguments.optInt("seconds", 2)}s"
             "phone_key" -> "Press ${arguments.optString("key")}"
             else -> tool
         }
     }.getOrDefault(tool)
+
+    /** "[12] “Send”", or the words it is to be found by; null when the act names no control. */
+    private fun named(arguments: JSONObject, screen: PhoneScreen?): String? =
+        arguments.optInt("element", 0).takeIf { it > 0 }?.let { number -> "[$number]" + (screen?.element(number)?.label?.takeIf { it.isNotEmpty() }?.let { " “${it.take(LABEL)}”" } ?: "") }
+            ?: arguments.optString("find").takeIf { it.isNotBlank() }?.let { "“${it.take(LABEL)}”" }
+
+    private fun steps(arguments: JSONObject): List<JSONObject> = arguments.optJSONArray("steps").let { steps -> (0 until (steps?.length() ?: 0)).mapNotNull { steps?.optJSONObject(it) } }
+
+    private fun opening(arguments: JSONObject): String {
+        fun given(name: String) = arguments.optString(name).takeIf { it.isNotBlank() && !arguments.isNull(name) }
+        val app = given("app")
+        val what = given("link")?.let(::sanitizeUri) ?: given("settings")?.let { if (app != null) "App info of $app" else "Settings › $it" }
+            ?: given("file")?.substringAfterLast('/')?.let { if (given("action")?.contains("view", ignoreCase = true) == true) it else "the share of $it" } ?: app ?: given("action").orEmpty()
+        return when (given("check")?.trim()?.lowercase()) {
+            "handlers" -> "Check which apps can open $what"
+            "duplicates" -> "Probe duplicates for “$what”"
+            else -> "Open $what"
+        }
+    }
 
     /**
      * The app [tool]'s act with [arguments] is in, on [screen]: its name where it is known here, and its
@@ -113,10 +136,9 @@ internal object PhoneSummaries {
 
     /** Strictly redacted summary safe for [dev.icode.mobile.data.phone.PhoneAuditLog] and live narration. */
     fun auditSummary(tool: String, arguments: JSONObject, screen: PhoneScreen?): String = when (tool) {
+        "phone_act" -> steps(arguments).singleOrNull()?.let { auditSummary(PhoneActSteps.oldName(it), it, screen) } ?: of(tool, arguments, screen)
         "phone_type" -> {
-            val element = arguments.optInt("element", 0).takeIf { it > 0 }
-            val named = element?.let { number -> "[$number]" + (screen?.element(number)?.label?.takeIf { it.isNotEmpty() }?.let { " “${it.take(LABEL)}”" } ?: "") }
-            "Type (${arguments.optString("text").length} chars) into ${named ?: "the focused field"}" + if (arguments.optBoolean("submit")) " and submit" else ""
+            "Type (${arguments.optString("text").length} chars) into ${named(arguments, screen) ?: "the focused field"}" + if (arguments.optBoolean("submit")) " and submit" else ""
         }
         else -> of(tool, arguments, screen)
     }

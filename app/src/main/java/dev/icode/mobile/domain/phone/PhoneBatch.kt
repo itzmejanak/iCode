@@ -51,6 +51,23 @@ sealed interface PhoneStep {
     /** What was kept under [name], typed into the control. */
     data class Paste(override val aim: PhoneAim, val name: String, val replace: Boolean = true, val submit: Boolean = false) : OnControl
 
+    /** A slider or a bar, set to [percent] of its way. */
+    data class Slide(override val aim: PhoneAim, val percent: Int) : OnControl
+
+    /** A step for a point of the picture that the model saw, in the screen's pixels. */
+    sealed interface OnPoint : OnScreen
+
+    data class TapAt(val x: Int, val y: Int, val hold: Boolean = false, val doubleTap: Boolean = false) : OnPoint
+
+    /** One finger from one point to the other, after a long press of [holdMillis] if that is not 0. */
+    data class Drag(val x1: Int, val y1: Int, val x2: Int, val y2: Int, val millis: Long, val holdMillis: Long = 0L) : OnPoint
+
+    /** Two fingers around a point: [scale] over 1 zooms in, under 1 out. */
+    data class Pinch(val x: Int, val y: Int, val scale: Float) : OnPoint
+
+    /** Into the field that has the focus, or the terminal on the screen. */
+    data class TypeHere(val text: String, val replace: Boolean = true, val submit: Boolean = false) : OnScreen
+
     /** Goes on once [words] are on the screen, and not without them. */
     data class Until(val words: String, val seconds: Int = 5) : PhoneStep
 
@@ -59,6 +76,8 @@ sealed interface PhoneStep {
         override val element: Int? = null,
         val distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
         val count: Int = 1,
+        /** Also tells what went by on the way. */
+        val capture: Boolean = false,
     ) : OnScreen
     data class Key(val key: PhoneKey) : OnScreen
     data class Wait(val seconds: Int) : OnScreen

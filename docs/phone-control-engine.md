@@ -163,6 +163,8 @@ What the research says:
 | `phone_clipboard` | Itself, for the phone's clipboard only |
 | `phone_notifications`, `phone_media`, `phone_settings`, `phone_hand_over` | Themselves |
 
+Built in step 5.6, beside the old ones. As a model gets them, with their instructions, they take 14,357 characters instead of 21,192.
+
 `phone_done` goes, as "finish" is already part of an act. `snapshot_version` went with 4.5, as each act finds its control on the screen as it is. `phone_capabilities` moves into setup.
 
 **Setup: 18 tools become 1.** Models, speech, MCP servers, language servers, runtime tools and rules become areas of `icode_setup`. Its first call lists an area with its fields, the next one saves. The model already has to list before it changes something, so this adds no call. Each action keeps its own approval.

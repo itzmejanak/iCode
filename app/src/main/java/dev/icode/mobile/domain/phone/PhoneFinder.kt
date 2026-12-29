@@ -27,10 +27,14 @@ internal class PhoneFinder(
             is PhoneStep.Copy -> emptySet()
             is PhoneStep.Tap -> if (step.hold) setOf(PhoneAbility.Hold, PhoneAbility.Tap) else setOf(PhoneAbility.Tap)
             is PhoneStep.Choose -> setOf(PhoneAbility.Tap)
+            is PhoneStep.Slide -> setOf(PhoneAbility.Slide)
         }
         var seen = emptyList<PhoneElement>()
         var why = ""
-        val found = awaited({ if (first || seen.size > 1) SETTLES_MILLIS else COMES_MILLIS }) { screen ->
+        // What the first step means is there already, unless the page still loads.
+        var comes = !first
+        val found = awaited({ if (!comes || seen.size > 1) SETTLES_MILLIS else COMES_MILLIS }) { screen ->
+            if (screen.loading) comes = true
             seen = PhoneWords.meant(words, screen, by)
             seen.singleOrNull()?.takeIf { it.number != pressed }.also { if (it == null) why = why(words, screen, by, seen) }
         } ?: throw PhoneException(why)

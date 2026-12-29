@@ -101,6 +101,7 @@ class EngineHistoryTest {
     @Test fun `asked for once more, the screen is sent whole`() {
         val told = after(screen(12)) + EngineMessage.ToolResults(EngineHistory.unrepeated(after(screen(12)), listOf(screen(13, tool = "phone_screen"))))
         assertEquals(screen(14, tool = "phone_screen"), EngineHistory.unrepeated(told, listOf(screen(14, tool = "phone_screen"))).single())
+        assertEquals("by its new name as well", screen(14, tool = "phone_see"), EngineHistory.unrepeated(told, listOf(screen(14, tool = "phone_see"))).single())
         assertTrue("an act goes on saying so", "same as screen 12" in EngineHistory.unrepeated(told, listOf(screen(14))).single().output)
     }
 }

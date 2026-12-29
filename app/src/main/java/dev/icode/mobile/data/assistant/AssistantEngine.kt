@@ -126,6 +126,12 @@ internal interface AssistantTool {
     val parameters: List<AssistantParameter>
     val kind: AssistantToolKind
 
+    /** What the call with [arguments] is, for a tool that also has calls that only read: the gate asks by it. Never throws. */
+    fun kindOf(arguments: JSONObject): AssistantToolKind = kind
+
+    /** What a mode in which nothing may be changed is offered of it; null for nothing. */
+    val reading: AssistantTool? get() = takeIf { kind == AssistantToolKind.Read }
+
     /** "Read src/App.kt": its step's words for [arguments]. Never throws. */
     fun summary(arguments: JSONObject): String
 

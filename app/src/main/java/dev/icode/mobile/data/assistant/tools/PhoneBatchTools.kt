@@ -25,7 +25,7 @@ import org.json.JSONObject
 internal object PhoneBatchTools {
     val finishParam = AssistantParameter(
         name = "finish",
-        description = "Optional: \"app\" or \"answer\" when this final action completes the user's request (avoids an extra phone_done turn)",
+        description = "Optional: \"app\" or \"answer\" when this final action completes the user's request",
         type = AssistantParameterType.Choice(listOf("app", "answer")),
         required = false,
     )

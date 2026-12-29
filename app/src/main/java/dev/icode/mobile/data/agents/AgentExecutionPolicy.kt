@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.agents
 
 import dev.icode.mobile.data.assistant.AssistantTool
+import dev.icode.mobile.data.assistant.PhoneInstructions
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AssistantAttachment
@@ -149,7 +150,9 @@ internal object AgentExecutionPolicy {
                 appendLine("<icode_capabilities>")
                 appendLine("You have live access to iCode's `icode` MCP server tools: ${names.joinToString(", ")}.")
                 appendLine("Use these tools directly when the user asks to inspect/operate the phone, terminals, processes, IDE/LSP, run commands, settings, connected MCP servers, or ask structured questions (`ask_user`).")
-                if (names.any { it.startsWith("phone_") }) {
+                if ("phone_apps" in names) {
+                    appendLine(PhoneInstructions.forAgents(names))
+                } else if (names.any { it.startsWith("phone_") }) {
                     appendLine("Prefer Internal phone tools (`phone_capabilities`, `phone_foreground`, `phone_packages`, `phone_launch`, `phone_clipboard`, `phone_settings`, `phone_notifications`, `phone_media`, `phone_package_ops`) before UI scraping (`phone_screen`/`phone_tap`). Multi-swipe/large scrolls include deduplicated read-only `Scrolled past` context; act only on the landing screen. An element keeps its number for as long as it exists. Never guess on `AMBIGUOUS` labels (use `package_name`/`component` or `probe_duplicates=true`), respect `SCREEN_CHANGED`/`BACKGROUND_RESTRICTED`/`PERMISSION_DENIED`/`USER_INTERRUPTED` without silent fallback or repeating verified steps, never echo clipboard/notification secrets, and expect confirmation on destructive package ops.")
                 }
                 if ("phone_hand_over" in names) {

@@ -142,9 +142,9 @@ object PhoneLaunchRules {
         if (scheme == "file") {
             return PhoneStepOutcome.Error(
                 code = PhoneErrorCode.UNSUPPORTED_TYPE,
-                message = "Raw file:// URIs are blocked; pass file_path so iCode grants a FileProvider content:// URI",
+                message = "Raw file:// URIs are blocked: give the file by its path, and iCode lets the other app read it",
                 layer = ControlLayer.Internal,
-                recovery = "Use file_path instead of data_uri=file://...",
+                recovery = "Give the path as the file, not as a link",
             )
         }
         if (scheme !in ALLOWED_SCHEMES) {
@@ -199,14 +199,14 @@ object PhoneLaunchRules {
             code = PhoneErrorCode.NOT_FOUND,
             message = "No installed app matches “$label”",
             layer = ControlLayer.Internal,
-            recovery = "Check phone_packages to list visible installed apps",
+            recovery = "List the installed apps to see their names",
         )
         candidates.size > 1 -> PhoneStepOutcome.Error(
             code = PhoneErrorCode.AMBIGUOUS,
             message = "Multiple apps match “$label” — refusing to guess",
             layer = ControlLayer.Internal,
             candidates = candidates.map(PackageEntry::toCandidate),
-            recovery = "Specify package_name or component, or pass probe_duplicates=true for a read-only probe",
+            recovery = "Name the one that is meant by its package, or probe the duplicates to tell them apart",
         )
         else -> null
     }

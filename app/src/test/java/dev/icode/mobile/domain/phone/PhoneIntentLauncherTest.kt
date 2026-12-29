@@ -22,7 +22,7 @@ class PhoneIntentLauncherTest {
         assertEquals(PhoneErrorCode.AMBIGUOUS, err.code)
         assertEquals(listOf("com.example.notes.a", "com.example.notes.b"), err.candidates.map { it.packageName })
         assertTrue(err.format().contains("[AMBIGUOUS]"))
-        assertTrue(err.format().contains("probe_duplicates=true"))
+        assertTrue(err.format().contains("probe the duplicates"))
     }
 
     @Test fun `single match and zero matches classify cleanly`() {

@@ -9,19 +9,16 @@ import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantElsewhere
-import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.phone.ControlLayer
 import dev.icode.mobile.domain.phone.ControlTier
 import dev.icode.mobile.domain.phone.DeviceControlState
 import dev.icode.mobile.domain.phone.LaunchRequest
-import dev.icode.mobile.domain.phone.PackageCatalogQuery
 import dev.icode.mobile.domain.phone.PhoneCapabilityMatrix
 import dev.icode.mobile.domain.phone.PhoneControlException
 import dev.icode.mobile.domain.phone.PhoneControlRouter
 import dev.icode.mobile.domain.phone.PhoneErrorCode
-import dev.icode.mobile.domain.phone.PhoneLaunchRules
 import dev.icode.mobile.domain.phone.PhoneNeeds
 import dev.icode.mobile.domain.phone.PhonePolicyCategory
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
@@ -29,7 +26,6 @@ import dev.icode.mobile.domain.phone.RouteDecision
 import dev.icode.mobile.domain.phone.RouteRequest
 import dev.icode.mobile.domain.phone.VerificationClass
 import kotlin.coroutines.cancellation.CancellationException
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -41,10 +37,12 @@ internal class PhoneInternalTools(
     private val step: AssistantStep,
     private val policy: () -> AgentPolicy = { AgentPolicy() },
 ) {
-    fun all(): List<AssistantTool> = listOf(CapabilitiesTool(), ForegroundTool(), PackagesTool(), LaunchTool(), PhoneClipboardTool(phone, this), PhoneSettingsTool(phone, this), PhoneNotificationsTool(phone, this), PhoneMediaTool(phone, this), PhonePackageOpsTool(phone, this))
+    val packagesTool: AssistantTool = PackagesTool()
+
+    fun all(): List<AssistantTool> = listOf(CapabilitiesTool(), ForegroundTool(), packagesTool, LaunchTool(), PhoneClipboardTool(phone, this), PhoneSettingsTool(phone, this), PhoneNotificationsTool(phone, this), PhoneMediaTool(phone, this), PhonePackageOpsTool(phone, this))
 
     /** CapabilityStatus.Ready internal tools usable even when the Accessibility Service is off (#81). */
-    fun readyTools(): List<AssistantTool> = listOf(CapabilitiesTool(), PackagesTool(), LaunchTool(), PhoneClipboardTool(phone, this), PhoneSettingsTool(phone, this), PhoneNotificationsTool(phone, this), PhoneMediaTool(phone, this), PhonePackageOpsTool(phone, this))
+    fun readyTools(): List<AssistantTool> = listOf(CapabilitiesTool(), packagesTool, LaunchTool(), PhoneClipboardTool(phone, this), PhoneSettingsTool(phone, this), PhoneNotificationsTool(phone, this), PhoneMediaTool(phone, this), PhonePackageOpsTool(phone, this))
 
     /** Refuses a call the phone or the user's settings do not let run now; for the tools that only read. */
     fun checkRoute(toolName: String, arguments: JSONObject = JSONObject()) {
@@ -140,17 +138,8 @@ internal class PhoneInternalTools(
         }
 
         override suspend fun run(arguments: JSONObject): String {
-            val request = PackageCatalogQuery(
-                query = arguments.textOrNull("query"),
-                packageName = arguments.textOrNull("package_name"),
-                includeNonLauncher = arguments.optBoolean("include_non_launcher", true),
-                includeSystem = arguments.optBoolean("include_system", false),
-                useShizuku = arguments.optBoolean("use_shizuku", false),
-                forceRefresh = arguments.optBoolean("force_refresh", false),
-                limit = if (arguments.has("limit")) arguments.optInt("limit", PackageCatalogQuery.DEFAULT_LIMIT) else PackageCatalogQuery.DEFAULT_LIMIT,
-            )
             return narrateAndAudit(name, arguments, summary(arguments)) {
-                phone.packages(request).format()
+                phone.packages(PhoneAppsTool.query(arguments)).format()
             }
         }
     }
@@ -185,50 +174,29 @@ internal class PhoneInternalTools(
 
         override fun summary(arguments: JSONObject): String = PhoneSummaries.of(name, arguments, phone.latest)
 
-        override fun place(arguments: JSONObject): AssistantElsewhere? {
-            if (arguments.optBoolean("resolve_only", false)) return null
-            val named = arguments.textOrNull("package_name")
-            // In the order the launcher looks at them: what it does not read is not asked about.
-            val pkg = when {
-                arguments.textOrNull("settings") != null || arguments.textOrNull("settings_app") != null -> "com.android.settings"
-                arguments.textOrNull("action") != null || arguments.textOrNull("data_uri") != null || arguments.textOrNull("file_path") != null ->
-                    named ?: return AssistantElsewhere("Links", AssistantPermissions.appRoot("links"), AssistantElsewhere.Kind.App)
-                arguments.textOrNull("component") != null -> PhoneLaunchRules.parseComponent(arguments.optString("component"), named)?.first
-                else -> named ?: arguments.textOrNull("label")?.let(phone::appNamed)?.second
-            } ?: return null
-            return AssistantElsewhere(if (pkg == "com.android.settings") "Settings" else phone.label(pkg), AssistantPermissions.appRoot(pkg), AssistantElsewhere.Kind.App)
-        }
+        override fun place(arguments: JSONObject): AssistantElsewhere? = runCatching { PhoneOpening.place(request(arguments), phone) }.getOrNull()
+
+        private fun request(arguments: JSONObject) = LaunchRequest(
+            packageName = arguments.textOrNull("package_name"),
+            component = arguments.textOrNull("component"),
+            label = arguments.textOrNull("label"),
+            action = arguments.textOrNull("action"),
+            categories = PhoneOpening.categories(arguments),
+            dataUri = arguments.textOrNull("data_uri"),
+            mimeType = arguments.textOrNull("mime_type"),
+            filePath = arguments.textOrNull("file_path"),
+            extras = PhoneOpening.extras(arguments),
+            settings = arguments.textOrNull("settings"),
+            settingsApp = arguments.textOrNull("settings_app"),
+            resolveOnly = arguments.optBoolean("resolve_only", false),
+            useChooser = arguments.optBoolean("use_chooser", false),
+            chooserTitle = arguments.textOrNull("chooser_title"),
+            probeDuplicates = arguments.optBoolean("probe_duplicates", false),
+            verifyForeground = !arguments.has("verify_foreground") || arguments.optBoolean("verify_foreground", true),
+        )
 
         override suspend fun run(arguments: JSONObject): String {
-            val extrasObj = arguments.optJSONObject("extras") ?: arguments.textOrNull("extras")?.let { raw ->
-                runCatching { JSONObject(raw) }.getOrElse { throw AssistantToolException("extras must be valid JSON object") }
-            }
-            val rawCats = arguments.opt("categories")
-            val categories = if (rawCats is JSONArray) {
-                (0 until rawCats.length()).mapNotNull { rawCats.optString(it).takeIf(String::isNotBlank) }
-            } else if (rawCats is String) {
-                rawCats.split(',').map(String::trim).filter(String::isNotEmpty)
-            } else {
-                emptyList()
-            }
-            val req = LaunchRequest(
-                packageName = arguments.textOrNull("package_name"),
-                component = arguments.textOrNull("component"),
-                label = arguments.textOrNull("label"),
-                action = arguments.textOrNull("action"),
-                categories = categories,
-                dataUri = arguments.textOrNull("data_uri"),
-                mimeType = arguments.textOrNull("mime_type"),
-                filePath = arguments.textOrNull("file_path"),
-                extras = PhoneLaunchRules.parseExtras(extrasObj),
-                settings = arguments.textOrNull("settings"),
-                settingsApp = arguments.textOrNull("settings_app"),
-                resolveOnly = arguments.optBoolean("resolve_only", false),
-                useChooser = arguments.optBoolean("use_chooser", false),
-                chooserTitle = arguments.textOrNull("chooser_title"),
-                probeDuplicates = arguments.optBoolean("probe_duplicates", false),
-                verifyForeground = !arguments.has("verify_foreground") || arguments.optBoolean("verify_foreground", true),
-            )
+            val req = request(arguments)
             return narrateAndAudit(name, arguments, summary(arguments)) { phone.launch(req).format() }
         }
     }

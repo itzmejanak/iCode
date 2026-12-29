@@ -63,7 +63,19 @@ internal data class ProofOrder(val job: ProofJob, val batch: Boolean) {
 }
 
 /** A call to one of iCode's phone tools that does the next [covers] steps. */
-internal class ProofCall(val tool: String, val arguments: JSONObject, val covers: Int, val told: String)
+internal class ProofCall(val tool: String, val arguments: JSONObject, val covers: Int, val told: String) {
+    /** The same call by the few tools ([PhoneToolChoice]), the same steps in it: so the runs tell the tools apart, and nothing else. */
+    fun few(): ProofCall {
+        val steps = when (tool) {
+            "phone_screen" -> return ProofCall("phone_see", arguments, covers, told)
+            "phone_wait" -> return ProofCall("phone_see", arguments, covers, told)
+            "phone_actions" -> arguments.getJSONArray("steps")
+            "phone_fill" -> arguments.getJSONArray("fields").let { fields -> JSONArray(List(fields.length()) { fields.getJSONObject(it).put("act", "type") }) }
+            else -> JSONArray().put(arguments.put("act", tool.removePrefix("phone_")))
+        }
+        return ProofCall("phone_act", JSONObject().put("steps", steps), covers, "phone_act: ${told.substringAfter(": ")}")
+    }
+}
 
 internal object PhoneProofJobs {
     val all: List<ProofJob> = listOf(

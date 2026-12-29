@@ -49,6 +49,7 @@ class PhoneEngine(private val clock: () -> Long) {
         // Every control is checked before the first is touched, but for those of a screen still to come.
         steps.takeWhile { !it.leaves }.forEach { step -> step.element?.let(phone::name) }
         checkPastes(steps, carry)
+        checkPoints(steps)
         val finder = PhoneFinder(clock, phone, refusal)
         val trace = mutableListOf<String>()
         val kept = PhoneKept()
@@ -62,7 +63,7 @@ class PhoneEngine(private val clock: () -> Long) {
                 val next = steps.getOrNull(index + 1)
                 restsAt = null
                 try {
-                    if (step is PhoneStep.Tap) kept.beforeTap()?.let { throw PhoneException(it) }
+                    if (step.presses) kept.beforeTap()?.let { throw PhoneException(it) }
                     val number = if (step is PhoneStep.OnControl) finder.control(step, first = index == 0) else step.element
                     val name = number?.let(phone::name)
                     fun named(said: String) = if (name == null) said else "$name: $said"
@@ -76,7 +77,7 @@ class PhoneEngine(private val clock: () -> Long) {
                     trace += named(done.outcome.said)
                     if (done.outcome.proof != null || done.lost != null) proven = clock()
                     finder.did(step, number)
-                    if (step is PhoneStep.Tap) kept.tapped()
+                    if (step.presses) kept.tapped()
                     done.lost?.let { kept.wrote(trace.lastIndex, number ?: 0, name.orEmpty(), it) }
                     if (step.leaves && next != null) refusal(phone.arrived())?.let { throw PhoneException(it) }
                 } catch (refused: PhoneException) {
@@ -103,7 +104,8 @@ class PhoneEngine(private val clock: () -> Long) {
             is PhoneStep.Type -> phone.act(checkNotNull(number), PhoneAct.Type(step.text, step.replace, step.submit), again)
             is PhoneStep.Copy -> return Done(Outcome(copied(phone.text(checkNotNull(number)), step.name, carry), PhoneProof.Seen, null))
             is PhoneStep.Paste -> phone.act(checkNotNull(number), PhoneAct.Type(carry[step.name].orEmpty(), step.replace, step.submit), again)
-            is PhoneStep.Scroll -> if (number == null) phone.act(step, again) else phone.act(number, PhoneAct.Scroll(step.direction, step.distance, step.count), again)
+            is PhoneStep.Slide -> phone.act(checkNotNull(number), PhoneAct.Progress(step.percent / 100f), again)
+            is PhoneStep.Scroll -> if (number == null || step.capture) phone.act(step, again) else phone.act(number, PhoneAct.Scroll(step.direction, step.distance, step.count), again)
             is PhoneStep.OnScreen -> phone.act(step, again)
         }
         val outcome = if (!between || step.shows) act.prove(between) else Outcome(act.said, null, null)
@@ -126,8 +128,24 @@ class PhoneEngine(private val clock: () -> Long) {
         }
     }
 
+    /** A point is one of the picture the model saw: where the screen has moved since, something else is there. */
+    private fun checkPoints(steps: List<PhoneStep>) {
+        val moved = steps.indexOfFirst { it.leaves || it is PhoneStep.Scroll }
+        if (moved >= 0 && steps.drop(moved).any { it is PhoneStep.OnPoint }) {
+            throw PhoneException("Step ${moved + 1} moves the screen, so a point of the picture after it would be another place: look again first, in a call of its own")
+        }
+    }
+
+    private val PhoneStep.presses: Boolean get() = this is PhoneStep.Tap || this is PhoneStep.TapAt
+
     /** What it does has to be on the screen before the next step. The others leave the screen as it is, or are read back at once. */
-    private val PhoneStep.shows: Boolean get() = this is PhoneStep.Tap || this is PhoneStep.Scroll || (this is PhoneStep.Type && submit) || (this is PhoneStep.Paste && submit) || leaves
+    private val PhoneStep.shows: Boolean get() = when (this) {
+        is PhoneStep.Tap, is PhoneStep.Scroll, is PhoneStep.Slide, is PhoneStep.OnPoint -> true
+        is PhoneStep.Type -> submit
+        is PhoneStep.TypeHere -> submit
+        is PhoneStep.Paste -> submit
+        else -> leaves
+    }
 
     private val PhoneStep.leaves: Boolean get() = this is PhoneStep.Open || (this is PhoneStep.Key && key.global)
 

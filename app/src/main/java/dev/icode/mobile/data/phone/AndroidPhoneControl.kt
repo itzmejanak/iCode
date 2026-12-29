@@ -33,7 +33,7 @@ internal class AndroidPhoneControl(
     private val targets = PhoneTargets(own)
     private val onElement = PhoneElementActs(targets, gestures, nodeActions, input, stage)
     private val onScreen = PhoneScreenActs(own, targets, gestures, nodeActions, input, stage)
-    private val batch = PhoneActionBatch(targets, onElement, onScreen, ::look, ::launch, batchCapacity, audit)
+    private val batch = PhoneActionBatch(targets, onElement, onScreen, ::look, ::launch, ::sweep, batchCapacity, audit)
     private val lock = Mutex()
     @Volatile private var lastRead: PhoneTree.Read? = null
     @Volatile private var seen: PhoneTree.Read? = null
@@ -133,13 +133,33 @@ internal class AndroidPhoneControl(
 
     override suspend fun scrollWithCapture(element: Int?, direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String = lock.withLock {
         val service = acting()
-        val read = if (element == null) targets.inFront(service, lastRead) else lastRead ?: throw PhoneException(UNREAD)
-        PhoneRefusals.refusalForScreen(read.screen, own)?.let { throw PhoneException(it) }
-        if (element != null) PhoneScrollCapture.scrollElementAndCapture(service, own, read, element, nodeActions, stage, direction, distance, count, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it })
-        else PhoneScrollCapture.swipeAndCapture(service, own, gestures, nodeActions, stage, direction, distance, count, read, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it }, PhoneElementActs.REFUSED)
+        val read = lastRead ?: if (element == null) targets.look(service, null) else throw PhoneException(UNREAD)
+        sweep(read, PhoneStep.Scroll(direction, element, distance, count, capture = true)).also { lastRead = it.screen; lastSettledAt = it.at }.said
     }
 
+    /** Scrolls from the screen that was [read], if it still is the one in front, and tells what went by. */
+    private suspend fun sweep(read: PhoneTree.Read, step: PhoneStep.Scroll): PhoneActionBatch.Sweep {
+        val service = service(); val element = step.element
+        val from = if (element == null) targets.inFront(service, read) else read
+        PhoneRefusals.refusalForScreen(from.screen, own)?.let { throw PhoneException(it) }
+        var last = from; var at = SystemClock.uptimeMillis()
+        val record = { next: PhoneTree.Read -> last = next; recordApp(next.screen.app) }
+        val said = if (element != null) {
+            PhoneScrollCapture.scrollElementAndCapture(service, own, from, element, nodeActions, stage, step.direction, step.distance, step.count, { ++reads }, record, { at = it })
+        } else {
+            PhoneScrollCapture.swipeAndCapture(service, own, gestures, nodeActions, stage, step.direction, step.distance, step.count, from, { ++reads }, record, { at = it }, PhoneElementActs.REFUSED)
+        }
+        return PhoneActionBatch.Sweep(said, last, at)
+    }
+
+    override suspend fun textOf(number: Int): String? = lock.withLock { saidBy(targets.find(service(), lastRead ?: throw PhoneException(UNREAD), number, touch = false, again = true).node) }
+
     override suspend fun openApp(name: String): String = opened { intentLauncher?.openApp(name)?.also { recordApp(it.launchedPackage) }?.summary ?: launcher.openAppWithPackage(name).also { recordApp(it.second) }.first }
+    override suspend fun arrive(request: LaunchRequest): LaunchResult = lock.withLock {
+        acting(); stage.onScreenChange(); val started = SystemClock.uptimeMillis()
+        withContext(Dispatchers.Default) { launch(request) }.also { lastSettledAt = PhoneSettler.settle(started, PhoneSettler.Profile.Navigation) }
+    }
+
     override suspend fun openLink(link: String): String = opened { intentLauncher?.openLink(link)?.summary ?: launcher.openLink(link) }.also { recordApp(PhoneService.current.value?.rootInActiveWindow?.packageName?.toString()) }
     override suspend fun openSettings(name: String, app: String?): String = opened { recordApp(SETTINGS_PKG); intentLauncher?.openSettings(name, app)?.summary ?: launcher.openSettings(name, app) }
     override suspend fun clear() { service().overlays?.clearScreen() }
@@ -171,7 +191,7 @@ internal class AndroidPhoneControl(
     companion object {
         private const val MAX_WAIT_SECONDS = 10
         private const val FRESH_SETTLE_MILLIS = 300L
-        private const val UNREAD = "Read the screen first, with phone_screen"
+        private const val UNREAD = "Read the screen first"
         private const val SYSTEM_UI = "com.android.systemui"
         private const val SETTINGS_PKG = "com.android.settings"
         private const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"

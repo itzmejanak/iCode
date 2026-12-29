@@ -227,12 +227,19 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Checked by:** `PhoneClipboardTest`, `PhoneControlRouterTest`; 4 rules broken on purpose, all 4 noticed. On the phone, over Chrome with a list open: 6 of 6 reads exact in 0.11 to 0.29 s, and the list stayed open. An empty clipboard is told as empty, checked against a read with iCode in front.
 - **Limit:** without phone control Android gives the clipboard only to the app in front, so a read elsewhere is still refused.
 
-### 5.6 The new tools (N1)
+### 5.6 The new tools (done, N1)
 
-- **Does:** `phone_see`, `phone_act`, `phone_open` and `phone_apps`. Every one that acts returns the screen after it.
-- **Files:** new `PhoneSeeTool.kt`, `PhoneActTool.kt`, `PhoneOpenTool.kt`, `PhoneAppsTool.kt`, and a debug switch between old and new.
-- **Needs:** 5.1–5.5.
-- **Checked by:** tests: everything the old tools can do has a place in the new ones, field by field.
+- **Does:** `phone_see`, `phone_act`, `phone_open` and `phone_apps`, beside the five that stay: nine tools instead of 24. The three that act return the screen after it. Everybody still gets the old ones; only the debug build can switch, from the computer, until iCode is closed.
+- **`phone_act`:** all steps of 5.2 to 5.5 in one list, up to 26 (a form of 25 fields and its button). What a single tool could do and a step could not is a step now: a slider, a point of the picture, drag, pinch, typing without naming a field, a scroll that tells what goes by.
+- **Refused before anything is touched:** a step with both a number and words, or with both a control and a point; a point of the picture after a step that moves the screen.
+- **Permissions:** asked by the call, not by the tool. Looking up apps with `phone_apps` changes nothing, so it is not asked about and works in Plan and Ask mode too. The app the user is asked about is the one that opens.
+- **Files:** new `PhoneSeeTool.kt`, `PhoneActTool.kt`, `PhoneActSteps.kt` (reads what the model wrote), `PhoneOpenTool.kt`, `PhoneAppsTool.kt`, `PhoneHandOverTool.kt`, `PhoneActing.kt` (what every acting tool shares, the old ones too), `PhoneToolSet.kt`, `PhoneInstructions.kt`, and `PhoneToolChoice.kt` once for debug and once for release. Changed: the engine and its phone side, `AssistantEngine.kt`, `AssistantGate.kt`, `AssistantTools.kt`, `PhoneNeeds.kt`, `PhoneSummaries.kt`, `PhoneIntentLauncher.kt`, and the places that know a tool by its name.
+- **Found on the way and fixed:**
+  - A link or a file given together with an app's name or one of its activities went to whichever app Android chose. It goes to that app now.
+  - Words in the first step of a call were given up after 0.7 s, also on a page that said it was still loading. There they are waited for now.
+- **Size:** the nine tools take 12,744 characters as a model gets them, the 24 took 18,571; with their instructions 14,357 against 21,192.
+- **Checked by:** `PhoneToolSetTest` (every field of the old tools has a place in the new ones or a reason why not), `PhoneArchitectureIntegrationTest`, `PhoneNeedsTest`, `AssistantGateTest`, `PhoneEngineTest`; 29 rules broken on purpose, all 29 noticed. On the phone, on the proof pages: 76 of 76 steps right with either set, with 78 calls in 38.9 s (new) and 38.1 s (old). These jobs give both the same steps, so they show no saving. What only the new ones can do, each in one call: a drop-down, a box, a slider and a button on a page nobody had read in 2.3 s; a form over two screens in 2.7 s.
+- **Not checked:** what a model does with them. That is 5.7. Pinch and opening a link in a named app were not tried on the phone; for the link only which app it would go to was.
 
 ### 5.7 Old against new, on the phone (asks the owner)
 
@@ -244,7 +251,8 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 
 - **Does:** deletes what 5.7 beat. Old chats still read correctly. The words for a tool, kept in two lists today, become one.
 - **Files:** **deleted** `PhoneTools.kt`, `PhoneBatchTools.kt` and the replaced parts of `PhoneInternalTools.kt`. Changed every place that knows an old name: `AssistantInstructions.kt`, `AssistantTools.kt`, `AssistantTurns.kt`, `domain/AssistantSteps.kt`, `PhoneSummaries.kt`, `PhonePanelStyle.kt`, `AgentEventParser.kt`, `AgentExecutionPolicy.kt`.
-- **Needs:** 5.7.
+- **Needs:** 5.7, and 5.9 before it: `phone_capabilities` is not among the nine and moves into the setup tool.
+- **Also:** the panel says "opened a link" for every `phone_open`; it opens apps and Settings too.
 - **Checked by:** a search finds old names only in the list for old chats; a saved chat with them opens and continues.
 
 ### 5.9 One setup tool

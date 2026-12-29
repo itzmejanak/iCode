@@ -38,6 +38,9 @@ internal class AssistantGate(
     /** A file change's lines, counted by the call that made them. */
     private val counted: (AssistantCall, LineChanges) -> Unit,
 ) : AssistantTool by tool {
+    /** Asked of a tool before it gets its gate: [tool]'s own answer would have none. */
+    override val reading: AssistantTool? get() = null
+
     override suspend fun run(arguments: JSONObject): String {
         while (true) {
             try {
@@ -62,7 +65,7 @@ internal class AssistantGate(
         val allowed = opened.toMutableSet()
         // A place answers for its calls: asked about until opened, then they run.
         val kind = when {
-            actor == null -> tool.kind
+            actor == null -> tool.kindOf(arguments)
             actsIn.isNotEmpty() -> AssistantToolKind.Read
             else -> actor.placeless
         }

@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.phone.PhoneAbility
 import dev.icode.mobile.domain.phone.PhoneAct
 import dev.icode.mobile.domain.phone.PhoneBatchReport
 import dev.icode.mobile.domain.phone.PhoneBounds
+import dev.icode.mobile.domain.phone.PhoneCarry
 import dev.icode.mobile.domain.phone.PhoneControlException
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneElement
@@ -16,6 +17,7 @@ import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
+import dev.icode.mobile.domain.phone.PhoneStep
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,6 +91,24 @@ class PhoneProofRunnerTest {
     }
 
     @Test
+    fun `the few tools do the same jobs with as many calls, and what goes wrong is told as well`() {
+        listOf(false to 5, true to 2).forEach { (batch, calls) ->
+            val result = run(batch, few = true)
+            assertEquals(4, result.verdict!!.right)
+            assertEquals(calls, result.calls)
+            assertTrue(result.asked.toString(), result.asked.all { it.startsWith("phone_act: name at [2]") || !batch && it.startsWith("phone_act: ") })
+        }
+        phone.refuse = { field, tries -> field == "email" && tries == 1 }
+        run(batch = true, few = true).let { assertEquals(listOf(4, 1, 1), listOf(it.verdict!!.right, it.refusals.size, it.refusedThere)) }
+        phone.refuse = { _, _ -> false }
+        phone.visible = 2
+        run(batch = true, few = true).let { assertEquals(4, it.verdict!!.right) }
+        phone.unsure = "email"
+        run(batch = false, few = true).let { assertEquals(listOf(4, 0), listOf(it.verdict!!.right, it.refusals.size)) }
+        assertEquals("", phone.texts.getValue("email"))
+    }
+
+    @Test
     fun `a field below the screen is scrolled to, one that never comes is said`() {
         phone.visible = 2
         assertEquals(4, run(batch = true).verdict!!.right)
@@ -136,13 +156,13 @@ class PhoneProofRunnerTest {
 
     private var runs = 0
 
-    private fun run(batch: Boolean): ProofResult = runBlocking {
+    private fun run(batch: Boolean, few: Boolean = false): ProofResult = runBlocking {
         val run = ++runs
         reports.open(run)
         phone.open()
         val page = launch { while (true) { if (!phone.silent) phone.say(run); delay(2) } }
         try {
-            PhoneProofRunner(phone, reports, show = { _, _ -> APP }, clock = System::nanoTime, restMillis = 10, limitMillis = if (phone.silent) 30 else 5_000).run(job, run, batch)
+            PhoneProofRunner(phone, reports, show = { _, _ -> APP }, clock = System::nanoTime, restMillis = 10, limitMillis = if (phone.silent) 30 else 5_000, few = few).run(job, run, batch)
         } finally {
             page.cancel()
         }
@@ -222,6 +242,11 @@ class PhoneProofRunnerTest {
                 }
             }
             return PhoneBatchReport(fields.size, fields.size, fields.map { "Typed" })
+        }
+
+        override suspend fun runSteps(steps: List<PhoneStep>, carry: PhoneCarry, refusal: (app: String) -> String?): PhoneBatchReport {
+            (steps.singleOrNull() as? PhoneStep.Scroll)?.let { return PhoneBatchReport(1, 1, listOf(swipe(it.direction, it.distance, it.count))) }
+            return fill(steps.map { step -> (step as PhoneStep.Type).let { PhoneFieldEntry(it.element!!, it.text) } }, tapAfter = null)
         }
 
         override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String {

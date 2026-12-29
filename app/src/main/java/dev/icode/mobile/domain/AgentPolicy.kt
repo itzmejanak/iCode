@@ -4,7 +4,7 @@ import dev.icode.mobile.domain.phone.ControlTier
 import dev.icode.mobile.domain.phone.PhonePolicyCategory
 
 /**
- * Active capacity for local phone batches (`phone_fill`, `phone_actions`) derived from
+ * Active capacity for local phone batches derived from
  * [AgentPolicy.smartBatching] (#70). Exposed identically to Settings, tool schemas, instructions,
  * and `PhoneActionBatch` so the assistant never discovers batch limits by surprise refusal.
  */
@@ -13,6 +13,9 @@ data class PhoneBatchCapacity(
     val maxFields: Int,
     val maxSteps: Int,
 ) {
+    /** The steps of one `phone_act`: a whole form and its button. */
+    val most: Int get() = if (smartBatching) maxFields + 1 else 1
+
     companion object {
         /** Generous automatic ceiling when Smart Batching is on; screen elements & surprise guards bound actual execution. */
         const val AUTO_MAX_FIELDS = 25

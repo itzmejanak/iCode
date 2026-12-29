@@ -19,9 +19,13 @@ internal class PhoneActionBatch(
     /** The screen as it is now. */
     private val look: suspend () -> PhoneTree.Read,
     private val open: suspend (LaunchRequest) -> LaunchResult,
+    /** Scrolls on from the screen given, and tells what went by on the way; then the screen it rests on, and since when. */
+    private val sweep: suspend (PhoneTree.Read, PhoneStep.Scroll) -> Sweep,
     private val batchCapacity: () -> PhoneBatchCapacity = { PhoneBatchCapacity.Auto },
     private val audit: PhoneAuditLog? = null,
 ) {
+    class Sweep(val said: String, val screen: PhoneTree.Read, val at: Long)
+
     private val engine = PhoneEngine(SystemClock::uptimeMillis)
 
     suspend fun fillFields(service: PhoneService, read: PhoneTree.Read, fields: List<PhoneFieldEntry>, tapAfter: Int?): Pair<PhoneBatchReport, Long> {
@@ -37,8 +41,8 @@ internal class PhoneActionBatch(
     suspend fun runSequence(service: PhoneService, read: PhoneTree.Read, steps: List<PhoneStep>, carry: PhoneCarry, refusal: (app: String) -> String?): Pair<PhoneBatchReport, Long> {
         if (steps.isEmpty()) throw PhoneException("Give at least one step to run")
         val capacity = batchCapacity()
-        if (steps.size > capacity.maxSteps) {
-            throw PhoneException(if (!capacity.smartBatching) "Smart Batching is off (step-by-step): run 1 step per call" else "Run at most ${capacity.maxSteps} steps per phone_actions call")
+        if (steps.size > capacity.most) {
+            throw PhoneException(if (!capacity.smartBatching) "Smart Batching is off (step-by-step): run 1 step per call" else "Run at most ${capacity.most} steps per call")
         }
         return run("phone_actions", service, read, steps, carry, refusal)
     }
@@ -67,7 +71,16 @@ internal class PhoneActionBatch(
         }
 
         override suspend fun act(step: PhoneStep.OnScreen, again: Boolean): PhoneEngine.Act = when (step) {
-            is PhoneStep.Scroll -> onScreen.scroll(service, seen, step.direction, step.distance, step.count).told()
+            is PhoneStep.Scroll -> if (step.capture) {
+                val swept = sweep(step.element?.let(::reading) ?: seen, step).also { seen = it.screen }
+                PhoneEngine.Act(swept.said) { PhoneEngine.Outcome(swept.said, null, swept.at) }
+            } else {
+                onScreen.scroll(service, seen, step.direction, step.distance, step.count).told()
+            }
+            is PhoneStep.TapAt -> onScreen.tap(service, read, step.x, step.y, step.hold, step.doubleTap).told()
+            is PhoneStep.Drag -> onScreen.drag(service, read, step.x1, step.y1, step.x2, step.y2, step.millis, step.holdMillis).told()
+            is PhoneStep.Pinch -> onScreen.pinch(service, read, step.x, step.y, step.scale).told()
+            is PhoneStep.TypeHere -> onScreen.type(service, seen, PhoneAct.Type(step.text, step.replace, step.submit)).told()
             is PhoneStep.Key -> onScreen.key(service, seen, step.key).told()
             is PhoneStep.Wait -> {
                 val seconds = step.seconds.coerceIn(1, MAX_WAIT_SECONDS)

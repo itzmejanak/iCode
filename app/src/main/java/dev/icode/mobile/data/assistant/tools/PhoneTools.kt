@@ -21,6 +21,7 @@ internal class PhoneTools(
 ) {
     private val internal = PhoneInternalTools(phone, step, policy)
     private val screens = PhoneScreens(phone, step)
+    private val acting = PhoneActing(phone, step, internal, screens)
 
     init { phone.resetTurnApp() }
     fun all(includeVision: Boolean = true): List<AssistantTool> = buildList {
@@ -33,7 +34,11 @@ internal class PhoneTools(
                 "phone_open",
                 "Opens a link (web, tel:, sms:, mailto:, geo:, market:) in the app that opens it, or a Settings page by its name (Wi-Fi, Bluetooth, Display, Sound, Battery, Apps, Storage, Location, Notifications…), or an app's App info page.",
                 listOf(text("link", "A link to open", required = false), text("settings", "A Settings page's name", required = false), text("app", "With settings: the app whose App info page opens", required = false), PhoneBatchTools.finishParam),
-            ) { a -> a.textOrNull("link")?.let { phone.openLink(it) } ?: phone.openSettings(a.textOrNull("settings") ?: "App info", a.textOrNull("app")) },
+            ) { a ->
+                // The new phone_open has it, and it asks for less: it must not open anything here.
+                if (a.has("check")) throw AssistantToolException("phone_open has no “check” here")
+                a.textOrNull("link")?.let { phone.openLink(it) } ?: phone.openSettings(a.textOrNull("settings") ?: "App info", a.textOrNull("app"))
+            },
         )
         val tapParams = buildList {
             add(int("element", "The element's number", required = !includeVision))
@@ -73,7 +78,7 @@ internal class PhoneTools(
             add(Act("phone_pinch", "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).", listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out"))) { a -> pinch(a) })
         }
         add(Act("phone_key", "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).", listOf(text("key", "Key name"), PhoneBatchTools.finishParam)) { a -> phone.key(key(a.text("key"))) })
-        add(Wait()); add(HandOver()); add(Done())
+        add(Wait()); add(PhoneHandOverTool(step, acting, screens)); add(Done())
     }
 
     private inner class Read(override val name: String, override val description: String, private val picture: Boolean) : AssistantTool {
@@ -82,7 +87,7 @@ internal class PhoneTools(
 
         override fun summary(arguments: JSONObject) = if (picture) "Look at the screen" else "Read the screen"
 
-        override suspend fun run(arguments: JSONObject): String = guarded { internal.checkRoute(name, arguments); screens.read(picture) }
+        override suspend fun run(arguments: JSONObject): String = acting.guarded { internal.checkRoute(name, arguments); screens.read(picture) }
     }
 
     private inner class Wait : AssistantTool {
@@ -93,7 +98,7 @@ internal class PhoneTools(
 
         override fun summary(arguments: JSONObject) = "Wait ${arguments.optInt("seconds", 2).coerceIn(1, 10)}s"
 
-        override suspend fun run(arguments: JSONObject): String = guarded {
+        override suspend fun run(arguments: JSONObject): String = acting.guarded {
             internal.checkRoute(name, arguments)
             val secs = if (arguments.has("seconds") && !arguments.isNull("seconds")) arguments.optInt("seconds", -1) else 2
             if (secs !in 1..10) throw AssistantToolException("seconds must be between 1 and 10")
@@ -119,59 +124,8 @@ internal class PhoneTools(
                 )?.let { (label, packageName) -> AssistantElsewhere(label, AssistantPermissions.appRoot(packageName), AssistantElsewhere.Kind.App) }
         }.getOrNull()
 
-        override suspend fun run(arguments: JSONObject): String {
-            var reached = false
-            return try {
-                guarded { perform(arguments) { reached = true } }
-            } catch (refused: AssistantToolException) {
-                throw if (reached) screens.with(refused) else refused
-            }
-        }
-
-        private suspend fun perform(arguments: JSONObject, reached: () -> Unit): String =
-            internal.narrateAndAudit(name, arguments, summary(arguments)) {
-                reached()
-                phone.clear()
-                val before = phone.latest
-                val done = act(arguments)
-                val proof = phone.proof
-                PhoneBatchTools.applyFinish(phone, arguments)
-                val last = step.current?.let { step.lastOf(it.id, ACTS) } != false
-                // The acts after it build on this one: they wait until the model has seen what became of it.
-                if (!last && proof == PhoneProof.None) throw AssistantToolException(done)
-                if (!last) return@narrateAndAudit done
-                var after = phone.screen(settle = false)
-                var diff = PhoneDiff.summarize(before, after)
-                if (before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed) {
-                    after = phone.recheckScreen()
-                    diff = PhoneDiff.summarize(before, after)
-                }
-                val unchanged = before != null && !after.hasOpaqueTerminal && name in CHANGE_EXPECTING && !diff.changed
-                val opaquePopup = PhoneWeb.expandedWithoutPopup(before, after)
-                val autoLook = step.seesPictures && (after.elements.isEmpty() || unchanged || opaquePopup || (after.web && name == "phone_open" && arguments.has("link")))
-                val notice = when {
-                    unchanged -> PhoneBatchTools.unchangedHint(step.seesPictures, arrived = proof == PhoneProof.Reported)
-                    opaquePopup -> "\n(Note: a dropdown expanded without exposing options in the tree — check the attached picture and tap the desired option by x, y.)"
-                    diff.line.isNotEmpty() -> "\n${diff.line}"
-                    else -> ""
-                }
-                "$done$notice\n\n${screens.format(after, picture = autoLook)}"
-            }
-    }
-
-    private inner class HandOver : AssistantTool {
-        override val name = "phone_hand_over"
-        override val description = "Hands a step to the user — a password, a payment, a CAPTCHA, a permission dialog, or a view Android withholds — and waits until they tap Done."
-        override val parameters = listOf(text("reason", "What the user should do, in one sentence"))
-        override val kind = AssistantToolKind.Read
-        override val buildsOn = ON_THE_PHONE
-
-        override fun summary(arguments: JSONObject) = "Hand over: ${arguments.optString("reason").take(SUMMARY)}"
-
-        override suspend fun run(arguments: JSONObject): String = guarded {
-            step.handOver(arguments.text("reason"))
-            "The user says they are done.\n\n${screens.read()}"
-        }
+        override suspend fun run(arguments: JSONObject): String =
+            acting.run(name, arguments, summary(arguments), changes = name in CHANGE_EXPECTING, pictured = { web -> web && name == "phone_open" && arguments.has("link") }, act = act)
     }
 
     private inner class Done : AssistantTool {
@@ -184,7 +138,7 @@ internal class PhoneTools(
 
         override fun summary(arguments: JSONObject) = "Finish on the phone"
 
-        override suspend fun run(arguments: JSONObject): String = guarded {
+        override suspend fun run(arguments: JSONObject): String = acting.guarded {
             val word = arguments.text("show").trim()
             val what = PhoneFinish.entries.firstOrNull { it.name.equals(word, ignoreCase = true) } ?: throw AssistantToolException("show is app or answer")
             phone.finish(what)
@@ -238,13 +192,6 @@ internal class PhoneTools(
         return phone.pinch(x, y, scale)
     }
 
-    private suspend fun guarded(block: suspend () -> String): String = try {
-        if (!phone.on) throw AssistantToolException(OFF)
-        block()
-    } catch (refused: PhoneException) {
-        throw AssistantToolException(refused.message ?: "The phone refused")
-    }
-
     private fun direction(word: String): PhoneDirection =
         PhoneDirection.entries.firstOrNull { it.name.equals(word.trim(), ignoreCase = true) }
             ?: throw AssistantToolException("A direction is up, down, left or right")
@@ -259,11 +206,7 @@ internal class PhoneTools(
     }
 
     companion object {
-        /** The tools that act: the last of them in a reply reads the screen after it. */
-        val ACTS = setOf("phone_open_app", "phone_open", "phone_tap", "phone_type", "phone_fill", "phone_actions", "phone_scroll", "phone_drag", "phone_pinch", "phone_key")
         private val CHANGE_EXPECTING = setOf("phone_tap", "phone_scroll", "phone_drag", "phone_pinch", "phone_type", "phone_fill", "phone_actions", "phone_key")
-        private const val SUMMARY = 60
-        private const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"
 
         private fun text(name: String, description: String, required: Boolean = true) = AssistantParameter(name, description, AssistantParameterType.Text, required)
         private fun int(name: String, description: String, required: Boolean = true) = AssistantParameter(name, description, AssistantParameterType.Integer, required)

@@ -39,7 +39,11 @@ class PhoneNeedsTest {
         call("phone_fill", UiInteraction), call("phone_actions", UiInteraction), call("phone_scroll", UiInteraction),
         call("phone_drag", UiInteraction), call("phone_pinch", UiInteraction), call("phone_key", UiInteraction, "key" to "home"),
         // New names.
-        call("phone_see", UiObservation),
+        call("phone_see", UiObservation), call("phone_see", UiObservation, "show" to "picture"), call("phone_see", ForegroundQuery, "show" to "app"),
+        call("phone_open", AppLaunch, "app" to "Maps"),
+        call("phone_open", AppLaunch, "app" to "Notes", "check" to "duplicates"),
+        call("phone_open", ForegroundQuery, "link" to "geo:0,0", "check" to " Handlers "),
+        call("phone_open", IntentLaunch, "file" to "/a.txt", "action" to "send"),
         call("phone_act", UiInteraction, "steps" to steps("tap" to null)),
         call("phone_apps", PackageCatalog, "query" to "maps"),
         call("phone_apps", PackageManagement, "action" to "app_info"),

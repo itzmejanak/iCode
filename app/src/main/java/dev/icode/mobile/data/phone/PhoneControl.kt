@@ -96,6 +96,9 @@ internal interface PhoneControl {
         PhoneStepOutcome.Error(PhoneErrorCode.UNAVAILABLE, "Intent launcher unavailable", ControlLayer.Internal),
     )
 
+    /** [launch], back once the screen it leads to has settled. */
+    suspend fun arrive(request: LaunchRequest): LaunchResult = launch(request)
+
     /** Typed Android clipboard operations with redaction and background honesty (#86). */
     suspend fun clipboard(request: ClipboardRequest): ClipboardResult = throw PhoneControlException(
         PhoneStepOutcome.Error(PhoneErrorCode.UNAVAILABLE, "Clipboard control unavailable", ControlLayer.Internal),
@@ -117,6 +120,9 @@ internal interface PhoneControl {
 
     /** Element [number] of the latest screen read, acted on; then the screen settles. What happened, in words. */
     suspend fun act(number: Int, act: PhoneAct): String
+
+    /** All that element [number] of the latest screen says, in full; null for a password, which is not read. */
+    suspend fun textOf(number: Int): String? = throw UnsupportedOperationException("Reading one element is not implemented")
 
     /** A point of the screen, in its pixels: tapped, held, or double-tapped. */
     suspend fun tapAt(x: Int, y: Int, hold: Boolean = false, doubleTap: Boolean = false): String

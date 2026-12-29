@@ -93,7 +93,7 @@ internal object AgentEventParser {
         }
         if (tool.startsWith("phone_")) {
             return when (tool) {
-                "phone_screen" -> "Read the screen"
+                "phone_screen", "phone_see" -> "Read the screen"
                 "phone_look" -> "Look at the screen"
                 "phone_hand_over" -> "Hand over to you"
                 "phone_done" -> "Finish on the phone"
