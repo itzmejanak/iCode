@@ -174,12 +174,7 @@ object PhoneControlRouter {
                 layer = spec.layer,
                 recovery = "Ask the user to enable Phone Control",
             )
-            spec.policyCategory == PhonePolicyCategory.ClipboardRead && !device.iCodeForeground -> PhoneStepOutcome.Error(
-                code = PhoneErrorCode.BACKGROUND_RESTRICTED,
-                message = "Android blocks clipboard reads while iCode is in the background",
-                layer = spec.layer,
-                recovery = "Foreground iCode or hand over to the user to paste",
-            )
+            spec.policyCategory == PhonePolicyCategory.ClipboardRead -> PhoneClipboardRules.checkReadAllowed(device.iCodeForeground, device.serviceOn)
             else -> null
         }
         return RouteDecision(spec, spec.layer, dimension, spec.verification, spec.cost, tier, blocked)

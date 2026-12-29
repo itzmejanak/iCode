@@ -70,19 +70,36 @@ data class ClipboardResult(
     }
 }
 
+/**
+ * What was on the clipboard before iCode wrote over it (docs/phone-control-engine.md, C2). Only what iCode could read
+ * just then counts: an older one would bring back a text that the user has replaced since.
+ */
+class PhoneClipboardUndo<C : Any> {
+    private var kept: C? = null
+
+    val clip: C? @Synchronized get() = kept
+
+    /** iCode is about to write over [had], null when it cannot read it or when there is nothing. */
+    @Synchronized
+    fun over(had: C?) { kept = had }
+
+    @Synchronized
+    fun restored(clip: C) { if (kept === clip) kept = null }
+}
+
 /** Pure JVM validation, redaction, and Android 10+ restriction rules for clipboard operations (#86). */
 object PhoneClipboardRules {
     const val MAX_CLIP_CHARS = 100_000
     val SUPPORTED_WRITE_MIMES = setOf("text/plain", "text/html")
 
-    /** Returns `BACKGROUND_RESTRICTED` honestly whenever Android 10+ blocks reads from background. */
-    fun checkReadAllowed(iCodeForeground: Boolean, ownPackage: String = ""): PhoneStepOutcome.Error? =
-        if (iCodeForeground) null
+    /** Android lets only the app with the focus read: iCode in front, or a window of its phone control ([serviceOn]) for a moment. */
+    fun checkReadAllowed(iCodeForeground: Boolean, serviceOn: Boolean, ownPackage: String = ""): PhoneStepOutcome.Error? =
+        if (iCodeForeground || serviceOn) null
         else PhoneStepOutcome.Error(
             code = PhoneErrorCode.BACKGROUND_RESTRICTED,
             message = "Android 10+ blocks clipboard reads while ${ownPackage.ifBlank { "iCode" }} is in the background",
             layer = ControlLayer.Internal,
-            recovery = "Bring ${ownPackage.ifBlank { "iCode" }} to the foreground or hand over to the user to paste",
+            recovery = "Ask the user to turn on Phone Control or to open iCode, or hand over to them to paste",
         )
 
     /** Validates MIME type and non-null payload before touching the system clipboard. */

@@ -9,11 +9,26 @@ import org.junit.Test
 /** Unit tests for typed clipboard rules, background restrictions, redaction, and read-back checks (#86). */
 class PhoneClipboardTest {
     @Test fun `background reads fail honestly with BACKGROUND_RESTRICTED`() {
-        val blocked = PhoneClipboardRules.checkReadAllowed(iCodeForeground = false, ownPackage = "dev.icode.mobile.debug")
+        val blocked = PhoneClipboardRules.checkReadAllowed(iCodeForeground = false, serviceOn = false, ownPackage = "dev.icode.mobile.debug")
         assertEquals(PhoneErrorCode.BACKGROUND_RESTRICTED, blocked!!.code)
         assertTrue(blocked.format().contains("[BACKGROUND_RESTRICTED]"))
         assertTrue(blocked.format().contains("dev.icode.mobile.debug"))
-        assertNull(PhoneClipboardRules.checkReadAllowed(iCodeForeground = true, ownPackage = "dev.icode.mobile.debug"))
+        assertNull(PhoneClipboardRules.checkReadAllowed(iCodeForeground = true, serviceOn = false))
+        assertNull("a window of phone control's takes the focus", PhoneClipboardRules.checkReadAllowed(iCodeForeground = false, serviceOn = true))
+    }
+
+    @Test fun `undo brings back only what was read just before iCode wrote over it`() {
+        val undo = PhoneClipboardUndo<String>()
+        undo.over("the user's")
+        assertEquals("the user's", undo.clip)
+        // Written over in another app, where iCode could not read what the user had copied since.
+        undo.over(null)
+        assertNull(undo.clip)
+        undo.over("first")
+        undo.restored("an older one")
+        assertEquals("first", undo.clip)
+        undo.restored(undo.clip!!)
+        assertNull("once", undo.clip)
     }
 
     @Test fun `write validation accepts text MIME types and rejects unsupported types or missing payload`() {

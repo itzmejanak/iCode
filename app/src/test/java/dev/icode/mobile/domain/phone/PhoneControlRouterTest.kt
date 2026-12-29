@@ -81,7 +81,8 @@ class PhoneControlRouterTest {
         val serviceOff = PhoneControlRouter.route(RouteRequest("phone_screen"), readyDevice.copy(serviceOn = false), defaults)
         assertEquals(PhoneErrorCode.UNAVAILABLE, serviceOff.blocked?.code)
 
-        val bgClipboard = PhoneControlRouter.route(RouteRequest("phone_clipboard_get"), readyDevice.copy(iCodeForeground = false), defaults)
+        val bgClipboard = PhoneControlRouter.route(RouteRequest("phone_clipboard_get"), readyDevice.copy(iCodeForeground = false, serviceOn = false), defaults)
+        assertNull("read through a window of its own", PhoneControlRouter.route(RouteRequest("phone_clipboard_get"), readyDevice.copy(iCodeForeground = false), defaults).blocked)
         assertEquals(PhoneErrorCode.BACKGROUND_RESTRICTED, bgClipboard.blocked?.code)
         assertNotNull(bgClipboard.blocked?.recovery)
 

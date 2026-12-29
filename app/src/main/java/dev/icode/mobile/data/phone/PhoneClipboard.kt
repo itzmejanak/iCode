@@ -11,6 +11,7 @@ import dev.icode.mobile.domain.phone.ClipboardRequest
 import dev.icode.mobile.domain.phone.ClipboardResult
 import dev.icode.mobile.domain.phone.ControlLayer
 import dev.icode.mobile.domain.phone.PhoneClipboardRules
+import dev.icode.mobile.domain.phone.PhoneClipboardUndo
 import dev.icode.mobile.domain.phone.PhoneControlException
 import dev.icode.mobile.domain.phone.PhoneErrorCode
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
@@ -28,8 +29,7 @@ internal class PhoneClipboard(
     private val isForeground: () -> Boolean,
 ) {
     private val app = context.applicationContext
-    private val lock = Any()
-    private var previousClip: ClipData? = null
+    private val previous = PhoneClipboardUndo<ClipData>()
 
     suspend fun execute(request: ClipboardRequest): ClipboardResult = withContext(Dispatchers.Main.immediate) {
         val manager = app.getSystemService(ClipboardManager::class.java)
@@ -42,8 +42,15 @@ internal class PhoneClipboard(
         }
     }
 
-    private fun read(manager: ClipboardManager): ClipboardResult {
-        PhoneClipboardRules.checkReadAllowed(isForeground(), ownPackage)?.let { throw PhoneControlException(it) }
+    private suspend fun read(manager: ClipboardManager): ClipboardResult {
+        val service = PhoneService.current.value
+        PhoneClipboardRules.checkReadAllowed(isForeground(), service != null, ownPackage)?.let { throw PhoneControlException(it) }
+        if (service == null || isForeground()) return readFocused(manager)
+        return PhoneFocusWindow.during(service) { readFocused(manager) }
+            ?: fail(PhoneErrorCode.BACKGROUND_RESTRICTED, "iCode did not get the focus it needs to read the clipboard")
+    }
+
+    private fun readFocused(manager: ClipboardManager): ClipboardResult {
         if (!manager.hasPrimaryClip()) {
             return ClipboardResult(ClipboardAction.Get, ClipboardRequest.DEFAULT_MIME, 0, verified = true, empty = true)
         }
@@ -67,7 +74,7 @@ internal class PhoneClipboard(
             sensitive = sensitive,
             verified = true,
             text = text,
-            undoAvailable = synchronized(lock) { previousClip != null },
+            undoAvailable = previous.clip != null,
             note = if (truncated) "Clipboard exceeded ${PhoneClipboardRules.MAX_CLIP_CHARS} chars and was truncated." else null,
         )
     }
@@ -77,7 +84,7 @@ internal class PhoneClipboard(
         val text = request.text!!
         val mime = request.mimeType.trim().lowercase()
         val foreground = isForeground()
-        if (foreground) capturePrevious(manager)
+        previous.over(if (foreground) manager.primaryClip else null)
 
         val clip = if (mime == MIME_HTML) {
             ClipData.newHtmlText(request.label, text, text)
@@ -102,14 +109,14 @@ internal class PhoneClipboard(
             charCount = text.length,
             sensitive = request.sensitive,
             verified = verified,
-            undoAvailable = synchronized(lock) { previousClip != null },
+            undoAvailable = previous.clip != null,
             note = note,
         )
     }
 
     private fun clear(manager: ClipboardManager): ClipboardResult {
         val foreground = isForeground()
-        if (foreground) capturePrevious(manager)
+        previous.over(if (foreground) manager.primaryClip else null)
         manager.clearPrimaryClip()
         val verified = if (foreground) {
             if (manager.hasPrimaryClip()) {
@@ -125,15 +132,15 @@ internal class PhoneClipboard(
             mimeType = ClipboardRequest.DEFAULT_MIME,
             charCount = 0,
             verified = verified,
-            undoAvailable = synchronized(lock) { previousClip != null },
+            undoAvailable = previous.clip != null,
             empty = true,
             note = note,
         )
     }
 
     private fun undo(manager: ClipboardManager): ClipboardResult {
-        val saved = synchronized(lock) { previousClip }
-            ?: fail(PhoneErrorCode.NOT_FOUND, "No previous clipboard content retained for undo")
+        val saved = previous.clip
+            ?: fail(PhoneErrorCode.NOT_FOUND, "What was on the clipboard before is not known, so nothing was restored")
         val foreground = isForeground()
         manager.setPrimaryClip(saved)
         val mime = saved.description?.takeIf { it.mimeTypeCount > 0 }?.getMimeType(0) ?: ClipboardRequest.DEFAULT_MIME
@@ -147,7 +154,7 @@ internal class PhoneClipboard(
         } else {
             false
         }
-        synchronized(lock) { if (previousClip === saved) previousClip = null }
+        previous.restored(saved)
         val note = if (!foreground) "Restored while iCode is in background; read-back verification skipped" else null
         return ClipboardResult(
             action = ClipboardAction.Undo,
@@ -158,12 +165,6 @@ internal class PhoneClipboard(
             undoAvailable = false,
             note = note,
         )
-    }
-
-    private fun capturePrevious(manager: ClipboardManager) {
-        if (!manager.hasPrimaryClip()) return
-        val existing = runCatching { manager.primaryClip }.getOrNull() ?: return
-        synchronized(lock) { previousClip = existing }
     }
 
     private fun applySensitiveHint(description: ClipDescription?) {

@@ -119,7 +119,7 @@ class PhoneToolsTest {
         override suspend fun clipboard(request: ClipboardRequest): ClipboardResult {
             return when (request.action) {
                 ClipboardAction.Get -> {
-                    dev.icode.mobile.domain.phone.PhoneClipboardRules.checkReadAllowed(clipboardForeground)
+                    dev.icode.mobile.domain.phone.PhoneClipboardRules.checkReadAllowed(clipboardForeground, serviceOn = false)
                         ?.let { throw PhoneControlException(it) }
                     val txt = storedClip
                     ClipboardResult(ClipboardAction.Get, request.mimeType, txt?.length ?: 0, verified = true, text = txt, empty = txt == null)

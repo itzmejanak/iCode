@@ -23,7 +23,7 @@ internal class PhoneClipboardTool(
     override val name = AssistantToolName.PhoneClipboard.id
     override val description =
         "Typed Android clipboard tool supporting get, set, clear, and undo (restore prior clip). " +
-            "Reads require Confirm by default and return BACKGROUND_RESTRICTED if iCode is not foregrounded (Android 10+). " +
+            "Reads require Confirm by default, and work in another app too while phone control is on. Undo is there only when undo_available is true. " +
             "Sensitive writes set EXTRA_IS_SENSITIVE (visual hint only). Content is always redacted from logs, narration, and audits."
     override val parameters = listOf(
         AssistantParameter(

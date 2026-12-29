@@ -219,12 +219,13 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Checked by:** `PhoneEngineTest`, `PhoneWordsTest`, `PhoneTypingTest`; 10 rules broken on purpose, all 10 noticed. On the phone, from an app to a page and back: exact with 3 to 22,289 characters, line ends, Devanagari and signs like 👋 in it. The phone's clipboard was not written once while iCode's own test screen was in front; in another app nobody can listen for that.
 - **Limit:** below Android 13, a field that takes no text directly still gets it through the phone's clipboard, as before.
 
-### 5.5 The phone's clipboard (C1, C2)
+### 5.5 The phone's clipboard (done, C1, C2)
 
-- **Does:** undo is offered only for what was really saved. Reading while in another app goes through the short window of 2.3, if that worked; it asks first, as today.
-- **Files:** `PhoneClipboard.kt`, `PhoneClipboardTool.kt`, `PhoneControlResult.kt`.
-- **Needs:** 2.5.
-- **Checked by:** tests: undo after a write in another app.
+- **Does:** with phone control on, iCode reads the clipboard while another app is in front, through a window of its own that has the focus for a moment. It asks first, as before. Undo is offered only for what iCode read just before it wrote over it: after a write in another app there is nothing to undo, and it says so. Before, undo brought back an older text there.
+- **Files:** new `PhoneFocusWindow.kt`; `PhoneClipboard.kt`, `PhoneClipboardModel.kt`, `PhoneControlResult.kt`, `PhoneClipboardTool.kt`, `PhoneCapabilities.kt`.
+- **Found on the way and fixed:** closing the window from inside Android's own call that tells of the focus brings the app down. It now closes in the message after it.
+- **Checked by:** `PhoneClipboardTest`, `PhoneControlRouterTest`; 4 rules broken on purpose, all 4 noticed. On the phone, over Chrome with a list open: 6 of 6 reads exact in 0.11 to 0.29 s, and the list stayed open. An empty clipboard is told as empty, checked against a read with iCode in front.
+- **Limit:** without phone control Android gives the clipboard only to the app in front, so a read elsewhere is still refused.
 
 ### 5.6 The new tools (N1)
 
