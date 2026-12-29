@@ -61,6 +61,8 @@ data class PhoneNode(
     val expanded: Boolean? = null,
     /** True for a visible browser/page loading indicator. */
     val loading: Boolean = false,
+    /** A dialog a page draws in its own window. */
+    val dialog: Boolean = false,
     /** A password field: its text is never read out. */
     val password: Boolean = false,
     /** On screen now; one that is not is left out, with what is under it. */
@@ -139,8 +141,6 @@ data class PhoneScreen(
     val displayHeight: Int = 0,
     /** Monotonic structural snapshot version captured when this screen was read (#83). */
     val snapshotVersion: Long = 0L,
-    /** Monotonic top-level window version captured when this screen was read (#83). */
-    val windowVersion: Long = 0L,
 ) {
     /** True when any visible element on screen is a terminal emulator view. */
     val hasTerminal: Boolean get() = elements.any { it.terminal }

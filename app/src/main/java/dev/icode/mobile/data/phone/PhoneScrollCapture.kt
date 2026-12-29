@@ -50,7 +50,7 @@ internal object PhoneScrollCapture {
             currentCoroutineContext().ensureActive()
             if (i > 0 && SystemClock.uptimeMillis() - startedSweep >= SWEEP_BUDGET_MS) break
             if (nodeActions.atTop(latest, direction, x1, y1)) {
-                if (i == 0) return PhoneElementActs.AT_TOP
+                if (i == 0) return PhoneScreenActs.AT_TOP
                 reachedEnd = true
                 break
             }
@@ -105,7 +105,7 @@ internal object PhoneScrollCapture {
         for (i in 0 until total) {
             currentCoroutineContext().ensureActive()
             if (i > 0 && SystemClock.uptimeMillis() - startedSweep >= SWEEP_BUDGET_MS) break
-            val node = currentRead.nodes[el.path]?.takeIf { it.refresh() }
+            val node = currentRead.screen.elements.firstOrNull { it.number == elementNumber }?.let { currentRead.nodes[it.path] }?.takeIf { it.refresh() }
                 ?: run {
                     // After scrolling inside WebView/RecyclerView, match the active scrollable container again.
                     if (i == 0) throw PhoneException("Element $elementNumber is no longer on the screen: read it again")

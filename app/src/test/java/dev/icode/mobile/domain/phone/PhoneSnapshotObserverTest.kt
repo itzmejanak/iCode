@@ -87,15 +87,6 @@ class PhoneSnapshotObserverTest {
     }
 
     @Test
-    fun `PhoneReading includes snapshot version in header when present and stays backward compatible at 0`() {
-        val legacy = PhoneScreen(1, "com.whatsapp", "WhatsApp", emptyList(), keyboard = false, snapshotVersion = 0L)
-        assertTrue(PhoneReading.text(legacy).startsWith("Screen 1 · WhatsApp (com.whatsapp)"))
-
-        val versioned = PhoneScreen(2, "com.whatsapp", "WhatsApp", emptyList(), keyboard = false, snapshotVersion = 42L)
-        assertTrue(PhoneReading.text(versioned).startsWith("Screen 2 · v42 · WhatsApp (com.whatsapp)"))
-    }
-
-    @Test
     fun `overlay, IME, unchanged TYPE_WINDOWS_CHANGED, and passive systemui never bump windowVersion`() {
         val tracker = PhoneSnapshotTracker()
         tracker.onEvent(PhoneSnapshotEventRules.TYPE_WINDOW_STATE_CHANGED, 0, "com.android.chrome", ".ChromeTabbedActivity", 5, "Chrome", "dev.icode.mobile.debug", isOwnOverlay = false)

@@ -2,6 +2,7 @@ package dev.icode.mobile.domain.phone
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +53,17 @@ class PhoneWebReadingTest {
         assertTrue(PhoneWeb.loads("android.view.View", null, "progressbar", progress = null, children = 0, childLoads = false))
         assertTrue(PhoneWeb.loads("android.view.View", "app:id/loading_indicator", null, progress = null, children = 0, childLoads = false))
         assertFalse(PhoneWeb.loads("android.view.View", "app:id/title", null, progress = null, children = 0, childLoads = false))
+    }
+
+    @Test
+    fun `the dialog a page shows is found, the last one drawn, and one that is hidden is none`() {
+        val box = PhoneBounds(0, 0, 100, 100)
+        fun node(vararg children: PhoneNode, dialog: Boolean = false, visible: Boolean = true) =
+            PhoneNode(className = "android.view.View", bounds = box, dialog = dialog, visible = visible, children = children.toList())
+        assertTrue(PhoneWeb.isDialog("android.app.Dialog", null) && PhoneWeb.isDialog("android.view.View", "alertDialog"))
+        assertFalse(PhoneWeb.isDialog("android.view.View", "button"))
+        assertNull(PhoneWeb.dialog(node(node(), node(dialog = true, visible = false)), listOf(0)))
+        assertEquals(listOf(0, 2, 0), PhoneWeb.dialog(node(node(dialog = true), node(), node(node(dialog = true))), listOf(0)))
     }
 
     private fun read(vararg nodes: PhoneNode): List<String> {

@@ -110,8 +110,10 @@ Every phone act, one or many, from the assistant or a coding agent, goes through
 |---|---|
 | `PhoneTarget` | A control by its number, or by words ("Search", a field's label). Exactly one match, or refused before touching. |
 | `PhoneReports` | The presses the phone reports while an act runs, and whose they were. The loop goes on when the proof arrives, with a limit when it does not. |
-| `PhoneGoal` | What is wanted: set text, press, choose an option, switch on or off, scroll to, open, wait until. Each has its ways in order, what each needs, and its proof. |
-| `PhoneEngine` | The loop. Another way is tried only when the first provably did nothing. |
+| `PhoneNumbers`, `PhoneRow` | The number a control keeps for as long as it exists, and what tells it from others that look the same: the words in its row. |
+| `PhoneStep` | What is wanted: tap, type, scroll, key, wait; later also choose, open, wait until. |
+| `PhoneEngine` | The loop, without Android in it, so it is tested without a phone. |
+| `PhoneElementActs`, `PhoneScreenActs` | How each act is done, on a control or without one. Another way is tried only when the first provably did nothing. |
 | `PhoneStepOutcome` | The result type iCode has, extended: confirmed, not confirmed, or refused, always with the screen after it. |
 
 **Proof of a tap** (`PhoneProving`). The phone reported the press on the control that was meant, on something in it, or on the row around a plain text; or else the screen shows something new. A press reported on **another** control is no proof, whatever changed. A window that only slides in is no answer. With neither, a second look 300 ms later, and then "not confirmed". A batch stops there, and the acts behind it in the same reply wait until the model has seen the screen. A press that arrived and changed nothing is told as that, so that it is not pressed twice.
@@ -134,7 +136,7 @@ Becoming the phone's keyboard would lift the limit too, but it would replace the
 
 **Kept as they are:** what iCode refuses to touch, policy tiers, audit, hand-over, the Smart Batching setting, the hidden keyboard (#60), terminals (#53), the cursor and glow.
 
-**Removed in Phase 3:** `PhoneInputStrategyCache`, one of the two loops of `PhoneActionBatch`, the position rules in `PhoneSnapshotObserver` and `PhoneBatchGuards`, and the second copy of tap, type and scroll. **Once the engine works:** the rest of `PhoneBatchGuards`.
+**Removed in Phase 3:** `PhoneInputStrategyCache`, one of the two loops of `PhoneActionBatch`, the position rules in `PhoneSnapshotObserver` and `PhoneBatchGuards`, and the second copy of tap, type and scroll. **With the engine (4.5):** the rest of `PhoneBatchGuards`, and `snapshot_version`.
 
 ## 6. The tools
 
@@ -159,7 +161,7 @@ What the research says:
 | `phone_clipboard` | Itself, for the phone's clipboard only |
 | `phone_notifications`, `phone_media`, `phone_settings`, `phone_hand_over` | Themselves |
 
-`phone_done` goes, as "finish" is already part of an act. `snapshot_version` goes, as iCode knows which screen it gave. `phone_capabilities` moves into setup.
+`phone_done` goes, as "finish" is already part of an act. `snapshot_version` went with 4.5, as each act finds its control on the screen as it is. `phone_capabilities` moves into setup.
 
 **Setup: 18 tools become 1.** Models, speech, MCP servers, language servers, runtime tools and rules become areas of `icode_setup`. Its first call lists an area with its fields, the next one saves. The model already has to list before it changes something, so this adds no call. Each action keeps its own approval.
 

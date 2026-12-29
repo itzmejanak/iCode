@@ -77,7 +77,7 @@ class PhoneProofReceiver : BroadcastReceiver() {
             launcher = launcher,
             shizuku = shizuku,
             own = app.packageName,
-            observer = PhoneSnapshotObserver(app, launcher, shizuku, app.packageName),
+            observer = PhoneSnapshotObserver(app, launcher, shizuku),
             lockedCheck = { keyguard?.isKeyguardLocked == true },
         )
         // Nobody touches the phone while it works, so it would go dark.

@@ -38,14 +38,14 @@ class PhoneArchitectureIntegrationTest {
         override fun label(packageName: String) = packageName
         override fun appNamed(name: String): Pair<String, String>? = null
         override suspend fun screen(settle: Boolean): PhoneScreen = error("unused")
-        override suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long?): String = error("unused")
-        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean, expectedVersion: Long?): String = error("unused")
-        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?): String = error("unused")
-        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?): String = error("unused")
-        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long, expectedVersion: Long?): String = error("unused")
-        override suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long?): String = error("unused")
+        override suspend fun act(number: Int, act: PhoneAct): String = error("unused")
+        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean): String = error("unused")
+        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean): String = error("unused")
+        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String = error("unused")
+        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long): String = error("unused")
+        override suspend fun pinch(x: Int, y: Int, scale: Float): String = error("unused")
         override suspend fun waitFor(seconds: Int): String = error("unused")
-        override suspend fun key(key: PhoneKey, expectedVersion: Long?): String = error("unused")
+        override suspend fun key(key: PhoneKey): String = error("unused")
         override suspend fun openApp(name: String): String = error("unused")
         override suspend fun openLink(link: String): String = error("unused")
         override suspend fun openSettings(name: String, app: String?): String = error("unused")
@@ -98,9 +98,10 @@ class PhoneArchitectureIntegrationTest {
     @Test fun `native and external agent instructions communicate unified routing invariants`() {
         val ws = AssistantWorkspace(workspace = null, paths = TestRuntime(temp.newFolder("rt")).paths)
         val fullPrompt = AssistantInstructions.of(ws, AssistantMode.Code, AssistantPermission.AskFirst, null, phoneTools = true)
-        listOf("phone_capabilities", "phone_foreground", "phone_packages", "phone_launch", "phone_clipboard", "phone_settings", "phone_notifications", "phone_media", "phone_package_ops", "Scrolled past", "snapshot_version", "SCREEN_CHANGED", "AMBIGUOUS", "BACKGROUND_RESTRICTED", "USER_INTERRUPTED").forEach {
+        listOf("phone_capabilities", "phone_foreground", "phone_packages", "phone_launch", "phone_clipboard", "phone_settings", "phone_notifications", "phone_media", "phone_package_ops", "Scrolled past", "SCREEN_CHANGED", "AMBIGUOUS", "BACKGROUND_RESTRICTED", "USER_INTERRUPTED").forEach {
             assertTrue("Missing $it in full phone prompt", fullPrompt.contains(it))
         }
+        assertFalse("retired with 4.5", "snapshot_version" in fullPrompt)
 
         val internalOnly = AssistantInstructions.of(ws, AssistantMode.Code, AssistantPermission.AskFirst, null, phoneTools = false, internalPhoneTools = true)
         assertTrue(internalOnly.contains("Accessibility Service is off"))
@@ -110,8 +111,9 @@ class PhoneArchitectureIntegrationTest {
 
         val full = PhoneTools(stubPhone, AssistantStep()).all(includeVision = true)
         val agentPrompt = AgentExecutionPolicy.composePrompt("check apps", emptyList(), isNewSession = true, AgentPolicy(), full)
-        listOf("phone_packages", "phone_launch", "phone_clipboard", "phone_settings", "phone_notifications", "phone_media", "phone_package_ops", "Scrolled past", "snapshot_version", "AMBIGUOUS", "SCREEN_CHANGED", "BACKGROUND_RESTRICTED", "USER_INTERRUPTED", "phone_hand_over").forEach {
+        listOf("phone_packages", "phone_launch", "phone_clipboard", "phone_settings", "phone_notifications", "phone_media", "phone_package_ops", "Scrolled past", "AMBIGUOUS", "SCREEN_CHANGED", "BACKGROUND_RESTRICTED", "USER_INTERRUPTED", "phone_hand_over").forEach {
             assertTrue("Missing $it in coding agent prompt", agentPrompt.contains(it))
         }
+        assertFalse("retired with 4.5", "snapshot_version" in agentPrompt)
     }
 }

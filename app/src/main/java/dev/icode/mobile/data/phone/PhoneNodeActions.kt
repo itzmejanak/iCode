@@ -51,7 +51,7 @@ internal class PhoneNodeActions(private val gestures: PhoneGestures) {
         count: Int,
         inWeb: Boolean,
     ): String {
-        if (direction == PhoneDirection.Up && !canGoUp(node, inWeb)) throw PhoneException(PhoneElementActs.AT_TOP)
+        if (direction == PhoneDirection.Up && !canGoUp(node, inWeb)) throw PhoneException(PhoneScreenActs.AT_TOP)
         val reps = count.coerceIn(1, MAX_SCROLL_COUNT)
         val exact = when (direction) {
             PhoneDirection.Up -> AccessibilityAction.ACTION_SCROLL_UP

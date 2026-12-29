@@ -160,7 +160,6 @@ internal object PhoneProofJobs {
         if (here.isEmpty()) return null
         val told = here.joinToString { (task, number) -> screen.elements.first { it.number == number }.let { "${task.step.item ?: task.step.labels.first()} at [$number] “${it.label}” ${it.bounds.top}–${it.bounds.bottom}" } }
         val arguments = JSONObject()
-        if (screen.snapshotVersion > 0) arguments.put("snapshot_version", screen.snapshotVersion)
         val tool = when {
             here.size == 1 -> here.single().let { (task, number) ->
                 arguments.put("element", number)

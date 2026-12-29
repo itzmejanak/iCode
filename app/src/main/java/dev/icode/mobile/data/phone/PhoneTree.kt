@@ -21,8 +21,10 @@ import dev.icode.mobile.domain.phone.PhoneWindow
  * app; keyboards and accessibility overlays (including iCode's own) are noted, never read.
  */
 internal object PhoneTree {
-    /** A screen as read [at] a moment, its elements' nodes by their paths, and the window in [front], -1 when unknown. */
-    class Read(val screen: PhoneScreen, val nodes: Map<List<Int>, AccessibilityNodeInfo>, val at: Long, val front: Int)
+    /** A screen as read [at] a moment, its elements' nodes by their paths, the window in [front], -1 when unknown, and the [dialog] a page shows in its own. */
+    class Read(val screen: PhoneScreen, val nodes: Map<List<Int>, AccessibilityNodeInfo>, val at: Long, val front: Int, val dialog: Dialog?)
+
+    class Dialog(val path: List<Int>, val node: AccessibilityNodeInfo)
 
     fun read(service: AccessibilityService, id: Int, ownPackage: String = service.packageName): Read {
         val phoneSvc = service as? PhoneService
@@ -30,13 +32,13 @@ internal object PhoneTree {
         while (true) {
             val vBefore = phoneSvc?.snapshotVersion ?: 0L
             val wBefore = phoneSvc?.windowVersion ?: 0L
-            val parsed = readOnce(service, id, ownPackage, vBefore, wBefore)
+            val parsed = readOnce(service, id, ownPackage, vBefore)
             if (phoneSvc == null || !shouldRetryRead(wBefore, phoneSvc.windowVersion, vBefore, phoneSvc.snapshotVersion, attempt)) return phoneSvc?.let { numbered(parsed, it) } ?: parsed
             attempt++
         }
     }
 
-    private fun numbered(read: Read, service: PhoneService) = Read(service.numbers.lasting(read.screen) { read.nodes[it.path] }, read.nodes, read.at, read.front)
+    private fun numbered(read: Read, service: PhoneService) = Read(service.numbers.lasting(read.screen) { read.nodes[it.path] }, read.nodes, read.at, read.front, read.dialog)
 
     internal fun shouldRetryRead(wBefore: Long, wAfter: Long, vBefore: Long, vAfter: Long, attempt: Int): Boolean =
         attempt < MAX_READ_RETRIES && (wAfter != wBefore || vAfter != vBefore)
@@ -52,7 +54,6 @@ internal object PhoneTree {
         id: Int,
         ownPackage: String,
         snapshotVersion: Long,
-        windowVersion: Long,
     ): Read {
         val at = SystemClock.uptimeMillis()
         var front = -1
@@ -103,9 +104,9 @@ internal object PhoneTree {
         val screen = PhoneReading.screen(
             id, windows, display = display, ownPackage = ownPackage,
             snapshotVersion = snapshotVersion,
-            windowVersion = windowVersion,
         )
-        return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap(), at, front)
+        val dialog = windows.withIndex().firstNotNullOfOrNull { (index, window) -> window.root?.let { PhoneWeb.dialog(it, listOf(index)) } }?.let { path -> nodes[path]?.let { Dialog(path, it) } }
+        return Read(screen, screen.elements.mapNotNull { element -> nodes[element.path]?.let { element.path to it } }.toMap(), at, front, dialog)
     }
 
     private fun window(
@@ -166,8 +167,9 @@ internal object PhoneTree {
         val className = info.className?.toString().orEmpty()
         val viewId = info.viewIdResourceName
         val extras = info.extras
+        val chromeRole = extras?.getCharSequence(EXTRA_CHROME_ROLE)?.toString()?.takeIf { it.isNotBlank() }
         val roleDescription = extras?.getCharSequence(EXTRA_ROLE_DESCRIPTION)?.toString()?.takeIf { it.isNotBlank() }
-            ?: extras?.getCharSequence(EXTRA_CHROME_ROLE)?.toString()?.takeIf { it.isNotBlank() }
+            ?: chromeRole
         val loading = shown(info, bounds) && PhoneWeb.loads(className, viewId, roleDescription, progress, info.childCount, children.any { it.loading })
         @Suppress("DEPRECATION") // getChecked() is Android 16's; isChecked() is on every version iCode runs on.
         val checked = info.isChecked
@@ -196,6 +198,7 @@ internal object PhoneTree {
             progress = progress,
             expanded = expanded,
             loading = loading,
+            dialog = PhoneWeb.isDialog(className, chromeRole ?: roleDescription),
             password = info.isPassword,
             visible = info.isVisibleToUser,
             children = children,

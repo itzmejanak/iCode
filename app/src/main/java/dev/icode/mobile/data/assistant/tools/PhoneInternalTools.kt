@@ -108,7 +108,7 @@ internal class PhoneInternalTools(
         override val name = AssistantToolName.PhoneForeground.id
         override val description =
             "Instant, zero-observation query returning the foreground app package, label, activity, window title, " +
-                "focus state, lock state, and monotonic snapshot_version for freshness checks."
+                "focus state, and lock state."
         override val parameters = emptyList<AssistantParameter>()
         override val kind = AssistantToolKind.Read
 
@@ -123,7 +123,7 @@ internal class PhoneInternalTools(
             }
             val tier = policy().tierFor(PhonePolicyCategory.ForegroundQuery)
             if (tier != ControlTier.Free) {
-                phone.audit?.record(ControlLayer.Internal, name, snap.packageName, tier, VerificationClass.None, "ok", "v${snap.snapshotVersion}")
+                phone.audit?.record(ControlLayer.Internal, name, snap.packageName, tier, VerificationClass.None, "ok")
             }
             return snap.format()
         }

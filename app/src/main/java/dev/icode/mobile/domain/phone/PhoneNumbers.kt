@@ -6,8 +6,8 @@ package dev.icode.mobile.domain.phone
  * [V] is the phone's view a control was read from.
  */
 class PhoneNumbers<V : Any> {
-    /** What had [number] when it was last seen, on the look [at]. */
-    private class Known(val number: Int, val element: PhoneElement, val at: Int)
+    /** What had [number] when it was last seen, on the look [at], and its [row] then. */
+    private class Known(val number: Int, val element: PhoneElement, val row: PhoneRow, val at: Int)
 
     private val known = object : LinkedHashMap<V, Known>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<V, Known>) = size > KEPT
@@ -22,9 +22,10 @@ class PhoneNumbers<V : Any> {
         // Between two windows there is nothing to read, and nothing to compare the next screen with.
         if (screen.elements.isEmpty()) return screen
         val views = screen.elements.map(view)
+        val rows = PhoneRow.of(screen)
         val taken = HashSet<Int>()
         val numbers = screen.elements.mapIndexedTo(ArrayList<Int?>()) { index, now ->
-            views[index]?.let(known::get)?.takeIf { still(it, now, screen) && taken.add(it.number) }?.number
+            views[index]?.let(known::get)?.takeIf { still(it, now, rows[index], screen) && taken.add(it.number) }?.number
         }
         // Drawn anew in another view: the one control that says and is the same.
         if (null in numbers) before?.let { last ->
@@ -35,15 +36,16 @@ class PhoneNumbers<V : Any> {
         }
         looks++
         val listed = screen.elements.mapIndexed { index, element ->
-            element.copy(number = numbers[index] ?: ++highest).also { now -> views[index]?.let { known[it] = Known(now.number, now, looks) } }
+            element.copy(number = numbers[index] ?: ++highest).also { now -> views[index]?.let { known[it] = Known(now.number, now, rows[index], looks) } }
         }
         return screen.copy(elements = listed).also { before = it }
     }
 
-    /** Seen on the last look, it may say something else in part; seen longer ago, it has to say the same. */
-    private fun still(was: Known, now: PhoneElement, screen: PhoneScreen): Boolean {
+    /** Seen on the last look, it may say something else in part; seen longer ago, it has to say the same. One of many that look the same has to be in the same row. */
+    private fun still(was: Known, now: PhoneElement, row: PhoneRow, screen: PhoneScreen): Boolean {
         val last = before?.takeIf { was.at == looks }
         if (last == null && was.element.label != now.label && !was.element.terminal) return false
+        if (was.element.label == now.label && !was.element.terminal && !was.row.same(row)) return false
         return PhoneTarget.still(was.element, now, last ?: screen, screen)
     }
 

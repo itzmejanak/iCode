@@ -5,11 +5,13 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import dev.icode.mobile.domain.phone.ControlLayer
+import dev.icode.mobile.domain.phone.PhoneAbility
 import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneControlException
 import dev.icode.mobile.domain.phone.PhoneElement
 import dev.icode.mobile.domain.phone.PhoneErrorCode
 import dev.icode.mobile.domain.phone.PhoneException
+import dev.icode.mobile.domain.phone.PhonePoint
 import dev.icode.mobile.domain.phone.PhoneRefusals
 import dev.icode.mobile.domain.phone.PhoneScreen
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
@@ -57,11 +59,10 @@ internal class PhoneTargets(private val own: String) {
         var shown = false
         while (true) {
             val heard = service.lastEvent
-            val now = withContext(Dispatchers.Default) { PhoneTree.read(service, read.screen.id, own) }
+            val now = look(service, read)
             val same = node?.let { now.nodes.entries.firstOrNull { (_, other) -> other == it } }?.key?.let { path -> now.screen.elements.first { it.path == path } }
-            val found = same?.takeIf { PhoneTarget.still(was, it, read.screen, now.screen) } ?: PhoneTarget.elsewhere(was, read.screen, now.screen)
-            val target = found?.let { Target(it, now.nodes.getValue(it.path), now.screen) }
-            val behind = target != null && now.front >= 0 && read.front >= 0 && target.node.windowId != now.front && now.front != read.front
+            val target = now.screen.elements.firstOrNull { it.number == number }?.let { Target(it, now.nodes.getValue(it.path), now.screen) }
+            val behind = target != null && covered(read, now, target)
             if (target != null && !behind) {
                 PhoneRefusals.refusal(now.screen, target.element, own)?.let { throw PhoneException(it) }
                 if (shown || !touch || free(target.element, now.screen)) return target
@@ -77,6 +78,49 @@ internal class PhoneTargets(private val own: String) {
             withTimeoutOrNull(minOf(left, POLL_MILLIS)) { service.eventTicks.first { it > heard } }
         }
     }
+
+    /** The screen as it is now. */
+    suspend fun look(service: PhoneService, read: PhoneTree.Read?): PhoneTree.Read = withContext(Dispatchers.Default) { PhoneTree.read(service, read?.screen?.id ?: 0, own) }
+
+    /**
+     * The screen as it is now, for an act that names no control: what is in front has to be what was in front
+     * when the model [read] it. What else changed since does not matter. A window that goes away is waited for.
+     */
+    suspend fun inFront(service: PhoneService, read: PhoneTree.Read?): PhoneTree.Read {
+        if (read == null) return look(service, null)
+        if (service.lastEvent < read.at) return read
+        val deadline = SystemClock.uptimeMillis() + LOOK_MILLIS
+        while (true) {
+            val heard = service.lastEvent
+            val now = look(service, read)
+            val between = now.screen.app.isEmpty() && read.screen.app.isNotEmpty()
+            if (!between && !otherWindow(read, now) && !newDialog(read, now)) return now
+            val left = deadline - SystemClock.uptimeMillis()
+            if (left <= 0) throw changed(read, service, "Something else is in front now: “${now.screen.title ?: now.screen.app}”")
+            withTimeoutOrNull(minOf(left, POLL_MILLIS)) { service.eventTicks.first { it > heard } }
+        }
+    }
+
+    /** Where a finger goes, and the [node] of the control it is for, when that can report a press. */
+    class Spot(val at: PhonePoint, val node: AccessibilityNodeInfo?)
+
+    /** The point ([x], [y]) of what the model [read], on the screen as it is [now]: a control that moved is followed, one that is gone is not replaced by what came there. */
+    fun spot(service: PhoneService, read: PhoneTree.Read, now: PhoneTree.Read, x: Int, y: Int): Spot {
+        val was = read.screen.elementAt(x, y)?.takeIf { element -> element.abilities.any { it != PhoneAbility.Scroll } } ?: return Spot(PhonePoint(x.toFloat(), y.toFloat()), null)
+        val same = now.screen.elements.firstOrNull { it.number == was.number }
+            ?: now.screen.elementAt(x, y)?.takeIf { it.role == was.role && it.bounds == was.bounds }
+            ?: throw changed(read, service, "${name(was)} was at that point and is not on the screen any more")
+        return Spot(PhoneTarget.followed(x, y, was.bounds, same.bounds), now.nodes[same.path].takeIf { PhoneAbility.Tap in same.abilities })
+    }
+
+    private fun otherWindow(read: PhoneTree.Read, now: PhoneTree.Read) = now.front >= 0 && read.front >= 0 && now.front != read.front
+
+    private fun newDialog(read: PhoneTree.Read, now: PhoneTree.Read) = now.dialog != null && now.dialog.node != read.dialog?.node
+
+    /** Something the model has not seen lies before [target]. */
+    private fun covered(read: PhoneTree.Read, now: PhoneTree.Read, target: Target): Boolean =
+        (otherWindow(read, now) && target.node.windowId != now.front) ||
+            (newDialog(read, now) && target.element.path.take(now.dialog!!.path.size) != now.dialog.path)
 
     /** Clear of the screen's edges, where Android's own gestures begin, and of what lies over it. */
     private fun free(element: PhoneElement, screen: PhoneScreen): Boolean {
@@ -100,7 +144,7 @@ internal class PhoneTargets(private val own: String) {
     }
 
     private fun says(was: PhoneElement, now: PhoneElement?, behind: Boolean): String {
-        val name = "[${was.number}] ${was.label.ifEmpty { was.role }}"
+        val name = name(was)
         return when {
             behind -> "Something opened in front of $name"
             now != null -> "$name is another control now: “${now.label.ifEmpty { now.role }}”"
@@ -108,14 +152,14 @@ internal class PhoneTargets(private val own: String) {
         }
     }
 
+    private fun name(element: PhoneElement) = "[${element.number}] ${element.label.ifEmpty { element.role }}"
+
     private fun changed(read: PhoneTree.Read, service: PhoneService, what: String) = PhoneControlException(
         PhoneStepOutcome.Error(
             code = PhoneErrorCode.SCREEN_CHANGED,
             message = what,
             layer = ControlLayer.Ui,
             recovery = "Call phone_screen to see the screen as it is now, and go on from there",
-            expectedVersion = read.screen.snapshotVersion,
-            actualVersion = service.snapshotVersion,
         ),
     )
 

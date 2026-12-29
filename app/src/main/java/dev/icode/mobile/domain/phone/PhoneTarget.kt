@@ -43,6 +43,13 @@ object PhoneTarget {
             .firstOrNull { spot -> over.none { it.bounds.contains(spot.x.toInt(), spot.y.toInt()) } }
     }
 
+    /** Where a finger meant for ([x], [y]) goes, now that the control that [was] there is at [now]. */
+    fun followed(x: Int, y: Int, was: PhoneBounds, now: PhoneBounds): PhonePoint = when {
+        now.width == was.width && now.height == was.height -> PhonePoint((x + now.left - was.left).toFloat(), (y + now.top - was.top).toFloat())
+        now.contains(x, y) -> PhonePoint(x.toFloat(), y.toFloat())
+        else -> PhonePoint(now.centerX.toFloat(), now.centerY.toFloat())
+    }
+
     /** Only what takes touches counts; what is around the target, in it, or drawn before it as its background does not. */
     private fun PhoneElement.covers(target: PhoneElement): Boolean {
         if (abilities.none { it != PhoneAbility.Scroll } || app != target.app || path == target.path) return false

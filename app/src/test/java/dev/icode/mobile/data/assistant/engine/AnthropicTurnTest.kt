@@ -50,7 +50,7 @@ class AnthropicTurnTest {
         override val kind = AssistantToolKind.Change
         override fun summary(arguments: JSONObject) = "Tap"
         override suspend fun run(arguments: JSONObject): String =
-            "Tapped\n\nScreen ${++screens} · v$screens · App (com.app)\n" + (1..lines).joinToString("\n") { "[$it] button \"Row $it of screen $screens\" · tap" }
+            "Tapped\n\nScreen ${++screens} · App (com.app)\n" + (1..lines).joinToString("\n") { "[$it] button \"Row $it of screen $screens\" · tap" }
     }
 
     @After fun tearDown() {

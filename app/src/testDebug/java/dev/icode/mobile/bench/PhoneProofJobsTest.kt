@@ -88,7 +88,7 @@ class PhoneProofJobsTest {
         val screen = screen(words("Name"), field("Name"), words("Email"), field("Email"), words("City"), field("City"))
         val single = PhoneProofJobs.plan(screen, APP, tasks, lines.headings, batch = false)!!
         assertEquals("phone_type" to 1, single.tool to single.covers)
-        assertEquals("""{"snapshot_version":7,"element":2,"text":"Asha-1a Rai-1a"}""", ordered(single, "snapshot_version", "element", "text"))
+        assertEquals("""{"element":2,"text":"Asha-1a Rai-1a"}""", ordered(single, "element", "text"))
         val batch = PhoneProofJobs.plan(screen, APP, tasks, lines.headings, batch = true)!!
         assertEquals("phone_fill" to 3, batch.tool to batch.covers)
         assertEquals(listOf(2, 4, 6), batch.arguments.getJSONArray("fields").let { all -> List(all.length()) { all.getJSONObject(it).getInt("element") } })
@@ -131,7 +131,7 @@ class PhoneProofJobsTest {
     private fun button(label: String) = label to setOf(PhoneAbility.Tap)
 
     private fun screen(vararg all: Pair<String, Set<PhoneAbility>>) = PhoneScreen(
-        id = 1, app = APP, title = null, keyboard = false, snapshotVersion = 7,
+        id = 1, app = APP, title = null, keyboard = false,
         elements = all.mapIndexed { index, (label, can) -> PhoneElement(index + 1, "text", label, emptyList(), can, PhoneBounds(0, index * 10, 100, index * 10 + 9), APP, listOf(0, index)) },
     )
 

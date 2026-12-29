@@ -38,7 +38,7 @@ internal class PhoneCoordinator(
     private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val launcher = PhoneLauncher(app)
     private val catalog = PhonePackageCatalog(app, launcher, shizuku)
-    private val observer = PhoneSnapshotObserver(app, launcher, shizuku, app.packageName)
+    private val observer = PhoneSnapshotObserver(app, launcher, shizuku)
     private val intentLauncher = PhoneIntentLauncher(app, catalog, observer)
     private val clipboard = PhoneClipboard(app, app.packageName) {
         TerminalSessionManager.get(app).screenVisible.value ||

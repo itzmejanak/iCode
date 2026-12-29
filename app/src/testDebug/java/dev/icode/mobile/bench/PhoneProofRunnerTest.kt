@@ -206,13 +206,13 @@ class PhoneProofRunnerTest {
 
         private fun refused(code: PhoneErrorCode) = PhoneControlException(PhoneStepOutcome.Error(code, "No", ControlLayer.Ui))
 
-        override suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long?): String {
+        override suspend fun act(number: Int, act: PhoneAct): String {
             if (fieldAt(number) == unsure) return "Typed, but not confirmed"
             type(number, (act as PhoneAct.Type).text)
             return "Typed"
         }
 
-        override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?, expectedVersion: Long?): PhoneBatchReport {
+        override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport {
             fields.forEachIndexed { done, field ->
                 if (fieldAt(field.element) == unsure) return PhoneBatchReport(done, fields.size, List(done) { "Typed" }, "not confirmed")
                 try {
@@ -224,7 +224,7 @@ class PhoneProofRunnerTest {
             return PhoneBatchReport(fields.size, fields.size, fields.map { "Typed" })
         }
 
-        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?): String {
+        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String {
             top = (top + if (direction == PhoneDirection.Down) 1 else -1).coerceIn(0, texts.size - visible)
             return "Scrolled"
         }
@@ -235,11 +235,11 @@ class PhoneProofRunnerTest {
         override suspend fun clear() = Unit
         override fun finish(what: PhoneFinish) = Unit
         override suspend fun picture(marked: Boolean, highDetail: Boolean): PhoneShot? = null
-        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean, expectedVersion: Long?) = never()
-        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?) = never()
-        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long, expectedVersion: Long?) = never()
-        override suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long?) = never()
-        override suspend fun key(key: PhoneKey, expectedVersion: Long?) = never()
+        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean) = never()
+        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean) = never()
+        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long) = never()
+        override suspend fun pinch(x: Int, y: Int, scale: Float) = never()
+        override suspend fun key(key: PhoneKey) = never()
         override suspend fun openApp(name: String) = never()
         override suspend fun openLink(link: String) = never()
         override suspend fun openSettings(name: String, app: String?) = never()

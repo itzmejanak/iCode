@@ -38,13 +38,13 @@ internal class PhoneTools(
         val tapParams = buildList {
             add(int("element", "The element's number", required = !includeVision))
             if (includeVision) { add(int("x", "A point of the picture", required = false)); add(int("y", "A point of the picture", required = false)) }
-            add(flag("hold", "A long press")); add(flag("double_tap", "A double tap")); add(PhoneBatchTools.snapshotVersionParam); add(PhoneBatchTools.finishParam)
+            add(flag("hold", "A long press")); add(flag("double_tap", "A double tap")); add(PhoneBatchTools.finishParam)
         }
         add(Act("phone_tap", if (includeVision) "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap. Or tap a point (x, y) of the last picture." else "Taps an element by its number (works on buttons, links, JS/web controls too); long press with hold, double tap with double_tap.", tapParams) { a -> tap(a) })
         val typeParams = buildList {
             add(text("text", "The text")); add(int("element", "The field's number (omit for focused field)", required = false))
             if (includeVision) { add(int("x", "Optional picture x to tap before typing", required = false)); add(int("y", "Optional picture y to tap before typing", required = false)) }
-            add(flag("replace", "Replace existing text (default true)")); add(flag("submit", "Then press the keyboard's action or Enter")); add(PhoneBatchTools.snapshotVersionParam); add(PhoneBatchTools.finishParam)
+            add(flag("replace", "Replace existing text (default true)")); add(flag("submit", "Then press the keyboard's action or Enter")); add(PhoneBatchTools.finishParam)
         }
         add(Act("phone_type", "Types text into a field or terminal by its number or into whichever input is already focused; submit presses the keyboard's action or Enter.", typeParams) { a -> type(a) })
         add(Act("phone_fill", "Fills visible form fields locally (active capacity: up to ${batchCapacity.maxFields}; optional tap_after), aborting immediately on any unexpected dialog or refusal, then returns the settled screen.", PhoneBatchTools.fillParams(batchCapacity)) { a -> PhoneBatchTools.runFill(phone, a) })
@@ -57,9 +57,9 @@ internal class PhoneTools(
             ) { a ->
                 val dir = direction(a.text("direction")); val dist = PhoneBatchTools.parseDistance(a); val cnt = PhoneBatchTools.parseCount(a)
                 val captureAlong = if (a.has("capture_along")) a.flag("capture_along") else (cnt > 1 || dist == PhoneScrollDistance.Large)
-                val el = if (a.has("element")) a.number("element") else null; val expected = PhoneBatchTools.parseSnapshotVersion(a)
-                if (captureAlong) phone.scrollWithCapture(el, dir, dist, cnt, expected)
-                else if (el != null) phone.act(el, PhoneAct.Scroll(dir, dist, cnt), expected) else phone.swipe(dir, dist, cnt, expected)
+                val el = if (a.has("element")) a.number("element") else null
+                if (captureAlong) phone.scrollWithCapture(el, dir, dist, cnt)
+                else if (el != null) phone.act(el, PhoneAct.Scroll(dir, dist, cnt)) else phone.swipe(dir, dist, cnt)
             },
         )
         add(
@@ -70,9 +70,9 @@ internal class PhoneTools(
             ) { a -> drag(a) },
         )
         if (includeVision) {
-            add(Act("phone_pinch", "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).", listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out"), PhoneBatchTools.snapshotVersionParam)) { a -> pinch(a) })
+            add(Act("phone_pinch", "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).", listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out"))) { a -> pinch(a) })
         }
-        add(Act("phone_key", "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).", listOf(text("key", "Key name"), PhoneBatchTools.snapshotVersionParam, PhoneBatchTools.finishParam)) { a -> phone.key(key(a.text("key")), PhoneBatchTools.parseSnapshotVersion(a)) })
+        add(Act("phone_key", "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).", listOf(text("key", "Key name"), PhoneBatchTools.finishParam)) { a -> phone.key(key(a.text("key"))) })
         add(Wait()); add(HandOver()); add(Done())
     }
 
@@ -195,34 +195,31 @@ internal class PhoneTools(
     private suspend fun tap(arguments: JSONObject): String {
         val hold = arguments.flag("hold")
         val doubleTap = arguments.flag("double_tap")
-        val expected = PhoneBatchTools.parseSnapshotVersion(arguments)
-        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Tap(hold = hold, doubleTap = doubleTap), expected)
+        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Tap(hold = hold, doubleTap = doubleTap))
         if (!arguments.has("x") || !arguments.has("y")) throw AssistantToolException("Give an element's number, or x and y of the picture")
         val (x, y) = screens.point(arguments.optInt("x"), arguments.optInt("y"))
-        return phone.tapAt(x, y, hold = hold, doubleTap = doubleTap, expectedVersion = expected)
+        return phone.tapAt(x, y, hold = hold, doubleTap = doubleTap)
     }
 
     private suspend fun type(arguments: JSONObject): String {
         val text = arguments.text("text")
         val replace = !arguments.has("replace") || arguments.flag("replace")
         val submit = arguments.flag("submit")
-        val expected = PhoneBatchTools.parseSnapshotVersion(arguments)
-        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Type(text, replace = replace, submit = submit), expected)
+        if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Type(text, replace = replace, submit = submit))
         if (arguments.has("x") && arguments.has("y")) {
             val (x, y) = screens.point(arguments.optInt("x"), arguments.optInt("y"))
-            phone.tapAt(x, y, expectedVersion = expected)
+            phone.tapAt(x, y)
         }
-        return phone.typeFocused(text, replace = replace, submit = submit, expectedVersion = expected)
+        return phone.typeFocused(text, replace = replace, submit = submit)
     }
 
     private suspend fun drag(arguments: JSONObject): String {
-        val expected = PhoneBatchTools.parseSnapshotVersion(arguments)
         if (arguments.has("element")) {
             val dirWord = arguments.optString("direction").trim()
-            if (dirWord.isNotEmpty()) return phone.act(arguments.number("element"), PhoneAct.Scroll(direction(dirWord), PhoneBatchTools.parseDistance(arguments)), expected)
+            if (dirWord.isNotEmpty()) return phone.act(arguments.number("element"), PhoneAct.Scroll(direction(dirWord), PhoneBatchTools.parseDistance(arguments)))
             val percent = arguments.optInt("percent", -1)
             if (percent !in 0..100) throw AssistantToolException("Give percent (0..100) for a slider, or direction (up/down/left/right) to swipe an element")
-            return phone.act(arguments.number("element"), PhoneAct.Progress(percent / 100f), expected)
+            return phone.act(arguments.number("element"), PhoneAct.Progress(percent / 100f))
         }
         if (!arguments.has("x1") || !arguments.has("y1") || !arguments.has("x2") || !arguments.has("y2")) {
             throw AssistantToolException("Give element with percent/direction, or x1, y1, x2, y2 of the picture")
@@ -231,14 +228,14 @@ internal class PhoneTools(
         val (x2, y2) = screens.point(arguments.optInt("x2"), arguments.optInt("y2"))
         val duration = arguments.optLong("duration_ms", PhoneGestures.SWIPE_MILLIS)
         val holdStart = if (arguments.flag("hold_start")) PhoneGestures.HOLD_MILLIS else 0L
-        return phone.drag(x1, y1, x2, y2, durationMillis = duration, holdStartMillis = holdStart, expectedVersion = expected)
+        return phone.drag(x1, y1, x2, y2, durationMillis = duration, holdStartMillis = holdStart)
     }
 
     private suspend fun pinch(arguments: JSONObject): String {
         val (x, y) = screens.point(arguments.optInt("x"), arguments.optInt("y"))
         val scale = arguments.optDouble("scale", 1.0).toFloat()
         if (scale <= 0f || scale == 1f) throw AssistantToolException("Give a scale > 1 to zoom in or < 1 to zoom out")
-        return phone.pinch(x, y, scale, PhoneBatchTools.parseSnapshotVersion(arguments))
+        return phone.pinch(x, y, scale)
     }
 
     private suspend fun guarded(block: suspend () -> String): String = try {

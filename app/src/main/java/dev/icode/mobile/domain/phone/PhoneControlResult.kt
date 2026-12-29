@@ -58,8 +58,6 @@ sealed interface PhoneStepOutcome {
         val recovery: String? = null,
         val candidates: List<PhoneCandidate> = emptyList(),
         val step: String? = null,
-        val expectedVersion: Long? = null,
-        val actualVersion: Long? = null,
     ) : PhoneStepOutcome
 
     fun format(): String = when (this) {
@@ -82,9 +80,6 @@ sealed interface PhoneStepOutcome {
         is Error -> buildString {
             append('[').append(code.wire).append("] ").append(message)
             if (!step.isNullOrBlank()) append(" (step: ").append(step).append(')')
-            if (expectedVersion != null && actualVersion != null) {
-                append(" (expected v").append(expectedVersion).append(", actual v").append(actualVersion).append(')')
-            }
             if (candidates.isNotEmpty()) {
                 append("\nCandidates:")
                 candidates.forEach { append("\n- ").append(it.format()) }

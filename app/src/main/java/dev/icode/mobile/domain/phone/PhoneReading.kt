@@ -21,7 +21,7 @@ object PhoneReading {
     const val MAX_WEB_TEXT = 280
 
     /** [windows], top-most first as Android lists them, read as screen [id]. */
-    fun screen(id: Int, windows: List<PhoneWindow>, display: PhoneBounds? = null, ownPackage: String? = null, snapshotVersion: Long = 0L, windowVersion: Long = 0L): PhoneScreen {
+    fun screen(id: Int, windows: List<PhoneWindow>, display: PhoneBounds? = null, ownPackage: String? = null, snapshotVersion: Long = 0L): PhoneScreen {
         val elements = mutableListOf<PhoneElement>()
         val front = windows.firstOrNull { it.active && (it.kind == PhoneWindow.Kind.App || it.kind == PhoneWindow.Kind.System) }
             ?: windows.firstOrNull { it.kind == PhoneWindow.Kind.App }
@@ -60,13 +60,12 @@ object PhoneReading {
             displayWidth = display?.width ?: 0,
             displayHeight = display?.height ?: 0,
             snapshotVersion = snapshotVersion,
-            windowVersion = windowVersion,
         )
     }
 
     /** [screen] as the model reads it. */
     fun text(screen: PhoneScreen): String = buildString {
-        append("Screen ${screen.id}").apply { if (screen.snapshotVersion > 0L) append(" · v${screen.snapshotVersion}") }.append(" · ")
+        append("Screen ${screen.id} · ")
         appendLine(screen.title?.let { "$it (${screen.app})" } ?: screen.app.ifEmpty { "nothing in front" })
         if (screen.loading) appendLine("The page is still loading.")
         if (screen.keyboard) appendLine("The keyboard is open.")

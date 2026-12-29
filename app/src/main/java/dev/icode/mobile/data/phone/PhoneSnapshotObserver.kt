@@ -13,14 +13,13 @@ import dev.icode.mobile.domain.phone.PhoneStepOutcome
 import dev.icode.mobile.domain.phone.ShizukuState
 
 /**
- * Authoritative foreground and snapshot-freshness observer backed by [PhoneService] and optional
+ * Which app is in front, as told by [PhoneService] and optional
  * Shizuku `dumpsys` activity inspection (#83).
  */
 internal class PhoneSnapshotObserver(
     private val context: Context,
     private val launcher: PhoneLauncher,
     private val shizuku: ShizukuShell,
-    private val ownPackage: String,
 ) {
     suspend fun foreground(): ForegroundSnapshot {
         val locked = runCatching { context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true }.getOrDefault(false)
@@ -54,8 +53,6 @@ internal class PhoneSnapshotObserver(
                 windowTitle = title,
                 windowId = winId,
                 focused = focused,
-                snapshotVersion = svc.snapshotVersion,
-                windowVersion = svc.windowVersion,
                 screenLocked = locked,
                 source = source,
             )
@@ -68,8 +65,6 @@ internal class PhoneSnapshotObserver(
                     appLabel = launcher.label(parsed.first),
                     activity = parsed.second,
                     focused = true,
-                    snapshotVersion = 0L,
-                    windowVersion = 0L,
                     screenLocked = locked,
                     source = "shizuku",
                 )
@@ -85,48 +80,8 @@ internal class PhoneSnapshotObserver(
         )
     }
 
-    /**
-     * Raises [PhoneErrorCode.SCREEN_CHANGED] before an act on a screen that is another one by now. An act
-     * [onElement] is not stopped by a window that came or went: [PhoneTargets] looks for the element itself.
-     */
-    fun verifyFreshness(
-        service: PhoneService,
-        read: PhoneTree.Read?,
-        expectedVersion: Long?,
-        onElement: Boolean = false,
-    ) {
-        if (expectedVersion != null && expectedVersion > service.snapshotVersion) {
-            throw screenChanged(expectedVersion, service.snapshotVersion, service.foregroundPackage)
-        }
-        if (!onElement && read != null && read.screen.windowVersion > 0L && service.windowVersion != read.screen.windowVersion) {
-            throw screenChanged(read.screen.snapshotVersion, service.snapshotVersion, service.foregroundPackage)
-        }
-        if (read != null) {
-            val activePkg = runCatching {
-                service.rootInActiveWindow?.takeUnless { it.window?.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }?.packageName?.toString()
-            }.getOrNull()
-            if (!activePkg.isNullOrEmpty() && read.screen.app.isNotEmpty() && activePkg != read.screen.app && activePkg != ownPackage) {
-                throw screenChanged(read.screen.snapshotVersion, service.snapshotVersion, activePkg)
-            }
-            if (expectedVersion != null && read.screen.snapshotVersion > 0L && expectedVersion < read.screen.snapshotVersion) {
-                throw screenChanged(expectedVersion, service.snapshotVersion, activePkg ?: service.foregroundPackage)
-            }
-        }
-    }
-
     private suspend fun queryShizukuActivity(): Pair<String, String>? {
         val result = shizuku.run("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'") ?: return null
         return if (result.ok) PhoneSnapshotEventRules.parseResumedActivity(result.text) else null
     }
-
-    private fun screenChanged(expected: Long, actual: Long, fg: String) = PhoneControlException(
-        PhoneStepOutcome.Error(
-            code = PhoneErrorCode.SCREEN_CHANGED,
-            message = "Screen changed before acting (foreground: ${fg.ifEmpty { "unknown" }})",
-            layer = ControlLayer.Ui,
-            recovery = "Call phone_screen to observe the updated screen and retry",
-            expectedVersion = expected,
-            actualVersion = actual,
-        ),
-    )
 }

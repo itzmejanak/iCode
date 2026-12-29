@@ -54,7 +54,7 @@ class PhoneToolsTest {
         var markedPictureRequested = false
         var highDetailPictureRequested = false
         var screenNow = PhoneScreen(1, "com.whatsapp", "WhatsApp", listOf(element(1, "Alex"), element(2, "Send")), keyboard = false)
-        var snapshotVersion = 10L
+        var gone = false
         override var on = true
         override var latest: PhoneScreen? = null
         override var proof: PhoneProof? = null
@@ -63,7 +63,7 @@ class PhoneToolsTest {
         override fun appNamed(name: String) = if (name.equals("whatsapp", true)) "WhatsApp" to "com.whatsapp" else null
         override suspend fun screen(settle: Boolean): PhoneScreen {
             reads++
-            return screenNow.copy(id = reads, snapshotVersion = snapshotVersion).also { latest = it }
+            return screenNow.copy(id = reads).also { latest = it }
         }
         override suspend fun foreground(): ForegroundSnapshot = ForegroundSnapshot(
             packageName = screenNow.app,
@@ -71,8 +71,6 @@ class PhoneToolsTest {
             activity = "com.whatsapp.HomeActivity",
             windowTitle = screenNow.title,
             focused = true,
-            snapshotVersion = snapshotVersion,
-            windowVersion = 3L,
         )
         override suspend fun packages(query: PackageCatalogQuery): PackageCatalogResult {
             val catalog = listOf(
@@ -85,18 +83,13 @@ class PhoneToolsTest {
                 PackageVisibilitySource.PackageManagerQueries,
             )
         }
-        override suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long?): String {
-            if (expectedVersion != null && expectedVersion != snapshotVersion) {
-                throw PhoneControlException(PhoneStepOutcome.Error(PhoneErrorCode.SCREEN_CHANGED, "Screen changed", ControlLayer.Ui, expectedVersion = expectedVersion, actualVersion = snapshotVersion))
-            }
+        override suspend fun act(number: Int, act: PhoneAct): String {
             if (number == 9) throw PhoneException("That is Android's permission dialog")
             done += "$act on $number"
             return "Tapped"
         }
-        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean, expectedVersion: Long?): String {
-            if (expectedVersion != null && expectedVersion != snapshotVersion) {
-                throw PhoneControlException(PhoneStepOutcome.Error(PhoneErrorCode.SCREEN_CHANGED, "Screen changed", ControlLayer.Ui, expectedVersion = expectedVersion, actualVersion = snapshotVersion))
-            }
+        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean): String {
+            if (gone) throw PhoneControlException(PhoneStepOutcome.Error(PhoneErrorCode.SCREEN_CHANGED, "[7] Buy was at that point and is not on the screen any more", ControlLayer.Ui))
             val label = when {
                 doubleTap -> "Double-tapped ($x, $y)"
                 hold -> "Held ($x, $y)"
@@ -104,18 +97,17 @@ class PhoneToolsTest {
             }
             return label.also { done += it }
         }
-        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?) =
+        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean) =
             "Typed focused".also { done += "typeFocused($text, replace=$replace, submit=$submit)" }
-        var lastExpectedVersion: Long? = null
-        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?) =
-            "Scrolled the screen".also { lastExpectedVersion = expectedVersion; done += "swipe $direction" }
-        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long, expectedVersion: Long?) =
-            "Dragged ($x1, $y1) to ($x2, $y2)".also { lastExpectedVersion = expectedVersion; done += "drag($x1,$y1->$x2,$y2,hold=$holdStartMillis)" }
-        override suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long?) =
-            "Pinched ($x, $y) $scale".also { lastExpectedVersion = expectedVersion; done += "pinch($x,$y,$scale)" }
+        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int) =
+            "Scrolled the screen".also { done += "swipe $direction" }
+        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long) =
+            "Dragged ($x1, $y1) to ($x2, $y2)".also { done += "drag($x1,$y1->$x2,$y2,hold=$holdStartMillis)" }
+        override suspend fun pinch(x: Int, y: Int, scale: Float) =
+            "Pinched ($x, $y) $scale".also { done += "pinch($x,$y,$scale)" }
         override suspend fun waitFor(seconds: Int) = "Waited ${seconds}s".also { done += "wait $seconds" }
-        override suspend fun key(key: PhoneKey, expectedVersion: Long?) =
-            "Pressed ${key.word}".also { lastExpectedVersion = expectedVersion; done += it }
+        override suspend fun key(key: PhoneKey) =
+            "Pressed ${key.word}".also { done += it }
         var storedClip: String? = null
         var previousClip: String? = null
         var clipboardForeground = true
@@ -200,7 +192,7 @@ class PhoneToolsTest {
     @Test fun `reading never acts, and the screen is the model's text`() = runBlocking {
         assertEquals(AssistantToolKind.Read, tool("phone_screen").kind)
         val text = tool("phone_screen").run(JSONObject())
-        assertTrue(text.startsWith("Screen 1 · v10 · WhatsApp (com.whatsapp)"))
+        assertTrue(text.startsWith("Screen 1 · WhatsApp (com.whatsapp)"))
         assertTrue(text.contains("[2] button \"Send\" · tap"))
         assertTrue(phone.done.isEmpty())
         assertNull(step.take())
@@ -262,11 +254,12 @@ class PhoneToolsTest {
         step.seesPictures = true
         tool("phone_look").run(JSONObject())
         assertTrue(step.take() != null)
-        phone.snapshotVersion = 11L
-        val moved = runCatching { tool("phone_tap").run(args("x" to 100, "y" to 200, "snapshot_version" to 10)) }.exceptionOrNull()
+        phone.gone = true
+        val moved = runCatching { tool("phone_tap").run(args("x" to 100, "y" to 200)) }.exceptionOrNull()
         assertTrue(moved!!.message!!.startsWith("[SCREEN_CHANGED]") && moved.message!!.contains("A picture of the screen"))
         assertTrue(step.take() != null)
-        tool("phone_tap").run(args("x" to 100, "y" to 200, "snapshot_version" to 11))
+        phone.gone = false
+        tool("phone_tap").run(args("x" to 100, "y" to 200))
         assertEquals("Tapped (200, 400)", phone.done.last())
     }
 
@@ -453,21 +446,16 @@ class PhoneToolsTest {
         assertTrue(report.contains("text/plain · 9 chars (redacted)"))
     }
 
-    @Test fun `phone_foreground returns identity with zero screen reads and stale snapshot_version raises SCREEN_CHANGED`() = runBlocking {
+    @Test fun `phone_foreground returns identity with zero screen reads, and no act asks for a version of the screen`() = runBlocking {
         assertTrue(dev.icode.mobile.data.agents.AgentMcpBridge.filterSuperpowerTools(tools.values.toList()).any { it.name == "phone_foreground" })
         val fg = tool("phone_foreground").run(JSONObject())
         assertEquals(0, phone.reads)
         assertTrue(fg.contains("package: com.whatsapp"))
         assertTrue(fg.contains("activity: com.whatsapp.HomeActivity"))
-        assertTrue(fg.contains("snapshot_version: 10"))
-
-        phone.snapshotVersion = 11L
-        val stale = runCatching { tool("phone_tap").run(args("element" to 1, "snapshot_version" to 10)) }.exceptionOrNull()
-        assertTrue(stale is AssistantToolException && stale.message!!.startsWith("[SCREEN_CHANGED]"))
-        assertTrue(phone.done.none { it.startsWith("Tap(") })
-
-        val fresh = tool("phone_tap").run(args("element" to 1, "snapshot_version" to 11))
-        assertTrue(fresh.startsWith("Tapped"))
+        assertFalse(fg.contains("version"))
+        assertTrue(tools.values.none { tool -> tool.parameters.any { it.name == "snapshot_version" } })
+        // A saved chat, or an agent that learned the old tools, may still send one: the control decides, not the number.
+        assertTrue(tool("phone_tap").run(args("element" to 1, "snapshot_version" to 3)).startsWith("Tapped"))
     }
 
     @Test fun `phone_packages reports duplicates honestly with zero screen reads and records audit`() = runBlocking {
@@ -532,25 +520,11 @@ class PhoneToolsTest {
         step.calls = emptyList()
         step.current = call("mcp-1", "phone_tap")
         val tapped = tool("phone_tap").run(args("element" to 1))
-        assertTrue("Expected inline settled Screen after MCP phone_tap, got: $tapped", tapped.contains("Screen 1 · v10 · WhatsApp"))
+        assertTrue("Expected inline settled Screen after MCP phone_tap, got: $tapped", tapped.contains("Screen 1 · WhatsApp"))
 
         step.current = call("mcp-2", "phone_scroll")
         val scrolled = tool("phone_scroll").run(args("direction" to "down", "count" to 2))
-        assertTrue("Expected inline settled Screen after MCP phone_scroll, got: $scrolled", Regex("""Screen \d+ · v10 · WhatsApp""").containsMatchIn(scrolled))
-    }
-
-    @Test fun `snapshot_version is forwarded for scroll, drag, pinch, and key`() = runBlocking {
-        step.seesPictures = true
-        tool("phone_scroll").run(args("direction" to "down", "snapshot_version" to 10))
-        assertEquals(10L, phone.lastExpectedVersion)
-        tool("phone_look").run(JSONObject()); step.take()
-        tool("phone_drag").run(args("x1" to 10, "y1" to 10, "x2" to 20, "y2" to 20, "snapshot_version" to 10))
-        assertEquals(10L, phone.lastExpectedVersion)
-        tool("phone_look").run(JSONObject()); step.take()
-        tool("phone_pinch").run(args("x" to 20, "y" to 20, "scale" to 2.0, "snapshot_version" to 10))
-        assertEquals(10L, phone.lastExpectedVersion)
-        tool("phone_key").run(args("key" to "back", "snapshot_version" to 10))
-        assertEquals(10L, phone.lastExpectedVersion)
+        assertTrue("Expected inline settled Screen after MCP phone_scroll, got: $scrolled", Regex("""Screen \d+ · WhatsApp""").containsMatchIn(scrolled))
     }
 
     @Test fun `audit summaries redact typed text and URI secrets, live router enforces Never tier, and capture maps error codes`() = runBlocking {

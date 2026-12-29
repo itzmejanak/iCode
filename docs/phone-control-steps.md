@@ -122,8 +122,7 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 - **Does:** a tap waits for its own proof, with a limit, instead of for silence. No report and no change on a second look, or a report from another control: "not confirmed", said plainly. A batch stops there. A scroll in a batch that moved nothing says so. A screen read between two windows is empty (seen in 3.7): it is waited for, not handed over.
 - **Files:** `PhoneSettler.kt`, `PhoneElementActs.kt`, `PhoneActionBatch.kt`, `AndroidPhoneControl.kt`, `PhoneControl.kt`, `PhoneControlResult.kt` (`Acted`), and the wording in `PhoneTools.kt` and `PhoneBatchTools.kt`.
 - **Checked by:** `PhoneReportTest` with a hand-moved clock: early, late, never; `PhoneToolsTest`; on the phone, the two new jobs `moves` and `silent`.
-- **Not covered by a test on the computer:** that a batch stops at a step that is not confirmed. Only the phone jobs `moves` and `silent` show it.
-- **Left for 4.5:** a tap on a point of a picture, a drag and a key are not proven yet. They still go by "the screen did not visibly change".
+- **Not covered by a test on the computer** until 4.4: that a batch stops at a step that is not confirmed.
 
 ### 4.3 Numbers that stay (built)
 
@@ -131,20 +130,32 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 - **Files:** new `domain/phone/PhoneNumbers.kt`, asked in `PhoneTree.kt`, kept in `PhoneService.kt`; what the model is told, in `PhoneTools.kt` and `AssistantInstructions.kt`. `PhoneReading.kt` stays as it is.
 - **Checked by:** `PhoneNumbersTest`: inserted above, scrolled, recycled row, drawn anew, two that look alike, another app and back, a moment with nothing to read. On the phone, a round of all jobs: 76 of 76 steps right.
 - **To know:** numbers grow during long work, so they are not always in order. The model is told.
+- **Gap found and closed with 4.5:** the "Follow" of each row looks the same, so a row reused for another person kept its number. `PhoneRow.kt` now tells look-alikes apart by the words in their row, or by the word before them in a plain form. Where nothing tells them apart, one that moved gets a new number.
+- **What stays open:** when only **one** such button is on the screen at a time, as with one post filling it, iCode cannot tell that the next post's "Like" is another one. The model reads the new screen first, so this matters only for a batch that scrolls in between.
 
-### 4.4 The engine, for batches
+### 4.4 and 4.5 The engine, for batches and single acts (built, D3, D4)
 
-- **Does:** find, bring into view, act, prove, next. `phone_fill` and `phone_actions` run on it. What iCode refuses to touch is checked at **every step, on the screen as it is then**, because a batch now goes on when a window opens.
-- **Files:** new `domain/phone/PhoneGoal.kt`, `data/phone/PhoneEngine.kt`. **Deleted** `PhoneActionBatch.kt`, `PhoneBatchGuards.kt`. Smaller than planned: 3.5 made one loop of the two, on `PhoneElementActs.kt`, which the single acts use too.
-- **Needs:** 4.2, 4.3.
-- **Checked by:** tests, among them: a permission dialog appears mid-batch and is not touched.
+Saved together: the single acts and the batch share the same code, so neither half works alone.
 
-### 4.5 The engine, for single acts (D3, D4)
+- **Does:** every act finds its control on the screen **as it is then**, acts, waits for its proof, and goes on or stops. Tap, type, scroll, points, drag and keys all do so. A changed screen no longer refuses an act whose control is still there. A point of a picture follows the control that was under it; when that control is gone, the tap is refused and does not hit what came there.
+- **Two rules of place, no more:** a control has to be on the screen in front, by its number. An act without a control needs the window the model saw, with no dialog before it that the model has not seen.
+- **Tab** moves the focus by itself when no field is being typed in, in a page to the page's next control. In a terminal it stays the key, which completes a command.
+- **`snapshot_version` is gone** from the tools, the screen and what the models are told. An old chat that still sends one is not refused.
+- **Files:** new `domain/phone/PhoneEngine.kt` (the loop, no Android in it), `domain/phone/PhoneRow.kt`, `data/phone/PhoneDone.kt` (an act and its proof), `data/phone/PhoneScreenActs.kt` (acts without a control). `PhoneActionBatch.kt` stays, as the engine's hands on the phone. **Deleted** `PhoneBatchGuards.kt` and the version check in `PhoneSnapshotObserver.kt`.
+- **Not built:** `PhoneGoal`. The type of a step says it already.
+- **Checked by:** `PhoneEngineTest` with a stand-in phone: a permission dialog on the way is not touched and nothing after it is; a tap that is not confirmed ends the batch; time up; lost text; a stop by the user. This closes the gap left by 4.2. 17 rules of 4.3 to 4.5 were broken on purpose, one after the other: the tests notice all 17, three of them only after a test was added.
+- **On the phone:** 76 of 76 steps right. With a short trial that is not kept: an old "Follow" number is refused and nobody is followed; the new one follows the person it stands beside; a drag, a point and Tab reach what they were meant for, in an app and in Chrome. The first Tab took 2,258 ms through Shizuku and takes 98 ms now. A row that jumps away under the finger: "not confirmed: the phone reported the press on “First row” instead".
+- **Not tried on the phone:** pinch; a point whose control is gone; a permission dialog in the middle of a batch.
 
-- **Does:** tap, type, scroll, keys and points are batches of one. A changed screen no longer refuses an act whose target is still there. Tab moves the focus by itself where Android allows it, and says so where it does not.
-- **Files:** `AndroidPhoneControl.kt` and `PhoneControl.kt` shrink; the position rules go from `PhoneSnapshotObserver.kt`. The stand-ins in three test files follow.
-- **Needs:** 4.4.
-- **Checked by:** each existing phone tool test still passes, unless this plan changes its rule; those are listed for the owner.
+**Tests whose rule changed on purpose:**
+
+| Test | Rule before | Rule now |
+|---|---|---|
+| `PhoneToolsTest`, `phone_foreground …` | An old `snapshot_version` refuses the act | No tool asks for one; one that is sent is ignored |
+| `PhoneToolsTest`, `snapshot_version is forwarded …` | Scroll, drag, pinch and key pass it on | Removed |
+| `PhoneToolsTest`, `a refusal is pictured again …` | Refused for an old version | Refused because what was at that point is gone |
+| `PhoneSnapshotObserverTest`, `PhoneReading includes snapshot version` | The screen shows "· v42" | Removed |
+| `PhoneArchitectureIntegrationTest`, `… routing invariants` | Models are told of `snapshot_version` | They must not be |
 
 ### 4.6 An unchanged screen is said, not sent again
 
@@ -178,14 +189,14 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 ### 5.3 Words, choices and waiting (N4, N5, N6)
 
 - **Does:** new steps: a target by its words, choose an option, open, wait until something appears. "Tap Search, type, open the result" becomes one call. The time limit counts from the last proven step.
-- **Files:** `PhoneTarget.kt`, `PhoneGoal.kt`, `PhoneEngine.kt`.
+- **Files:** `PhoneTarget.kt`, `PhoneBatch.kt` (the steps), `PhoneEngine.kt`.
 - **Needs:** 5.1, 5.2.
 - **Checked by:** tests: none, one and two matches; a drop-down; a wait that ends and one that does not.
 
 ### 5.4 iCode's own clipboard (C3, C4)
 
 - **Does:** *copy* keeps a control's full text under a name, *paste* puts it in a field. In memory only, gone with the turn, never from a password field, never logged.
-- **Files:** new `data/phone/PhoneCarry.kt`; `PhoneGoal.kt`, `PhoneEngine.kt`.
+- **Files:** new `data/phone/PhoneCarry.kt`; `PhoneBatch.kt`, `PhoneActionBatch.kt`.
 - **Needs:** 5.3.
 - **Checked by:** tests: long text exact, password refused, empty after the turn, the user's clipboard untouched.
 

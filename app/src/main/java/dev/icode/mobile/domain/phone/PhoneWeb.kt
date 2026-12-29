@@ -16,6 +16,18 @@ object PhoneWeb {
             (viewId != null && LOADING_IDS.any { viewId.contains(it, ignoreCase = true) } && (childLoads || (children == 0 && incomplete)))
     }
 
+    fun isDialog(className: String, role: String?): Boolean =
+        className.contains("Dialog", ignoreCase = true) || role?.lowercase() in DIALOGS
+
+    /** The path of the dialog that shows in [root], the one drawn last when there are several; [path] is the root's own. */
+    fun dialog(root: PhoneNode, path: List<Int>): List<Int>? {
+        for (index in root.children.indices.reversed()) {
+            val child = root.children[index]
+            dialog(child, path + (if (child.childIndex >= 0) child.childIndex else index))?.let { return it }
+        }
+        return path.takeIf { root.dialog && root.visible && !root.bounds.empty }
+    }
+
     /** What a view [says] together with its [name] from elsewhere: neither twice, when one is in the other. */
     fun named(says: String?, name: String?): String? = when {
         says == null || name == null -> says ?: name
@@ -24,6 +36,7 @@ object PhoneWeb {
         else -> "$says · $name"
     }
 
+    private val DIALOGS = setOf("dialog", "alertdialog", "alert dialog")
     private val BARS = listOf("ProgressBar", "CircularProgressIndicator", "LinearProgressIndicator")
     private val LOADING_IDS = listOf("progress_bar", "loading_indicator")
 

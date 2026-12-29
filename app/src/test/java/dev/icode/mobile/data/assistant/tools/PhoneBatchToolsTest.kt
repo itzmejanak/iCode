@@ -58,17 +58,17 @@ class PhoneBatchToolsTest {
             rechecks++
             return (screenOnRecheck ?: latest!!).copy(id = screenReads + rechecks + 1).also { latest = it }
         }
-        override suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long?): String {
+        override suspend fun act(number: Int, act: PhoneAct): String {
             lastAct = number to act
             return "OK"
         }
-        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean, expectedVersion: Long?) = "OK"
-        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?) = "OK"
-        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?) = "OK"
-        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long, expectedVersion: Long?) = "OK"
-        override suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long?) = "OK"
+        override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean) = "OK"
+        override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean) = "OK"
+        override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int) = "OK"
+        override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long) = "OK"
+        override suspend fun pinch(x: Int, y: Int, scale: Float) = "OK"
         override suspend fun waitFor(seconds: Int) = "Waited"
-        override suspend fun key(key: PhoneKey, expectedVersion: Long?) = "Pressed"
+        override suspend fun key(key: PhoneKey) = "Pressed"
         override suspend fun openApp(name: String) = "Opened"
         override suspend fun openLink(link: String) = "Opened"
         override suspend fun openSettings(name: String, app: String?) = "Opened"
@@ -76,13 +76,13 @@ class PhoneBatchToolsTest {
         override suspend fun clear() = Unit
         override fun finish(what: PhoneFinish) { finished = what }
 
-        override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?, expectedVersion: Long?): PhoneBatchReport {
+        override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport {
             filled = fields
             this.tapAfter = tapAfter
             return PhoneBatchReport(fields.size + if (tapAfter != null) 1 else 0, fields.size + if (tapAfter != null) 1 else 0, listOf("[1] Name: ok", "[2] Email: ok"))
         }
 
-        override suspend fun runSteps(steps: List<PhoneStep>, expectedVersion: Long?): PhoneBatchReport {
+        override suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport {
             ranSteps = steps
             return PhoneBatchReport(1, steps.size, listOf("[3] Submit: Tapped"), stoppedReason = "after step 1: unexpected modal dialog appeared")
         }

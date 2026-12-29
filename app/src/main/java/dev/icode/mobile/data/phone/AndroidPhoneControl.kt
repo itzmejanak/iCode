@@ -1,8 +1,6 @@
 package dev.icode.mobile.data.phone
 
-import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
-import android.view.accessibility.AccessibilityNodeInfo
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.*
@@ -33,8 +31,9 @@ internal class AndroidPhoneControl(
     private val nodeActions = PhoneNodeActions(gestures)
     private val input = PhoneInput(gestures, shizuku)
     private val targets = PhoneTargets(own)
-    private val acts = PhoneElementActs(targets, gestures, nodeActions, input, stage)
-    private val batch = PhoneActionBatch(own, targets, acts, input, ::look, batchCapacity, audit)
+    private val onElement = PhoneElementActs(targets, gestures, nodeActions, input, stage)
+    private val onScreen = PhoneScreenActs(own, targets, gestures, nodeActions, input, stage)
+    private val batch = PhoneActionBatch(targets, onElement, onScreen, ::look, batchCapacity, audit)
     private val lock = Mutex()
     @Volatile private var lastRead: PhoneTree.Read? = null
     @Volatile private var seen: PhoneTree.Read? = null
@@ -71,9 +70,15 @@ internal class AndroidPhoneControl(
     /** The screen the last act was proven on, as long as nothing has happened since. */
     private fun fresh(service: PhoneService): PhoneTree.Read? = seen?.takeIf { service.lastEvent < it.at && SystemClock.uptimeMillis() - it.at <= FRESH_SETTLE_MILLIS }
 
-    /** Waits for [done], and keeps what it showed. */
-    private suspend fun proven(done: PhoneElementActs.Done): String =
-        acts.prove(done, between = false, ::look).let { lastSettledAt = it.at; seen = it.seen; proof = it.proof; it.said }
+    /** Does [act] on the screen that was read last, waits for it, and keeps what it showed. */
+    private suspend fun proven(act: suspend (PhoneService, PhoneTree.Read?) -> PhoneDone): String = lock.withLock {
+        act(acting(), lastRead).prove(between = false, ::look).let { lastSettledAt = it.at; seen = it.seen; proof = it.proof; it.said }
+    }
+
+    private suspend fun batched(run: suspend (PhoneService, PhoneTree.Read) -> Pair<PhoneBatchReport, Long>): PhoneBatchReport = lock.withLock {
+        val service = acting(); val read = lastRead ?: throw PhoneException(UNREAD)
+        service.withKeyboardSuppressed { run(service, read) }.let { (report, settledAt) -> lastSettledAt = settledAt; report }
+    }
 
     override suspend fun screen(settle: Boolean): PhoneScreen = lock.withLock { screenLocked(settle) }
 
@@ -91,8 +96,8 @@ internal class AndroidPhoneControl(
     }
 
     override suspend fun peekScreen(): PhoneScreen? = lock.withLock {
-        val svc = PhoneService.current.value ?: return@withLock null
-        val read = runCatching { withContext(Dispatchers.Default) { PhoneTree.read(svc, ++reads, own) } }.getOrNull() ?: return@withLock null
+        if (!on) return@withLock null
+        val read = runCatching { look() }.getOrNull() ?: return@withLock null
         if (read.screen.app.isEmpty() || read.screen.elements.isEmpty()) return@withLock null
         lastRead = read
         recordApp(read.screen.app)
@@ -106,113 +111,31 @@ internal class AndroidPhoneControl(
     override suspend fun recheckScreen(): PhoneScreen = lock.withLock { service().let { if (fresh(it) == null) PhoneSettler.waitForLateAnimation(it) }; screenLocked(settle = false) }
     override suspend fun waitFor(seconds: Int): String { service(); val c = seconds.coerceIn(1, MAX_WAIT_SECONDS); delay(c * 1_000L); return "Waited ${c}s" }
 
-    override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?, expectedVersion: Long?): PhoneBatchReport = lock.withLock {
-        val (svc, read) = readFor(expectedVersion, onElement = true)
-        val (report, settledAt) = svc.withKeyboardSuppressed { batch.fillFields(svc, read, fields, tapAfter) }
-        lastSettledAt = settledAt; report
-    }
+    override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport = batched { service, read -> batch.fillFields(service, read, fields, tapAfter) }
 
-    override suspend fun runSteps(steps: List<PhoneStep>, expectedVersion: Long?): PhoneBatchReport = lock.withLock {
-        val first = steps.firstOrNull()
-        val (svc, read) = readFor(expectedVersion, onElement = first is PhoneStep.Tap || first is PhoneStep.Type || (first is PhoneStep.Scroll && first.element != null))
-        val (report, settledAt) = svc.withKeyboardSuppressed { batch.runSequence(svc, read, steps, onGlobalKey = { keyLocked(it, null) }) }
-        lastSettledAt = settledAt; report
-    }
+    override suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport = batched { service, read -> batch.runSequence(service, read, steps) }
 
-    override suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long?): String = lock.withLock {
-        val (svc, read) = readFor(expectedVersion, onElement = true)
-        proven(acts.act(svc, read, number, act, again = false))
-    }
+    override suspend fun act(number: Int, act: PhoneAct): String = proven { service, read -> onElement.act(service, read ?: throw PhoneException(UNREAD), number, act, again = false) }
 
-    private fun readFor(expectedVersion: Long?, onElement: Boolean): Pair<PhoneService, PhoneTree.Read> {
-        val svc = acting()
-        val read = lastRead ?: throw PhoneException("Read the screen first, with phone_screen")
-        observer?.verifyFreshness(svc, read, expectedVersion, onElement)
-        return svc to read
-    }
+    override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean): String = proven { service, read -> onScreen.tap(service, read, x, y, hold, doubleTap) }
 
-    override suspend fun tapAt(x: Int, y: Int, hold: Boolean, doubleTap: Boolean, expectedVersion: Long?): String = lock.withLock {
-        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
-        PhoneRefusals.refusalAt(lastRead?.screen, x, y, own)?.let { throw PhoneException(it) }
-        stage.beforeTap(PhonePoint(x.toFloat(), y.toFloat()), bounds = null, holdMillis = if (hold) PhoneGestures.HOLD_MILLIS else 0L)
-        val started = SystemClock.uptimeMillis()
-        if (!gestures.tap(service, x, y, hold = hold, doubleTap = doubleTap)) throw PhoneException(PhoneElementActs.REFUSED)
-        lastSettledAt = PhoneSettler.settle(started, if (lastRead?.screen?.web == true) PhoneSettler.Profile.Navigation else PhoneSettler.Profile.Action)
-        when { doubleTap -> "Double-tapped ($x, $y)"; hold -> "Held ($x, $y)"; else -> "Tapped ($x, $y)" }
-    }
+    override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean): String = proven { service, read -> onScreen.type(service, read, PhoneAct.Type(text, replace, submit)) }
 
-    override suspend fun typeFocused(text: String, replace: Boolean, submit: Boolean, expectedVersion: Long?): String = lock.withLock {
-        service().withKeyboardSuppressed {
-            val service = acting(); val read = lastRead; observer?.verifyFreshness(service, read, expectedVersion)
-            PhoneRefusals.refusalForScreen(read?.screen, own)?.let { throw PhoneException(it) }
-            val started = SystemClock.uptimeMillis()
-            val terminalElement = if (read != null && service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) == null) read.screen.elements.firstOrNull { it.terminal } else null
-            val terminalNode = if (read != null && terminalElement != null) read.nodes[terminalElement.path]?.takeIf { it.refresh() } else null
-            val act = PhoneAct.Type(text, replace, submit)
-            val done = if (terminalElement != null && terminalNode != null) input.typeInto(service, terminalNode, act, inWeb = false, at = null, isTerminal = true, targetPackage = terminalElement.app).said
-            else input.typeFocused(service, act, targetPackage = read?.screen?.app)
-            lastSettledAt = PhoneSettler.settle(started, when { submit && read?.screen?.web == true -> PhoneSettler.Profile.Navigation; !submit -> PhoneSettler.Profile.Quick; else -> PhoneSettler.Profile.Action })
-            done
-        }
-    }
+    override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String = proven { service, read -> onScreen.scroll(service, read, direction, distance, count) }
 
-    override suspend fun swipe(direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?): String = lock.withLock {
-        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
-        PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
-        proven(acts.scrollScreen(service, lastRead, direction, distance, count))
-    }
+    override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long): String =
+        proven { service, read -> onScreen.drag(service, read, x1, y1, x2, y2, durationMillis, holdStartMillis) }
 
-    override suspend fun scrollWithCapture(element: Int?, direction: PhoneDirection, distance: PhoneScrollDistance, count: Int, expectedVersion: Long?): String = lock.withLock {
-        val svc = acting(); val read = lastRead; observer?.verifyFreshness(svc, read, expectedVersion)
-        PhoneRefusals.refusalForScreen(read?.screen, own)?.let { throw PhoneException(it) }
-        if (element != null && read != null) PhoneScrollCapture.scrollElementAndCapture(svc, own, read, element, nodeActions, stage, direction, distance, count, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it })
-        else PhoneScrollCapture.swipeAndCapture(svc, own, gestures, nodeActions, stage, direction, distance, count, read, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it }, PhoneElementActs.REFUSED)
-    }
+    override suspend fun pinch(x: Int, y: Int, scale: Float): String = proven { service, read -> onScreen.pinch(service, read, x, y, scale) }
 
-    override suspend fun drag(x1: Int, y1: Int, x2: Int, y2: Int, durationMillis: Long, holdStartMillis: Long, expectedVersion: Long?): String = lock.withLock {
-        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
-        PhoneRefusals.refusalAt(lastRead?.screen, x1, y1, own)?.let { throw PhoneException(it) }
-        PhoneRefusals.refusalAt(lastRead?.screen, x2, y2, own)?.let { throw PhoneException(it) }
-        stage.beforeSwipe(PhonePoint(x1.toFloat(), y1.toFloat()), PhonePoint(x2.toFloat(), y2.toFloat()), durationMillis)
-        val started = SystemClock.uptimeMillis()
-        if (!gestures.drag(service, x1, y1, x2, y2, durationMillis, holdStartMillis)) throw PhoneException(PhoneElementActs.REFUSED)
-        lastSettledAt = PhoneSettler.settle(started, PhoneSettler.Profile.Action)
-        "Dragged ($x1, $y1) to ($x2, $y2)"
-    }
+    override suspend fun key(key: PhoneKey): String = proven { service, read -> onScreen.key(service, read, key) }
 
-    override suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long?): String = lock.withLock {
-        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
-        PhoneRefusals.refusalAt(lastRead?.screen, x, y, own)?.let { throw PhoneException(it) }
-        val started = SystemClock.uptimeMillis()
-        if (!gestures.pinch(service, x, y, scale)) throw PhoneException(PhoneElementActs.REFUSED)
-        lastSettledAt = PhoneSettler.settle(started, PhoneSettler.Profile.Action)
-        if (scale >= 1f) "Zoomed in at ($x, $y)" else "Zoomed out at ($x, $y)"
-    }
-
-    override suspend fun key(key: PhoneKey, expectedVersion: Long?): String = lock.withLock { keyLocked(key, expectedVersion) }
-
-    private suspend fun keyLocked(key: PhoneKey, expectedVersion: Long?): String {
-        val service = acting(); observer?.verifyFreshness(service, lastRead, expectedVersion)
-        PhoneRefusals.refusalForScreen(lastRead?.screen, own)?.let { throw PhoneException(it) }
-        val started = SystemClock.uptimeMillis()
-        if (key.global) {
-            val action = when (key) {
-                PhoneKey.Back -> AccessibilityService.GLOBAL_ACTION_BACK
-                PhoneKey.Home -> AccessibilityService.GLOBAL_ACTION_HOME
-                PhoneKey.Recents -> AccessibilityService.GLOBAL_ACTION_RECENTS
-                PhoneKey.Notifications -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
-                PhoneKey.QuickSettings -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
-                else -> error("Non-global key")
-            }
-            stage.onSystemKey(key)
-            if (!service.performGlobalAction(action)) throw PhoneException("Android refused ${key.word}")
-            lastSettledAt = PhoneSettler.settle(started, if (key == PhoneKey.Back && lastRead?.screen?.web == true) PhoneSettler.Profile.Navigation else PhoneSettler.Profile.Action)
-            return "Pressed ${key.word}"
-        }
-        val done = input.pressKey(service, key, expectedPackage = lastRead?.screen?.app)
-        val nav = lastRead?.screen?.web == true && (key == PhoneKey.Enter || key == PhoneKey.Refresh)
-        lastSettledAt = PhoneSettler.settle(started, if (nav) PhoneSettler.Profile.Navigation else PhoneSettler.Profile.Quick)
-        return done
+    override suspend fun scrollWithCapture(element: Int?, direction: PhoneDirection, distance: PhoneScrollDistance, count: Int): String = lock.withLock {
+        val service = acting()
+        val read = if (element == null) targets.inFront(service, lastRead) else lastRead ?: throw PhoneException(UNREAD)
+        PhoneRefusals.refusalForScreen(read.screen, own)?.let { throw PhoneException(it) }
+        if (element != null) PhoneScrollCapture.scrollElementAndCapture(service, own, read, element, nodeActions, stage, direction, distance, count, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it })
+        else PhoneScrollCapture.swipeAndCapture(service, own, gestures, nodeActions, stage, direction, distance, count, read, { ++reads }, { lastRead = it; recordApp(it.screen.app) }, { lastSettledAt = it }, PhoneElementActs.REFUSED)
     }
 
     override suspend fun openApp(name: String): String = opened { intentLauncher?.openApp(name)?.also { recordApp(it.launchedPackage) }?.summary ?: launcher.openAppWithPackage(name).also { recordApp(it.second) }.first }
@@ -247,6 +170,7 @@ internal class AndroidPhoneControl(
     companion object {
         private const val MAX_WAIT_SECONDS = 10
         private const val FRESH_SETTLE_MILLIS = 300L
+        private const val UNREAD = "Read the screen first, with phone_screen"
         private const val SYSTEM_UI = "com.android.systemui"
         private const val SETTINGS_PKG = "com.android.settings"
         private const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"

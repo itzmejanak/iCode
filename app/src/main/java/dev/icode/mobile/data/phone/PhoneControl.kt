@@ -77,7 +77,7 @@ internal interface PhoneControl {
     /** Fast, zero-settle snapshot of the foreground app beneath iCode (null if off or iCode itself). */
     suspend fun peekScreen(): PhoneScreen? = null
 
-    /** Instant foreground package, activity, lock state, and monotonic snapshot version (#83). */
+    /** Instant foreground package, activity and lock state (#83). */
     suspend fun foreground(): ForegroundSnapshot = throw PhoneControlException(
         PhoneStepOutcome.Error(PhoneErrorCode.UNAVAILABLE, "Foreground observer unavailable", ControlLayer.Internal),
     )
@@ -104,28 +104,27 @@ internal interface PhoneControl {
     suspend fun recheckScreen(): PhoneScreen = screen(settle = false)
 
     /** Fills multiple visible fields locally with safety & surprise guards, then settles once. */
-    suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int? = null, expectedVersion: Long? = null): PhoneBatchReport =
+    suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int? = null): PhoneBatchReport =
         throw UnsupportedOperationException("Batch fill not implemented")
 
     /** Executes an adaptive guarded micro-sequence locally, aborting immediately on unexpected UI. */
-    suspend fun runSteps(steps: List<PhoneStep>, expectedVersion: Long? = null): PhoneBatchReport =
+    suspend fun runSteps(steps: List<PhoneStep>): PhoneBatchReport =
         throw UnsupportedOperationException("Batch steps not implemented")
 
     /** Element [number] of the latest screen read, acted on; then the screen settles. What happened, in words. */
-    suspend fun act(number: Int, act: PhoneAct, expectedVersion: Long? = null): String
+    suspend fun act(number: Int, act: PhoneAct): String
 
     /** A point of the screen, in its pixels: tapped, held, or double-tapped. */
-    suspend fun tapAt(x: Int, y: Int, hold: Boolean = false, doubleTap: Boolean = false, expectedVersion: Long? = null): String
+    suspend fun tapAt(x: Int, y: Int, hold: Boolean = false, doubleTap: Boolean = false): String
 
     /** Types into whichever input field currently has focus, without needing an element number. */
-    suspend fun typeFocused(text: String, replace: Boolean = true, submit: Boolean = false, expectedVersion: Long? = null): String
+    suspend fun typeFocused(text: String, replace: Boolean = true, submit: Boolean = false): String
 
     /** The screen itself scrolled, by a swipe across its middle (with optional reach & repeat count). */
     suspend fun swipe(
         direction: PhoneDirection,
         distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
         count: Int = 1,
-        expectedVersion: Long? = null,
     ): String
 
     /** Scrolls an element or screen while capturing deduplicated intermediate read-only items (#81). */
@@ -134,8 +133,7 @@ internal interface PhoneControl {
         direction: PhoneDirection,
         distance: PhoneScrollDistance = PhoneScrollDistance.Medium,
         count: Int = 1,
-        expectedVersion: Long? = null,
-    ): String = if (element != null) act(element, PhoneAct.Scroll(direction, distance, count), expectedVersion) else swipe(direction, distance, count, expectedVersion)
+    ): String = if (element != null) act(element, PhoneAct.Scroll(direction, distance, count)) else swipe(direction, distance, count)
 
     /** A custom drag or swipe between two screen points; [holdStartMillis] > 0 long-presses before dragging. */
     suspend fun drag(
@@ -145,16 +143,15 @@ internal interface PhoneControl {
         y2: Int,
         durationMillis: Long = PhoneGestures.SWIPE_MILLIS,
         holdStartMillis: Long = 0L,
-        expectedVersion: Long? = null,
     ): String
 
     /** Two-finger pinch around ([x], [y]): [scale] > 1 zooms in, [scale] < 1 zooms out. */
-    suspend fun pinch(x: Int, y: Int, scale: Float, expectedVersion: Long? = null): String
+    suspend fun pinch(x: Int, y: Int, scale: Float): String
 
     /** Waits up to [seconds] (bounded 1..10) for async webpage rendering or animations. */
     suspend fun waitFor(seconds: Int): String
 
-    suspend fun key(key: PhoneKey, expectedVersion: Long? = null): String
+    suspend fun key(key: PhoneKey): String
 
     /** An app by its name, by its launch intent. */
     suspend fun openApp(name: String): String

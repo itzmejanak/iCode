@@ -1,6 +1,6 @@
 package dev.icode.mobile.domain.phone
 
-/** Typed foreground app, window, lock, and monotonic snapshot state (#83). */
+/** Typed foreground app, window, and lock state (#83). */
 data class ForegroundSnapshot(
     val packageName: String,
     val appLabel: String,
@@ -8,8 +8,6 @@ data class ForegroundSnapshot(
     val windowTitle: String? = null,
     val windowId: Int = -1,
     val focused: Boolean = false,
-    val snapshotVersion: Long = 0L,
-    val windowVersion: Long = 0L,
     val screenLocked: Boolean = false,
     val source: String = "accessibility",
 ) {
@@ -19,8 +17,6 @@ data class ForegroundSnapshot(
         activity?.let { appendLine("activity: $it") }
         windowTitle?.takeIf { it.isNotBlank() }?.let { appendLine("window_title: $it") }
         appendLine("focused: $focused")
-        appendLine("snapshot_version: $snapshotVersion")
-        appendLine("window_version: $windowVersion")
         appendLine("screen_locked: $screenLocked")
         append("source: $source")
     }

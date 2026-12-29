@@ -91,6 +91,14 @@ class PhoneTargetTest {
         assertFalse("not a page's", PhoneTarget.told(element("button", "Save").copy(inWeb = false)))
     }
 
+    @Test
+    fun `a finger follows the control it was meant for`() {
+        val was = PhoneBounds(100, 200, 300, 260)
+        assertEquals("further down", PhonePoint(120f, 510f), PhoneTarget.followed(120, 210, was, PhoneBounds(100, 500, 300, 560)))
+        assertEquals("cut off by the edge, still under the finger", PhonePoint(120f, 250f), PhoneTarget.followed(120, 250, was, PhoneBounds(100, 230, 300, 260)))
+        assertEquals("cut off where the finger was", PhonePoint(200f, 245f), PhoneTarget.followed(120, 210, was, PhoneBounds(100, 230, 300, 260)))
+    }
+
     private fun element(role: String, label: String, index: Int = 0, top: Int = 300, height: Int = 41) = PhoneElement(
         number = index + 1, role = role, label = label, states = emptyList(),
         abilities = setOf(if (role == "field") PhoneAbility.Type else PhoneAbility.Tap),

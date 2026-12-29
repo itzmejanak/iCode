@@ -246,7 +246,7 @@ The primary implementation is in:
 Phone control uses one shared capability matrix, deterministic router, policy store, and redacted audit trail across the native assistant and all six coding agents (`OpenCode`, `Claude Code`, `Codex`, `DeepSeek Harness`, `Antigravity`, `LarpCode`) via `AgentMcpBridge`:
 
 - **Internal layer (`ControlLayer.Internal`):** Uses Android system APIs directly with zero screen observations — `phone_capabilities`, `phone_foreground`, `phone_packages`, `phone_launch` (also backing `phone_open_app` / `phone_open`), and `phone_clipboard`. Ready Internal tools (`phone_capabilities`, `phone_packages`, `phone_launch`, `phone_clipboard`) remain available even when Accessibility Service is off.
-- **UI layer (`ControlLayer.Ui`):** Accessibility tree + Set-of-Mark screenshots bound to monotonic `snapshot_version` (`#83`); stale actions are rejected with `[SCREEN_CHANGED]` before touching the screen. A refused action brings the screen as it is now, and the actions after it in the same reply are not run. A batch that stopped early counts as refused.
+- **UI layer (`ControlLayer.Ui`):** Accessibility tree + Set-of-Mark screenshots. A control keeps its number for as long as it exists, and each act finds it on the screen as it is then; when it is gone, the act is rejected with `[SCREEN_CHANGED]` before touching the screen (`#83`, `#93`). A refused action brings the screen as it is now, and the actions after it in the same reply are not run. A batch that stopped early counts as refused.
 - **Cooperative layer (`ControlLayer.Cooperative`):** Combines Internal addressing and UI observation (read-only duplicate probe, cross-app clipboard transfer, build/install/launch/verify, and FileProvider file sharing).
 - **No silent fallback & no guessed identity:** Internal failures return typed errors (`NOT_FOUND`, `AMBIGUOUS`, `PERMISSION_DENIED`, `BACKGROUND_RESTRICTED`, `NOT_EXPORTED`, `UNSUPPORTED_TYPE`, `UNAVAILABLE`, `SCREEN_CHANGED`, `VERIFY_FAILED`, `TIMEOUT`, `USER_INTERRUPTED`, `HAND_OVER`). Ambiguous app labels return canonical candidates without launching.
 - **Shared policy & audit (`#82`):** Per-category tiers (`Free`, `Notify`, `Confirm`, `Never`) live in `AgentPolicy.phoneTiers` (persisted by `AgentPolicyCoordinator` and editable in `Settings › Assistant › Phone Control`, cross-linked from `Settings › Assistant › Rules`). `AssistantGate` enforces `Never` (`[PERMISSION_DENIED]`) and `Confirm` even under Full access. `PhoneAuditLog` keeps bounded, redacted execution entries.
@@ -259,7 +259,7 @@ Phone control uses one shared capability matrix, deterministic router, policy st
 | Capability | Layer | Tool(s) | Status | Honest note |
 |---|---|---|---|---|
 | Capability matrix & redacted audit | Internal | `phone_capabilities` | **Done** (unit-tested) | Works with Accessibility Service on or off. |
-| Foreground & versioned snapshot observer | Internal | `phone_foreground` | **Done** (unit-tested) | Requires Phone Control service; monotonic `snapshot_version` ignores cosmetic updates. |
+| Foreground observer | Internal | `phone_foreground` | **Done** (unit-tested) | Requires Phone Control service. |
 | General Android package catalog | Internal | `phone_packages` | **Done** (unit-tested) | `PackageManager` `<queries>` only (`visibility_complete: false`); optional Shizuku `pm list packages`. |
 | Typed launch, intent resolve & duplicate probe | Internal / Cooperative | `phone_launch` (`phone_open_app`, `phone_open` aliases) | **Done** (unit-tested) | Exported check, `FileProvider` grants, foreground verify when service is on. |
 | Typed clipboard get/set/clear/undo | Internal / Cooperative | `phone_clipboard` | **Done** (unit-tested) | Read default `Confirm`; write default `Notify`; always redacted; `BACKGROUND_RESTRICTED` honest. |
@@ -275,11 +275,11 @@ These figures reflect the **structural contract** declared in `PhoneCapabilityMa
 
 | Task | Legacy UI-only baseline | Routed Internal / Cooperative design | Structural guarantee |
 |---|---|---|---|
-| Identify foreground app / activity | 1 `phone_screen` tree read (full DOM/accessibility text) | 0 screen observations (`phone_foreground`, 1 round trip) | Exact package/activity + monotonic `snapshot_version` |
+| Identify foreground app / activity | 1 `phone_screen` tree read (full DOM/accessibility text) | 0 screen observations (`phone_foreground`, 1 round trip) | Exact package/activity |
 | List/inspect installed apps & duplicates | Launcher scrolling + screenshots (multi-step) | 0 screen observations (`phone_packages`, 1 round trip) | Canonical package IDs, duplicate list, honest `visibility_complete` |
 | Open known app / deep link / share file | Launcher tap + settle + visual confirmation | 0 screen observations (`phone_launch`, 1 round trip) | `AMBIGUOUS` refuses to guess; `NOT_EXPORTED` enforced; `#83` foreground check |
 | Read/write/clear/undo clipboard | Focus app + long-press menu + paste/copy UI taps | 0 screen observations (`phone_clipboard`, 1 round trip) | Redacted narration/audit; `BACKGROUND_RESTRICTED` honest; read-back verify |
-| Stale UI tap after dialog/navigation | Hits wrong element silently | Rejected pre-action (`[SCREEN_CHANGED]`, 0 wrong taps) | `snapshot_version` + window/element freshness check |
+| Stale UI tap after dialog/navigation | Hits wrong element silently | Rejected pre-action (`[SCREEN_CHANGED]`, 0 wrong taps) | The control is found again by its number, or refused |
 
 ## Automated coverage and verification gaps
 
