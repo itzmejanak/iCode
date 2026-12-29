@@ -60,15 +60,8 @@ internal class SpeechProviderStore(
         val existing = stored()
         val saved = existing.firstOrNull { it.id == provider.id }
         val id = saved?.id ?: "s-" + UUID.randomUUID().toString().take(8)
-        val kept = provider.copy(
+        val kept = provider.tidy().copy(
             id = id,
-            name = provider.name.trim(),
-            address = provider.address?.trim()?.takeIf { it.isNotEmpty() },
-            model = provider.model?.trim()?.takeIf { it.isNotEmpty() },
-            language = provider.language?.trim()?.takeIf { it.isNotEmpty() },
-            voice = provider.voice?.trim()?.takeIf { it.isNotEmpty() },
-            voiceModel = provider.voiceModel?.trim()?.takeIf { it.isNotEmpty() },
-            region = provider.region?.trim()?.takeIf { it.isNotEmpty() },
             hasKey = false,
             keyFrom = provider.keyFrom.takeIf { key.isNullOrBlank() },
         )
@@ -118,7 +111,7 @@ internal class SpeechProviderStore(
                 SpeechProvider(
                     id = id,
                     kind = kind,
-                    name = json.getString("name"),
+                    name = json.getString("name").let { if (it == OLD_LOCAL_NAME) kind.label else it },
                     address = json.optString("address").ifEmpty { null },
                     model = json.optString("model").ifEmpty { null },
                     language = json.optString("language").ifEmpty { null },
@@ -163,5 +156,8 @@ internal class SpeechProviderStore(
         const val KEY_IN_USE = "inUse"
         const val KEY_SPEAKER = "speaker"
         const val KEY_ANDROID_LANGUAGE = "androidLanguage"
+
+        /** What 1.3.0 called the on-device kind. */
+        const val OLD_LOCAL_NAME = "On-device (Local)"
     }
 }

@@ -137,8 +137,9 @@ fun IcodeTextButton(
     icon: ImageVector? = null,
     busy: Boolean = false,
     compact: Boolean = false,
+    tint: Color = IcodeColors.Accent,
 ) {
-    val color = if (enabled || busy) IcodeColors.Accent else IcodeColors.TextMuted
+    val color = if (enabled || busy) tint else IcodeColors.TextMuted
     if (compact) {
         Row(
             modifier = modifier

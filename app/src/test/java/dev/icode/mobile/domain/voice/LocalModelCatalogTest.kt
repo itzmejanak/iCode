@@ -1,42 +1,48 @@
 package dev.icode.mobile.domain.voice
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalModelCatalogTest {
     @Test
-    fun `catalog exposes verified Droid STT lineup and TTS models`() {
+    fun `everything that is downloaded has a checksum`() {
         LocalModelCatalog.entries.forEach { spec ->
-            when (spec.archive) {
-                LocalModelArchive.SingleFile -> assertTrue("${spec.id} missing sha256", !spec.sha256.isNullOrBlank())
-                LocalModelArchive.TarBz2 -> {
-                    assertTrue("${spec.id} tarball missing sha256", !spec.sha256.isNullOrBlank())
-                    assertTrue("${spec.id} companion missing sha256", spec.files.all { !it.sha256.isNullOrBlank() })
-                }
-            }
+            assertTrue(spec.id, spec.sha256.length == 64 && spec.files.all { it.sha256.length == 64 })
+            assertTrue(spec.id, spec.url.startsWith("https://") && spec.requiredFiles.isNotEmpty() && spec.sizeMb > 0)
         }
-        assertEquals(4, LocalModelCatalog.sttModels().size)
-        assertTrue(LocalModelCatalog.sttModels().none { it.id.contains("zipformer") })
-        assertEquals(3, LocalModelCatalog.ttsModels().size)
-        assertEquals(listOf("default"), LocalModelCatalog.byId(LocalModelCatalog.PIPER_COMPACT_TTS)?.speakers)
-        assertTrue(LocalModelCatalog.byId(LocalModelCatalog.DEFAULT_TTS)!!.speakers.size > 1)
-        assertTrue(SpeechProviderKind.Local.models.isEmpty())
-        assertTrue(SpeechProviderKind.Local.serves(SpeechWay.Speaking))
-        assertEquals(LocalModelCatalog.PARAKEET_EN_STT, LocalModelCatalog.recommendedSttFor("en-US").id)
-        assertEquals(LocalModelCatalog.SENSEVOICE_STT, LocalModelCatalog.recommendedSttFor("ja-JP").id)
-        assertEquals(LocalModelCatalog.QWEN3_ASR_STT, LocalModelCatalog.recommendedSttFor("hi-IN").id)
-        assertEquals(LocalModelCatalog.QWEN3_ASR_STT, LocalModelCatalog.recommendedSttFor("id-ID").id)
-        assertEquals(LocalModelCatalog.PARAKEET_V3_STT, LocalModelCatalog.recommendedSttFor("de-DE").id)
-        assertEquals(LocalModelCatalog.PARAKEET_EN_STT, LocalModelCatalog.recommendedSttFor("xx-XX").id)
-        assertEquals(LocalModelCatalog.DEFAULT_TTS, LocalModelCatalog.recommendedTtsFor("en-US", totalRamGb = 6).id)
-        assertEquals(LocalModelCatalog.PIPER_COMPACT_TTS, LocalModelCatalog.recommendedTtsFor("en-US", totalRamGb = 4).id)
-        assertEquals(LocalModelCatalog.KOKORO_MULTI_TTS, LocalModelCatalog.recommendedTtsFor("es-ES", totalRamGb = 6).id)
-        assertEquals("On this phone (offline)", SpeechRules.where(SpeechProvider("l1", SpeechProviderKind.Local, "Local")))
-        assertNull(SpeechProvider("local", SpeechProviderKind.Local, "On-device").voiceModelUsed)
-        assertEquals("tts-piper-en-ljspeech", SpeechProvider("local", SpeechProviderKind.Local, "On-device", voiceModel = "tts-piper-en-ljspeech").voiceModelUsed)
-        assertEquals("gpt-realtime-2.1-mini", SpeechProvider("cloud", SpeechProviderKind.OpenAI, "OpenAI").voiceModelUsed)
+    }
+
+    @Test
+    fun `each language goes to the recognizer that knows it`() {
+        fun heardBy(language: String?, phone: String = "en-US") = LocalModelCatalog.sttFor(language, phone)?.id
+        assertEquals(LocalModelCatalog.PARAKEET_EN_STT, heardBy("en-US"))
+        assertEquals(LocalModelCatalog.SENSEVOICE_STT, heardBy("ja-JP"))
+        assertEquals(LocalModelCatalog.QWEN3_ASR_STT, heardBy("hi-IN"))
+        assertEquals(LocalModelCatalog.PARAKEET_V3_STT, heardBy("de-DE"))
+        assertNull("One typed that none knows is not heard as English", heardBy("xx"))
+        assertEquals("Left automatic it is the phone's", LocalModelCatalog.PARAKEET_V3_STT, heardBy(null, phone = "de-DE"))
+        assertEquals("or English", LocalModelCatalog.PARAKEET_EN_STT, heardBy("", phone = "xx"))
+    }
+
+    @Test
+    fun `the voice is the one chosen, else one that is here, else the one to begin with`() {
+        fun voice(chosen: String?, vararg here: String) = LocalVoiceInventory(here.toSet()).voiceModel(chosen).id
+        assertEquals(LocalModelCatalog.DEFAULT_TTS, voice(null))
+        assertEquals(LocalModelCatalog.KOKORO_EN_TTS, voice(null, LocalModelCatalog.KOKORO_EN_TTS))
+        assertEquals(LocalModelCatalog.PIPER_TTS, voice(LocalModelCatalog.PIPER_TTS, LocalModelCatalog.KOKORO_EN_TTS))
+        assertEquals("One no longer offered is no choice", LocalModelCatalog.DEFAULT_TTS, voice("tts-gone"))
+    }
+
+    @Test
+    fun `a recognizer is ready only with Smart Turn, and says what is still to come`() {
+        val english = LocalModelCatalog.byId(LocalModelCatalog.PARAKEET_EN_STT)!!
+        val turn = LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID)!!
+        assertEquals(english.sizeMb + turn.sizeMb, LocalVoiceInventory().missingMb(english))
+        assertFalse(LocalVoiceInventory(setOf(english.id)).ready(english))
+        assertEquals(turn.sizeMb, LocalVoiceInventory(setOf(english.id)).missingMb(english))
+        assertTrue(LocalVoiceInventory(setOf(english.id, turn.id)).ready(english))
     }
 }

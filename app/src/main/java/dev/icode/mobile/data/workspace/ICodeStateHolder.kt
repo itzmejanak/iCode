@@ -6,8 +6,8 @@ import dev.icode.mobile.domain.AssistantLiveState
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.notices.Notice
+import dev.icode.mobile.domain.voice.LiveTranscript
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.withContext
 
 /**
  * The iCode app's one snapshot and one effect stream.
@@ -28,10 +27,12 @@ import kotlinx.coroutines.withContext
 internal class ICodeStateHolder {
     private val mutableSnapshot = MutableStateFlow(emptySnapshot())
     private val mutableAssistantLive = MutableStateFlow(AssistantLiveState())
+    private val mutableLiveTranscript = MutableStateFlow(LiveTranscript())
     private val mutableEffects = MutableSharedFlow<ICodeEffect>(extraBufferCapacity = 1)
 
     val snapshot: StateFlow<ICodeSnapshot> = mutableSnapshot.asStateFlow()
     val assistantLive: StateFlow<AssistantLiveState> = mutableAssistantLive.asStateFlow()
+    val liveTranscript: StateFlow<LiveTranscript> = mutableLiveTranscript.asStateFlow()
     val effects: SharedFlow<ICodeEffect> = mutableEffects.asSharedFlow()
 
     val current: ICodeSnapshot get() = mutableSnapshot.value
@@ -52,6 +53,9 @@ internal class ICodeStateHolder {
     fun clearAssistantLive() {
         if (mutableAssistantLive.value.live != null) mutableAssistantLive.value = AssistantLiveState()
     }
+
+    /** Publishes a live conversation's words as they come, without mutating [snapshot]. */
+    fun updateLiveTranscript(change: (LiveTranscript) -> LiveTranscript) = mutableLiveTranscript.update(change)
 
     suspend fun emit(effect: ICodeEffect) = mutableEffects.emit(effect)
 
@@ -77,9 +81,6 @@ internal class ICodeStateHolder {
         val text = error.message?.takeIf { it.isNotBlank() } ?: fallback
         return BackendLog.credentialSafe(text)
     }
-
-    /** Terminal sessions and other Android objects are confined to the main thread. */
-    suspend fun <T> onMain(block: () -> T): T = withContext(Dispatchers.Main.immediate) { block() }
 
     companion object {
         fun emptySnapshot() = ICodeSnapshot(

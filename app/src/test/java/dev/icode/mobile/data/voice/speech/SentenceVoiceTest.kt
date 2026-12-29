@@ -95,6 +95,20 @@ class SentenceVoiceTest {
     }
 
     @Test
+    fun `a sentence that comes late but before the sound runs out leaves no gap`() {
+        val said = synthesis
+        synthesis = Synthesis { text, previous, request, audio ->
+            if (text == "Two.") delay(150)
+            said.say(text, previous, request, audio)
+        }
+        val long = object : VoiceOutput by output {
+            override suspend fun drain() = delay(600)
+        }
+        runBlocking(Dispatchers.Default) { withTimeout(5_000) { SentenceVoice(synthesis) { long }.speak(sentences("One.", "Two."), VoiceRequest(), playing::add) } }
+        assertEquals(listOf(true, false), playing.toList())
+    }
+
+    @Test
     fun `silence stops at once, and the player is let go`() = runBlocking(Dispatchers.Default) {
         val started = CompletableDeferred<Unit>()
         onPlay = {

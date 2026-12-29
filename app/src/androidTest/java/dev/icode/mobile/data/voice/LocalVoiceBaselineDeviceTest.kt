@@ -13,7 +13,7 @@ import dev.icode.mobile.data.voice.live.LiveAudioRouter
 import dev.icode.mobile.data.voice.speech.AndroidVoice
 import dev.icode.mobile.data.voice.speech.VoicePlayer
 import dev.icode.mobile.data.voice.speech.VoiceRequest
-import dev.icode.mobile.domain.voice.VoiceMetrics
+import dev.icode.mobile.domain.voice.Percentiles
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,9 +43,9 @@ class LocalVoiceBaselineDeviceTest {
         val agcAvail = AutomaticGainControl.isAvailable()
 
         val router = LiveAudioRouter(context)
-        val route = router.start()
+        router.start()
         val pssBeforeMb = (Debug.getPss() / 1024L).toInt()
-        Log.i(TAG, "ENV device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} aec=$aecAvail ns=$nsAvail agc=$agcAvail route=$route pssMb=$pssBeforeMb")
+        Log.i(TAG, "ENV device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} aec=$aecAvail ns=$nsAvail agc=$agcAvail pssMb=$pssBeforeMb")
 
         try {
             // 1. VoicePlayer (USAGE_VOICE_COMMUNICATION) first-write + fade-flush stop latencies (10 runs).
@@ -121,7 +121,7 @@ class LocalVoiceBaselineDeviceTest {
             val heapUsedMb = ((runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L)).toInt()
 
             fun fmt(label: String, vals: List<Long>): String {
-                val p = VoiceMetrics.percentile(vals) ?: return "$label=n/a"
+                val p = Percentiles.of(vals) ?: return "$label=n/a"
                 return "$label(n=${p.count}):p50=${p.p50}ms,p90=${p.p90}ms,p95=${p.p95}ms"
             }
 
@@ -134,7 +134,6 @@ class LocalVoiceBaselineDeviceTest {
                     "micAecActive=$micAecActive",
                     fmt("androidTtsFirstAudio", ttsFirstAudio),
                     fmt("androidTtsStop", ttsStop),
-                    "route=$route",
                     "pssBeforeMb=$pssBeforeMb",
                     "pssAfterMb=$pssAfterMb",
                     "heapUsedMb=$heapUsedMb",

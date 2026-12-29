@@ -10,6 +10,17 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.websocket.WebSockets
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+/** Why a voice waits: it goes on once no reason is left. */
+internal enum class VoiceHold {
+    /** The user may be talking. */
+    Listening,
+
+    /** Another app has the sound for a moment. */
+    OtherSound,
+}
 
 /**
  * The engines for a provider (docs/voice-and-phone-control.md): one branch per kind for
@@ -22,12 +33,38 @@ internal class SpeechEngines(
     private val onLevel: (Float) -> Unit = {},
     private val audio: SpeechAudio = SpeechMicrophone(onLevel),
     private val onOutputLevel: (Float) -> Unit = {},
-    private val onOutputCreated: (VoiceOutput) -> Unit = {},
-    private val localSpeech: (() -> SpeechEngine)? = null,
-    private val localVoice: ((() -> VoiceOutput) -> VoiceEngine)? = null,
+    private val localSpeech: () -> SpeechEngine,
+    private val localVoice: Synthesis,
 ) {
     private val android by lazy { AndroidSpeech(context.applicationContext, onLevel) }
     private val androidVoice by lazy { AndroidVoice(context.applicationContext, scope) }
+
+    /** What the voice in use plays through; null for Android's, which plays by itself. */
+    @Volatile private var output: VoiceOutput? = null
+
+    /** How loud the voice is right now, for telling its echo from the user. */
+    val outputRms: Float get() = output?.currentRms ?: 0f
+
+    fun setVolume(gain: Float) {
+        output?.setVolume(gain)
+    }
+
+    private val holds = MutableStateFlow(emptySet<VoiceHold>())
+
+    /** The voice waits, silent, where it is: what more there is to say gathers meanwhile. */
+    val held: Boolean get() = holds.value.isNotEmpty()
+
+    /** Pauses whichever voice speaks, now or next, for [why], or no longer for that. */
+    fun hold(why: VoiceHold, on: Boolean) {
+        holds.update { if (on) it + why else it - why }
+        output?.hold(held)
+        androidVoice.hold(held)
+    }
+
+    /** The voice's session is over. */
+    fun quiet() {
+        output = null
+    }
 
     /** One client for every provider's sockets and requests, made when one is first used. */
     internal val http: HttpClient by lazy {
@@ -41,7 +78,7 @@ internal class SpeechEngines(
     /** [provider]'s engine; [key] is its key, decrypted for this hearing alone. */
     fun of(provider: SpeechProvider, key: String?): SpeechEngine = when (provider.kind) {
         SpeechProviderKind.Android -> android
-        SpeechProviderKind.Local -> localSpeech?.invoke() ?: throw IllegalArgumentException("On-device speech engine is unavailable")
+        SpeechProviderKind.Local -> localSpeech()
         SpeechProviderKind.AssemblyAI -> AssemblyAiSpeech(requireNotNull(key), audio, http)
         SpeechProviderKind.OpenAI -> OpenAiSpeech(requireNotNull(key), audio, http)
         SpeechProviderKind.OpenAICompatible -> UploadSpeech(audio, OpenAiTranscription(http, requireNotNull(provider.address), key))
@@ -52,7 +89,7 @@ internal class SpeechEngines(
 
     /** [provider]'s voice; [key] is its key, decrypted for this speech session alone. */
     fun voiceOf(provider: SpeechProvider, key: String?, communication: Boolean = false): VoiceEngine {
-        val player = { VoicePlayer(communication = communication, onLevel = onOutputLevel).also(onOutputCreated) }
+        val player = { VoicePlayer(communication = communication, onLevel = onOutputLevel).also { it.hold(held); output = it } }
         return when (provider.kind) {
             SpeechProviderKind.Android -> androidVoice
             SpeechProviderKind.Google -> SentenceVoice(GoogleVoice(http, requireNotNull(key)), player)
@@ -62,7 +99,7 @@ internal class SpeechEngines(
             SpeechProviderKind.AssemblyAI -> assemblyAiVoice(http, requireNotNull(key), VoiceRules.host(provider), player)
             SpeechProviderKind.Deepgram -> deepgramVoice(http, requireNotNull(key), player)
             SpeechProviderKind.OpenAI -> openAiVoice(http, requireNotNull(key), player)
-            SpeechProviderKind.Local -> localVoice?.invoke(player) ?: throw IllegalArgumentException("On-device voice engine is unavailable")
+            SpeechProviderKind.Local -> SentenceVoice(localVoice, player)
         }
     }
 

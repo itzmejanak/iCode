@@ -74,16 +74,12 @@ class TurnEndRulesTest {
     }
 
     @Test
-    fun `fillerOnly and isBackchannel classify non-turn utterances cleanly`() {
+    fun `fillerOnly tells a hum from words`() {
         assertTrue(TurnEndRules.fillerOnly("Hmm."))
         assertTrue(TurnEndRules.fillerOnly("Um, uh..."))
         assertFalse(TurnEndRules.fillerOnly("Mm-hmm."))
         assertFalse(TurnEndRules.fillerOnly("Uh-huh"))
         assertFalse(TurnEndRules.fillerOnly("Um, call Katie."))
-        assertTrue(TurnEndRules.isBackchannel("Yeah."))
-        assertTrue(TurnEndRules.isBackchannel("uh-huh"))
-        assertTrue(TurnEndRules.isBackchannel("got it!"))
-        assertFalse(TurnEndRules.isBackchannel("Wait stop"))
     }
 
     @Test

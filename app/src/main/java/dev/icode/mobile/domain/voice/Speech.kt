@@ -28,13 +28,13 @@ enum class SpeechProviderKind(
         speaking = SpeakingKind(host = null, voices = Voices.Android),
     ),
 
-    /** On-device neural speech recognition and TTS (Silero VAD + Smart Turn + sherpa-onnx, #80). */
+    /** On-device speech recognition and voices: sherpa-onnx, with Silero VAD and Smart Turn (#80). */
     Local(
-        "On-device (Local)", live = true, needsKey = false, asksAddress = false,
+        "On-device", live = true, needsKey = false, asksAddress = false,
         models = emptyList(), host = null,
         speaking = SpeakingKind(
             host = null,
-            voices = Voices.Fixed(LocalModelCatalog.KOKORO_EN_VOICES, own = true),
+            voices = Voices.OfModel,
             models = LocalModelCatalog.ttsModels().map { it.id },
             speeds = SpeakingKind.SPEEDS,
         ),
@@ -67,7 +67,7 @@ enum class SpeechProviderKind(
             voices = Voices.Fixed(SpeakingKind.OPENAI_VOICES),
             models = listOf("gpt-realtime-2.1-mini", "gpt-realtime-2.1"),
             speeds = SpeakingKind.SPEEDS,
-            note = "OpenAI reads with a realtime model, told to say each sentence word for word. It is a conversational model: now and then it may stray from the text.",
+            note = "A conversational model reads each sentence word for word; now and then it may stray from the text.",
         ),
     ),
 
@@ -150,13 +150,26 @@ data class SpeechProvider(
     /** Where its servers are, as its kind's [Regions] name them; null: its kind's default. */
     val region: String? = null,
 ) {
-    /** The model a hearing asks for; local STT chooses its accuracy-first recognizer from language. */
-    val modelUsed: String? get() = if (kind == SpeechProviderKind.Local) null else model?.takeIf { it.isNotBlank() } ?: kind.models.firstOrNull()
+    /** The model a hearing asks for; null on this phone, where it goes by the language ([LocalModelCatalog.sttFor]). */
+    val modelUsed: String? get() = model?.takeIf { it.isNotBlank() } ?: kind.models.firstOrNull()
 
-    /** The model a speech session asks for; local TTS lets its installed-model preference choose the default. */
+    /** The model a speech session asks for; null on this phone, where it goes by what is downloaded ([LocalModelCatalog.voiceFor]). */
     val voiceModelUsed: String?
-        get() = if (kind == SpeechProviderKind.Local) voiceModel?.takeIf { it.isNotBlank() }
-        else voiceModel?.takeIf { it.isNotBlank() } ?: kind.speaking?.models?.firstOrNull()
+        get() = voiceModel?.takeIf { it.isNotBlank() } ?: kind.speaking?.models?.firstOrNull()?.takeIf { kind != SpeechProviderKind.Local }
+
+    /** As it is saved: nothing typed is null, and what is typed loses the spaces around it. */
+    fun tidy(): SpeechProvider = copy(
+        name = name.trim(),
+        address = address.typed(),
+        model = model.typed(),
+        language = language.typed(),
+        voice = voice.typed(),
+        voiceModel = voiceModel.typed(),
+        speed = speed?.takeIf { it != 1f },
+        region = region.typed(),
+    )
+
+    private fun String?.typed(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
     companion object {
         /** Android's recognizer: always there, and the one used until the user chooses another. */
@@ -184,98 +197,9 @@ enum class SpeechFailure {
     Microphone,
     /** The phone has no recognizer, or no voice, of this kind. */
     Unavailable,
+    /** An on-device model that is not downloaded yet. */
+    NoModel,
     NothingHeard,
     /** Anything else: the provider's own words follow. */
     Failed,
-}
-
-object SpeechRules {
-    /** Where the user sets the providers up, named in what a failure says. */
-    const val PAGE = "Settings › Assistant › Voice"
-
-    /**
-     * Why [provider] cannot be saved as it is, among [others]; null when it can. [keyGiven]: a key
-     * comes with it; [keySaved]: one is kept already.
-     */
-    fun problem(provider: SpeechProvider, others: List<SpeechProvider>, keyGiven: Boolean, keySaved: Boolean): String? {
-        val name = provider.name.trim()
-        val address = provider.address?.trim().orEmpty()
-        val language = provider.language?.trim().orEmpty()
-        return when {
-            provider.kind == SpeechProviderKind.Android && provider.id != SpeechProvider.ANDROID -> "Android's recognizer is already there"
-            name.isEmpty() -> "Name the provider"
-            others.any { it.id != provider.id && it.name.trim().equals(name, ignoreCase = true) } -> "Another provider is called $name"
-            provider.keyFrom != null && provider.kind != SpeechProviderKind.OpenAI -> "Only OpenAI can use the assistant's key"
-            provider.kind.needsKey && !keyGiven && !keySaved && provider.keyFrom == null -> "Enter $name's API key"
-            provider.kind.asksAddress && address.isEmpty() -> "Enter the server's address"
-            provider.kind.asksAddress && !addressAllowed(address) -> "Use https:// (http only to this phone)"
-            language.isNotEmpty() && !LANGUAGE.matches(language) -> "Write the language as a tag: en, or en-US"
-            else -> VoiceRules.problem(provider, name)
-        }
-    }
-
-    /** [provider] can serve [way], or why not. */
-    fun wayProblem(provider: SpeechProvider, way: SpeechWay): String? = when {
-        provider.kind.serves(way) -> null
-        way == SpeechWay.Listening -> "${provider.name} cannot listen yet: choose it for reading aloud"
-        else -> "${provider.name} cannot read aloud yet: choose it for listening"
-    }
-
-    /** An address iCode sends audio to: https, or plain http only to this phone. */
-    fun addressAllowed(address: String): Boolean {
-        val lower = address.trim().lowercase()
-        return lower.startsWith("https://") || LOCAL.any { lower.startsWith(it) }
-    }
-
-    /** What a page and the agent say of [provider]: where its audio goes, or what it reads aloud, for [way]. */
-    fun where(provider: SpeechProvider, way: SpeechWay = SpeechWay.Listening): String = when {
-        provider.kind == SpeechProviderKind.Android -> if (way == SpeechWay.Listening) "On this phone, or its recognition service" else "Android's text-to-speech"
-        provider.kind == SpeechProviderKind.Local -> "On this phone (offline)"
-        provider.kind.asksAddress -> provider.address?.substringAfter("://")?.substringBefore('/').orEmpty()
-        way == SpeechWay.Listening -> provider.kind.host.orEmpty()
-        else -> VoiceRules.host(provider)
-    }
-
-    /** The language's tag as an ISO-639-1 code: `en-US` is `en`. */
-    fun languageCode(tag: String): String = tag.substringBefore('-').lowercase()
-
-    private val LANGUAGE = Regex("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
-    private val LOCAL = listOf("http://127.0.0.1", "http://localhost")
-
-    /**
-     * What [failure] says, naming [provider] — Android's as "Speech recognition" or "Text-to-speech", as
-     * they always have been — for the [way] it served. [detail] is the provider's own words where it gave
-     * some; for a network failure, iCode's.
-     */
-    fun words(failure: SpeechFailure, provider: SpeechProvider, detail: String? = null, way: SpeechWay = SpeechWay.Listening): String {
-        val android = provider.kind == SpeechProviderKind.Android
-        val listening = way == SpeechWay.Listening
-        val who = when {
-            !android -> provider.name
-            listening -> "Speech recognition"
-            else -> "Text-to-speech"
-        }
-        return when (failure) {
-            SpeechFailure.NoKey -> "Enter $who's key in $PAGE"
-            SpeechFailure.KeyRefused -> "$who refused the key: check it in $PAGE"
-            SpeechFailure.NoCredit -> "$who says the account has no credit left"
-            SpeechFailure.Busy -> "$who is busy: try again"
-            SpeechFailure.Unreachable -> detail ?: "$who needs the network, and it is not there"
-            SpeechFailure.Language -> if (listening) "$who cannot hear this language" else "$who cannot speak this language"
-            SpeechFailure.TooLong -> "That was longer than $who takes at once"
-            SpeechFailure.Server -> "$who did not answer: try again"
-            SpeechFailure.NotAllowed -> "iCode may not use the microphone"
-            SpeechFailure.Microphone -> "The microphone could not be read"
-            SpeechFailure.Unavailable -> when {
-                !android -> "$who is not available on this phone"
-                listening -> "This phone has no speech recognition"
-                else -> "This phone has no text-to-speech engine"
-            }
-            SpeechFailure.NothingHeard -> "Nothing was heard"
-            SpeechFailure.Failed -> listOfNotNull("$who failed", detail?.take(DETAIL_CHARS)).joinToString(": ").let { if (detail == null) "$it: try again" else it }
-        }
-    }
-
-    /** A provider's own words are shown up to this long. */
-    private const val DETAIL_CHARS = 160
 }

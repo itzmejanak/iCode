@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,10 @@ fun <T> IcodeSelect(
     optionDescription: ((T) -> String?)? = null,
     chipIcon: ImageVector? = null,
     chipRole: String? = null,
+    /** Card: what stands where the caret does — an action on what is selected. */
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    /** Card: a line under the selected option that comes and goes, as an action's result does. */
+    supporting: (@Composable () -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val dismiss = { expanded = false }
@@ -70,8 +75,10 @@ fun <T> IcodeSelect(
                             Column(Modifier.weight(1f)) {
                                 Text(optionLabel(selected), style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
                                 optionDescription?.invoke(selected)?.let { Text(it, style = IcodeType.Caption, maxLines = 1) }
+                                supporting?.invoke()
                             }
-                            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Choose", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
+                            trailing?.invoke(this)
+                                ?: Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Choose", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
                         }
                     }
                     SelectMenu(expanded, dismiss, options, selected, optionLabel, onSelect, optionDescription)

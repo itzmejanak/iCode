@@ -55,7 +55,7 @@ internal class SpeechProviders(
             provider
         }
         val keySaved = saved?.hasKey == true && saved.kind == next.kind
-        SpeechRules.problem(next, all, keyGiven = !key.isNullOrBlank(), keySaved = keySaved)?.let(::refuse)
+        SpeechRules.problem(next, all, keyGiven = !key.isNullOrBlank(), keySaved = keySaved)?.let { refuse(it.words) }
         next.keyFrom?.takeIf { key.isNullOrBlank() }?.let { from ->
             if (assistantKeys().none { it.first == from }) refuse("The assistant has no OpenAI provider $from with a key")
         }

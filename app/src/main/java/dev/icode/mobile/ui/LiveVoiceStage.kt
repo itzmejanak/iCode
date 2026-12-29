@@ -59,6 +59,7 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.voice.LiveVoicePhase
+import dev.icode.mobile.domain.voice.LiveTranscript
 import dev.icode.mobile.domain.voice.LiveVoiceState
 
 /**
@@ -70,6 +71,7 @@ import dev.icode.mobile.domain.voice.LiveVoiceState
 internal fun LiveVoiceStage(live: LiveVoiceState, onMinimize: () -> Unit, modifier: Modifier = Modifier) {
     val gateway = LocalICodeGateway.current
     val level by gateway.voiceLevel.collectAsState()
+    val words by gateway.liveTranscript.collectAsState()
     var captionsOn by rememberSaveable { mutableStateOf(true) }
     val accent by animateColorAsState(livePhaseColor(live.phase), tween(320), label = "live-accent")
     val subtleBg = IcodeColors.TextPrimary.copy(alpha = 0.08f)
@@ -123,7 +125,7 @@ internal fun LiveVoiceStage(live: LiveVoiceState, onMinimize: () -> Unit, modifi
                     style = IcodeType.Caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = accent),
                 )
                 Spacer(Modifier.height(16.dp))
-                val shownText = if (captionsOn || live.phase == LiveVoicePhase.Error) stageCaption(live) else ""
+                val shownText = if (captionsOn || live.phase == LiveVoicePhase.Error) stageCaption(live, words) else ""
                 val quiet = live.phase == LiveVoicePhase.Muted || live.phase == LiveVoicePhase.Thinking || live.phase == LiveVoicePhase.Connecting
                 LiveAutoScrollCaption(
                     text = shownText,
@@ -208,15 +210,12 @@ private fun StageTopCircle(active: Boolean, label: String, onClick: () -> Unit, 
     ) { content() }
 }
 
-private fun stageCaption(live: LiveVoiceState): String = when (live.phase) {
-    LiveVoicePhase.Error -> live.error ?: "Unable to start live voice"
-    LiveVoicePhase.Muted -> "Microphone is paused"
-    LiveVoicePhase.Speaking -> live.assistantTranscript.ifBlank { "Speaking…" }
-    LiveVoicePhase.Thinking -> live.userTranscript.ifBlank { "Thinking…" }
-    LiveVoicePhase.Interrupted -> "Listening to you…"
-    LiveVoicePhase.Connecting -> "Starting live voice…"
-    LiveVoicePhase.Listening -> live.userTranscript.ifBlank { "Listening…" }
-    LiveVoicePhase.Idle -> ""
+private fun stageCaption(live: LiveVoiceState, words: LiveTranscript): String = liveWhisperText(live, words).ifBlank {
+    when (live.phase) {
+        LiveVoicePhase.Muted -> "Microphone is paused"
+        LiveVoicePhase.Listening -> "Listening…"
+        else -> ""
+    }
 }
 
 private fun stageHint(live: LiveVoiceState): String = when (live.phase) {

@@ -188,7 +188,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     override val effects: SharedFlow<ICodeEffect> = stateHolder.effects
     override val languageCompletions get() = languages.completions
     override val languageHighlights get() = languages.highlights
-    override val voiceLevel get() = voice.level
+    override val voiceLevel get() = voice.level; override val liveTranscript get() = stateHolder.liveTranscript
     override val assistantLive get() = stateHolder.assistantLive
     init {
         notices.start(scope) { listOfNotNull(terminals.ledger.takePrevious(), interruptedTransfer) }

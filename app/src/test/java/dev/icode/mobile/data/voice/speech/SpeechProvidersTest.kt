@@ -40,6 +40,13 @@ class SpeechProvidersTest {
     }
 
     @Test
+    fun `the on-device provider 1_3_0 saved goes by its new name, and one the user named keeps theirs`() {
+        providers.save(SpeechProvider("", SpeechProviderKind.Local, "On-device (Local)"), key = null).getOrThrow()
+        providers.save(SpeechProvider("", SpeechProviderKind.Local, "Offline"), key = null).getOrThrow()
+        assertEquals(listOf("On-device", "Offline"), store.providers().filter { it.kind == SpeechProviderKind.Local }.map { it.name })
+    }
+
+    @Test
     fun `saved without a new key keeps the old one`() {
         val saved = providers.save(assembly, "aai-secret").getOrThrow()
         providers.save(saved.copy(model = "universal-3-6"), key = null).getOrThrow()

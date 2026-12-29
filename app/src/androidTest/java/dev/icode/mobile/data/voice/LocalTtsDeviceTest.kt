@@ -6,17 +6,20 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.icode.mobile.MainActivity
-import dev.icode.mobile.data.voice.local.LocalModelDownloader
 import dev.icode.mobile.data.voice.local.LocalModelStore
+import dev.icode.mobile.data.voice.local.LocalSynthesis
 import dev.icode.mobile.data.voice.local.LocalTtsRuntime
-import dev.icode.mobile.data.voice.local.LocalVoiceEngine
+import dev.icode.mobile.data.voice.speech.SentenceVoice
 import dev.icode.mobile.data.voice.speech.VoiceOutput
 import dev.icode.mobile.data.voice.speech.VoicePlayer
 import dev.icode.mobile.data.voice.speech.VoiceRequest
 import dev.icode.mobile.domain.voice.LocalModelCatalog
-import dev.icode.mobile.domain.voice.PcmRingBuffer
-import java.io.File
+import dev.icode.mobile.domain.voice.PcmAudio
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -39,16 +42,14 @@ class LocalTtsDeviceTest {
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )
-        val store = LocalModelStore(
-            rootDir = File(context.applicationContext.filesDir, LocalModelStore.DIR_NAME),
-            prefs = context.applicationContext.getSharedPreferences(LocalModelStore.PREFS_NAME, 0),
-            downloader = LocalModelDownloader(),
-        )
+        val store = LocalModelStore(context)
         val runtime = LocalTtsRuntime(store)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val synthesis = LocalSynthesis(store, scope, runtime::backendFor)
         try {
             val targets = listOf(
-                LocalModelCatalog.byId(LocalModelCatalog.PIPER_COMPACT_TTS)!!,
-                LocalModelCatalog.byId(LocalModelCatalog.DEFAULT_TTS)!!,
+                LocalModelCatalog.byId(LocalModelCatalog.PIPER_TTS)!!,
+                LocalModelCatalog.byId(LocalModelCatalog.KOKORO_EN_TTS)!!,
             )
             for (spec in targets) {
                 if (!store.isInstalled(spec)) {
@@ -71,7 +72,7 @@ class LocalTtsDeviceTest {
 
                 val player = VoicePlayer(communication = true)
                 val probe = MeasuringOutput(player)
-                val engine = LocalVoiceEngine(store, runtime, output = { probe })
+                val engine = SentenceVoice(synthesis) { probe }
                 val sentences = Channel<String>(capacity = 4).apply {
                     trySend("Version v1.2.0 is ready in 50 ms.")
                     trySend("Everything works completely offline on this phone.")
@@ -88,7 +89,7 @@ class LocalTtsDeviceTest {
                 val stopPlayer = VoicePlayer(communication = true)
                 val firstChunk = CompletableDeferred<Unit>()
                 val stopProbe = MeasuringOutput(stopPlayer, onFirstChunk = { firstChunk.complete(Unit) })
-                val stopEngine = LocalVoiceEngine(store, runtime, output = { stopProbe })
+                val stopEngine = SentenceVoice(synthesis) { stopProbe }
                 val stopSentences = Channel<String>(capacity = 2).apply {
                     trySend("This is a longer sentence to verify instant local barge-in cancellation on real hardware.")
                     close()
@@ -106,14 +107,15 @@ class LocalTtsDeviceTest {
                     "LOCAL_TTS model=${spec.id} sr=${backend.sampleRate} spk=${backend.numSpeakers} " +
                         "load=${loadMs}ms ttfa=${probe.ttfaMs}ms total=${totalMs}ms audio=%.2fs rtf=%.3f ".format(audioSec, rtf) +
                         "chunks=${probe.chunks} maxGap=${probe.maxGapMs}ms drains=${probe.drains} " +
-                        "rms=%.4f cancel=${cancelMs}ms diskMb=${store.diskUsedMb()} pssMb=$pssMb".format(probe.peakRms),
+                        "rms=%.4f cancel=${cancelMs}ms pssMb=$pssMb".format(probe.peakRms),
                 )
                 assertTrue("${spec.id} produced no audio", probe.totalSamples > 0)
                 assertTrue("${spec.id} output was near-silent (${probe.peakRms})", probe.peakRms > 0.005f)
                 runtime.releaseModel(spec.id)
             }
         } finally {
-            runtime.release(wait = true)
+            scope.cancel()
+            runtime.release()
         }
     }
 
@@ -140,7 +142,7 @@ class LocalTtsDeviceTest {
             }
             chunks++
             totalSamples += pcm.size / 2
-            val rms = PcmRingBuffer.rms(PcmRingBuffer.pcm16ToFloat(pcm))
+            val rms = PcmAudio.rms(PcmAudio.toFloat(pcm))
             if (rms > peakRms) peakRms = rms
             delegate.play(pcm, rate)
             lastPlayEndNs = System.nanoTime()

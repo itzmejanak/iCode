@@ -122,7 +122,7 @@ private fun reading(provider: SpeechProvider): String {
         "voice: ${VoiceRules.voiceUsed(provider, Locale.getDefault().toLanguageTag()) ?: "its default"}",
         provider.voiceModelUsed?.let { "voice model: $it" },
         provider.speed?.let { "speed: ${VoiceRules.speedLabel(it)}" },
-        "text to ${SpeechRules.where(provider, SpeechWay.Speaking).ifEmpty { "its server" }}",
+        "text to ${SpeechRules.where(provider, SpeechWay.Speaking)}",
     ).joinToString(" · ")
 }
 
@@ -166,7 +166,7 @@ internal class SaveSpeechProviderTool(
         val provider = runCatching { existing(arguments)?.let { changed(it, arguments) } ?: drafted(arguments) }.getOrNull()
         return listOfNotNull(
             "Speech: ${if (existing(arguments) != null) "change" else "add"}",
-            provider?.let { "“${it.name}” · ${it.kind.label} · audio to ${SpeechRules.where(it).ifEmpty { "its server" }}" },
+            provider?.let { "“${it.name}” · ${it.kind.label} · audio to ${SpeechRules.where(it)}" },
             listOfNotNull(
                 "key: given".takeIf { arguments.textOrNull("key") != null },
                 provider?.keyFrom?.let { from -> "key: the assistant's ${providers.assistantKeys().firstOrNull { it.first == from }?.second ?: from}" },

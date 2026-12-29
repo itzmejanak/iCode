@@ -44,6 +44,21 @@ This table names the principal direct dependencies. `app/build.gradle.kts` is th
 
 The Android package configuration excludes dependency `META-INF/LICENSE*` and `META-INF/NOTICE*` resources to avoid merge conflicts. A release audit must therefore confirm that required notices and license texts are supplied through appropriate bundled or accompanying materials.
 
+## Voice models
+
+Silero VAD v6.2 ships in the APK. The others are downloaded only when the user asks for them, each checked against a SHA-256 in `LocalVoiceCatalogData.kt`, and are used under their own terms.
+
+| Model | Source | License |
+|---|---|---|
+| Silero VAD v6.2 (bundled) | `app/src/main/assets/voice/silero_vad_v6.2.onnx`; <https://github.com/snakers4/silero-vad> | `app/src/main/resources/licenses/MIT-Silero-VAD.txt` (MIT) |
+| Pipecat Smart Turn v3.2 | <https://huggingface.co/pipecat-ai/smart-turn-v3> | BSD-2-Clause |
+| SenseVoice Small INT8 | `sherpa-onnx` model releases | FunASR Model License 1.1 |
+| Parakeet Unified EN 0.6B INT8 | `sherpa-onnx` model releases | NVIDIA Open Model License |
+| Parakeet TDT 0.6B v3 INT8 | `sherpa-onnx` model releases | CC-BY-4.0 |
+| Qwen3-ASR 0.6B INT8 | `sherpa-onnx` model releases | Apache-2.0 |
+| Kokoro-82M EN and Multi INT8 | `sherpa-onnx` model releases | Apache-2.0 |
+| Piper LJSpeech EN INT8 | `sherpa-onnx` model releases | Public domain (LJ Speech) |
+
 ## Fonts, grammars, icons, and palettes
 
 | Asset | Provenance and license record |

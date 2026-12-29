@@ -10,13 +10,10 @@ import dev.icode.mobile.data.phone.PhoneForegroundService
 import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.voice.live.FullDuplexAudioSession
 import dev.icode.mobile.data.voice.live.LiveAssistantBridge
+import dev.icode.mobile.data.voice.live.LiveListening
+import dev.icode.mobile.data.voice.live.LiveSpeech
 import dev.icode.mobile.data.voice.live.LiveVoiceCoordinator
-import dev.icode.mobile.data.voice.local.LocalModelManager
-import dev.icode.mobile.data.voice.local.LocalModelStore
-import dev.icode.mobile.data.voice.local.LocalSpeechEngine
-import dev.icode.mobile.data.voice.local.LocalSpeechRuntime
-import dev.icode.mobile.data.voice.local.LocalTtsRuntime
-import dev.icode.mobile.data.voice.local.LocalVoiceEngine
+import dev.icode.mobile.data.voice.local.LocalVoice
 import dev.icode.mobile.data.voice.speech.*
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.*
@@ -59,31 +56,24 @@ internal class VoiceCoordinator(
 
     /** The assistant's providers' keys, read only: an OpenAI speech provider may use one (docs/voice-and-phone-control.md). */
     private val assistantKeys by lazy { SharedPreferencesAssistantProviderStore(app) }
-    @Volatile private var activeOutput: VoiceOutput? = null
     private var listenRequest: Job? = null
-    val localModelStore: LocalModelStore by lazy { LocalModelStore(app) }
-    val localRuntime: LocalSpeechRuntime by lazy { LocalSpeechRuntime(localModelStore) }
-    val localTtsRuntime: LocalTtsRuntime by lazy { LocalTtsRuntime(localModelStore) }
-    private val localModels: LocalModelManager by lazy { LocalModelManager(localModelStore, localRuntime, localTtsRuntime, stateHolder, scope) }
-    private val fullDuplex: FullDuplexAudioSession by lazy { FullDuplexAudioSession(app, detectorFactory = localRuntime::openVad, muted = { live.isMuted }, onLevel = { _level.value = it }) }
+
+    /** The microphone everyone who listens on this phone shares: the offline recognizer, and who watches for an interruption. */
+    private val capture: FullDuplexAudioSession = FullDuplexAudioSession(app, scope, muted = { live.isMuted }, onLevel = { if (!voice.speaking) _level.value = it })
+    private val local = LocalVoice(app, stateHolder, scope, capture)
     private val engines: SpeechEngines = SpeechEngines(
         app, scope,
         onLevel = { _level.value = it },
-        onOutputLevel = { lvl -> if (voice.speaking || voice.live.phase == LiveVoicePhase.Speaking) _level.value = lvl },
-        onOutputCreated = { activeOutput = it },
-        localSpeech = { LocalSpeechEngine(localModelStore, localRuntime, frameSource = fullDuplex::captureFrames, preRollSupplier = fullDuplex::snapshotPreRoll) },
-        localVoice = { out -> LocalVoiceEngine(localModelStore, localTtsRuntime, out) },
+        onOutputLevel = { if (voice.speaking) _level.value = it },
+        localSpeech = local::engine,
+        localVoice = local.synthesis,
     )
     private val hearings: SpeechHearings = SpeechHearings(
         scope,
         refusal = ::refusal,
         use = { id ->
             providers.connection(id, SpeechWay.Listening).map { (provider, key) ->
-                SpeechUse(
-                    provider,
-                    engines.of(provider, key),
-                    SpeechRequest(language = provider.language, model = provider.modelUsed.takeUnless { provider.kind == SpeechProviderKind.Local }),
-                )
+                SpeechUse(provider, engines.of(provider, key), SpeechRequest(language = provider.language, model = provider.modelUsed))
             }
         },
         heard = { change ->
@@ -97,57 +87,63 @@ internal class VoiceCoordinator(
             _level.value = 0f
             providers.heard(provider.id, failure)
         },
-        blocked = { sessions.active },
+        blocked = { sessions.active && !engines.held },
     )
 
-    private val focus = VoiceFocus(app) { _, mayDuck -> if (!mayDuck) sessions.hush() }
+    private val focus = VoiceFocus(app, pause = { engines.hold(VoiceHold.OtherSound, it) }, lost = ::silence)
     private val sessions: VoiceSessions = VoiceSessions(
         scope,
         use = { id ->
             providers.connection(id, SpeechWay.Speaking).mapCatching { (provider, key) ->
                 val voice = VoiceRules.voiceUsed(provider, Locale.getDefault().toLanguageTag())
-                val comm = live.active
-                val request = VoiceRequest(voice, provider.voiceModelUsed, provider.language, provider.speed, communication = comm)
-                VoiceUse(provider, engines.voiceOf(provider, key, communication = comm), request)
+                val request = VoiceRequest(voice, provider.voiceModelUsed, provider.language, provider.speed, communication = live.active)
+                VoiceUse(provider, engines.voiceOf(provider, key, request.communication), request)
             }
         },
         began = { key ->
-            stopListening()
+            makeWay()
             update { it.copy(reading = key, ttsActive = true) }
         },
         playing = { playing ->
-            if (playing) stopListening()
-            focus.hold(playing)
+            if (playing) makeWay()
+            // A live conversation has the sound already; and a voice that waits still wants it back.
+            if (!live.active && !engines.held) focus.hold(playing)
             update { it.copy(speaking = playing) }
         },
         ended = { failure ->
-            activeOutput = null; focus.hold(false)
+            engines.quiet(); focus.hold(false)
+            if (!live.active) engines.hold(VoiceHold.OtherSound, false)
             update { it.copy(speaking = false, ttsActive = false, reading = null) }
             failure?.let { words -> scope.launch { stateHolder.tell(VoiceNotices.notReadAloud(words)) } }
         },
     )
 
-    val liveMetrics: VoiceMetrics get() = live.metrics
     private val voice: VoiceState get() = stateHolder.current.voice
-    private val live = LiveVoiceCoordinator(
+    private val live: LiveVoiceCoordinator = LiveVoiceCoordinator(
         app, stateHolder, scope, providers, http = { engines.http },
         openAiAssistantKey = { stateHolder.current.assistant.settings.providers.firstOrNull { it.kind == AssistantProviderKind.OpenAI && it.hasKey }?.let { assistantKey(it.id) } },
-        refusal = ::refusal, stopOneShotListening = ::stopListening, hushSpeechAndWait = sessions::hushAndWait,
-        startPipelineHearing = { from -> startListening(from, provider = null, interrupt = false) },
-        sendAssistantMessage = { text -> assistantBridge.send(text) },
-        stopAssistant = { assistantBridge.stop() },
-        recordVoiceExchange = { u, a -> assistantBridge.recordExchange(u, a) },
+        refusal = ::refusal,
+        listening = LiveListening(start = { lead -> startListening(VoiceFrom.Live, provider = null, interrupt = false, lead) }, stop = ::stopListening),
+        assistant = assistantBridge,
+        speech = object : LiveSpeech {
+            override val rms get() = engines.outputRms
+            override fun setVolume(gain: Float) = engines.setVolume(gain)
+            override fun hold(on: Boolean) = engines.hold(VoiceHold.Listening, on)
+            override fun pause(on: Boolean) = engines.hold(VoiceHold.OtherSound, on)
+            override suspend fun hush(turn: Boolean) {
+                if (turn) reader.quiet()
+                sessions.hushAndWait()
+            }
+        },
+        microphone = { capture.frames() },
         onLevel = { _level.value = it },
-        setPlaybackVolume = { gain -> activeOutput?.setVolume(gain) },
-        playbackLevel = { activeOutput?.currentRms ?: 0f },
-        fullDuplexFactory = { fullDuplex },
     )
 
     fun start() {
         providers.start()
         scope.launch {
             forgetModels()
-            localModels.refresh()
+            local.start()
             update { it.copy(spoken = SpokenReplies.of(preferences.getString(REPLIES, null)), microphone = microphone()) }
         }
         scope.launch {
@@ -171,7 +167,7 @@ internal class VoiceCoordinator(
         when (intent) {
             VoiceIntent.Refresh -> update { it.copy(microphone = microphone()) }
             is LiveVoiceIntent -> live.handle(intent)
-            is LocalModelIntent -> localModels.handle(intent)
+            is LocalModelIntent -> local.handle(intent)
             is VoiceIntent.Listen -> startListening(intent.from, provider = null, interrupt = intent.interrupt)
             VoiceIntent.FinishListening -> hearings.finish()
             VoiceIntent.CancelListening -> stopListening()
@@ -179,7 +175,7 @@ internal class VoiceCoordinator(
             is SpeechIntent.Hear -> sample(intent.id)
             is SpeechIntent.Choices -> choices(intent.id)
             is SpeechIntent -> providers.handle(intent)
-            VoiceIntent.Silence -> if (live.active) live.handle(LiveVoiceIntent.Interrupt) else sessions.hush()
+            VoiceIntent.Silence -> if (live.active) live.handle(LiveVoiceIntent.Interrupt) else silence()
             VoiceIntent.Sample -> sample(provider = null)
             is VoiceIntent.Read -> read(intent.key, intent.text)
             is VoiceIntent.ChooseSpokenReplies -> choose(intent.spoken)
@@ -229,15 +225,16 @@ internal class VoiceCoordinator(
      * requests (panel open / Talk resume) are ignored while TTS is active; explicit interrupts await
      * full audio teardown plus a short acoustic settle before opening the microphone.
      */
-    private fun startListening(from: VoiceFrom, provider: String?, interrupt: Boolean) {
-        val playbackActive = sessions.active || voice.playbackActive
+    private fun startListening(from: VoiceFrom, provider: String?, interrupt: Boolean, lead: Boolean = false) {
+        val playbackActive = (sessions.active || voice.playbackActive) && !engines.held
         if (!interrupt && playbackActive) return
         listenRequest?.cancel()
         listenRequest = null
         if (!playbackActive) {
-            hearings.listen(from, provider)
+            hearings.listen(from, provider, lead)
             return
         }
+        reader.quiet()
         listenRequest = scope.launch {
             val wasActive = sessions.hushAndWait()
             if (wasActive) delay(ACOUSTIC_TAIL_MILLIS)
@@ -246,6 +243,12 @@ internal class VoiceCoordinator(
     }
 
     private fun stopListening() { listenRequest?.cancel(); listenRequest = null; hearings.stop() }
+
+    /** The voice is to speak: nothing listens meanwhile, unless the voice itself waits for what is heard. */
+    private fun makeWay() { if (!engines.held) stopListening() }
+
+    /** Silence, for the rest of the turn being read too. */
+    private fun silence() { reader.quiet(); sessions.hush() }
 
     /** The sample, said by [provider] — null: the one that speaks. */
     private fun sample(provider: String?) { stopListening(); sessions.begin(provider = provider); sessions.say(SAMPLE); sessions.end() }
@@ -258,8 +261,8 @@ internal class VoiceCoordinator(
     }
 
     private fun cue(cue: VoiceCue) = when (cue) {
-        VoiceCue.Begin -> { stopListening(); sessions.begin() }
-        is VoiceCue.Say -> { stopListening(); sessions.say(cue.text) }
+        VoiceCue.Begin -> { makeWay(); sessions.begin() }
+        is VoiceCue.Say -> { makeWay(); sessions.say(cue.text) }
         VoiceCue.End -> sessions.end()
         VoiceCue.Hush -> sessions.hush()
     }

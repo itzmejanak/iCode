@@ -12,14 +12,14 @@ import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Process
-import dev.icode.mobile.data.voice.local.EnergyFallbackVad
 import dev.icode.mobile.data.voice.local.SileroVadDetector
 import dev.icode.mobile.data.voice.local.SpeechActivityDetector
-import dev.icode.mobile.domain.voice.PcmRingBuffer
+import dev.icode.mobile.domain.voice.PcmAudio
 import dev.icode.mobile.domain.voice.TurnEndRules
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.callbackFlow
 /** One 32 ms (512-sample @ 16 kHz) full-duplex audio frame with VAD and DSP metadata (#80). */
 internal class LiveAudioFrame(
     val samples: FloatArray,
-    val pcm16: ByteArray,
     val rms: Float,
     val level: Float,
     val vadProb: Float,
@@ -39,29 +38,24 @@ internal class LiveAudioFrame(
 internal data class AudioDspStatus(val aec: Boolean, val ns: Boolean, val agc: Boolean)
 
 /**
- * Persistent full-duplex 16 kHz mono capture engine running on a dedicated
- * `THREAD_PRIORITY_URGENT_AUDIO` thread (#80).
- *
- * Keeps a 600 ms [PcmRingBuffer] pre-roll so barge-in and turn switches never clip the user's
- * first words, attaches hardware AEC/NS/AGC, prefers active Bluetooth headset mics on API 31+,
- * and scores every 512-sample window through [SpeechActivityDetector].
+ * Full-duplex 16 kHz mono capture on a dedicated `THREAD_PRIORITY_URGENT_AUDIO` thread (#80), shared
+ * by everyone who listens at once ([SharedCapture]): attaches hardware AEC/NS/AGC, prefers active
+ * Bluetooth headset mics on API 31+, and scores every 512-sample window for speech.
  */
 internal class FullDuplexAudioSession(
     private val context: Context,
-    private val detectorFactory: () -> SpeechActivityDetector = { EnergyFallbackVad() },
+    scope: CoroutineScope,
     private val muted: () -> Boolean = { false },
     private val onLevel: (Float) -> Unit = {},
     private val onDsp: (AudioDspStatus) -> Unit = {},
 ) {
-    private val preRoll = PcmRingBuffer(PcmRingBuffer.DEFAULT_CAPACITY_SAMPLES)
+    private val shared = SharedCapture(scope, capture())
 
-    /** Returns up to the last 600 ms of chronological 16 kHz mono float PCM (e.g., pre-barge-in audio). */
-    fun snapshotPreRoll(): FloatArray = preRoll.snapshot()
-
-    fun clearPreRoll() = preRoll.clear()
+    /** What the microphone hears from now on; with [lead], preceded by what it heard just before ([SharedCapture]). */
+    fun frames(lead: Boolean = false): Flow<LiveAudioFrame> = shared.frames(lead)
 
     @SuppressLint("MissingPermission")
-    fun captureFrames(): Flow<LiveAudioFrame> = callbackFlow {
+    private fun capture(): Flow<LiveAudioFrame> = callbackFlow {
         val stopping = AtomicBoolean(false)
         val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
         val sampleRate = TurnEndRules.MIC_SAMPLE_RATE
@@ -101,7 +95,7 @@ internal class FullDuplexAudioSession(
                 }
                 val aecOn = aec?.enabled == true
                 onDsp(AudioDspStatus(aec = aecOn, ns = ns?.enabled == true, agc = agc?.enabled == true))
-                detector = detectorFactory()
+                detector = SileroVadDetector.open(context.applicationContext.assets)
                 created.startRecording()
                 if (created.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                     throw IOException("The microphone could not start recording")
@@ -121,17 +115,14 @@ internal class FullDuplexAudioSession(
                         onLevel(0f)
                         continue
                     }
-                    val copy = buffer.copyOf()
-                    val floats = PcmRingBuffer.pcm16ToFloat(copy)
-                    preRoll.write(floats)
-                    val rms = PcmRingBuffer.rms(floats)
-                    val level = PcmRingBuffer.perceptualLevel(rms)
+                    val floats = PcmAudio.toFloat(buffer)
+                    val rms = PcmAudio.rms(floats)
+                    val level = PcmAudio.level(rms)
                     val vadProb = detector.speechProbability(floats)
                     onLevel(level)
                     trySend(
                         LiveAudioFrame(
                             samples = floats,
-                            pcm16 = copy,
                             rms = rms,
                             level = level,
                             vadProb = vadProb,

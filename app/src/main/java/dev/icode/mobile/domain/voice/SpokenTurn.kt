@@ -30,7 +30,7 @@ sealed interface VoiceCue {
  */
 class SpokenTurn {
     /** The workspace and chat of the turn read now; null when none is. */
-    private var reading: Pair<String?, String>? = null
+    @Volatile private var reading: Pair<String?, String>? = null
 
     /** The chat's length when the turn began: its replies come after it, and after its own message. */
     private var base = 0
@@ -39,6 +39,11 @@ class SpokenTurn {
     private var replies = 0
     private var taken = 0
     private var emittedAny = false
+
+    /** Nothing more of this turn is read: the user silenced it. */
+    fun quiet() {
+        reading = null
+    }
 
     fun next(before: AssistantState, after: AssistantState, spoken: SpokenReplies): List<VoiceCue> {
         val turn = after.turn

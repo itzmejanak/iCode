@@ -1,13 +1,13 @@
 package dev.icode.mobile.data.voice.local
 
-import dev.icode.mobile.data.assistant.InMemoryPreferences
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.LocalModelIntent
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelSpec
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
-import kotlinx.coroutines.CompletableDeferred
+import java.util.Collections
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,7 +25,23 @@ import org.junit.Test
 
 class LocalModelManagerTest {
     private val tempDir: File = Files.createTempDirectory("local-model-manager-test").toFile()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val store = LocalModelStore(tempDir)
+    private val stateHolder = ICodeStateHolder()
+    private val events = Collections.synchronizedList(mutableListOf<String>())
+    private var install: suspend (LocalModelSpec, (Float?, String) -> Unit) -> Unit = { spec, _ -> stub(spec) }
+    private val manager = LocalModelManager(store, LocalSpeechRuntime(store), LocalTtsRuntime(store), stateHolder, scope) { spec, progress ->
+        events += "install ${spec.id}"
+        try {
+            install(spec, progress)
+        } finally {
+            events += "over ${spec.id}"
+        }
+    }
+    private val models get() = stateHolder.current.voice.localModels
+    private val english = LocalModelCatalog.byId(LocalModelCatalog.PARAKEET_EN_STT)!!
+    private val piper = LocalModelCatalog.byId(LocalModelCatalog.PIPER_TTS)!!
+    private val turn = LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID)!!
 
     @After
     fun tearDown() {
@@ -33,145 +49,67 @@ class LocalModelManagerTest {
         tempDir.deleteRecursively()
     }
 
-    private fun stubInstalled(store: LocalModelStore, spec: LocalModelSpec) {
-        spec.requiredFiles.forEach { rel ->
-            File(store.modelDir(spec), rel).apply {
-                parentFile?.mkdirs()
-                writeText("ok")
-            }
+    private fun stub(spec: LocalModelSpec) =
+        spec.requiredFiles.forEach { File(store.modelDir(spec), it).apply { parentFile?.mkdirs() }.writeText("ok") }
+
+    private fun until(what: () -> Boolean) = runBlocking { withTimeout(5_000) { while (!what()) delay(2) } }
+
+    @Test
+    fun `a recognizer comes with what it needs, shown as one download, and the others stay`() {
+        stub(piper)
+        val shown = Collections.synchronizedList(mutableListOf<Float?>())
+        install = { spec, progress ->
+            progress(0.5f, "Downloading")
+            shown += models.downloading?.progress
+            assertEquals(english.sizeMb + turn.sizeMb, models.downloading?.totalMb)
+            stub(spec)
         }
+        manager.handle(LocalModelIntent.Download(english.id))
+        until { models.ready(english) && models.downloading == null }
+        assertEquals(listOf("install ${turn.id}", "over ${turn.id}", "install ${english.id}", "over ${english.id}"), events.toList())
+        assertTrue("One bar that only grows: $shown", shown.filterNotNull().let { it.size == 2 && it[0] < it[1] })
+        assertTrue(models.ready(piper))
     }
 
     @Test
-    fun `only installed TTS models can be selected`() = runBlocking {
-        val store = LocalModelStore(tempDir, InMemoryPreferences())
-        val stateHolder = ICodeStateHolder()
-        val manager = LocalModelManager(
-            store = store,
-            runtime = LocalSpeechRuntime(store),
-            ttsRuntime = LocalTtsRuntime(store),
-            stateHolder = stateHolder,
-            scope = scope,
-            ioDispatcher = Dispatchers.Unconfined,
-        )
-
-        manager.handle(LocalModelIntent.SelectTts(LocalModelCatalog.PIPER_COMPACT_TTS))
-        assertEquals(LocalModelCatalog.DEFAULT_TTS, store.activeTtsId())
-
-        val piper = LocalModelCatalog.byId(LocalModelCatalog.PIPER_COMPACT_TTS)!!
-        stubInstalled(store, piper)
-
-        manager.handle(LocalModelIntent.SelectTts(piper.id))
-        assertEquals(piper.id, stateHolder.current.voice.localModels.activeTtsId)
+    fun `a download that fails says why, and holds up no other`() {
+        install = { spec, _ -> if (spec == piper) throw IOException("No connection") else stub(spec) }
+        manager.handle(LocalModelIntent.Download(piper.id))
+        until { models.downloading?.error != null }
+        assertEquals("No connection", models.downloading?.error)
+        assertFalse(models.downloading!!.running)
+        manager.handle(LocalModelIntent.Download(english.id))
+        until { models.ready(english) && models.downloading == null }
     }
 
     @Test
-    fun `successful language STT install preserves other installed language models`() = runBlocking {
-        val store = LocalModelStore(tempDir, InMemoryPreferences())
-        val stateHolder = ICodeStateHolder()
-        val senseVoice = LocalModelCatalog.byId(LocalModelCatalog.SENSEVOICE_STT)!!
-        val qwen = LocalModelCatalog.byId(LocalModelCatalog.QWEN3_ASR_STT)!!
-        val parakeet = LocalModelCatalog.byId(LocalModelCatalog.PARAKEET_EN_STT)!!
-        val piper = LocalModelCatalog.byId(LocalModelCatalog.PIPER_COMPACT_TTS)!!
-        stubInstalled(store, senseVoice)
-        stubInstalled(store, qwen)
-        stubInstalled(store, piper)
-        val manager = LocalModelManager(
-            store = store,
-            runtime = LocalSpeechRuntime(store),
-            ttsRuntime = LocalTtsRuntime(store),
-            stateHolder = stateHolder,
-            scope = scope,
-            ioDispatcher = Dispatchers.Unconfined,
-            install = { spec, _ -> stubInstalled(store, spec) },
-        )
-
-        manager.handle(LocalModelIntent.Download(parakeet.id))
-        withTimeout(2_000L) {
-            while (!store.isInstalled(parakeet)) delay(1L)
+    fun `another download takes its place once the first has let go, and cancel ends it`() {
+        install = { _, progress ->
+            progress(0.2f, "Downloading")
+            awaitCancellation()
         }
-        assertTrue(store.isInstalled(parakeet))
-        assertTrue(store.isInstalled(senseVoice))
-        assertTrue(store.isInstalled(qwen))
-        assertTrue(store.isInstalled(piper))
+        manager.handle(LocalModelIntent.Download(turn.id))
+        until { "install ${turn.id}" in events }
+        manager.handle(LocalModelIntent.Download(piper.id))
+        until { "install ${piper.id}" in events }
+        assertEquals(listOf("install ${turn.id}", "over ${turn.id}", "install ${piper.id}"), events.toList())
+        assertEquals(piper.id, models.downloading?.modelId)
+        manager.handle(LocalModelIntent.CancelDownload)
+        until { "over ${piper.id}" in events }
+        assertNull(models.downloading)
     }
 
     @Test
-    fun `starting download B while A runs keeps B active and cancellable`() = runBlocking {
-        val startedA = CompletableDeferred<Unit>()
-        val startedB = CompletableDeferred<Unit>()
-        val cancelledA = CompletableDeferred<Unit>()
-        val cancelledB = CompletableDeferred<Unit>()
-        val store = LocalModelStore(tempDir, InMemoryPreferences())
-        val stateHolder = ICodeStateHolder()
-        val jobScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val manager = LocalModelManager(
-                store = store,
-                runtime = LocalSpeechRuntime(store),
-                ttsRuntime = LocalTtsRuntime(store),
-                stateHolder = stateHolder,
-                scope = jobScope,
-                ioDispatcher = Dispatchers.Unconfined,
-                install = { spec, progress ->
-                    progress(0.2f, "Downloading ${spec.name}…")
-                    val started = if (spec.id == LocalModelCatalog.VAD_SILERO_ID) startedA else startedB
-                    val cancelled = if (spec.id == LocalModelCatalog.VAD_SILERO_ID) cancelledA else cancelledB
-                    started.complete(Unit)
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        cancelled.complete(Unit)
-                    }
-                },
-            )
-            manager.handle(LocalModelIntent.Download(LocalModelCatalog.VAD_SILERO_ID))
-            startedA.await()
-            manager.handle(LocalModelIntent.Download(LocalModelCatalog.SMART_TURN_ID))
-            startedB.await()
-            cancelledA.await()
-            assertEquals(LocalModelCatalog.SMART_TURN_ID, stateHolder.current.voice.localModels.downloading?.modelId)
-            manager.handle(LocalModelIntent.CancelDownload)
-            cancelledB.await()
-            assertNull(stateHolder.current.voice.localModels.downloading)
-        } finally {
-            jobScope.cancel()
-        }
-    }
-
-    @Test
-    fun `removing a downloading model cancels and joins install before deleting`() = runBlocking {
-        val started = CompletableDeferred<Unit>()
-        val cancelled = CompletableDeferred<Unit>()
-        val store = LocalModelStore(tempDir, InMemoryPreferences())
-        val stateHolder = ICodeStateHolder()
-        val jobScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val manager = LocalModelManager(
-                store = store,
-                runtime = LocalSpeechRuntime(store),
-                ttsRuntime = LocalTtsRuntime(store),
-                stateHolder = stateHolder,
-                scope = jobScope,
-                ioDispatcher = Dispatchers.Unconfined,
-                install = { _, _ ->
-                    started.complete(Unit)
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        cancelled.complete(Unit)
-                    }
-                },
-            )
-            manager.handle(LocalModelIntent.Download(LocalModelCatalog.VAD_SILERO_ID))
-            started.await()
-            manager.handle(LocalModelIntent.Remove(LocalModelCatalog.VAD_SILERO_ID))
-            cancelled.await()
-            while (stateHolder.current.voice.localModels.downloading != null) delay(1L)
-            assertNull(stateHolder.current.voice.localModels.downloading)
-            assertEquals(false, store.isInstalled(LocalModelCatalog.byId(LocalModelCatalog.VAD_SILERO_ID)!!))
-        } finally {
-            jobScope.cancel()
-        }
+    fun `one that is coming can be removed, and the last recognizer takes Smart Turn with it`() {
+        install = { _, _ -> awaitCancellation() }
+        manager.handle(LocalModelIntent.Download(piper.id))
+        until { "install ${piper.id}" in events }
+        manager.handle(LocalModelIntent.Remove(piper.id))
+        until { "over ${piper.id}" in events && models.downloading == null }
+        listOf(turn, english).forEach(::stub)
+        manager.start()
+        assertTrue(models.ready(english))
+        manager.handle(LocalModelIntent.Remove(english.id))
+        until { models.installedIds.isEmpty() }
     }
 }

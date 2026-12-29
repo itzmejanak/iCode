@@ -9,16 +9,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 /**
  * Downloads on-device voice model files using [HttpURLConnection] (matching `PinnedDownload`),
  * enforcing kernel-level connect/read (`SO_TIMEOUT`) timeouts, manual redirect following that
- * preserves `Range`, cancellation-safe `disconnect()`, bounded HTTP `Range` resume, and SHA-256
- * integrity verification (#80).
+ * preserves `Range`, cancellation-safe `disconnect()`, and SHA-256 verification (#80). What an earlier
+ * try left in the target is gone on from, not fetched again.
  */
 internal class LocalModelDownloader(
     private val connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
@@ -29,16 +32,18 @@ internal class LocalModelDownloader(
     suspend fun download(
         url: String,
         target: File,
-        expectedSha256: String?,
+        expectedSha256: String,
         name: String,
         onBytes: (Long, Long) -> Unit,
     ) {
-        if (target.exists()) target.delete()
         var lastError: IOException? = null
         for (attempt in 1..maxAttempts) {
             try {
-                downloadAttempt(url, target, onBytes)
-                verifySha256(name, target, expectedSha256)
+                downloadAttempt(url, target, expectedSha256, onBytes)
+                if (!matches(target, expectedSha256)) {
+                    target.delete()
+                    throw ChecksumMismatchException("Checksum mismatch for $name")
+                }
                 return
             } catch (stopped: CancellationException) {
                 throw stopped
@@ -55,11 +60,16 @@ internal class LocalModelDownloader(
         throw lastError ?: IOException("Download failed for $name")
     }
 
-    private suspend fun downloadAttempt(url: String, target: File, onBytes: (Long, Long) -> Unit) {
+    private suspend fun downloadAttempt(url: String, target: File, expectedSha256: String, onBytes: (Long, Long) -> Unit): Unit = coroutineScope {
         val existing = if (target.isFile) target.length() else 0L
         val activeRef = AtomicReference<HttpURLConnection?>()
-        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
-            if (cause != null) runCatching { activeRef.get()?.disconnect() }
+        // Reading blocks its thread: stopped, the connection is closed under it.
+        val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                runCatching { activeRef.getAndSet(null)?.disconnect() }
+            }
         }
         try {
             val conn = openWithRedirects(url, existing, activeRef)
@@ -86,6 +96,8 @@ internal class LocalModelDownloader(
                     total = contentLength
                 }
                 existing > 0L && code == HTTP_RANGE_NOT_SATISFIABLE -> {
+                    // Nothing is left to ask for when an earlier try got it all.
+                    if (matches(target, expectedSha256)) return@coroutineScope
                     target.delete()
                     throw IOException("Range reset (416)")
                 }
@@ -97,7 +109,7 @@ internal class LocalModelDownloader(
                 FileOutputStream(target, resuming).buffered().use { out ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     while (true) {
-                        currentCoroutineContext().ensureActive()
+                        ensureActive()
                         val read = input.read(buffer)
                         if (read < 0) break
                         if (read == 0) continue
@@ -111,8 +123,7 @@ internal class LocalModelDownloader(
                 throw IOException("Incomplete download ($received/$total bytes)")
             }
         } finally {
-            cancelHandle?.dispose()
-            activeRef.getAndSet(null)?.disconnect()
+            closer.cancel()
         }
     }
 
@@ -150,13 +161,7 @@ internal class LocalModelDownloader(
         throw IOException("Too many redirects for $initialUrl")
     }
 
-    private fun verifySha256(name: String, file: File, expectedSha256: String?) {
-        val expected = expectedSha256?.lowercase() ?: return
-        val actual = hexDigestOf(file, DigestAlgorithm.Sha256)
-        if (!actual.equals(expected, ignoreCase = true)) {
-            throw ChecksumMismatchException("Checksum mismatch for $name")
-        }
-    }
+    private fun matches(file: File, sha256: String): Boolean = hexDigestOf(file, DigestAlgorithm.Sha256).equals(sha256, ignoreCase = true)
 
     private class PermanentDownloadException(message: String) : IOException(message)
     private class ChecksumMismatchException(message: String) : IOException(message)

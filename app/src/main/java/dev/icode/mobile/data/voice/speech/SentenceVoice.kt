@@ -3,12 +3,16 @@ package dev.icode.mobile.data.voice.speech
 import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpokenText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 
-/** A provider's text-to-speech that answers one request per sentence (docs/voice-and-phone-control.md). */
+/** A voice that says one sentence at a time: a provider's API, or a model on this phone (docs/voice-and-phone-control.md). */
 internal fun interface Synthesis {
     /**
      * Says [text] — [previous] said just before it, for an API that keeps the voice's flow across
@@ -16,41 +20,22 @@ internal fun interface Synthesis {
      * [ProviderFailed] when the provider refuses.
      */
     suspend fun say(text: String, previous: String?, request: VoiceRequest, audio: suspend (pcm: ByteArray, rate: Int) -> Unit)
+
+    /** A session began: what the first sentence needs may be made ready before there is one. */
+    suspend fun prepare(request: VoiceRequest) = Unit
 }
 
 /**
  * The per-sentence runner (docs/voice-and-phone-control.md): each sentence is asked for as it comes, and the next
- * one while this one plays, so no gap falls between them; never two ahead. A sentence that fails says
- * so once the ones before it are heard.
+ * one while this one plays, so no gap falls between them; never two ahead. One that comes late is
+ * waited for only as long as there is still something to hear. A sentence that fails says so once the
+ * ones before it are heard.
  */
 internal class SentenceVoice(private val synthesis: Synthesis, private val output: () -> VoiceOutput) : VoiceEngine {
     override suspend fun speak(sentences: ReceiveChannel<String>, request: VoiceRequest, playing: (Boolean) -> Unit) = coroutineScope {
         // The sentences asked for, in order: one plays while at most one more is asked for.
         val asked = Channel<Channel<Chunk>>(capacity = 1)
-        launch {
-            var previous: String? = null
-            try {
-                for (sentence in sentences) {
-                    for (part in SpokenText.parts(sentence, LONGEST)) {
-                        val audio = Channel<Chunk>(capacity = CHUNK_BUFFER_CAPACITY)
-                        asked.send(audio)
-                        val samples = WholeSamples()
-                        try {
-                            synthesis.say(part, previous, request) { pcm, rate -> audio.send(Chunk(samples.of(pcm), rate)) }
-                            audio.close()
-                        } catch (stopped: CancellationException) {
-                            throw stopped
-                        } catch (failed: Exception) {
-                            audio.close(failed)
-                            return@launch
-                        }
-                        previous = part
-                    }
-                }
-            } finally {
-                asked.close()
-            }
-        }
+        launch { ask(sentences, request, asked) }
         val player = output()
         var sounding = false
         fun sound(now: Boolean) {
@@ -60,30 +45,67 @@ internal class SentenceVoice(private val synthesis: Synthesis, private val outpu
         }
         try {
             while (true) {
-                // Nothing asked for yet: what was played is heard out, and the voice is quiet until more comes.
-                val audio = asked.tryReceive().getOrNull() ?: run {
-                    if (sounding) player.drain()
-                    sound(false)
-                    asked.receiveCatching().getOrNull()
-                } ?: break
-                for (chunk in audio) {
+                val audio = next(asked, player, sounding) { sound(false) }.getOrNull() ?: break
+                while (true) {
+                    val chunk = next(audio, player, sounding) { sound(false) }
+                    chunk.exceptionOrNull()?.let { throw it }
+                    val (pcm, rate) = chunk.getOrNull() ?: break
                     sound(true)
-                    player.play(chunk.pcm, chunk.rate)
+                    player.play(pcm, rate)
                 }
             }
+            if (sounding) player.drain()
         } finally {
             player.close()
             sound(false)
         }
     }
 
-    private class Chunk(val pcm: ByteArray, val rate: Int)
+    private suspend fun ask(sentences: ReceiveChannel<String>, request: VoiceRequest, asked: Channel<Channel<Chunk>>) {
+        var previous: String? = null
+        var audio: Channel<Chunk>? = null
+        try {
+            synthesis.prepare(request)
+            for (sentence in sentences) {
+                for (part in SpokenText.parts(sentence, LONGEST)) {
+                    val chunks = Channel<Chunk>(CHUNKS).also { audio = it }
+                    asked.send(chunks)
+                    val samples = WholeSamples()
+                    synthesis.say(part, previous, request) { pcm, rate -> chunks.send(Chunk(samples.of(pcm), rate)) }
+                    chunks.close()
+                    previous = part
+                }
+            }
+        } catch (stopped: CancellationException) {
+            throw stopped
+        } catch (failed: Exception) {
+            // Heard once what came before it is: by the sentence that failed, or on its own before the first.
+            if (audio?.close(failed) != true) asked.send(Channel<Chunk>().apply { close(failed) })
+        } finally {
+            asked.close()
+        }
+    }
+
+    /** The next of [from]; if the voice runs out of sound first, [quiet] says so and the wait goes on. */
+    private suspend fun <T> CoroutineScope.next(from: ReceiveChannel<T>, player: VoiceOutput, sounding: Boolean, quiet: () -> Unit): ChannelResult<T> {
+        if (!sounding) return from.receiveCatching()
+        val heardOut = async { player.drain() }
+        val came = select { from.onReceiveCatching<ChannelResult<T>?> { it }; heardOut.onAwait { null } }
+        heardOut.cancel()
+        return came ?: run {
+            quiet()
+            from.receiveCatching()
+        }
+    }
+
+    private data class Chunk(val pcm: ByteArray, val rate: Int)
 
     private companion object {
         /** iCode's cap on one request's text: inside every per-sentence provider's own. */
         const val LONGEST = 1_000
-        /** Bounded PCM chunk queue for backpressure so fast synthesis cannot exhaust memory (#80). */
-        const val CHUNK_BUFFER_CAPACITY = 64
+
+        /** Bounded, so fast synthesis cannot fill the memory. */
+        const val CHUNKS = 64
     }
 }
 

@@ -1,25 +1,27 @@
 package dev.icode.mobile.domain.voice
 
-/** Output action produced by [DualStageBargeIn] on each 32 ms audio frame during playback. */
+/** What [DualStageBargeIn] asks for on a 32 ms audio frame. */
 enum class BargeInAction {
     None,
+
+    /** Speak more softly: someone may be starting to talk. */
     Duck,
-    Interrupt,
+
+    /** Someone is talking: find out what they say ([SpokenOver]). */
+    Listen,
+
+    /** It was nothing. */
     RestoreVolume,
 }
 
 /**
- * Dual-stage echo-gated barge-in state machine (#80):
- * - Stage 1 (~96 ms of speech above echo gate): returns [BargeInAction.Duck] so playback softens
- *   while audio accumulates in the pre-roll ring buffer.
- * - Stage 2 (~192 ms sustained speech): returns [BargeInAction.Interrupt] to flush playback and
- *   hand the utterance (including pre-roll) to STT.
- * - False trigger (cough, click, echo burst < 192 ms): returns [BargeInAction.RestoreVolume] once
- *   quiet returns, continuing the assistant's sentence smoothly.
+ * Tells someone talking from other sounds while the assistant speaks or works (#80), past its own echo:
+ * about 100 ms of voice softens the assistant, about 320 ms asks for the words. A cough, a click or a
+ * door ends before that, and the sentence goes on as it was. It never decides more than to listen.
  */
 class DualStageBargeIn(
     private val duckFrames: Int = 3,
-    private val interruptFrames: Int = 6,
+    private val listenFrames: Int = 10,
     private val restoreQuietFrames: Int = 4,
     private val vadThresholdAec: Float = 0.55f,
     private val vadThresholdNoAec: Float = 0.78f,
@@ -28,15 +30,13 @@ class DualStageBargeIn(
 ) {
     init {
         require(duckFrames >= 1) { "duckFrames must be >= 1" }
-        require(interruptFrames > duckFrames) { "interruptFrames must exceed duckFrames" }
+        require(listenFrames > duckFrames) { "listenFrames must exceed duckFrames" }
         require(restoreQuietFrames >= 1) { "restoreQuietFrames must be >= 1" }
     }
 
     private var state = State.Idle
     private var speechStreak = 0
     private var quietStreak = 0
-
-    val ducked: Boolean get() = state == State.Ducked
 
     fun reset() {
         state = State.Idle
@@ -66,9 +66,9 @@ class DualStageBargeIn(
                 if (isSpeech) {
                     quietStreak = 0
                     speechStreak++
-                    if (speechStreak >= interruptFrames) {
+                    if (speechStreak >= listenFrames) {
                         reset()
-                        BargeInAction.Interrupt
+                        BargeInAction.Listen
                     } else {
                         BargeInAction.None
                     }

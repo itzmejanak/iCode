@@ -59,6 +59,7 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.voice.LiveVoicePhase
+import dev.icode.mobile.domain.voice.LiveTranscript
 import dev.icode.mobile.domain.voice.LiveVoiceState
 import kotlin.math.PI
 import kotlin.math.absoluteValue
@@ -69,6 +70,7 @@ import kotlin.math.sin
 internal fun LiveVoicePanelStrip(live: LiveVoiceState, onCollapse: () -> Unit, modifier: Modifier = Modifier) {
     val gateway = LocalICodeGateway.current
     val level by gateway.voiceLevel.collectAsState()
+    val words by gateway.liveTranscript.collectAsState()
     val accent by animateColorAsState(livePhaseColor(live.phase), tween(260), label = "strip-accent")
     val subtleBg = IcodeColors.TextPrimary.copy(alpha = 0.09f)
 
@@ -95,7 +97,7 @@ internal fun LiveVoicePanelStrip(live: LiveVoiceState, onCollapse: () -> Unit, m
         ) {
             LiveWaveBars(accent, live.phase, level, count = 4, maxHeight = 18.dp, barWidth = 2.5.dp, gap = 3.dp)
             Text(
-                text = liveWhisperText(live).ifBlank { livePhaseWord(live.phase) },
+                text = liveWhisperText(live, words).ifBlank { livePhaseWord(live.phase) },
                 style = IcodeType.Body.copy(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -175,7 +177,7 @@ internal fun LiveActionCircle(
 
 @Composable
 internal fun livePhaseColor(phase: LiveVoicePhase): Color = when (phase) {
-    LiveVoicePhase.Listening, LiveVoicePhase.Connecting, LiveVoicePhase.Interrupted -> IcodeColors.Accent
+    LiveVoicePhase.Listening, LiveVoicePhase.Connecting -> IcodeColors.Accent
     LiveVoicePhase.Speaking -> IcodeColors.Green
     LiveVoicePhase.Thinking -> IcodeColors.Amber
     LiveVoicePhase.Muted, LiveVoicePhase.Idle -> IcodeColors.TextSecondary
@@ -187,7 +189,6 @@ internal fun livePhaseWord(phase: LiveVoicePhase): String = when (phase) {
     LiveVoicePhase.Listening -> "Listening"
     LiveVoicePhase.Thinking -> "Thinking"
     LiveVoicePhase.Speaking -> "Speaking"
-    LiveVoicePhase.Interrupted -> "Listening"
     LiveVoicePhase.Muted -> "Muted"
     LiveVoicePhase.Error -> "Voice issue"
     LiveVoicePhase.Idle -> "Live"
@@ -223,12 +224,11 @@ internal fun LiveAutoScrollCaption(text: String, style: TextStyle, maxHeight: Dp
     ) { Text(text = text, style = style, textAlign = TextAlign.Center) }
 }
 
-internal fun liveWhisperText(live: LiveVoiceState): String = when (live.phase) {
+internal fun liveWhisperText(live: LiveVoiceState, words: LiveTranscript): String = when (live.phase) {
     LiveVoicePhase.Error -> live.error ?: "Voice issue"
     LiveVoicePhase.Muted, LiveVoicePhase.Idle -> ""
-    LiveVoicePhase.Speaking -> live.assistantTranscript.ifBlank { "Speaking…" }
-    LiveVoicePhase.Thinking -> live.userTranscript.ifBlank { "Thinking…" }
-    LiveVoicePhase.Interrupted -> "Listening to you…"
+    LiveVoicePhase.Speaking -> words.assistant.ifBlank { "Speaking…" }
+    LiveVoicePhase.Thinking -> words.user.ifBlank { "Thinking…" }
     LiveVoicePhase.Connecting -> "Starting live voice…"
-    LiveVoicePhase.Listening -> live.userTranscript
+    LiveVoicePhase.Listening -> words.user
 }

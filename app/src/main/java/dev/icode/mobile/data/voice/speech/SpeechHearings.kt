@@ -38,8 +38,11 @@ internal class SpeechHearings(
     private var job: Job? = null
     private var done: CompletableDeferred<Unit>? = null
 
-    /** Listens for [from] with [provider] — null: the one in use. Whatever was heard before and not final goes. */
-    fun listen(from: VoiceFrom, provider: String? = null) {
+    /**
+     * Listens for [from] with [provider] — null: the one in use. With [lead], what the microphone heard just
+     * before counts too ([SpeechRequest.lead]). Whatever was heard before and not final goes.
+     */
+    fun listen(from: VoiceFrom, provider: String? = null, lead: Boolean = false) {
         if (blocked()) return
         val id = synchronized(lock) {
             stopLocked()
@@ -67,7 +70,7 @@ internal class SpeechHearings(
             var over = false
             var failure: String? = null
             // The final words or a failure end the hearing, and stop the engine.
-            chosen.engine.hear(chosen.request, finish).transformWhile { event ->
+            chosen.engine.hear(chosen.request.copy(lead = lead), finish).transformWhile { event ->
                 emit(event)
                 event is SpeechEvent.Words && !event.final
             }.collect { event ->

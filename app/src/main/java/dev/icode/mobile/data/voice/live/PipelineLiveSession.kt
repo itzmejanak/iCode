@@ -1,297 +1,295 @@
 package dev.icode.mobile.data.voice.live
 
-import dev.icode.mobile.data.voice.speech.SpeechMicrophone
+import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.domain.AssistantLiveState
 import dev.icode.mobile.domain.AssistantMessage
+import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.voice.BargeInAction
 import dev.icode.mobile.domain.voice.DualStageBargeIn
+import dev.icode.mobile.domain.voice.Heard
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceTransport
+import dev.icode.mobile.domain.voice.SpeechProviderKind
+import dev.icode.mobile.domain.voice.SpeechWay
+import dev.icode.mobile.domain.voice.SpokenOver
 import dev.icode.mobile.domain.voice.VoiceFrom
-import dev.icode.mobile.domain.voice.VoiceTurnSample
-import kotlinx.coroutines.CancellationException
+import dev.icode.mobile.domain.voice.VoiceTurnTimes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Universal continuous real-time voice conversation transport (Issue #67): works with ANY STT,
- * LLM (including full tool calling and phone control), and TTS provider configured in iCode.
+ * Live conversation with any listener, assistant and voice (#67): hear the user, send their words,
+ * follow the answer, and again.
  *
- * Keeps one open session across turns without push-to-talk, streams partial transcripts live,
- * and arms a hardware-AEC-gated [BargeInDetector] during playback so speaking mid-sentence
- * immediately flushes TTS and transitions cleanly into capturing the user's interruption.
+ * The microphone stays open while the assistant speaks or works, and a sound does no more than pause
+ * the voice: what happens next depends on the words, if there were any ([SpokenOver]). A noise, or an
+ * "okay", and the assistant goes on from the same place. Its work is stopped by "stop" alone; anything
+ * else said meanwhile waits until the work is done.
  */
 internal class PipelineLiveSession(
     private val snapshots: StateFlow<ICodeSnapshot>,
     /** Streaming text arrives here, off [snapshots], so a token never rebuilds the whole app state. */
     private val assistantLive: StateFlow<AssistantLiveState>,
-    private val from: VoiceFrom,
-    private val startHearing: () -> Unit,
-    private val stopHearing: () -> Unit,
-    private val sendAssistant: (String) -> Unit,
-    private val stopAssistant: () -> Unit,
-    private val hushSpeechAndWait: suspend () -> Boolean,
-    private val bargeInAudio: LiveAudioSource,
+    private val listening: LiveListening,
+    private val assistant: LiveAssistantBridge,
+    private val speech: LiveSpeech,
+    private val microphone: () -> Flow<LiveAudioFrame>,
     private val muted: () -> Boolean,
-    private val onLevel: (Float) -> Unit = {},
-    private val bargeInFrames: (() -> Flow<LiveAudioFrame>)? = null,
-    private val playbackLevel: () -> Float = { 0f },
-    private val setPlaybackVolume: (Float) -> Unit = {},
 ) : LiveTransport {
     override val kind = LiveVoiceTransport.StreamingPipeline
 
-    private val interrupts = Channel<Unit>(Channel.CONFLATED)
-    private val muteUpdates = Channel<Boolean>(Channel.CONFLATED)
-    private var turnCounter = 0L
+    private enum class Signal { Tap, Voice }
 
-    override suspend fun interrupt() {
-        interrupts.trySend(Unit)
+    private class Failed(message: String) : Exception(message)
+
+    private val signals = Channel<Signal>(Channel.CONFLATED)
+
+    /** The words of someone who spoke over the assistant are being heard: what else is heard says nothing new. */
+    @Volatile private var askingWho = false
+
+    override fun interrupt() {
+        signals.trySend(Signal.Tap)
     }
 
-    override suspend fun onMuteChanged(muted: Boolean) {
-        muteUpdates.trySend(muted)
-        if (muted) stopHearing()
+    override fun pause(on: Boolean) = speech.pause(on)
+
+    override suspend fun quiet() = speech.hush(turn = true)
+
+    override fun onMuteChanged(muted: Boolean) {
+        if (muted) listening.stop()
     }
 
-    override suspend fun run(events: LiveTransportEvents) = coroutineScope {
+    override suspend fun run(events: LiveTransportEvents) {
+        var next: String? = null
         try {
-            while (isActive) {
-                if (muted()) {
-                    stopHearing()
-                    events.onPhase(LiveVoicePhase.Muted)
-                    awaitUnmute()
-                    continue
+            while (true) {
+                val ended = turnsEnded()
+                val words = next
+                next = when {
+                    words != null -> {
+                        assistant.send(words)
+                        follow(ended, events)
+                    }
+                    // Already at work: this conversation began, or it was told to stop, a moment ago.
+                    snapshots.value.assistant.running -> follow(ended, events)
+                    muted() -> {
+                        events.onPhase(LiveVoicePhase.Muted)
+                        snapshots.first { !muted() }
+                        null
+                    }
+                    else -> listen(events)
                 }
-                val utterance = listenTurn(events) ?: continue
-                if (utterance.error != null) {
-                    events.onError(utterance.error)
-                    return@coroutineScope
-                }
-                val words = utterance.text ?: continue
-                if (!runResponseTurn(words, events)) return@coroutineScope
             }
+        } catch (failed: Failed) {
+            events.onError(failed.message.orEmpty())
         } finally {
-            stopHearing()
-            hushSpeechAndWait()
+            listening.stop()
+            withContext(NonCancellable) { speech.hush(turn = true) }
+            speech.hold(false)
+            speech.pause(false)
         }
     }
 
-    private suspend fun awaitUnmute() {
-        while (muted()) {
-            val next = muteUpdates.receive()
-            if (!next) return
-        }
-    }
-
-    private suspend fun listenTurn(events: LiveTransportEvents): ListenResult? {
-        drainInterrupts()
-        events.onUserTranscript("", final = false)
+    /** The user's next words; null when there were none. */
+    private suspend fun listen(events: LiveTransportEvents): String? {
+        events.onUserTranscript("")
         events.onPhase(LiveVoicePhase.Listening)
-        val beforeId = snapshots.value.voice.heard?.id ?: 0L
-        startHearing()
-
-        var seenText = ""
-        while (true) {
-            if (muted()) {
-                stopHearing()
-                return null
-            }
-            val heard = snapshots.first { snap ->
-                muted() ||
-                    snap.voice.heard?.let { h ->
-                        h.from == from && h.id != beforeId && (h.final || h.text != seenText)
-                    } == true
-            }.voice.heard
-
-            if (muted()) {
-                stopHearing()
-                return null
-            }
-            if (heard == null || heard.id == beforeId || heard.from != from) continue
-            if (heard.text != seenText) {
-                seenText = heard.text
-                events.onUserTranscript(seenText, final = false)
-            }
-            if (!heard.final) continue
-
-            val sent = heard.sent
-            if (sent != null) {
-                events.onUserTranscript(sent, final = true)
-                return ListenResult(text = sent)
-            }
-            val problem = heard.problem
-            if (problem == null || problem.equals("Nothing was heard", ignoreCase = true)) {
-                delay(SILENCE_RETRY_MILLIS)
-                return null
-            }
-            return ListenResult(error = problem)
-        }
+        val heard = hear(lead = false, patience = null, events)
+        heard?.sent?.let { return it }
+        val problem = heard?.problem ?: return null
+        if (!problem.equals(NOTHING_HEARD, ignoreCase = true)) throw Failed(problem)
+        delay(SILENCE_RETRY_MILLIS)
+        return null
     }
 
-    private suspend fun runResponseTurn(words: String, events: LiveTransportEvents): Boolean = coroutineScope {
-        drainInterrupts()
-        events.onAssistantTranscript("", final = false)
-        events.onPhase(LiveVoicePhase.Thinking)
-
-        val turnId = ++turnCounter
-        val speechEndNanos = System.nanoTime()
-        var firstTokenNanos = 0L
-        var firstAudioNanos = 0L
-        var bargeInDetectNanos = 0L
-        val endedBefore = snapshots.value.assistant.ended?.number ?: 0
-        val repliesBefore = snapshots.value.assistant.messages.count { it is AssistantMessage.Reply }
-        sendAssistant(words)
-
-        var sawPlayback = false
-        var lastLive = ""
-        var bargeInJob: Job? = null
-        var interrupted = false
-
-        val liveObserver = launch {
-            assistantLive.collect { liveState ->
-                val liveText = liveState.live?.text.orEmpty()
-                if (liveText.isNotBlank() && liveText != lastLive) {
-                    if (firstTokenNanos == 0L) firstTokenNanos = System.nanoTime()
-                    lastLive = liveText
-                    events.onAssistantTranscript(liveText, final = false)
-                }
+    /** One hearing, to its end; null when it was muted, or no word came within [patience]. */
+    private suspend fun hear(lead: Boolean, patience: Long?, events: LiveTransportEvents): Heard? {
+        val before = snapshots.value.voice.heard?.id
+        var shown = ""
+        fun mine(state: ICodeSnapshot) = state.voice.heard?.takeIf { it.from == VoiceFrom.Live && it.id != before }
+        listening.start(lead)
+        if (patience != null) {
+            withTimeoutOrNull(patience) { snapshots.first { state -> mine(state)?.let { it.final || it.text.isNotBlank() } == true } } ?: run {
+                listening.stop()
+                return null
             }
         }
-        val observer = launch {
-            snapshots.collect { snap ->
-                if (snap.voice.ttsPlaybackActive && !sawPlayback) {
-                    sawPlayback = true
-                    if (firstAudioNanos == 0L) firstAudioNanos = System.nanoTime()
-                    events.onPhase(LiveVoicePhase.Speaking)
-                    if (bargeInJob == null) bargeInJob = launchBargeInWatcher(events) { if (bargeInDetectNanos == 0L) bargeInDetectNanos = System.nanoTime() }
+        return mine(
+            snapshots.first { state ->
+                val heard = mine(state)
+                if (heard != null && heard.text != shown) {
+                    shown = heard.text
+                    events.onUserTranscript(shown)
+                    events.onPhase(LiveVoicePhase.Listening)
                 }
-            }
-        }
+                muted() || heard?.final == true
+            },
+        )?.takeIf { it.final }
+    }
 
+    /** Follows the turn in hand until it is over and heard: what the user said meanwhile that is still to be sent, if anything. */
+    private suspend fun follow(ended: Int, events: LiveTransportEvents): String? = coroutineScope {
+        val since = System.nanoTime()
+        while (signals.tryReceive().isSuccess) { /* an earlier turn's */ }
+        events.onAssistantTranscript("")
+        launch { mirror(since, events) }
+        var watch = watch(events)
+        val over = launch { awaitOver(ended) }
+        var later: String? = null
         try {
-            interrupted = awaitTurnOrInterrupt(endedBefore)
-            if (!interrupted && snapshots.value.assistant.failure != null) {
-                events.onMetricsSample(sampleOf(turnId, speechEndNanos, firstTokenNanos, firstAudioNanos, null, false))
-                events.onError(snapshots.value.assistant.failure.orEmpty())
-                return@coroutineScope false
-            }
-            if (!interrupted && !sawPlayback) {
-                val arrived = withTimeoutOrNull(SPEECH_START_GRACE_MILLIS) {
-                    select {
-                        interrupts.onReceive { true }
-                        launch { snapshots.first { it.voice.ttsPlaybackActive } }.onJoin { false }
+            while (true) {
+                val signal = select<Signal?> { over.onJoin { null }; signals.onReceive { it } } ?: break
+                if (signal == Signal.Tap && !snapshots.value.voice.speaking) {
+                    // Nothing is said that a tap could cut short: it cancels, as the screen says it does.
+                    speech.hush(turn = true)
+                    assistant.stop()
+                    return@coroutineScope null
+                }
+                if (signal == Signal.Tap) speech.hush(turn = true) else speech.hold(true)
+                // Another app's recognizer, or one with a microphone of its own, needs this one closed.
+                val shares = listener == SpeechProviderKind.Local
+                if (!shares) watch.cancelAndJoin()
+                val said = askWho(shares, events)
+                val state = snapshots.value.assistant
+                when (SpokenOver.of(said, asked = asks(state))) {
+                    SpokenOver.Nothing -> Unit
+                    SpokenOver.Quiet -> speech.hush(turn = true)
+                    SpokenOver.Stop -> {
+                        speech.hush(turn = true)
+                        assistant.stop()
+                        return@coroutineScope null
+                    }
+                    SpokenOver.Words -> {
+                        // What it says later of the same work is still to be heard.
+                        speech.hush(turn = false)
+                        when {
+                            state.replying -> assistant.send(said.orEmpty())
+                            !state.running -> return@coroutineScope both(later, said)
+                            hasWorked(state) -> later = both(later, said)
+                            else -> {
+                                assistant.stop()
+                                withTimeoutOrNull(STOP_MILLIS) { snapshots.first { !it.assistant.running } }
+                                return@coroutineScope both(later, said)
+                            }
+                        }
                     }
                 }
-                if (arrived == true) interrupted = true
-                if (snapshots.value.voice.ttsPlaybackActive) {
-                    sawPlayback = true
-                    if (firstAudioNanos == 0L) firstAudioNanos = System.nanoTime()
-                }
+                speech.setVolume(DualStageBargeIn.FULL_VOLUME)
+                speech.hold(false)
+                events.onPhase(phase(snapshots.value))
+                if (!shares) watch = watch(events)
             }
-            if (!interrupted && sawPlayback) interrupted = awaitPlaybackEndOrInterrupt()
+            snapshots.value.assistant.failure?.let { throw Failed(it) }
+            events.onTurnCompleted("", lastReply(snapshots.value.assistant))
+            later
         } finally {
-            bargeInJob?.cancel(); liveObserver.cancel(); observer.cancel()
+            speech.hold(false)
+            speech.setVolume(DualStageBargeIn.FULL_VOLUME)
+            coroutineContext.cancelChildren()
         }
-
-        if (interrupted) {
-            val stopStart = if (bargeInDetectNanos > 0L) bargeInDetectNanos else System.nanoTime()
-            events.onPhase(LiveVoicePhase.Interrupted)
-            hushSpeechAndWait()
-            val bargeInStopMs = (System.nanoTime() - stopStart) / 1_000_000L
-            if (snapshots.value.assistant.running) stopAssistant()
-            events.onMetricsSample(sampleOf(turnId, speechEndNanos, firstTokenNanos, firstAudioNanos, bargeInStopMs, true))
-            delay(BARGE_IN_SETTLE_MILLIS)
-            return@coroutineScope true
-        }
-
-        val replies = snapshots.value.assistant.messages.filterIsInstance<AssistantMessage.Reply>()
-        val reply = if (replies.size > repliesBefore) replies.last().text else ""
-        if (reply.isNotBlank()) events.onAssistantTranscript(reply, final = true)
-        events.onMetricsSample(sampleOf(turnId, speechEndNanos, firstTokenNanos, firstAudioNanos, null, false))
-        events.onTurnCompleted(words, reply)
-        delay(POST_SPEECH_SETTLE_MILLIS)
-        true
     }
 
-    private fun sampleOf(turnId: Long, speechEndNs: Long, firstTokenNs: Long, firstAudioNs: Long, bargeInStopMs: Long?, interrupted: Boolean): VoiceTurnSample =
-        VoiceTurnSample(
-            turnId = turnId,
-            llmTtftMs = if (firstTokenNs > 0L) (firstTokenNs - speechEndNs) / 1_000_000L else null,
-            ttsFirstAudioMs = if (firstAudioNs > 0L && firstTokenNs in 1..firstAudioNs) (firstAudioNs - firstTokenNs) / 1_000_000L else null,
-            speechEndToFirstAudioMs = if (firstAudioNs > 0L) (firstAudioNs - speechEndNs) / 1_000_000L else null,
-            bargeInStopMs = bargeInStopMs,
-            interrupted = interrupted,
-        )
-
-    private fun CoroutineScope.launchBargeInWatcher(events: LiveTransportEvents, onDetected: () -> Unit): Job = launch {
-        val frameSource = bargeInFrames
-        if (frameSource != null) {
-            val bargeIn = DualStageBargeIn()
-            try {
-                frameSource().catch { failure -> if (failure is CancellationException) throw failure; events.onAecState(false) }.collect { frame ->
-                    events.onAecState(frame.aecActive)
-                    if (muted()) return@collect
-                    onLevel(frame.level)
-                    when (bargeIn.observe(frame.vadProb, frame.rms, playbackLevel(), frame.aecActive)) {
-                        BargeInAction.Duck -> setPlaybackVolume(DualStageBargeIn.DUCK_VOLUME)
-                        BargeInAction.RestoreVolume -> setPlaybackVolume(DualStageBargeIn.FULL_VOLUME)
-                        BargeInAction.Interrupt -> { onDetected(); interrupts.trySend(Unit) }
-                        BargeInAction.None -> Unit
-                    }
-                }
-            } finally { setPlaybackVolume(DualStageBargeIn.FULL_VOLUME) }
-            return@launch
+    private suspend fun askWho(shares: Boolean, events: LiveTransportEvents): String? {
+        askingWho = true
+        return try {
+            // This phone's own recognizer ends by itself when no one speaks; the others are given only so long.
+            hear(lead = true, patience = if (shares) null else if (listener.live) WORDS_MILLIS else UPLOAD_MILLIS, events)?.sent
+        } finally {
+            askingWho = false
         }
-        val detector = BargeInDetector()
-        var aecActive = false
-        bargeInAudio.frames(BARGE_IN_RATE, onAec = { aecActive = it; events.onAecState(it) })
-            .catch { failure -> if (failure is CancellationException) throw failure; events.onAecState(false) }
-            .collect { pcm ->
-                // Only allow automatic voice barge-in when hardware AEC is active so playback never triggers itself (#68).
-                if (!aecActive || muted()) return@collect
-                val level = SpeechMicrophone.pcmLevel(pcm)
-                onLevel(level)
-                if (detector.observe(level)) { onDetected(); interrupts.trySend(Unit) }
+    }
+
+    /** Listens for someone talking over the assistant, and asks for their words. */
+    private fun CoroutineScope.watch(events: LiveTransportEvents): Job = launch {
+        val bargeIn = DualStageBargeIn()
+        microphone().catch { events.onAecState(false) }.collect { frame ->
+            events.onAecState(frame.aecActive)
+            if (muted() || askingWho) return@collect bargeIn.reset()
+            when (bargeIn.observe(frame.vadProb, frame.rms, speech.rms, frame.aecActive)) {
+                BargeInAction.Duck -> speech.setVolume(DualStageBargeIn.DUCK_VOLUME)
+                BargeInAction.RestoreVolume -> speech.setVolume(DualStageBargeIn.FULL_VOLUME)
+                BargeInAction.Listen -> signals.trySend(Signal.Voice)
+                BargeInAction.None -> Unit
             }
+        }
     }
 
-    private suspend fun awaitTurnOrInterrupt(endedBefore: Int): Boolean = coroutineScope {
-        val waitTurn = launch { snapshots.first { ((it.assistant.ended?.number ?: 0) > endedBefore && it.assistant.turn == null) || it.assistant.failure != null } }
-        try {
-            select { interrupts.onReceive { true }; waitTurn.onJoin { false } }
-        } finally { waitTurn.cancel() }
+    /** The conversation's phase and the assistant's words as they come, and once, how long the first of them took. */
+    private suspend fun mirror(since: Long, events: LiveTransportEvents) = coroutineScope {
+        fun elapsed() = (System.nanoTime() - since) / 1_000_000L
+        var times = VoiceTurnTimes()
+        launch {
+            assistantLive.map { it.live?.text.orEmpty() }.distinctUntilChanged().collect { text ->
+                if (text.isBlank()) return@collect
+                if (times.firstWords == null) times = times.copy(firstWords = elapsed())
+                events.onAssistantTranscript(text)
+            }
+        }
+        snapshots.map(::phase).distinctUntilChanged().collect { phase ->
+            if (phase == LiveVoicePhase.Speaking && times.firstSound == null) {
+                times = times.copy(firstSound = elapsed())
+                BackendLog.d(TAG, "Live turn: $times")
+            }
+            if (!muted() && !askingWho) events.onPhase(phase)
+        }
     }
 
-    private suspend fun awaitPlaybackEndOrInterrupt(): Boolean = coroutineScope {
-        val waitQuiet = launch { snapshots.first { !it.voice.ttsPlaybackActive } }
-        try {
-            select { interrupts.onReceive { true }; waitQuiet.onJoin { false } }
-        } finally { waitQuiet.cancel() }
+    private suspend fun awaitOver(ended: Int) {
+        withTimeoutOrNull(START_MILLIS) { snapshots.first { it.assistant.running || turnsEnded(it.assistant) > ended } }
+            ?: throw Failed("The assistant did not answer")
+        snapshots.first { turnsEnded(it.assistant) > ended && !it.assistant.running }
+        if (snapshots.value.assistant.failure != null) return
+        // Its voice may only just be starting.
+        withTimeoutOrNull(SPEECH_START_MILLIS) { snapshots.first { it.voice.ttsPlaybackActive } }
+        snapshots.first { !it.voice.ttsPlaybackActive }
     }
 
-    private fun drainInterrupts() {
-        while (interrupts.tryReceive().isSuccess) { /* clear stale signals */ }
-    }
+    private val listener get() = snapshots.value.voice.chosen(SpeechWay.Listening).kind
 
-    private data class ListenResult(val text: String? = null, val error: String? = null)
+    private fun phase(state: ICodeSnapshot) = if (state.voice.speaking) LiveVoicePhase.Speaking else LiveVoicePhase.Thinking
+
+    private fun turnsEnded(state: AssistantState = snapshots.value.assistant): Int = state.ended?.number ?: 0
+
+    /** It has put a question, in so many words or on a card: "yes" is an answer. */
+    private fun asks(state: AssistantState): Boolean =
+        state.clarification != null || state.approval != null || state.pause != null ||
+            (assistantLive.value.live?.text?.ifBlank { null } ?: lastReply(state)).trimEnd().endsWith('?')
+
+    /** It has used a tool this turn: there is work to lose, not only words. */
+    private fun hasWorked(state: AssistantState): Boolean =
+        state.messages.takeLastWhile { it !is AssistantMessage.User }.any { it is AssistantMessage.Reply && it.calls.isNotEmpty() }
+
+    private fun both(first: String?, then: String?): String = listOfNotNull(first, then).joinToString(" ")
+
+    private fun lastReply(state: AssistantState): String = (state.messages.lastOrNull() as? AssistantMessage.Reply)?.text.orEmpty()
 
     private companion object {
-        const val BARGE_IN_RATE = 16_000
+        const val TAG = "Voice"
+        const val NOTHING_HEARD = "Nothing was heard"
         const val SILENCE_RETRY_MILLIS = 300L
-        const val SPEECH_START_GRACE_MILLIS = 400L
-        const val BARGE_IN_SETTLE_MILLIS = 120L
-        const val POST_SPEECH_SETTLE_MILLIS = 180L
+        const val SPEECH_START_MILLIS = 400L
+        const val START_MILLIS = 10_000L
+        const val STOP_MILLIS = 5_000L
+
+        /** How long a live recognizer has for its first word, and one that answers only once the user stops for all of them. */
+        const val WORDS_MILLIS = 2_500L
+        const val UPLOAD_MILLIS = 8_000L
     }
 }

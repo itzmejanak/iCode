@@ -1,12 +1,10 @@
 package dev.icode.mobile.data.voice.local
 
-import dev.icode.mobile.data.assistant.InMemoryPreferences
 import dev.icode.mobile.domain.voice.LocalModelArchive
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelFile
 import dev.icode.mobile.domain.voice.LocalModelRole
 import dev.icode.mobile.domain.voice.LocalModelSpec
-import dev.icode.mobile.domain.voice.LocalRamTier
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -23,10 +21,15 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
@@ -56,17 +59,15 @@ class LocalModelStoreTest {
         }.start(wait = false)
         try {
             val port = server.engine.resolvedConnectors().first().port
-            val store = LocalModelStore(tempDir, InMemoryPreferences())
+            val store = LocalModelStore(tempDir)
             val goodSpec = LocalModelSpec(
-                id = LocalModelCatalog.VAD_SILERO_ID,
+                id = LocalModelCatalog.SMART_TURN_ID,
                 name = "Test VAD",
-                role = LocalModelRole.Vad,
+                role = LocalModelRole.TurnDetector,
                 url = "http://127.0.0.1:$port/vad.onnx",
                 sha256 = goodSha,
                 archive = LocalModelArchive.SingleFile,
                 sizeMb = 1,
-                ramTier = LocalRamTier.Compact,
-                license = "MIT",
                 requiredFiles = listOf("silero_vad_v6.2.onnx"),
             )
             store.install(goodSpec) { _, _ -> }
@@ -81,7 +82,7 @@ class LocalModelStoreTest {
                 fail("Expected checksum mismatch")
             } catch (_: IOException) {
                 assertFalse(store.isInstalled(goodSpec))
-                assertFalse(File(store.modelDir(goodSpec), "silero_vad_v6.2.onnx.part").exists())
+                assertFalse(File(tempDir, "${goodSpec.id}.part").exists())
             }
         } finally {
             server.stop(0, 100)
@@ -109,7 +110,7 @@ class LocalModelStoreTest {
         }.start(wait = false)
         try {
             val port = server.engine.resolvedConnectors().first().port
-            val store = LocalModelStore(tempDir, InMemoryPreferences())
+            val store = LocalModelStore(tempDir)
             val spec = LocalModelCatalog.byId(LocalModelCatalog.PARAKEET_EN_STT)!!.copy(
                 url = "http://127.0.0.1:$port/safe.tar.bz2",
                 sha256 = sha256(safeArchive),
@@ -139,19 +140,68 @@ class LocalModelStoreTest {
     }
 
     @Test
-    fun `retired Zipformer migration deletes old files once and keeps current models`() {
-        val prefs = InMemoryPreferences()
-        val store = LocalModelStore(tempDir, prefs)
-        val retired = File(tempDir, "stt-zipformer-en").apply { mkdirs(); File(this, "encoder.onnx").writeText("old") }
-        val staging = File(tempDir, "stt-zipformer-en.staging").apply { mkdirs() }
+    fun `what earlier versions left is deleted, and nothing that is used`() {
+        val store = LocalModelStore(tempDir)
+        listOf("stt-zipformer-en", "stt-zipformer-en.staging", "vad-silero-v6.2").forEach { File(tempDir, it).mkdirs() }
+        File(tempDir, "stt-zipformer-en.tar.bz2.part").writeText("half")
         val current = File(tempDir, LocalModelCatalog.PARAKEET_EN_STT).apply { mkdirs() }
-        store.removeRetiredSttFiles()
-        assertFalse(retired.exists())
-        assertFalse(staging.exists())
-        assertTrue(current.exists())
-        File(tempDir, "stt-zipformer-en").mkdirs()
-        store.removeRetiredSttFiles()
-        assertTrue("migration runs once", File(tempDir, "stt-zipformer-en").exists())
+        val coming = File(tempDir, "${LocalModelCatalog.PARAKEET_V3_STT}.part").apply { writeText("half") }
+        store.removeRetired()
+        assertEquals(setOf(current, coming), tempDir.listFiles().orEmpty().toSet())
+    }
+
+    @Test
+    fun `a download that was stopped goes on from there the next time`() = runBlocking {
+        val full = ByteArray(400_000) { (it % 241).toByte() }
+        val ranges = Collections.synchronizedList(mutableListOf<String?>())
+        val server = embeddedServer(CIO, port = 0) {
+            routing {
+                get("/model.onnx") {
+                    val range = call.request.headers[HttpHeaders.Range].also { ranges += it }
+                    val start = range?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
+                    if (range != null) call.response.header(HttpHeaders.ContentRange, "bytes $start-${full.size - 1}/${full.size}")
+                    call.respondBytesWriter(
+                        ContentType.Application.OctetStream,
+                        if (range == null) HttpStatusCode.OK else HttpStatusCode.PartialContent,
+                        contentLength = (full.size - start).toLong(),
+                    ) {
+                        val to = if (range == null) 200_000 else full.size
+                        writeFully(full, start, to)
+                        flush()
+                        if (range == null) delay(20_000)
+                    }
+                }
+            }
+        }.start(wait = false)
+        try {
+            // Desktop Java lets go of a stalled read only when it times out; Android's connection closes at once.
+            val store = LocalModelStore(tempDir, LocalModelDownloader(readTimeoutMs = 1_500))
+            val spec = LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID)!!.copy(
+                url = "http://127.0.0.1:${server.engine.resolvedConnectors().first().port}/model.onnx",
+                sha256 = sha256(full),
+                sizeMb = 1,
+            )
+            val part = File(tempDir, "${spec.id}.part")
+            val first = launch(Dispatchers.IO) { store.install(spec) { _, _ -> } }
+            withTimeout(5_000) { while (part.length() < 100_000) delay(5) }
+            first.cancelAndJoin()
+            val kept = part.length()
+            store.install(spec) { _, _ -> }
+            assertEquals(listOf(null, "bytes=$kept-"), ranges.toList())
+            assertTrue(store.isInstalled(spec))
+            assertFalse(part.exists())
+            store.remove(spec.id)
+            assertFalse(store.isInstalled(spec))
+        } finally {
+            server.stop(0, 100)
+        }
+    }
+
+    @Test
+    fun `without room for it a download does not begin, and says how much is needed`() = runBlocking {
+        val huge = LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID)!!.copy(sizeMb = Int.MAX_VALUE)
+        val failure = runCatching { LocalModelStore(tempDir).install(huge) { _, _ -> fail("It began") } }.exceptionOrNull()
+        assertTrue("${failure?.message}", failure is IOException && failure.message.orEmpty().startsWith("Free up "))
     }
 
     @Test
@@ -166,7 +216,7 @@ class LocalModelStoreTest {
         }.start(wait = false)
         try {
             val port = server.engine.resolvedConnectors().first().port
-            val store = LocalModelStore(tempDir, InMemoryPreferences())
+            val store = LocalModelStore(tempDir)
             val spec = LocalModelSpec(
                 id = "tts-sidecar-test",
                 name = "TTS Model",
@@ -175,8 +225,6 @@ class LocalModelStoreTest {
                 sha256 = sha256(archive),
                 archive = LocalModelArchive.TarBz2,
                 sizeMb = 1,
-                ramTier = LocalRamTier.Compact,
-                license = "Apache-2.0",
                 requiredFiles = listOf("model.onnx", "lexicon.txt"),
                 files = listOf(LocalModelFile("lexicon.txt", "http://127.0.0.1:$port/lexicon.txt", sha256(companion), companion.size.toLong())),
             )
@@ -240,19 +288,16 @@ class LocalModelStoreTest {
             val port = server.engine.resolvedConnectors().first().port
             val store = LocalModelStore(
                 rootDir = tempDir,
-                prefs = InMemoryPreferences(),
                 downloader = LocalModelDownloader(connectTimeoutMs = 2_000, readTimeoutMs = 500, retryBaseDelayMs = 20L),
             )
             val spec = LocalModelSpec(
                 id = "resume-test",
                 name = "Resume Model",
-                role = LocalModelRole.Vad,
+                role = LocalModelRole.TurnDetector,
                 url = "http://127.0.0.1:$port/resume.onnx",
                 sha256 = sha256(full),
                 archive = LocalModelArchive.SingleFile,
                 sizeMb = 1,
-                ramTier = LocalRamTier.Compact,
-                license = "MIT",
                 requiredFiles = listOf("resume.onnx"),
             )
             store.install(spec) { _, _ -> }
@@ -302,19 +347,16 @@ class LocalModelStoreTest {
             val port = server.engine.resolvedConnectors().first().port
             val store = LocalModelStore(
                 rootDir = tempDir,
-                prefs = InMemoryPreferences(),
                 downloader = LocalModelDownloader(connectTimeoutMs = 2_000, readTimeoutMs = 250, retryBaseDelayMs = 20L),
             )
             val spec = LocalModelSpec(
                 id = "stall-test",
                 name = "Stall Model",
-                role = LocalModelRole.Vad,
+                role = LocalModelRole.TurnDetector,
                 url = "http://127.0.0.1:$port/stall.onnx",
                 sha256 = sha256(full),
                 archive = LocalModelArchive.SingleFile,
                 sizeMb = 1,
-                ramTier = LocalRamTier.Compact,
-                license = "MIT",
                 requiredFiles = listOf("stall.onnx"),
             )
             val startedNs = System.nanoTime()
@@ -362,19 +404,16 @@ class LocalModelStoreTest {
             val port = server.engine.resolvedConnectors().first().port
             val store = LocalModelStore(
                 rootDir = tempDir,
-                prefs = InMemoryPreferences(),
                 downloader = LocalModelDownloader(connectTimeoutMs = 2_000, readTimeoutMs = 500, retryBaseDelayMs = 10L),
             )
             val spec = LocalModelSpec(
                 id = "bad-range-test",
                 name = "Bad Range Model",
-                role = LocalModelRole.Vad,
+                role = LocalModelRole.TurnDetector,
                 url = "http://127.0.0.1:$port/bad-range.onnx",
                 sha256 = sha256(full),
                 archive = LocalModelArchive.SingleFile,
                 sizeMb = 1,
-                ramTier = LocalRamTier.Compact,
-                license = "MIT",
                 requiredFiles = listOf("bad-range.onnx"),
             )
             store.install(spec) { _, _ -> }
@@ -386,7 +425,7 @@ class LocalModelStoreTest {
     }
 
     @Test
-    fun `tar bz2 install downloads companion lexicon skips espeak-ng-data and persists activeTtsId`() = runBlocking {
+    fun `tar bz2 install downloads companion lexicon and skips espeak-ng-data`() = runBlocking {
         val archive = buildTarBz2(
             mapOf(
                 "pkg/model.int8.onnx" to "tts-onnx".toByteArray(),
@@ -403,7 +442,7 @@ class LocalModelStoreTest {
         }.start(wait = false)
         try {
             val port = server.engine.resolvedConnectors().first().port
-            val store = LocalModelStore(tempDir, InMemoryPreferences())
+            val store = LocalModelStore(tempDir)
             val spec = LocalModelSpec(
                 id = LocalModelCatalog.DEFAULT_TTS,
                 name = "Test TTS",
@@ -412,8 +451,6 @@ class LocalModelStoreTest {
                 sha256 = sha256(archive),
                 archive = LocalModelArchive.TarBz2,
                 sizeMb = 1,
-                ramTier = LocalRamTier.Compact,
-                license = "Apache-2.0",
                 requiredFiles = listOf("model.int8.onnx", "tokens.txt", "lexicon-en-us.txt"),
                 files = listOf(
                     LocalModelFile("lexicon-en-us.txt", "http://127.0.0.1:$port/lexicon-en-us.txt", sha256(lexicon), lexicon.size.toLong()),
@@ -423,9 +460,6 @@ class LocalModelStoreTest {
             assertTrue(store.isInstalled(spec))
             assertFalse("espeak-ng-data must be skipped", store.fileOf(spec, "espeak-ng-data/phontab").exists())
             assertEquals("hello HH AH0 L OW1", store.fileOf(spec, "lexicon-en-us.txt").readText())
-            store.setActiveTtsId(LocalModelCatalog.PIPER_COMPACT_TTS)
-            assertEquals(LocalModelCatalog.PIPER_COMPACT_TTS, store.activeTtsId())
-            assertEquals(LocalModelCatalog.PIPER_COMPACT_TTS, store.inventory().activeTtsId)
         } finally {
             server.stop(0, 100)
         }

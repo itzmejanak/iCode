@@ -69,7 +69,7 @@ data class PhoneOverlay(
                 live.active -> when (live.phase) {
                     LiveVoicePhase.Speaking -> Look.Speaking
                     LiveVoicePhase.Thinking -> if (turn?.onPhone == true) Look.Acting else Look.Thinking
-                    LiveVoicePhase.Listening, LiveVoicePhase.Interrupted, LiveVoicePhase.Connecting -> Look.Listening
+                    LiveVoicePhase.Listening, LiveVoicePhase.Connecting -> Look.Listening
                     LiveVoicePhase.Muted, LiveVoicePhase.Error, LiveVoicePhase.Idle -> Look.Idle
                 }
                 voice.listening(VoiceFrom.Bubble) -> Look.Listening

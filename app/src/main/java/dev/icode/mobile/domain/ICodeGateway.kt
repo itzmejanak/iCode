@@ -1,6 +1,7 @@
 package dev.icode.mobile.domain
 
 import kotlinx.coroutines.flow.Flow
+import dev.icode.mobile.domain.voice.LiveTranscript
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -31,8 +32,13 @@ interface ICodeGateway {
     val assistantLive: StateFlow<AssistantLiveState>
         get() = EMPTY_ASSISTANT_LIVE
 
+    /** A live conversation's words as they come, kept off [snapshot] for the same reason. */
+    val liveTranscript: StateFlow<LiveTranscript>
+        get() = EMPTY_TRANSCRIPT
+
     fun dispatch(intent: ICodeIntent)
 }
 
 private val ZERO_VOICE_LEVEL: StateFlow<Float> = MutableStateFlow(0f)
 private val EMPTY_ASSISTANT_LIVE: StateFlow<AssistantLiveState> = MutableStateFlow(AssistantLiveState())
+private val EMPTY_TRANSCRIPT: StateFlow<LiveTranscript> = MutableStateFlow(LiveTranscript())

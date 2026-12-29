@@ -84,7 +84,8 @@ internal fun LiveVoiceArcDome(live: LiveVoiceState, onOpenChat: () -> Unit, modi
         label = "orb-phase",
     )
     val isLight = IcodeColors.Surface.luminance() > 0.5f
-    val whisper = liveWhisperText(live)
+    val words by gateway.liveTranscript.collectAsState()
+    val whisper = liveWhisperText(live, words)
 
     val satBg = if (isLight) IcodeColors.Surface.copy(alpha = 0.88f) else IcodeColors.SurfaceElevated.copy(alpha = 0.84f)
     val satBorder = IcodeColors.TextPrimary.copy(alpha = if (isLight) 0.16f else 0.22f)
@@ -143,7 +144,7 @@ internal fun LiveVoiceArcDome(live: LiveVoiceState, onOpenChat: () -> Unit, modi
 
 @Composable
 private fun LiveCaptionPill(text: String, phase: LiveVoicePhase, fill: Color, border: Color, onClick: () -> Unit) {
-    val dim = phase == LiveVoicePhase.Thinking || phase == LiveVoicePhase.Connecting || phase == LiveVoicePhase.Interrupted
+    val dim = phase == LiveVoicePhase.Thinking || phase == LiveVoicePhase.Connecting
     val shape = RoundedCornerShape(20.dp)
     Box(
         modifier = Modifier
@@ -203,7 +204,6 @@ private fun LivingLightOrbCanvas(
             LiveVoicePhase.Connecting -> 0.14f
             LiveVoicePhase.Thinking -> 0.28f + 0.14f * sin(t * 2f).absoluteValue
             LiveVoicePhase.Speaking -> (0.52f + 0.30f * (sin(t * 3f) * cos(t)).absoluteValue + 0.18f * lvl).coerceAtMost(1f)
-            LiveVoicePhase.Interrupted -> 0.90f
             LiveVoicePhase.Listening -> if (activeListen) (0.08f + 0.92f * lvl).coerceIn(0.08f, 1f) else 0.04f
         }
         val idleBreath = if (muted || !moving) 0f else sin(t * 2f) * if (activeListen) 1.4.dp.toPx() else 0.9.dp.toPx()
@@ -214,7 +214,6 @@ private fun LivingLightOrbCanvas(
             phase == LiveVoicePhase.Listening -> 0.5.dp.toPx() + 3.4.dp.toPx() * lvl
             phase == LiveVoicePhase.Speaking -> 1.4.dp.toPx() + 2.2.dp.toPx() * energy
             phase == LiveVoicePhase.Thinking -> 1.1.dp.toPx()
-            phase == LiveVoicePhase.Interrupted -> 2.8.dp.toPx()
             else -> 0.4.dp.toPx()
         }
 

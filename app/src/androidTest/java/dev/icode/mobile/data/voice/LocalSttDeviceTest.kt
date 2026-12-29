@@ -7,15 +7,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.k2fsa.sherpa.onnx.WaveReader
 import dev.icode.mobile.MainActivity
-import dev.icode.mobile.data.voice.local.LocalAsrBackend
-import dev.icode.mobile.data.voice.local.LocalModelDownloader
 import dev.icode.mobile.data.voice.local.LocalModelStore
 import dev.icode.mobile.data.voice.local.LocalSpeechRuntime
 import dev.icode.mobile.data.voice.local.SileroVadDetector
 import dev.icode.mobile.data.voice.local.SmartTurnEngine
 import dev.icode.mobile.domain.voice.LocalModelCatalog
-import dev.icode.mobile.domain.voice.VoiceMetrics
+import dev.icode.mobile.domain.voice.Percentiles
 import java.io.File
+import java.net.URL
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,7 +23,7 @@ import org.junit.runner.RunWith
 
 /**
  * Local voice verification on physical Android hardware (#80):
- * Installs the automatic Droid English recognizer plus VAD/turn models, then measures inference
+ * Installs the English recognizer with Smart Turn, then measures inference
  * latency, real-time factor, transcript coverage, and process memory.
  */
 @RunWith(AndroidJUnit4::class)
@@ -37,18 +36,12 @@ class LocalSttDeviceTest {
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )
-        val downloader = LocalModelDownloader()
-        val store = LocalModelStore(
-            rootDir = File(context.applicationContext.filesDir, LocalModelStore.DIR_NAME),
-            prefs = context.applicationContext.getSharedPreferences(LocalModelStore.PREFS_NAME, 0),
-            downloader = downloader,
-        )
+        val store = LocalModelStore(context)
         val runtime = LocalSpeechRuntime(store)
         try {
-            val vadSpec = LocalModelCatalog.byId(LocalModelCatalog.VAD_SILERO_ID)!!
             val turnSpec = LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID)!!
-            val sttSpec = LocalModelCatalog.recommendedSttFor("en-US")
-            for (spec in listOf(vadSpec, turnSpec, sttSpec)) {
+            val sttSpec = LocalModelCatalog.byId(LocalModelCatalog.PARAKEET_EN_STT)!!
+            for (spec in LocalModelCatalog.partsOf(sttSpec)) {
                 if (!store.isInstalled(spec)) {
                     Log.i(TAG, "Downloading ${spec.id} (${spec.sizeMb} MB)…")
                     var lastBucket = -1
@@ -65,9 +58,8 @@ class LocalSttDeviceTest {
             }
 
             // 1. Silero VAD v6.2 latency & separation on silence.
-            val vadFile = store.fileOf(vadSpec, vadSpec.requiredFiles.single())
             val vadTimesMs = mutableListOf<Long>()
-            val vad = SileroVadDetector.open(vadFile, isV5OrNewer = true)
+            val vad = SileroVadDetector.open(context.assets)
             var silenceProb = 0f
             vad.use { detector ->
                 val silence = FloatArray(SileroVadDetector.VAD_WINDOW)
@@ -78,7 +70,7 @@ class LocalSttDeviceTest {
                 }
             }
             assertTrue("Silence probability should stay low (got $silenceProb)", silenceProb < 0.5f)
-            val vadStats = VoiceMetrics.percentile(vadTimesMs)!!
+            val vadStats = Percentiles.of(vadTimesMs)!!
 
             // 2. Smart Turn v3.2 native libicodeturn latency (5 runs).
             val turnFile = store.fileOf(turnSpec, turnSpec.requiredFiles.single())
@@ -92,30 +84,29 @@ class LocalSttDeviceTest {
                     turnTimesMs += (System.nanoTime() - t0) / 1_000_000L
                 }
             }
-            val turnStats = VoiceMetrics.percentile(turnTimesMs)!!
+            val turnStats = Percentiles.of(turnTimesMs)!!
 
             // 3. Droid's locale-selected Parakeet Unified EN load + greedy offline decode.
             val wavFile = File(context.cacheDir, "parakeet_test_0.wav")
             if (!wavFile.isFile) {
-                downloader.download(TEST_WAV_URL, wavFile, expectedSha256 = null, name = "test wav") { _, _ -> }
+                URL(TEST_WAV_URL).openStream().use { from -> wavFile.outputStream().use(from::copyTo) }
             }
             val wave = WaveReader.readWave(wavFile.path)
             assertEquals("Droid STT accepts 16 kHz speech", 16_000, wave.sampleRate)
             val audioSeconds = wave.samples.size.toFloat() / wave.sampleRate
 
             val loadStart = System.nanoTime()
-            runtime.warmUp(sttSpec, "en-US")
+            val backend = runtime.backendFor(sttSpec, "en").apply { warmUp() }
             val loadMs = (System.nanoTime() - loadStart) / 1_000_000L
 
-            val backend = runtime.backendFor(sttSpec) as LocalAsrBackend.Offline
             val decodeTimesMs = mutableListOf<Long>()
             var recognized = ""
             repeat(5) {
                 val decodeStart = System.nanoTime()
-                recognized = backend.transcribe(wave.samples, "en-US")
+                recognized = backend.transcribe(wave.samples)
                 decodeTimesMs += (System.nanoTime() - decodeStart) / 1_000_000L
             }
-            val decodeStats = VoiceMetrics.percentile(decodeTimesMs)!!
+            val decodeStats = Percentiles.of(decodeTimesMs)!!
             val rtf = if (audioSeconds > 0f) (decodeStats.p50 / 1000f) / audioSeconds else 0f
             val pssMb = (Debug.getPss() / 1024L).toInt()
 
@@ -124,14 +115,14 @@ class LocalSttDeviceTest {
                 "LOCAL_STT vad(p50=${vadStats.p50}ms,p95=${vadStats.p95}ms,silenceP=%.3f) | ".format(silenceProb) +
                     "turn(p50=${turnStats.p50}ms,p95=${turnStats.p95}ms,prob=%.3f) | ".format(turnProb) +
                     "parakeet-en(load=${loadMs}ms,decode(p50=${decodeStats.p50}ms,p90=${decodeStats.p90}ms,p95=${decodeStats.p95}ms),audio=%.2fs,rtf(p50)=%.3f) | ".format(audioSeconds, rtf) +
-                    "diskMb=${store.diskUsedMb()} pssMb=$pssMb text=\"$recognized\"",
+                    "pssMb=$pssMb text=\"$recognized\"",
             )
             val normalized = recognized.lowercase()
             assertTrue("Parakeet must recognize the sample's opening words (got: '$recognized')", "early nightfall" in normalized)
             assertTrue("Parakeet must recognize the sample's middle words (got: '$recognized')", "yellow lamps" in normalized)
             assertTrue("Parakeet should decode faster than the speech duration (RTF=$rtf)", rtf < 1f)
         } finally {
-            runtime.release(wait = true)
+            runtime.release()
         }
     }
 

@@ -118,6 +118,8 @@ fun LabeledTextField(
     singleLine: Boolean = true,
     secret: Boolean = false,
     literal: Boolean = false,
+    /** Why the value cannot be used, said under it. */
+    problem: String? = null,
 ) {
     IcodeSection(label, modifier) {
         IcodeTextField(
@@ -127,7 +129,9 @@ fun LabeledTextField(
             literal = literal,
             placeholder = placeholder,
             singleLine = singleLine,
+            borderColor = if (problem == null) IcodeColors.Outline else IcodeColors.Error,
         )
+        problem?.let { Text(it, style = IcodeType.Caption.copy(color = IcodeColors.Error)) }
     }
 }
 

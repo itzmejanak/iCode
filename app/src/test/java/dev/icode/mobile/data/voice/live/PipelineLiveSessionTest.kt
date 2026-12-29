@@ -1,0 +1,293 @@
+package dev.icode.mobile.data.voice.live
+
+import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.AssistantCall
+import dev.icode.mobile.domain.AssistantMessage
+import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.AssistantTurn
+import dev.icode.mobile.domain.AssistantTurnEnd
+import dev.icode.mobile.domain.voice.Heard
+import dev.icode.mobile.domain.voice.LiveVoicePhase
+import dev.icode.mobile.domain.voice.SpeechProvider
+import dev.icode.mobile.domain.voice.SpeechProviderKind
+import dev.icode.mobile.domain.voice.VoiceFrom
+import java.util.Collections
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** A live conversation (#67, #80): a sound never touches the assistant's work, and only words do. */
+class PipelineLiveSessionTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val state = ICodeStateHolder()
+    private val microphone = MutableSharedFlow<LiveAudioFrame>(extraBufferCapacity = 256)
+
+    /** What the session asked of the assistant, the voice and the listener, in order. */
+    private val asked = Collections.synchronizedList(mutableListOf<String>())
+    private val phases = Collections.synchronizedList(mutableListOf<LiveVoicePhase>())
+    private val completed = Collections.synchronizedList(mutableListOf<String>())
+    private val errors = Collections.synchronizedList(mutableListOf<String>())
+    private var hearing = 0L
+    private var turns = 0
+
+    /** What the assistant does with words sent: by default it starts to work. */
+    private var onSend: () -> Unit = {}
+
+    private val session = PipelineLiveSession(
+        snapshots = state.snapshot,
+        assistantLive = state.assistantLive,
+        listening = LiveListening(
+            start = { lead ->
+                hearing++
+                hear("", final = false)
+                asked += if (lead) "ask who" else "listen"
+            },
+            stop = {},
+        ),
+        assistant = LiveAssistantBridge(
+            send = { words ->
+                val turn = AssistantTurn(null, "", "s", "Thinking…", aloud = true)
+                state.update { it.copy(assistant = it.assistant.copy(session = "s", turn = turn, messages = it.assistant.messages + AssistantMessage.User(words))) }
+                asked += "send $words"
+                onSend()
+            },
+            stop = {
+                asked += "stop"
+                over()
+            },
+        ),
+        speech = object : LiveSpeech {
+            override val rms = 0f
+            override fun setVolume(gain: Float) = Unit
+            override fun hold(on: Boolean) { asked += if (on) "hold" else "go on" }
+            override fun pause(on: Boolean) = Unit
+            override suspend fun hush(turn: Boolean) {
+                asked += if (turn) "hush the turn" else "hush"
+                speaking(false)
+            }
+        },
+        microphone = { microphone },
+        muted = { false },
+    )
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun start(listener: SpeechProviderKind = SpeechProviderKind.Local) {
+        val provider = if (listener == SpeechProviderKind.Android) SpeechProvider.Android else SpeechProvider("l", listener, "Listener")
+        state.update { it.copy(voice = it.voice.copy(providers = listOf(SpeechProvider.Android, provider).distinct(), inUse = provider.id)) }
+        scope.launch {
+            session.run(object : LiveTransportEvents {
+                override fun onPhase(phase: LiveVoicePhase) { phases += phase }
+                override fun onAecState(active: Boolean) = Unit
+                override fun onUserTranscript(text: String) = Unit
+                override fun onAssistantTranscript(text: String) = Unit
+                override fun onTurnCompleted(userText: String, assistantText: String) { completed += assistantText }
+                override fun onError(message: String) { errors += message }
+            })
+        }
+        until { "listen" in asked }
+    }
+
+    private fun until(what: () -> Boolean) = runBlocking { withTimeout(8_000) { while (!what()) delay(5) } }
+
+    private fun hear(text: String, final: Boolean = true, problem: String? = null) =
+        state.update { it.copy(voice = it.voice.copy(heard = Heard(hearing, VoiceFrom.Live, text, final, problem))) }
+
+    private fun speaking(on: Boolean) = state.update { it.copy(voice = it.voice.copy(speaking = on, ttsActive = on)) }
+
+    private fun reply(text: String, vararg calls: AssistantCall) =
+        state.update { it.copy(assistant = it.assistant.copy(messages = it.assistant.messages + AssistantMessage.Reply(text, calls.toList()))) }
+
+    /** The turn is over. */
+    private fun over(failure: String? = null) {
+        turns++
+        state.update { it.copy(assistant = it.assistant.copy(turn = null, failure = failure, ended = AssistantTurnEnd(null, turns, false))) }
+    }
+
+    /** The user asks for [words], and the assistant begins. */
+    private fun ask(words: String) {
+        hear(words)
+        until { "send $words" in asked }
+        until { microphone.subscriptionCount.value > 0 }
+    }
+
+    /** Someone or something sounds like speech for [frames] of 32 ms. */
+    private fun sound(frames: Int) = repeat(frames) { microphone.tryEmit(LiveAudioFrame(FloatArray(512), 0.1f, 0.5f, 0.95f, aecActive = true, timestampNs = 0L)) }
+
+    /** A sound long enough to ask who speaks; [then] what was recognized in it. */
+    private fun interruptedBy(then: () -> Unit) {
+        val before = asked.count { it == "ask who" }
+        sound(12)
+        until { asked.count { it == "ask who" } > before }
+        then()
+    }
+
+    private fun nothing() = hear("", problem = "Nothing was heard")
+
+    @Test
+    fun `a noise pauses the voice, and the assistant goes on with its work and its sentence`() {
+        start()
+        ask("Fix the build")
+        reply("Looking.", CALL)
+        speaking(true)
+        interruptedBy(::nothing)
+        until { asked.last() == "go on" }
+        assertTrue(state.current.assistant.running)
+        assertFalse("stop" in asked)
+        assertFalse(asked.any { it.startsWith("hush") })
+        // And again, while it works without a word.
+        speaking(false)
+        interruptedBy(::nothing)
+        until { asked.count { it == "go on" } == 2 }
+        assertTrue(state.current.assistant.running)
+        assertEquals(listOf("send Fix the build"), asked.filter { it.startsWith("send") })
+    }
+
+    @Test
+    fun `a short sound does not even pause it`() {
+        start()
+        ask("Fix the build")
+        speaking(true)
+        sound(6)
+        runBlocking { delay(150) }
+        assertFalse("hold" in asked)
+        assertFalse("ask who" in asked)
+    }
+
+    @Test
+    fun `an okay is no order, but answers a question`() {
+        start()
+        ask("Clean up")
+        reply("Working on it.")
+        speaking(true)
+        interruptedBy { hear("Okay.") }
+        until { asked.last() == "go on" }
+        assertTrue(state.current.assistant.running)
+        reply("Shall I delete the old branch?")
+        interruptedBy { hear("Yes.") }
+        until { "send Yes." in asked }
+    }
+
+    @Test
+    fun `stop stops the work, and it listens`() {
+        start()
+        ask("Fix the build")
+        reply("Looking.", CALL)
+        speaking(true)
+        interruptedBy { hear("Stop!") }
+        until { "stop" in asked && asked.last() == "listen" }
+        assertTrue(asked.indexOf("hush the turn") < asked.indexOf("stop"))
+    }
+
+    @Test
+    fun `what is said while it works waits until the work is done`() {
+        start()
+        ask("Fix the build")
+        reply("Looking.", CALL)
+        speaking(true)
+        interruptedBy { hear("Then run the tests") }
+        until { asked.last() == "go on" }
+        assertFalse("stop" in asked)
+        assertTrue(state.current.assistant.running)
+        interruptedBy { hear("and commit") }
+        until { asked.count { it == "go on" } == 2 }
+        speaking(false)
+        reply("Fixed.")
+        over()
+        until { "send Then run the tests and commit" in asked }
+        assertEquals(listOf("Fixed."), completed.toList())
+    }
+
+    @Test
+    fun `what is said over an answer replaces it`() {
+        start()
+        ask("Explain coroutines")
+        reply("Coroutines are light threads")
+        speaking(true)
+        interruptedBy { hear("Shorter please") }
+        until { "send Shorter please" in asked }
+        assertTrue(asked.indexOf("stop") < asked.indexOf("send Shorter please"))
+    }
+
+    @Test
+    fun `a tap silences the voice, and the work goes on`() {
+        start()
+        ask("Fix the build")
+        reply("Looking.", CALL)
+        speaking(true)
+        until { phases.last() == LiveVoicePhase.Speaking }
+        session.interrupt()
+        until { "ask who" in asked }
+        nothing()
+        until { asked.last() == "go on" }
+        assertTrue("hush the turn" in asked)
+        assertFalse("stop" in asked)
+        assertTrue(state.current.assistant.running)
+    }
+
+    @Test
+    fun `a tap while it only thinks cancels, as the screen says`() {
+        start()
+        ask("Fix the build")
+        until { phases.last() == LiveVoicePhase.Thinking }
+        session.interrupt()
+        until { "stop" in asked && asked.last() == "listen" }
+    }
+
+    @Test
+    fun `a recognizer with a microphone of its own is given only so long to hear a word`() {
+        start(SpeechProviderKind.Android)
+        ask("Fix the build")
+        speaking(true)
+        // No word comes, and Android does not say so.
+        interruptedBy {}
+        until { asked.last() == "go on" }
+        assertTrue(state.current.assistant.running)
+        assertFalse("stop" in asked)
+        runBlocking { withTimeout(2_000) { microphone.subscriptionCount.first { it > 0 } } }
+    }
+
+    @Test
+    fun `turn after turn it listens again, and says each answer once`() {
+        start()
+        ask("Hi")
+        reply("Hello!")
+        speaking(true)
+        until { LiveVoicePhase.Speaking in phases }
+        over()
+        speaking(false)
+        until { completed.toList() == listOf("Hello!") && asked.count { it == "listen" } == 2 }
+        ask("Bye")
+        reply("See you.")
+        over()
+        until { completed.toList() == listOf("Hello!", "See you.") }
+    }
+
+    @Test
+    fun `a turn that fails says why, and repeats no earlier answer`() {
+        reply("Old reply")
+        onSend = { over(failure = "Network timeout") }
+        start()
+        hear("New prompt")
+        until { errors.isNotEmpty() }
+        assertEquals(listOf("Network timeout"), errors.toList())
+        assertEquals(emptyList<String>(), completed.toList())
+    }
+
+    private companion object {
+        val CALL = AssistantCall("c1", "run_command", "{}", "Run gradle", AssistantToolKind.Change)
+    }
+}

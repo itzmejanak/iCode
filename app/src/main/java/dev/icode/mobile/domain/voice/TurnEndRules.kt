@@ -24,12 +24,8 @@ object TurnEndRules {
     private val WORD_TOKEN = Regex("[\\w'%$]+")
     private val SPLIT_WORDS = Regex("[\\s,.!?…]+")
 
-    private val FILLERS = setOf("um", "uh", "er", "erm", "ah", "eh", "hmm", "hm", "mm", "uhm")
-
-    private val BACKCHANNELS = setOf(
-        "yeah", "yes", "yep", "right", "ok", "okay", "sure",
-        "uh-huh", "mm-hmm", "got it", "i see", "mhmm", "mhm",
-    )
+    /** Sounds of thinking, not words. */
+    val FILLERS = setOf("um", "uh", "er", "erm", "ah", "eh", "hmm", "hm", "mm", "uhm")
 
     private val TRAILING = (
         "and but so or because cause nor then if when while although though unless until since whereas " +
@@ -74,12 +70,6 @@ object TurnEndRules {
     fun fillerOnly(text: String): Boolean {
         val words = text.lowercase().split(SPLIT_WORDS).filter { it.isNotEmpty() }
         return words.isNotEmpty() && words.all { it in FILLERS }
-    }
-
-    /** True for brief listener acknowledgments ("yeah", "uh-huh", "got it") that should not kill assistant speech. */
-    fun isBackchannel(text: String): Boolean {
-        val cleaned = text.trim().lowercase().trimEnd('.', ',', '!', '?')
-        return cleaned.isNotEmpty() && cleaned in BACKCHANNELS
     }
 
     /**

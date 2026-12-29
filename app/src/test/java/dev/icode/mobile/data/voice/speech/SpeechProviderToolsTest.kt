@@ -47,7 +47,7 @@ class SpeechProviderToolsTest {
     @Test
     fun `a provider is added, listened with, listed as the page shows it, and its key never read back`() {
         assertEquals(
-            "android · Android · Android · listens now · speaks now\nlanguage: automatic\naudio: On this phone, or its recognition service\n" +
+            "android · Android · Android · listens now · speaks now\nlanguage: automatic\naudio: Android's speech service\n" +
                 "reads aloud: with the voice and language chosen in Android's settings",
             run(list, JSONObject()),
         )

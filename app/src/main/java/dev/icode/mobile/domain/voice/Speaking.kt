@@ -71,6 +71,9 @@ sealed interface Voices {
      * [suffixed]: each name ends in its language (`-en`), and only the provider's language's are offered.
      */
     data class Fixed(val names: List<String>, val own: Boolean = false, val suffixed: Boolean = false) : Voices
+
+    /** Those of the on-device model it reads with; one with a single voice offers none. */
+    data object OfModel : Voices
 }
 
 /** A voice or a model a provider's API listed: its ID, and the name it shows. */
@@ -91,7 +94,8 @@ sealed interface Regions {
 /** What reading aloud allows (docs/voice-and-phone-control.md): the speaking fields a kind takes, its region, its voices. */
 object VoiceRules {
     /** Why [provider]'s region or speaking fields cannot be saved, said with its [name]; null when they can. */
-    fun problem(provider: SpeechProvider, name: String): String? = regionProblem(provider, name) ?: fieldsProblem(provider, name)
+    fun problem(provider: SpeechProvider, name: String): SpeechProblem? =
+        regionProblem(provider, name)?.let { SpeechProblem(SpeechField.Region, it) } ?: fieldsProblem(provider, name)?.let { SpeechProblem(SpeechField.Speaking, it) }
 
     /** Why [provider]'s speaking fields cannot be saved: a field its kind does not take, said in its words. */
     private fun fieldsProblem(provider: SpeechProvider, name: String): String? {
@@ -102,6 +106,7 @@ object VoiceRules {
             speaks && speaking?.voices == Voices.Android -> "Android's voice is chosen in Android's settings"
             provider.voice != null && (speaking?.voices as? Voices.Fixed)?.let { !it.own && provider.voice !in it.names } == true ->
                 "$name has no voice ${provider.voice}"
+            provider.voice != null && speaking?.voices == Voices.OfModel && provider.voice !in modelVoices(provider) -> "${modelOf(provider)?.name ?: name} has no voice ${provider.voice}"
             provider.voiceModel != null && speaking != null && speaking.models.isEmpty() && !speaking.listsModels && !provider.kind.asksAddress ->
                 "$name has no models to choose for reading aloud"
             provider.speed != null && speaking?.speeds?.contains(provider.speed) == false ->
@@ -140,11 +145,16 @@ object VoiceRules {
      * those of its language — the phone's, [phone], when none is set.
      */
     fun voices(provider: SpeechProvider, phone: String): List<String> {
+        if (provider.kind.speaking?.voices == Voices.OfModel) return modelVoices(provider)
         val fixed = provider.kind.speaking?.voices as? Voices.Fixed ?: return emptyList()
         if (!fixed.suffixed) return fixed.names
         val code = SpeechRules.languageCode(provider.language ?: phone)
         return fixed.names.filter { it.substringAfterLast('-') == code }
     }
+
+    private fun modelOf(provider: SpeechProvider) = LocalModelCatalog.byId(provider.voiceModel ?: LocalModelCatalog.DEFAULT_TTS)
+
+    private fun modelVoices(provider: SpeechProvider): List<String> = modelOf(provider)?.speakers.orEmpty()
 
     /** The voice a speech session asks for: the one chosen, else the first its kind offers; null: the provider's own choice. */
     fun voiceUsed(provider: SpeechProvider, phone: String): String? = provider.voice?.takeIf { it.isNotBlank() } ?: voices(provider, phone).firstOrNull()

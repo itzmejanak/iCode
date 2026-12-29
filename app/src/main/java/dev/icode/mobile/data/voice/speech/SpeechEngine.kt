@@ -27,6 +27,8 @@ internal data class SpeechRequest(
     val language: String?,
     /** The model to ask for; null where the provider has none to choose. */
     val model: String? = null,
+    /** The user spoke over the assistant: what the microphone heard just before counts too, where an engine shares it. */
+    val lead: Boolean = false,
 )
 
 /**

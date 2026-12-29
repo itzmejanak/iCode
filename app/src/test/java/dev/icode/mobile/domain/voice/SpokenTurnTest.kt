@@ -75,4 +75,14 @@ class SpokenTurnTest {
         val elsewhere = writing(AssistantMessage.User("x"), live = "Other chat. Here").copy(session = "s2")
         assertEquals(emptyList<VoiceCue>(), to(elsewhere))
     }
+
+    @Test fun `silenced by the user, the rest of the turn is not read, and the next one is`() {
+        to(writing())
+        val asked = AssistantMessage.User("go")
+        assertEquals(say("Opening Settings."), to(writing(asked, live = "Opening Settings. Then I")))
+        reader.quiet()
+        assertEquals(emptyList<VoiceCue>(), to(writing(asked, live = "Opening Settings. Then I tap Wi-Fi. And")))
+        assertEquals(emptyList<VoiceCue>(), to(idle.copy(messages = earlier + listOf(asked, AssistantMessage.Reply("Done.")))))
+        assertEquals(VoiceCue.Begin, to(now.copy(turn = turn)).first())
+    }
 }

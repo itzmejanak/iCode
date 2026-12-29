@@ -1,43 +1,68 @@
 package dev.icode.mobile.data.voice.live
 
-import dev.icode.mobile.domain.voice.LiveAudioRoute
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceTransport
-import dev.icode.mobile.domain.voice.VoiceTurnSample
 
-/** Events emitted by an active [LiveTransport] to [LiveVoiceCoordinator]. */
+/** What an active [LiveTransport] tells [LiveVoiceCoordinator]. */
 internal interface LiveTransportEvents {
     fun onPhase(phase: LiveVoicePhase)
     fun onAecState(active: Boolean)
-    fun onUserTranscript(text: String, final: Boolean)
-    fun onAssistantTranscript(text: String, final: Boolean)
+    fun onUserTranscript(text: String)
+    fun onAssistantTranscript(text: String)
     fun onTurnCompleted(userText: String, assistantText: String)
     fun onError(message: String)
-    fun onAudioRoute(route: LiveAudioRoute) {}
-    fun onMetricsSample(sample: VoiceTurnSample) {}
 }
 
 /**
- * One real-time voice transport session ([LiveVoiceTransport.OpenAiRealtime] or
- * [LiveVoiceTransport.StreamingPipeline]): stays open across turns, streams audio continuously,
- * and supports instant mid-sentence barge-in.
+ * One live conversation ([LiveVoiceTransport]): it stays open across turns and listens while the
+ * assistant speaks.
  */
 internal interface LiveTransport {
     val kind: LiveVoiceTransport
 
-    /** Runs the full continuous conversation loop until cancelled or fatal error. */
+    /** Runs the conversation until cancelled or a fatal error. */
     suspend fun run(events: LiveTransportEvents)
 
-    /** Explicit user interruption (manual barge-in): flushes active playback and returns to listening. */
-    suspend fun interrupt()
+    /** The user tapped: the assistant stops talking and listens. */
+    fun interrupt()
 
-    /** Notifies the transport when the user toggles mute while staying connected. */
-    suspend fun onMuteChanged(muted: Boolean)
+    /** Another app needs the sound, or no longer does: the voice waits, or goes on. */
+    fun pause(on: Boolean)
+
+    /** The sound is gone for good, or would come out where it should not: the voice stops, the work goes on. */
+    suspend fun quiet()
+
+    /** The user muted the microphone, or no longer does, while staying connected. */
+    fun onMuteChanged(muted: Boolean)
 }
 
-/** Lightweight bridge from [LiveVoiceCoordinator] to the assistant without coupling packages. */
+/** The assistant, as a live conversation reaches it. */
 internal class LiveAssistantBridge(
     val send: (String) -> Unit = {},
     val stop: () -> Unit = {},
     val recordExchange: (userText: String, assistantText: String) -> Unit = { _, _ -> },
 )
+
+/** The user's words, as a live conversation asks for them; what is heard comes in the snapshot. */
+internal class LiveListening(
+    /** Listens once; with `lead`, what was heard just before counts too, where the listener shares the microphone. */
+    val start: (lead: Boolean) -> Unit,
+    val stop: () -> Unit,
+)
+
+/** The assistant's voice, as a live conversation handles it. */
+internal interface LiveSpeech {
+    /** How loud it is right now. */
+    val rms: Float
+
+    fun setVolume(gain: Float)
+
+    /** Pauses it where it is while the user may be talking, or lets it go on. */
+    fun hold(on: Boolean)
+
+    /** Pauses it while another app has the sound, or lets it go on. */
+    fun pause(on: Boolean)
+
+    /** Silences it, and what it had left to say goes; with [turn], so does what this turn says from now on. */
+    suspend fun hush(turn: Boolean)
+}

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RecordVoiceOver
@@ -23,12 +22,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.BottomBarItem
 import dev.icode.mobile.designsystem.IcodeBottomBar
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
@@ -40,28 +38,25 @@ import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.behindSheet
-import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.ICodeIntent
-import dev.icode.mobile.domain.LocalModelIntent
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.SpeechProvider
-import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.SpokenReplies
+import dev.icode.mobile.domain.voice.VoiceState
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
-import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 
 private enum class VoiceSettingsTab { Voice, Providers }
 
 /**
- * Settings › Assistant › Voice: the listening and speaking choices share one page with their
- * providers.
+ * Settings › Assistant › Voice (docs/voice-and-phone-control.md): who listens and who speaks, and the
+ * providers they are chosen from.
  */
 @Composable
 fun VoiceSettingsScreen(actions: NavigationActions) {
@@ -82,8 +77,8 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().behindSheet(choosing != null || adding)) {
             IcodeTopBar(
-                title = if (tab == VoiceSettingsTab.Voice) "Voice" else "Providers",
-                subtitle = if (tab == VoiceSettingsTab.Voice) "Listening and spoken answers" else "Providers that hear you or read aloud",
+                title = "Voice",
+                subtitle = if (tab == VoiceSettingsTab.Voice) "Who hears you and reads aloud" else "Add one, or change one",
                 onBack = actions.back,
                 actions = {
                     if (tab == VoiceSettingsTab.Providers) {
@@ -95,7 +90,7 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
             )
             IcodePageColumn(Modifier.weight(1f)) {
                 when (tab) {
-                    VoiceSettingsTab.Voice -> VoiceTabContent(
+                    VoiceSettingsTab.Voice -> VoiceTab(
                         voice = voice,
                         onChoose = { choosing = it },
                         onAllowMicrophone = { gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone)) },
@@ -104,7 +99,7 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
                         },
                         onSample = { gateway.dispatch(if (voice.speaking) VoiceIntent.Silence else VoiceIntent.Sample) },
                     )
-                    VoiceSettingsTab.Providers -> SpeechProvidersTabContent(voice, ::openProvider)
+                    VoiceSettingsTab.Providers -> SpeechProvidersTab(voice, ::openProvider)
                 }
             }
             IcodeBottomBar(
@@ -138,7 +133,7 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
         if (adding) {
             IcodeSheetOverlay(onClose = { adding = false }) {
                 SpeechKindSheet(Modifier.align(Alignment.BottomCenter), onClose = { adding = false }) { kind ->
-                    openProvider(SpeechProvider("", kind, kind.uiLabel))
+                    openProvider(SpeechProvider("", kind, kind.label))
                 }
             }
         }
@@ -146,91 +141,65 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
 }
 
 @Composable
-private fun VoiceTabContent(
-    voice: dev.icode.mobile.domain.voice.VoiceState,
+private fun VoiceTab(
+    voice: VoiceState,
     onChoose: (SpeechWay) -> Unit,
     onAllowMicrophone: () -> Unit,
     onReadAloud: (Boolean) -> Unit,
     onSample: () -> Unit,
 ) {
     if (!voice.microphone) {
-        IcodeSection("Microphone") {
-            IcodeCard(Modifier.fillMaxWidth(), borderColor = IcodeColors.Amber.copy(alpha = 0.55f)) {
-                Column(verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Mic, contentDescription = null, tint = IcodeColors.Amber)
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow microphone", style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold))
-                            Text("Needed when you speak to the assistant", style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary))
-                        }
-                    }
-                    PrimaryButton("Allow", onAllowMicrophone, Modifier.fillMaxWidth(), compact = true)
+        IcodeCard(Modifier.fillMaxWidth(), borderColor = IcodeColors.Amber.copy(alpha = 0.6f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Mic, contentDescription = null, tint = IcodeColors.Amber)
+                Column(Modifier.weight(1f)) {
+                    Text("Microphone", style = IcodeType.Body)
+                    Text("Allow it to speak to the assistant", style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary))
                 }
+                PrimaryButton("Allow", onAllowMicrophone, compact = true)
             }
         }
     }
     IcodeSection("Listening") {
-        SpeechChoiceRow(
-            label = "Speech recognition",
-            provider = voice.chosen(SpeechWay.Listening),
-            way = SpeechWay.Listening,
-            onChoose = { onChoose(SpeechWay.Listening) },
-        )
+        val listener = voice.chosen(SpeechWay.Listening)
+        ChoiceRow(listener.name, listener, SpeechRules.where(listener), onClick = { onChoose(SpeechWay.Listening) })
     }
     IcodeSection("Speaking") {
+        val reads = voice.spoken != SpokenReplies.Off
         SettingRow(
             title = "Read aloud",
             modifier = Modifier.fillMaxWidth(),
-            subtitle = if (voice.spoken == SpokenReplies.Off) "Answers stay on screen" else "Floating assistant answers are spoken",
+            subtitle = "Answers asked from the bubble",
             leadingIcon = Icons.Outlined.RecordVoiceOver,
-            onClick = { onReadAloud(voice.spoken == SpokenReplies.Off) },
+            onClick = { onReadAloud(!reads) },
         ) {
-            IcodeToggle(checked = voice.spoken != SpokenReplies.Off, onCheckedChange = onReadAloud)
+            IcodeToggle(checked = reads, onCheckedChange = onReadAloud)
         }
-        SpeechChoiceRow(
-            label = "Voice",
-            provider = voice.chosen(SpeechWay.Speaking),
-            way = SpeechWay.Speaking,
-            playing = voice.speaking,
-            onChoose = { onChoose(SpeechWay.Speaking) },
-            onSample = onSample,
-        )
-    }
-}
-
-@Composable
-private fun SpeechChoiceRow(
-    label: String,
-    provider: SpeechProvider,
-    way: SpeechWay,
-    playing: Boolean = false,
-    onChoose: () -> Unit,
-    onSample: (() -> Unit)? = null,
-) {
-    SettingRow(
-        title = label,
-        modifier = Modifier.fillMaxWidth(),
-        subtitle = "${provider.uiName} · ${shortDestination(provider, way)}",
-        leading = {
-            AiIconBadge(
-                AiIconResolver.resolveSpeechProvider(provider),
-                highlighted = true,
-                fallback = if (way == SpeechWay.Listening) Icons.Outlined.GraphicEq else Icons.Outlined.RecordVoiceOver,
-            )
-        },
-        onClick = onChoose,
-    ) {
-        if (onSample != null) {
+        val speaker = voice.chosen(SpeechWay.Speaking)
+        ChoiceRow("Voice", speaker, if (voice.speaking) "Playing a sample…" else SpeechRules.where(speaker, SpeechWay.Speaking), onClick = { onChoose(SpeechWay.Speaking) }) {
             IconButton(onClick = onSample) {
-                Icon(if (playing) Icons.Outlined.Stop else Icons.Outlined.PlayArrow, contentDescription = if (playing) "Stop sample" else "Play sample", tint = IcodeColors.Accent)
+                Icon(
+                    if (voice.speaking) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
+                    contentDescription = if (voice.speaking) "Stop the sample" else "Play a sample",
+                    tint = IcodeColors.Accent,
+                )
             }
         }
-        Chevron()
     }
 }
 
-private fun shortDestination(provider: SpeechProvider, way: SpeechWay): String = when (provider.kind) {
-    SpeechProviderKind.Android -> if (way == SpeechWay.Listening) "Android speech service" else "This phone"
-    SpeechProviderKind.Local -> "This phone · offline"
-    else -> SpeechRules.where(provider, way).ifBlank { "Server" }
+/** The provider chosen for one way, and where what it does goes. */
+@Composable
+private fun ChoiceRow(title: String, provider: SpeechProvider, words: String, onClick: () -> Unit, action: RowAction = {}) {
+    IcodeListRow(
+        card = true,
+        title = title,
+        subtitle = words,
+        onClick = onClick,
+        leading = { KindBadge(provider, highlighted = true) },
+        trailing = {
+            action()
+            Chevron()
+        },
+    )
 }
