@@ -12,8 +12,8 @@ class PhoneKeptTest {
     @Test
     fun `a field a later step emptied is named, not reported as typed`() {
         val report = mutableListOf("[3] Street: Typed", "[5] Town: Typed")
-        kept.wrote(0, "[3] Street") { null }
-        kept.wrote(1, "[5] Town") { town }
+        kept.wrote(0, 3, "[3] Street") { null }
+        kept.wrote(1, 5, "[5] Town") { town }
         assertNull(kept.beforeTap())
         assertEquals(emptyList<String>(), kept.atEnd(report))
 
@@ -25,7 +25,7 @@ class PhoneKeptTest {
 
     @Test
     fun `what a button did to the fields is not taken for a loss`() {
-        kept.wrote(0, "[3] Street") { "" }
+        kept.wrote(0, 3, "[3] Street") { "" }
         kept.tapped()
         assertNull(kept.beforeTap())
         assertTrue(kept.atEnd(mutableListOf("[3] Street: Typed")).isEmpty())

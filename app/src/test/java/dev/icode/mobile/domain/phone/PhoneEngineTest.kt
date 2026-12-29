@@ -53,11 +53,24 @@ class PhoneEngineTest {
 
     @Test
     fun `a field that lost its text again keeps the button from being tapped, and is told of at the end`() = runBlocking {
-        phone.lost["type 1"] = { "" }
+        phone.lost["type 1"] = { { "" } }
         val sent = run(type(1), type(2), tap(3))
         assertTrue("act tap 3" !in phone.log)
         assertTrue(sent.report.stoppedReason!!.startsWith("step 3: [1] c1 lost its text again"))
         assertEquals("[1] c1 did not keep the text", run(type(1), type(2)).report.stoppedReason)
+    }
+
+    @Test
+    fun `a field written twice has to hold the second text, not the first`() = runBlocking {
+        var writes = 0
+        phone.onAct = { if (it == "type 1") writes++ }
+        // Each text is gone as soon as the next one is written.
+        phone.lost["type 1"] = { val mine = writes; { if (writes == mine) null else "the later text" } }
+        val run = run(type(1), type(1), tap(2))
+        assertNull(run.report.stoppedReason)
+        assertEquals(3, run.report.completed)
+        phone.lost["type 1"] = { { "" } }
+        assertEquals("[1] c1 did not keep the text", run(type(1), type(1)).report.stoppedReason)
     }
 
     @Test
@@ -81,7 +94,8 @@ class PhoneEngineTest {
         val log = mutableListOf<String>()
         val missing = mutableSetOf<Int>()
         val proofs = mutableMapOf<String, PhoneProof>()
-        val lost = mutableMapOf<String, () -> String?>()
+        /** Asked when a field is written: what then tells whether it lost its text. */
+        val lost = mutableMapOf<String, () -> () -> String?>()
         var onAct: (String) -> Unit = {}
         var onArrival: () -> Unit = {}
         var interrupted: String? = null
@@ -98,7 +112,7 @@ class PhoneEngineTest {
             }
             onAct(name)
             log += "act $name"
-            return PhoneEngine.Act("did $name", lost[name] ?: { null }.takeIf { step is PhoneStep.Type }) { between ->
+            return PhoneEngine.Act("did $name", lost[name]?.invoke() ?: { null }.takeIf { step is PhoneStep.Type }) { between ->
                 log += "prove $name" + if (between) " briefly" else ""
                 PhoneEngine.Outcome("did $name", proofs[name] ?: PhoneProof.Seen.takeIf { step is PhoneStep.Tap }, at = 900L)
             }

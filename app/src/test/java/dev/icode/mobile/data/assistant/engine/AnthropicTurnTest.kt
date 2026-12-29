@@ -169,6 +169,25 @@ class AnthropicTurnTest {
         assertTrue(server.requests.last().body.contains("older screen omitted"))
     }
 
+    @Test fun `a screen that stays the same goes to the model once, and to the chat every time`() = runBlocking {
+        var step = 0
+        handler = { if (++step <= 4) thought("s$step", "t$step") else whole("Done") }
+        var taps = 0
+        val still = object : AssistantTool by TapTool(0) {
+            override suspend fun run(arguments: JSONObject) = "Tapped\n\nScreen ${++taps} · App (com.app)\n" + (1..30).joinToString("\n") { "[$it] button \"Row $it\" · tap" }
+        }
+        val kept = mutableListOf<String>()
+        val chat = object : AssistantEvents by Used() {
+            override fun answered(result: AssistantResult) { kept += result.output }
+        }
+        engine.run(turn(model("claude-opus-5"), tool = still, steps = 5), chat)
+        val sent = JSONObject(server.requests.last().body).messages().flatMap { it.blocks() }.filter { it.getString("type") == "tool_result" }.map { it.get("content").toString() }
+        assertEquals(4, sent.size)
+        assertEquals("whole once", 1, sent.count { "[30] button" in it })
+        assertEquals("then said", 3, sent.drop(1).count { "The screen is the same as screen 1." in it })
+        assertTrue("the user's chat keeps what was read", kept.size == 4 && kept.all { "[30] button" in it })
+    }
+
     @Test fun `the models a server lists come with what it says of them`() = runBlocking {
         handler = {
             LocalHttpServer.Response(

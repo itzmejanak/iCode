@@ -1,6 +1,6 @@
 # Phone control engine: the steps
 
-Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done. Phase 3 built; 3.7 is half done.** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
+Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done. Phase 3 built; 3.7 is half done. Phase 4 done.** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
 
 ## Every step
 
@@ -157,16 +157,22 @@ Saved together: the single acts and the batch share the same code, so neither ha
 | `PhoneSnapshotObserverTest`, `PhoneReading includes snapshot version` | The screen shows "· v42" | Removed |
 | `PhoneArchitectureIntegrationTest`, `… routing invariants` | Models are told of `snapshot_version` | They must not be |
 
-### 4.6 An unchanged screen is said, not sent again
+### 4.6 An unchanged screen is said, not sent again (built)
 
-- **Does:** "same as screen 12" instead of the whole list, only while screen 12 is still whole in the chat.
-- **Files:** `PhoneScreens.kt`, `EngineHistory.kt`.
-- **Needs:** 4.3.
-- **Checked by:** a test where screen 12 was shortened: the screen is then sent in full.
+- **Does:** within a turn the model gets "The screen is the same as screen 12." instead of the whole list, when nothing on it changed. Notes and pictures around it still go along. Asked for once more after that, the screen is sent whole. The user's chat keeps every screen as it was read.
+- **Decided where the message is put together,** not by the phone tool as planned: only there it is sure that screen 12 is still whole in what is sent. The two newest whole screens are never shortened, and such a line does not count as one. After a lost connection the turn goes on from the saved chat, where it holds as well.
+- **Coding agents** always get the whole screen: iCode does not know what they still remember.
+- **Files:** `EngineHistory.kt`, `NativeAssistantEngine.kt`, `PhonePromptCompactor.kt`.
+- **Checked by:** `EngineHistoryTest`: said, changed, another tool's text, shortened, said eight times in a row, asked for once more. `AnthropicTurnTest`: a whole turn of four taps sends the screen once. 5 rules broken on purpose, all 5 noticed.
+- **Not checked:** what it saves in real use, and how a small model takes the line. Both need a run with a model.
 
-### 4.7 On the phone (asks the owner)
+### 4.7 On the phone (done)
 
-- **Checked by:** **no false "done"**, each act faster than in 2.5, and the same result one by one and as a batch.
+- **All jobs, one round:** 76 of 76 steps right, no false "done", one by one and as a batch alike.
+- **A real site:** iCode's public issue list on GitHub in Chrome. Two texts landed in the search box and in no other field, a batch as well; nothing was sent. On another page the box's old number was refused and nothing was typed. Back on the list it had its number and its text again.
+- **Found there and fixed:** a batch that writes twice in one field said it "did not keep the text", as the first text was gone. Only the last text of a field is looked for now (`PhoneKept.kt`).
+- **"Each act faster than in 2.5" is met by 15 of the 16 runs.** Android's own list as a batch takes 4.3 to 4.5 s against 4.2 s: most of it is scrolling.
+- **Left open:** a Google Form, which needs a link from the owner; GitHub's own "new issue" form, where #92 was seen, as it needs the owner's account. #92 stays open until one of them is tried.
 
 ## Phase 5: the tools
 

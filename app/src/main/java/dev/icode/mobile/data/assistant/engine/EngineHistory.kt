@@ -106,6 +106,21 @@ internal object EngineHistory {
     }
 
     /**
+     * [results] as the model gets them after [messages]: a screen that is still the newest one it has whole
+     * is said to be the same, not sent again. The newest ones are never shortened ([lightened]), so what the
+     * line points at is there. Asked for once more after that, the screen is sent whole.
+     */
+    fun unrepeated(messages: List<EngineMessage>, results: List<EngineToolResult>): List<EngineToolResult> {
+        val earlier = messages.flatMap { (it as? EngineMessage.ToolResults)?.results.orEmpty() }.filter { it.tool.startsWith(PHONE) }.toMutableList()
+        return results.map { result ->
+            if (!result.tool.startsWith(PHONE)) return@map result
+            val last = earlier.lastOrNull { PhonePromptCompactor.containsScreen(it.output) }
+            val again = result.tool in SCREEN_READS && earlier.lastOrNull()?.let { PhonePromptCompactor.saysSame(it.output) } == true
+            (if (last == null || again) result else result.copy(output = PhonePromptCompactor.unrepeated(result.output, last.output))).also { earlier += it }
+        }
+    }
+
+    /**
      * [messages] as a turn's next step sends them. While they weigh little they only grow: the provider reads
      * an unchanged start again at little cost, and Claude refuses reasoning once a message before it changed.
      * Once older screens and pictures weigh [spare] tokens they are shortened, all at once: the newest
@@ -181,6 +196,10 @@ internal object EngineHistory {
 
     private const val SCREEN_NAME = "icode-screen.jpg"
     private const val MAX_REASONING = 32_000
+    private const val PHONE = "phone_"
+
+    /** The tools that only read the screen. */
+    private val SCREEN_READS = setOf("phone_screen", "phone_look")
     private const val CHARS_A_TOKEN = 4L
 
     /** A 1280-pixel screen, at a token for some 750 pixels, rounded up. */

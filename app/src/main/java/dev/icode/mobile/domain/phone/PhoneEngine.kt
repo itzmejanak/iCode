@@ -55,7 +55,7 @@ class PhoneEngine(private val clock: () -> Long) {
                     restsAt = outcome?.at
                     trace += said
                     if (step is PhoneStep.Tap) kept.tapped()
-                    act.lost?.let { kept.wrote(trace.lastIndex, name.orEmpty(), it) }
+                    act.lost?.let { kept.wrote(trace.lastIndex, step.element ?: 0, name.orEmpty(), it) }
                     if (step.leaves && next != null) phone.arrived()
                 } catch (refused: PhoneException) {
                     stopped = "step ${index + 1}: ${(refused as? PhoneControlException)?.error?.message ?: refused.message}"

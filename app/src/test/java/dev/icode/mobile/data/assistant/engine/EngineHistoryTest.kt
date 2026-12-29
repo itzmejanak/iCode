@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.assistant.engine
 
 import dev.icode.mobile.domain.AssistantProviderKind
+import dev.icode.mobile.domain.phone.PhonePromptCompactor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,5 +59,48 @@ class EngineHistoryTest {
         assertFalse("nothing before the last message changed", first.filterIsInstance<EngineMessage.Assistant>().any { it.outdated })
         val later = EngineHistory.withoutPictures(step(1, pictured = true) + step(2, pictured = true), "(No picture)")
         assertTrue(later.filterIsInstance<EngineMessage.Assistant>().all { it.outdated })
+    }
+
+    private fun screen(id: Int, said: String = "Tapped", rows: Int = 30, after: String = "", tool: String = "phone_tap") =
+        EngineToolResult("c$id", tool, "$said\n\nScreen $id · App (com.app)\n" + (1..rows).joinToString("\n") { "[$it] button \"Row $it\" · tap" } + after, failed = false)
+
+    private fun after(vararg results: EngineToolResult) = listOf(EngineMessage.ToolResults(results.toList()))
+
+    @Test fun `a screen that is the same is said, with all that stands around it`() {
+        val said = EngineHistory.unrepeated(after(screen(12)), listOf(screen(13, said = "Waited 2s", after = "\n\nA picture of the screen goes with this result"))).single()
+        assertEquals("Waited 2s\n\nThe screen is the same as screen 12.\n\nA picture of the screen goes with this result", said.output)
+        assertEquals("one more, in the same reply", listOf(12, 12), EngineHistory.unrepeated(after(screen(12)), listOf(screen(13), screen(14))).map { Regex("same as screen (\\d+)").find(it.output)!!.groupValues[1].toInt() })
+    }
+
+    @Test fun `a screen that changed, one of another tool, and the first are sent whole`() {
+        fun whole(messages: List<EngineMessage>, result: EngineToolResult) = assertEquals(result, EngineHistory.unrepeated(messages, listOf(result)).single())
+        whole(emptyList(), screen(1))
+        whole(after(screen(12)), screen(13, rows = 31))
+        whole(after(screen(12), screen(13, rows = 31)), screen(14))
+        whole(after(screen(12).copy(tool = "read_file")), screen(13))
+        whole(after(screen(12)), screen(13).copy(tool = "read_file"))
+        whole(after(screen(12)), screen(13).let { it.copy(output = it.output.replace("[3] button", "[43] button")) })
+    }
+
+    @Test fun `a screen that was shortened is no screen to point at`() {
+        val turn = after(screen(12)) + after(screen(13, rows = 31)) + after(screen(14, rows = 32))
+        val light = EngineHistory.lightened(turn, spare = 0)
+        assertTrue(PhonePromptCompactor.compactOutput(screen(12).output) in (light.first() as EngineMessage.ToolResults).results.single().output)
+        assertEquals(screen(15), EngineHistory.unrepeated(light, listOf(screen(15))).single())
+        assertEquals(screen(15), EngineHistory.unrepeated(after(light.filterIsInstance<EngineMessage.ToolResults>().first().results.single()), listOf(screen(15))).single())
+    }
+
+    @Test fun `the screen a line points at stays whole, however often it is said`() {
+        var chat: List<EngineMessage> = after(screen(11, rows = 3)) + after(screen(12))
+        for (id in 13..20) chat = EngineHistory.lightened(chat + EngineMessage.ToolResults(EngineHistory.unrepeated(chat, listOf(screen(id)))), spare = 0)
+        val outputs = chat.filterIsInstance<EngineMessage.ToolResults>().map { it.results.single().output }
+        assertEquals(screen(12).output, outputs[1])
+        assertTrue(outputs.drop(2).all { it == "Tapped\n\nThe screen is the same as screen 12." })
+    }
+
+    @Test fun `asked for once more, the screen is sent whole`() {
+        val told = after(screen(12)) + EngineMessage.ToolResults(EngineHistory.unrepeated(after(screen(12)), listOf(screen(13, tool = "phone_screen"))))
+        assertEquals(screen(14, tool = "phone_screen"), EngineHistory.unrepeated(told, listOf(screen(14, tool = "phone_screen"))).single())
+        assertTrue("an act goes on saying so", "same as screen 12" in EngineHistory.unrepeated(told, listOf(screen(14))).single().output)
     }
 }

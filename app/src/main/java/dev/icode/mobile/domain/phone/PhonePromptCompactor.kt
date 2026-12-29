@@ -15,9 +15,29 @@ object PhonePromptCompactor {
 
     private val SCREEN_HEADER = Regex("""(?m)^Screen (\d+) · (.+)$""")
     private val ELEMENT_LINE = Regex("""(?m)^\[\d+] """)
+    private val SAME_SCREEN = Regex("""(?m)^The screen is the same as screen \d+\.$""")
 
     /** True when [output] contains a formatted [PhoneReading] screen dump (`Screen N · ...`). */
     fun containsScreen(output: String): Boolean = SCREEN_HEADER.containsMatchIn(output)
+
+    /** True when [output] only says that the screen is the same ([unrepeated]). */
+    fun saysSame(output: String): Boolean = SAME_SCREEN.containsMatchIn(output)
+
+    /**
+     * [output] with its screen told in one line when it is the very screen of [last], the numbers of its
+     * elements included. What stands around the screen stays. A [last] that was shortened is never the same.
+     */
+    fun unrepeated(output: String, last: String): String {
+        val now = SCREEN_HEADER.find(output) ?: return output
+        val then = SCREEN_HEADER.find(last) ?: return output
+        if (now.shown(output) != then.shown(last)) return output
+        val whole = now.range.first until now.groups[2]!!.range.first + now.shown(output).length
+        val line = "The screen is the same as screen ${then.groupValues[1]}."
+        return if (line.length < whole.count()) output.replaceRange(whole, line) else output
+    }
+
+    /** What the screen under this header shows, in [output]: up to the first empty line, and without the screen's number. */
+    private fun MatchResult.shown(output: String): String = output.substring(groups[2]!!.range.first).substringBefore("\n\n")
 
     /**
      * Collapses the screen tree portion of [output] into a single-line header while preserving

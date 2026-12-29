@@ -105,7 +105,7 @@ internal class NativeAssistantEngine(
                     EngineToolResult(result.callId, result.tool, result.output, result.failed)
                 }
                 val screen = turn.picture()?.takeIf { turn.model.images }?.let(EngineHistory::screenPart)
-                conversation += EngineMessage.ToolResults(results, screen)
+                conversation += EngineMessage.ToolResults(EngineHistory.unrepeated(conversation, results), screen)
                 conversation.replaceWith(EngineHistory.lightened(conversation, spare))
             }
             throw AssistantStepLimitException()

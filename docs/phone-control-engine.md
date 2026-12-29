@@ -194,7 +194,7 @@ Each phase is cut into small steps, with files and checks, in [phone-control-ste
 | **1. The loop** (built, not tried with a real key) | Stop at the first failed act; earlier messages stay unchanged during a turn; effort and caching for Claude (M1–M4). No phone needed. | Tests show each one; one real chat with a Claude key, if the owner has one |
 | **2. Proof** | A test page: growing text boxes, same-named fields, a drop-down, a rich editor, a bar over the bottom, late content. Counts wrong-field writes, false "done", time and calls. Tries the clipboard window. | #92 is reproduced on the phone and today's numbers are written down |
 | **3. Right field** (built and measured) | `PhoneTarget` and the typing rule (W1–W7, D5), no harm from taps and scrolls (D8, D9) | No wrong-field write in 50 runs of the page |
-| **4. The phone reports, one engine** | Reports of presses, no 100 ms delay, waiting ends on proof; single acts and batches share the loop; old paths deleted (D1–D4) | No false "done"; each act faster than in Phase 2; the page passes one by one and as a batch |
+| **4. The phone reports, one engine** (built and measured) | Reports of presses, no 100 ms delay, waiting ends on proof; single acts and batches share the loop; old paths deleted (D1–D4) | No false "done"; each act faster than in Phase 2; the page passes one by one and as a batch |
 | **5. The tools** | The 9 phone tools, iCode's clipboard, screen with every launch and refusal, fields below the fold, targets by words, wait until (N1–N6, C1–C4); then `icode_setup` | The counts in section 7, measured with the old and the new tools on the same jobs |
 | **6. Finish** | Coding agents checked on the same engine, docs, then #92 and #93 closed with the owner's OK | |
 
@@ -281,13 +281,23 @@ Two jobs were added where a tap cannot do what it should: a page whose rows jump
 - **The keyboard stays away while iCode types** (#60): hidden in 100 looks during a round, and there again when a field is tapped by hand afterwards.
 - **A terminal gets what was typed** (#53): in Termux five commands of five came out whole, with quotes, `|`, `&`, `$` and an accent, one by one and as a batch. Other terminal apps were not tried.
 
+### What steps 4.3 to 4.7 changed
+
+They made it right in more cases, not faster: the same 16 runs still take 35 to 37 s, 68 of 68 steps right.
+
+- **A number belongs to one control.** An old "Follow" number is refused once its row shows another person; before, a number was only a place in the last list.
+- **A screen that changed is no reason to refuse.** Each act finds its control on the screen as it is, and is refused only when that control is gone or something unseen lies before it.
+- **Tab outside a field** takes 98 ms instead of 2.3 s, and does not need Shizuku any more. Other keys without a field still do: the first one takes some 2 s, as Shizuku's helper starts then.
+- **On GitHub's public issue list** texts landed in the right field, one by one and as a batch. The first one took 1.2 to 1.8 s, while the page was still loading; the next some 100 ms.
+
 ## 9. Risks
 
+- **One look-alike at a time.** Where only one "Like" is on the screen and the next post brings another, iCode cannot tell the two apart and keeps the number. It matters only for a batch that scrolls in between.
 - **Setting text on some web editors** may show it without the page noticing. Checked on the phone: React-style fields hear it, one line or several. Rich editors do not, and keep the keyboard.
 - **Changing the service's events while it runs** loses the first report: Chrome learns late that presses are wanted. Tried in 4.1: the first tap in Chrome after switching on was answered wrongly, both times. Asked for from the start, it was right after three fresh starts. So presses are asked for as long as Phone Control is on.
 - **No delay means more scroll and window events.** Content events, the most frequent, were not merged before either. What it costs the battery in a day is not measured.
 - **Some apps never report a press**, those that draw their controls themselves above all. Where such a tap changes nothing on the screen either, iCode says "not confirmed" though it may have worked. It then looks instead of pressing again.
-- **Unchanged earlier screens make a long turn bigger**: in the measured turn, 2.4 million characters in all against 0.9 million, most of them already read. Providers that reuse the start charge a part of the price for those; one that does not would cost more, so only four providers do this. Sending a screen that did not change as "the same" is left for Phase 4.
+- **Unchanged earlier screens make a long turn bigger**: in the measured turn, 2.4 million characters in all against 0.9 million, most of them already read. Providers that reuse the start charge a part of the price for those; one that does not would cost more, so only four providers do this. A screen that did not change is said to be the same since 4.6; what that saves in real use is not measured.
 - **Fewer, larger tools can confuse a small model.** The old tools are deleted only if the new ones do at least as well on the same jobs.
 - **Permissions are found by a tool's name.** A renamed phone tool would pass a "Never" setting, and uninstalling would no longer always ask (`PhoneCapabilities.kt` `forTool`, `AssistantGate.kt` `destructivePkgOp`). So permissions change before the tools do.
 - **Saved chats name the old tools.** They must keep reading correctly.
