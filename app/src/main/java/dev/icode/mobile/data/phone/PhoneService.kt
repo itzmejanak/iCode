@@ -10,9 +10,11 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
+import dev.icode.mobile.domain.phone.PhoneNumbers
 import dev.icode.mobile.domain.phone.SnapshotEventImpact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -162,6 +164,9 @@ class PhoneService : AccessibilityService() {
         overlays?.detach()
         overlays = overlayFactory?.invoke(this)
     }
+
+    /** Which control has which number, for as long as Phone Control is on. */
+    internal val numbers = PhoneNumbers<AccessibilityNodeInfo>()
 
     /** The presses Android reports; everything else it sends is a change of the screen. */
     internal val reports = PhoneReports()

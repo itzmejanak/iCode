@@ -93,7 +93,7 @@ enum class PhoneAbility(val word: String) {
     Slide("slide"),
 }
 
-/** An element the model names by its [number], on the screen it was read on. */
+/** An element the model names by its [number], which is its own for as long as it exists ([PhoneNumbers]). */
 data class PhoneElement(
     val number: Int,
     /** "button", "switch", "field"… */
@@ -120,7 +120,7 @@ data class PhoneElement(
 
 /** The screen as read once: its number, the app in front, and its elements. */
 data class PhoneScreen(
-    /** Each read has its own: an element's number is good for this screen only. */
+    /** Each read has its own. */
     val id: Int,
     /** The package in front. */
     val app: String,

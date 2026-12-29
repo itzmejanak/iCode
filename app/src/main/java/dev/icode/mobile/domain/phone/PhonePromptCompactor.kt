@@ -6,8 +6,8 @@ import dev.icode.mobile.domain.AssistantResult
 /**
  * Sliding-window context hygiene for phone-control transcripts (docs/voice-and-phone-control.md):
  * keeps the most recent [DEFAULT_KEEP_RECENT] screen dumps verbatim so the model can compare
- * before/after state, while collapsing older stale screen trees (whose element numbers are already
- * expired) into crisp one-line headers. Saved chat history is never modified — only the LLM prompt.
+ * before/after state, while collapsing older stale screen trees into crisp one-line headers.
+ * Saved chat history is never modified — only the LLM prompt.
  */
 object PhonePromptCompactor {
     /** Number of newest screen outputs kept verbatim in model prompts. */

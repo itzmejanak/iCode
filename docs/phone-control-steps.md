@@ -125,12 +125,12 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 - **Not covered by a test on the computer:** that a batch stops at a step that is not confirmed. Only the phone jobs `moves` and `silent` show it.
 - **Left for 4.5:** a tap on a point of a picture, a drag and a key are not proven yet. They still go by "the screen did not visibly change".
 
-### 4.3 Numbers that stay
+### 4.3 Numbers that stay (built)
 
-- **Does:** a control keeps its number for as long as it exists. A list row reused for another entry counts as a new control.
-- **Files:** new `domain/phone/PhoneNumbers.kt`. Changed `PhoneTree.kt`, `PhoneReading.kt` (299 lines, so numbering moves out).
-- **Needs:** 3.1. Must come before 4.5: until then, an old number could point at another control.
-- **Checked by:** tests: scrolled, inserted above, recycled row, another app and back.
+- **Does:** a control keeps its number for as long as it exists: scrolled away and back, another app and back, drawn anew by its page. A list row reused for another entry counts as a new control. No number is ever given to a second control while Phone Control is on, so an old one points at the same control or at none.
+- **Files:** new `domain/phone/PhoneNumbers.kt`, asked in `PhoneTree.kt`, kept in `PhoneService.kt`; what the model is told, in `PhoneTools.kt` and `AssistantInstructions.kt`. `PhoneReading.kt` stays as it is.
+- **Checked by:** `PhoneNumbersTest`: inserted above, scrolled, recycled row, drawn anew, two that look alike, another app and back, a moment with nothing to read. On the phone, a round of all jobs: 76 of 76 steps right.
+- **To know:** numbers grow during long work, so they are not always in order. The model is told.
 
 ### 4.4 The engine, for batches
 

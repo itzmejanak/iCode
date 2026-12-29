@@ -71,7 +71,7 @@ internal interface PhoneControl {
     /** The app called [name], its name and package; null when none or several are. */
     fun appNamed(name: String): Pair<String, String>?
 
-    /** The screen once it has settled; its element numbers are good until the next read. */
+    /** The screen once it has settled. */
     suspend fun screen(settle: Boolean = true): PhoneScreen
 
     /** Fast, zero-settle snapshot of the foreground app beneath iCode (null if off or iCode itself). */

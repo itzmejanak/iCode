@@ -31,10 +31,12 @@ internal object PhoneTree {
             val vBefore = phoneSvc?.snapshotVersion ?: 0L
             val wBefore = phoneSvc?.windowVersion ?: 0L
             val parsed = readOnce(service, id, ownPackage, vBefore, wBefore)
-            if (phoneSvc == null || !shouldRetryRead(wBefore, phoneSvc.windowVersion, vBefore, phoneSvc.snapshotVersion, attempt)) return parsed
+            if (phoneSvc == null || !shouldRetryRead(wBefore, phoneSvc.windowVersion, vBefore, phoneSvc.snapshotVersion, attempt)) return phoneSvc?.let { numbered(parsed, it) } ?: parsed
             attempt++
         }
     }
+
+    private fun numbered(read: Read, service: PhoneService) = Read(service.numbers.lasting(read.screen) { read.nodes[it.path] }, read.nodes, read.at, read.front)
 
     internal fun shouldRetryRead(wBefore: Long, wAfter: Long, vBefore: Long, vAfter: Long, attempt: Int): Boolean =
         attempt < MAX_READ_RETRIES && (wAfter != wBefore || vAfter != vBefore)
