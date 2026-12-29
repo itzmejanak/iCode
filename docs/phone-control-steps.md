@@ -38,10 +38,10 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 - **Stops by itself** when phone control goes off, the screen is locked, another app comes to the front, or the user takes the phone.
 - **Checked by:** tests on a pretend phone that makes the mistakes of #92 and #93: text in another field, a refusal that goes away, one that stays, a batch that stops halfway. The release manifest does not contain it; debug build.
 
-### 2.3 Two trials
+### 2.3 Two trials (built, not yet run on a phone)
 
 - **Does:** (a) an iCode window takes the focus for a moment and reads the clipboard: does it work, and does it close the app's menus? (b) which text and focus events the phone sends, and whether switching them on while the service runs disturbs the keyboard (#58).
-- **Files:** new `PhoneTrials.kt`. Test text only; it is compared, never logged.
+- **Files:** new `PhoneTrials.kt`, which goes once 2.5 has its answers. `PhoneService.kt` lets one listener hear its events, because nothing else can; 4.1 needs the same place. Test text only; it is compared, never logged. The user's own clipboard is read first, kept in memory and put back.
 - **Needs:** 2.2.
 - **Checked by:** debug build. The answers come in 2.4.
 

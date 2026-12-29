@@ -167,7 +167,11 @@ class PhoneService : AccessibilityService() {
         overlays = overlayFactory?.invoke(this)
     }
 
+    /** Hears every event as it comes, before it is sorted; null while nobody asks. */
+    @Volatile internal var onHeard: ((AccessibilityEvent) -> Unit)? = null
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        event?.let { onHeard?.invoke(it) }
         val pkg = event?.packageName?.toString().orEmpty()
         val type = event?.eventType ?: 0
         var sigChanged = true

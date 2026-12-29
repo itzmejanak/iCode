@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
  *
  * `adb shell am broadcast -n dev.icode.mobile.debug/dev.icode.mobile.bench.PhoneProofReceiver`, with
  * `--es jobs growing,form` (all without), `--es way single` or `batch` (both without), `--ei runs 5`
- * (1 without), or `--ez stop true`. The answers go to the log as `PhoneProof` and, run by run, to
+ * (1 without), or `--ez trials true` for [PhoneTrials] instead, or `--ez stop true`. The answers go to the log as `PhoneProof` and, run by run, to
  * `files/phone-proof/<when>.jsonl`.
  */
 class PhoneProofReceiver : BroadcastReceiver() {
@@ -40,16 +40,40 @@ class PhoneProofReceiver : BroadcastReceiver() {
             PhoneService.current.value == null -> "Phone control is off in iCode"
             else -> runCatching { ProofOrder.of(intent.getStringExtra("jobs"), intent.getStringExtra("way"), intent.getIntExtra("runs", 1)) }.fold(
                 onSuccess = { order ->
-                    val file = File(app.filesDir, "phone-proof").apply { mkdirs() }.resolve("${System.currentTimeMillis()}.jsonl")
-                    work = scope.launch { runAll(app, order, file) }
-                    "Started ${order.size} runs: ${file.path}"
+                    val trials = intent.getBooleanExtra("trials", false)
+                    val file = File(app.filesDir, "phone-proof").apply { mkdirs() }.resolve("${System.currentTimeMillis()}.${if (trials) "txt" else "jsonl"}")
+                    work = scope.launch { if (trials) withPhone(app, file) { tryOut(it) } else withPhone(app, file) { runAll(it, order) } }
+                    "Started ${if (trials) "the trials" else "${order.size} runs"}: ${file.path}"
                 },
                 onFailure = { it.message },
             )
         }
     }
 
-    private suspend fun runAll(app: Context, order: List<ProofOrder>, file: File) {
+    /** What the work has while it lasts: iCode's phone control, the pages, and where its answers go. */
+    private class Bench(val app: Context, val phone: AndroidPhoneControl, val show: suspend (ProofCase, Int) -> String, val file: File)
+
+    private suspend fun runAll(bench: Bench, order: List<ProofOrder>) {
+        val results = mutableListOf<ProofResult>()
+        val runner = PhoneProofRunner(bench.phone, PhoneProofScreen.reports, bench.show, clock = SystemClock::elapsedRealtime)
+        try {
+            order.forEach { (job, batch) ->
+                val result = runner.run(job, run = ++runs, batch)
+                results += result
+                bench.file.appendText("${result.json()}\n")
+            }
+        } finally {
+            "${PhoneProofTally.of(results)}\n${results.size} of ${order.size} runs".trim().lines().forEach { Log.i(TAG, it) }
+        }
+    }
+
+    private suspend fun tryOut(bench: Bench) = PhoneTrials(bench.app, bench.phone, PhoneProofScreen.reports, bench.show, nextRun = { ++runs }).run { line ->
+        Log.i(TAG, line)
+        bench.file.appendText("$line\n")
+    }
+
+    /** Does [work] with the phone made ready for it, as in a turn of the assistant, and given back whatever happens. */
+    private suspend fun withPhone(app: Context, file: File, work: suspend (Bench) -> Unit) {
         val launcher = PhoneLauncher(app)
         val shizuku = ShizukuShell(app)
         val keyguard = app.getSystemService(KeyguardManager::class.java)
@@ -61,23 +85,16 @@ class PhoneProofReceiver : BroadcastReceiver() {
             observer = PhoneSnapshotObserver(app, launcher, shizuku, app.packageName),
             lockedCheck = { keyguard?.isKeyguardLocked == true },
         )
-        val reports = PhoneProofScreen.reports
-        val results = mutableListOf<ProofResult>()
         // Nobody touches the phone while it works, so it would go dark.
         @Suppress("DEPRECATION")
         val awake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "icode:phone-proof")
         awake.acquire(LONGEST_MILLIS)
-        // As in a turn of the assistant: the keyboard stays away from start to end.
+        // The keyboard stays away from start to end.
         PhoneService.current.value?.setTurnKeyboardSuppressed(true)
         var end = "All done"
         try {
-            PhoneProofServer(app.assets.open(PAGE).use { it.readBytes() }, reports).start().use { server ->
-                val runner = PhoneProofRunner(phone, reports, show = { case, run -> show(app, server, case, run) }, clock = SystemClock::elapsedRealtime)
-                order.forEach { (job, batch) ->
-                    val result = runner.run(job, run = ++runs, batch)
-                    results += result
-                    file.appendText("${result.json()}\n")
-                }
+            PhoneProofServer(app.assets.open(PAGE).use { it.readBytes() }, PhoneProofScreen.reports).start().use { server ->
+                work(Bench(app, phone, { case, run -> show(app, server, case, run) }, file))
             }
         } catch (stopped: ProofStopped) {
             end = "Stopped: ${stopped.message}"
@@ -91,7 +108,7 @@ class PhoneProofReceiver : BroadcastReceiver() {
         } finally {
             PhoneService.current.value?.setTurnKeyboardSuppressed(false)
             if (awake.isHeld) awake.release()
-            "${PhoneProofTally.of(results)}\n$end, ${results.size} of ${order.size} runs: ${file.path}".trim().lines().forEach { Log.i(TAG, it) }
+            Log.i(TAG, "$end: ${file.path}")
         }
     }
 
