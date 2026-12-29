@@ -24,7 +24,14 @@ internal class AnthropicProtocol(private val http: EngineHttp) : ProviderAdapter
             ?: throw AssistantTurnException(EngineFailures.notTheApi(connection))
         return data.mapNotNull { el ->
             val id = (el as? JsonObject)?.str("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-            ListedModel(id = id)
+            val able = el["capabilities"] as? JsonObject
+            ListedModel(
+                id = id,
+                contextWindow = el.long("max_input_tokens"),
+                maxOutput = el.long("max_tokens"),
+                images = (able?.get("image_input") as? JsonObject)?.bool("supported"),
+                reasons = (able?.get("thinking") as? JsonObject)?.bool("supported"),
+            )
         }
     }
 
@@ -37,11 +44,11 @@ internal class AnthropicProtocol(private val http: EngineHttp) : ProviderAdapter
         val body = buildRequestBody(request).toString()
         val label = request.connection.kind.label
         if (!request.stream) {
-            return parseWhole(EngineSchema.parseJsonObject(http.postText(label, url, hdrs, body))
+            return AnthropicReplies.whole(EngineSchema.parseJsonObject(http.postText(label, url, hdrs, body))
                 ?: throw SerializationException("Anthropic response is not JSON"))
         }
         return EngineHttp.withLiveThrottle(onLive) { notify ->
-            val state = StreamState()
+            val state = AnthropicStream()
             var sawEvent = false
             try {
                 http.streamSse(label, url, hdrs, body) { event, data ->
@@ -67,29 +74,48 @@ internal class AnthropicProtocol(private val http: EngineHttp) : ProviderAdapter
     }
 
     private fun buildRequestBody(request: EngineRequest): JsonObject {
-        val output = (request.model.maxOutput ?: DEFAULT_OUTPUT).coerceAtMost(OUTPUT_CAP).toInt()
-        val room = output - ANSWER_ROOM
-        val budget = when (request.effort) {
-            AssistantEffort.Low -> 4_000
-            AssistantEffort.Medium -> 12_000
-            AssistantEffort.High -> 24_000
-            AssistantEffort.Max -> room
-            else -> null
-        }?.coerceAtMost(room)?.takeIf { it >= MIN_THINKING_BUDGET }
+        val budgeted = ProviderCatalogue.claudeTakesBudget(request.model.id)
+        // A model that decides itself how long to think counts that as output: it needs the room.
+        val output = (request.model.maxOutput ?: if (budgeted) DEFAULT_OUTPUT else OUTPUT_CAP).coerceAtMost(OUTPUT_CAP).toInt()
+        // Only a turn with tools asks again with the same start: keeping one that is asked once costs more than it saves.
+        val cached = request.tools.isNotEmpty()
         return buildJsonObject {
             put("model", request.model.id)
             put("max_tokens", output)
-            put("system", request.instructions)
-            put("messages", encodeMessages(request.messages))
+            if (request.instructions.isNotBlank()) put("system", buildJsonArray { add(text(request.instructions).keptIf(cached)) })
+            put("messages", encodeMessages(request.messages, budgeted, cached))
             if (request.tools.isNotEmpty()) put("tools", buildTools(request.tools))
             if (request.stream) put("stream", true)
-            budget?.let {
-                put("thinking", buildJsonObject { put("type", "enabled"); put("budget_tokens", it) })
+            if (budgeted) {
+                budget(request.effort, room = output - ANSWER_ROOM)?.let {
+                    put("thinking", buildJsonObject { put("type", "enabled"); put("budget_tokens", it) })
+                }
+            } else {
+                effort(request.effort)?.let {
+                    put("thinking", buildJsonObject { put("type", "adaptive"); put("display", "summarized") })
+                    put("output_config", buildJsonObject { put("effort", it) })
+                }
             }
         }
     }
 
-    private fun encodeMessages(messages: List<EngineMessage>): JsonArray {
+    private fun budget(effort: AssistantEffort?, room: Int): Int? = when (effort) {
+        AssistantEffort.Low -> 4_000
+        AssistantEffort.Medium -> 12_000
+        AssistantEffort.High -> 24_000
+        AssistantEffort.Max -> room
+        else -> null
+    }?.coerceAtMost(room)?.takeIf { it >= MIN_THINKING_BUDGET }
+
+    private fun effort(effort: AssistantEffort?): String? = when (effort) {
+        AssistantEffort.Low -> "low"
+        AssistantEffort.Medium -> "medium"
+        AssistantEffort.High -> "high"
+        AssistantEffort.Max -> "max"
+        else -> null
+    }
+
+    private fun encodeMessages(messages: List<EngineMessage>, budgeted: Boolean, cached: Boolean): JsonArray {
         // Anthropic requires strictly alternating roles with tool_result blocks leading a user turn.
         val merged = mutableListOf<Pair<String, MutableList<JsonElement>>>()
         fun push(role: String, blocks: List<JsonElement>, prepend: Boolean = false) {
@@ -105,8 +131,10 @@ internal class AnthropicProtocol(private val http: EngineHttp) : ProviderAdapter
             when (msg) {
                 is EngineMessage.User -> push("user", msg.parts.map(::encodePart))
                 is EngineMessage.Assistant -> {
-                    val blocks = msg.rawParts ?: buildList<JsonElement> {
-                        if (msg.text.isNotEmpty()) add(buildJsonObject { put("type", "text"); put("text", msg.text) })
+                    // Claude refuses reasoning whose earlier messages changed, all but the budgeted models, which need it back.
+                    val raw = if (msg.outdated && !budgeted) msg.rawParts?.filterNot(::isReasoning) else msg.rawParts
+                    val blocks = raw ?: buildList<JsonElement> {
+                        if (msg.text.isNotEmpty()) add(text(msg.text))
                         msg.calls.forEach { call ->
                             val inputObj = EngineSchema.parseJsonObject(EngineSchema.readable(call.arguments)) ?: JsonObject(emptyMap())
                             add(buildJsonObject {
@@ -133,6 +161,8 @@ internal class AnthropicProtocol(private val http: EngineHttp) : ProviderAdapter
                 }
             }
         }
+        // The next step repeats everything up to here: Claude keeps it, and reads only what is new.
+        merged.lastOrNull()?.takeIf { it.first == "user" }?.second?.let { last -> last[last.lastIndex] = (last.last() as JsonObject).keptIf(cached) }
         return buildJsonArray {
             merged.forEach { (role, content) ->
                 add(buildJsonObject { put("role", role); put("content", JsonArray(content)) })
@@ -140,8 +170,15 @@ internal class AnthropicProtocol(private val http: EngineHttp) : ProviderAdapter
         }
     }
 
+    private fun isReasoning(block: JsonElement): Boolean = (block as? JsonObject)?.str("type") in REASONING
+
+    private fun text(text: String): JsonObject = buildJsonObject { put("type", "text"); put("text", text) }
+
+    /** This block, with all before it, kept by Claude for the next request when [kept]. */
+    private fun JsonObject.keptIf(kept: Boolean): JsonObject = if (kept) JsonObject(this + ("cache_control" to CACHE)) else this
+
     private fun encodePart(part: EnginePart): JsonObject = when (part) {
-        is EnginePart.Text -> buildJsonObject { put("type", "text"); put("text", part.text) }
+        is EnginePart.Text -> text(part.text)
         is EnginePart.Image -> buildJsonObject {
             put("type", "image")
             put("source", base64Source(part.mimeType, part.bytes))
@@ -168,119 +205,6 @@ internal class AnthropicProtocol(private val http: EngineHttp) : ProviderAdapter
         }
     }
 
-    private fun parseWhole(root: JsonObject): EngineReply {
-        (root["error"] as? JsonObject)?.str("message")?.let {
-            throw AssistantTurnException("The provider refused the request: $it")
-        }
-        val text = StringBuilder()
-        val reasoning = StringBuilder()
-        val calls = mutableListOf<EngineToolCall>()
-        val raw = (root["content"] as? JsonArray).orEmpty().toList()
-        raw.forEach { el ->
-            val block = el as? JsonObject ?: return@forEach
-            when (block.str("type")) {
-                "text" -> text.append(block.str("text").orEmpty())
-                "thinking" -> reasoning.append(block.str("thinking").orEmpty())
-                "tool_use" -> {
-                    val name = block.str("name") ?: return@forEach
-                    val input = block["input"]?.toString() ?: "{}"
-                    calls += EngineToolCall(block.str("id"), name, EngineSchema.readable(input))
-                }
-            }
-        }
-        val usage = root["usage"] as? JsonObject
-        val inputTokens = usage?.long("input_tokens")
-        val outputTokens = usage?.long("output_tokens")
-        return EngineReply(
-            text = text.toString(),
-            reasoning = reasoning.toString(),
-            calls = calls,
-            usage = usage?.let { EngineUsage(inputTokens, outputTokens) },
-            finishReason = root.str("stop_reason"),
-            rawParts = raw.takeIf { it.isNotEmpty() },
-        )
-    }
-
-    private class StreamState {
-        val text = StringBuilder()
-        val reasoning = StringBuilder()
-        private val blocks = linkedMapOf<Int, Block>()
-        private var inputTokens: Long? = null
-        private var outputTokens: Long? = null
-        private var stopReason: String? = null
-        var completed = false
-
-        fun consume(type: String, root: JsonObject): Boolean {
-            when (type) {
-                "message_start" -> {
-                    val usage = (root["message"] as? JsonObject)?.get("usage") as? JsonObject
-                    usage?.long("input_tokens")?.let { inputTokens = it }
-                    usage?.long("output_tokens")?.let { outputTokens = it }
-                }
-                "content_block_start" -> {
-                    val idx = root.int("index") ?: return false
-                    val cb = root["content_block"] as? JsonObject ?: return false
-                    val kind = cb.str("type").orEmpty()
-                    val b = Block(kind, id = cb.str("id"), name = cb.str("name").orEmpty(), data = cb.str("data"))
-                    if (kind == "text") cb.str("text")?.let { b.buf.append(it); text.append(it); blocks[idx] = b; return it.isNotEmpty() }
-                    if (kind == "thinking") {
-                        cb.str("thinking")?.let { b.buf.append(it); reasoning.append(it) }
-                        cb.str("signature")?.let { b.sig.append(it) }
-                        blocks[idx] = b
-                        return !cb.str("thinking").isNullOrEmpty()
-                    }
-                    blocks[idx] = b
-                }
-                "content_block_delta" -> {
-                    val idx = root.int("index") ?: return false
-                    val delta = root["delta"] as? JsonObject ?: return false
-                    val b = blocks.getOrPut(idx) { Block(delta.str("type").orEmpty()) }
-                    return when (delta.str("type")) {
-                        "text_delta" -> delta.str("text")?.also { b.buf.append(it); text.append(it) }?.isNotEmpty() == true
-                        "thinking_delta" -> delta.str("thinking")?.also { b.buf.append(it); reasoning.append(it) }?.isNotEmpty() == true
-                        "signature_delta" -> { delta.str("signature")?.let { b.sig.append(it) }; false }
-                        "input_json_delta" -> { delta.str("partial_json")?.let { b.buf.append(it) }; false }
-                        else -> false
-                    }
-                }
-                "message_delta" -> {
-                    (root["usage"] as? JsonObject)?.long("output_tokens")?.let { outputTokens = it }
-                    (root["delta"] as? JsonObject)?.str("stop_reason")?.let { stopReason = it }
-                    completed = true
-                }
-                "message_stop" -> completed = true
-                "error" -> {
-                    val msg = (root["error"] as? JsonObject)?.str("message") ?: root.str("message")
-                    throw AssistantTurnException(msg?.let { "The model's provider failed while writing the reply: $it" } ?: EngineFailures.PROVIDER_FAILED)
-                }
-            }
-            return false
-        }
-
-        private fun blockJson(b: Block): JsonObject = when (b.kind) {
-            "text" -> buildJsonObject { put("type", "text"); put("text", b.buf.toString()) }
-            "thinking" -> buildJsonObject {
-                put("type", "thinking"); put("thinking", b.buf.toString())
-                if (b.sig.isNotEmpty()) put("signature", b.sig.toString())
-            }
-            "redacted_thinking" -> buildJsonObject { put("type", "redacted_thinking"); b.data?.let { put("data", it) } }
-            else -> buildJsonObject {
-                put("type", "tool_use"); b.id?.let { put("id", it) }; put("name", b.name)
-                put("input", EngineSchema.parseJsonObject(EngineSchema.readable(b.buf.toString())) ?: JsonObject(emptyMap()))
-            }
-        }
-
-        fun toReply(): EngineReply {
-            val ordered = blocks.entries.sortedBy { it.key }.map { it.value }
-            val calls = ordered.filter { it.kind == "tool_use" }.map { EngineToolCall(it.id, it.name, EngineSchema.readable(it.buf.toString())) }
-            val raw = ordered.filter { it.kind in setOf("text", "thinking", "redacted_thinking", "tool_use") }.map(::blockJson)
-            val usage = if (inputTokens != null || outputTokens != null) EngineUsage(inputTokens, outputTokens) else null
-            return EngineReply(text.toString(), reasoning.toString(), calls, usage, stopReason, raw.takeIf { it.isNotEmpty() })
-        }
-
-        private class Block(val kind: String, var id: String? = null, var name: String = "", val buf: StringBuilder = StringBuilder(), val sig: StringBuilder = StringBuilder(), val data: String? = null)
-    }
-
     private fun headers(connection: AssistantConnection): Map<String, String> {
         val key = connection.apiKey?.takeIf(String::isNotBlank)
             ?: throw AssistantTurnException("Enter the API key in Assistant settings")
@@ -295,5 +219,9 @@ internal class AnthropicProtocol(private val http: EngineHttp) : ProviderAdapter
         const val OUTPUT_CAP = 64_000L
         const val ANSWER_ROOM = 4_096
         const val MIN_THINKING_BUDGET = 1_024
+        val REASONING = setOf("thinking", "redacted_thinking")
+
+        /** Five minutes, begun again by each use: longer than a step of a turn takes. */
+        val CACHE = buildJsonObject { put("type", "ephemeral") }
     }
 }

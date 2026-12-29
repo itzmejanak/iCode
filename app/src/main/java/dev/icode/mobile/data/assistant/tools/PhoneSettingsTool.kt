@@ -31,6 +31,7 @@ internal class PhoneSettingsTool(
         AssistantParameter("enabled", "Enable/disable auto-rotate (for set_auto_rotate)", AssistantParameterType.Boolean, required = false),
     )
     override val kind = AssistantToolKind.Change
+    override val buildsOn = ON_THE_PHONE
 
     override fun summary(arguments: JSONObject): String = when (DeviceSettingsAction.fromId(arguments.optString("action"))) {
         DeviceSettingsAction.Get -> "Read device state"

@@ -6,6 +6,7 @@ import dev.icode.mobile.data.assistant.AssistantPicture
 import dev.icode.mobile.data.assistant.AssistantProviderStore
 import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
+import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.StoredProvider
 import dev.icode.mobile.data.assistant.StoredSettings
 import dev.icode.mobile.domain.AgentInstallJob
@@ -181,6 +182,7 @@ class AgentBackendHardeningTest {
                     override fun summary(arguments: JSONObject) = name
                     override suspend fun run(arguments: JSONObject): String {
                         liveStep.leave(AssistantPicture(byteArrayOf(1, 2, 3), "image/jpeg"))
+                        if (arguments.has("refuse")) throw AssistantToolException("refused-text")
                         return "screen-text"
                     }
                 }
@@ -235,6 +237,17 @@ class AgentBackendHardeningTest {
                                 setBody("""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"phone_look","arguments":{}}}""")
                             }.bodyAsText()
                             assertTrue("expected screen-text + image/jpeg, got: $imgRes", "screen-text" in imgRes && "image/jpeg" in imgRes && "AQID" in imgRes)
+
+                            // A refusal carries its picture too, and leaves none for the next call
+                            val refusedRes = http.post(url) {
+                                header(HttpHeaders.Authorization, "Bearer $token")
+                                header(HttpHeaders.Accept, "application/json, text/event-stream")
+                                header("mcp-session-id", sessionId)
+                                contentType(ContentType.Application.Json)
+                                setBody("""{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"phone_look","arguments":{"refuse":true}}}""")
+                            }.bodyAsText()
+                            assertTrue("expected refused-text + picture, got: $refusedRes", "refused-text" in refusedRes && "AQID" in refusedRes && "\"isError\":true" in refusedRes)
+                            assertNull(liveStep.take())
                         }
                     }
 

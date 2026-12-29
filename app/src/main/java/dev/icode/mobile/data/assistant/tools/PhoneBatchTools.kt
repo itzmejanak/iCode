@@ -5,6 +5,7 @@ import dev.icode.mobile.data.assistant.AssistantParameterType
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.domain.PhoneBatchCapacity
+import dev.icode.mobile.domain.phone.PhoneBatchReport
 import dev.icode.mobile.domain.phone.PhoneDirection
 import dev.icode.mobile.domain.phone.PhoneFieldEntry
 import dev.icode.mobile.domain.phone.PhoneFinish
@@ -141,7 +142,7 @@ internal object PhoneBatchTools {
         } else {
             null
         }
-        return phone.fill(entries, tapAfter, parseSnapshotVersion(arguments)).format()
+        return completed(phone.fill(entries, tapAfter, parseSnapshotVersion(arguments)))
     }
 
     suspend fun runActions(phone: PhoneControl, arguments: JSONObject): String {
@@ -149,8 +150,12 @@ internal object PhoneBatchTools {
             ?: throw AssistantToolException("Give a \"steps\" array of step objects")
         if (raw.length() == 0) throw AssistantToolException("Give at least one step in \"steps\"")
         val steps = (0 until raw.length()).map { i -> parseStep(i, raw.optJSONObject(i) ?: throw AssistantToolException("steps[$i] must be an object")) }
-        return phone.runSteps(steps, parseSnapshotVersion(arguments)).format()
+        return completed(phone.runSteps(steps, parseSnapshotVersion(arguments)))
     }
+
+    /** A batch that stopped early did not do what it was asked: it is a refusal, and what it did do is in its words. */
+    private fun completed(report: PhoneBatchReport): String =
+        if (report.aborted) throw AssistantToolException(report.format()) else report.format()
 
     /** Applies optional inline `finish: "app" | "answer"` when present and valid. */
     fun applyFinish(phone: PhoneControl, arguments: JSONObject) {

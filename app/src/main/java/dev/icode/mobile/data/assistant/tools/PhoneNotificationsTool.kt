@@ -34,6 +34,7 @@ internal class PhoneNotificationsTool(
         AssistantParameter("limit", "Maximum rows (1..50, default 25)", AssistantParameterType.Integer, required = false),
     )
     override val kind = AssistantToolKind.Change
+    override val buildsOn = ON_THE_PHONE
 
     private fun parse(arguments: JSONObject): NotificationRequest {
         val action = NotificationActionKind.fromId(arguments.optString("action")) ?: NotificationActionKind.Status

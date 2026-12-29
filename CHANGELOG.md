@@ -21,6 +21,17 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- After a phone action fails, the assistant no longer carries out the ones that were to follow it, and gets the current screen with the refusal instead of having to ask for it (#92, #93).
+- Long phone tasks send Claude, OpenAI, Google and DeepSeek mostly what is new at each step. With Claude, the instructions and tools are also kept between steps.
+- Claude models picked from the provider's own list now come with their real limits, pictures and efforts.
+
+### Fixed
+
+- Choosing an effort no longer fails on Claude 4.7 and newer.
+- A batch of phone steps that stopped early is no longer reported as done.
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

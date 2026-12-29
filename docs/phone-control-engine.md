@@ -1,0 +1,204 @@
+# Phone control engine: one loop that finds, acts and proves
+
+Status: **Phase 1 built, the rest planned.** The work, step by step, is in [phone-control-steps.md](phone-control-steps.md). Covers issues #92 (text lands in the wrong field) and #93 (the design behind it). Nothing here changes what a user sees, so no HTML design is needed. If a later step adds something visible, its HTML comes first.
+
+## 1. Goal
+
+1. Text and taps never reach a control other than the one named.
+2. "Done" means the phone showed the result, not that the action was sent.
+3. A job takes as few trips to the model as it can, and no fixed waiting on the phone.
+
+## 2. What is wrong
+
+Each row was checked in iCode's code at `c9a0aaee`. The platform facts were checked in the source of Android 14 and Chrome 159.0.8154.112, the versions on the test phone (Infinix X6881, 1080×2436, the size named in the issues). None of it has been reproduced on the phone yet: that is Phase 2.
+
+### Wrong field (#92)
+
+| # | Cause | Where |
+|---|---|---|
+| W1 | **The unsafe way of typing is chosen where a safe one exists.** Web fields with several lines never use "set the text of this field"; they use the keyboard, which types into whatever has focus. The comment says setting the text fires no page event. That is true for rich editors (`contenteditable`), and false for `<textarea>`: Chrome sends `input` and `change`. | `PhoneInput.kt:97-99`; Chrome `ax_node_object.cc:5307-5317` |
+| W2 | **The old field's keyboard connection passes as the new one.** After the tap, iCode asks for a connection of the same app. The previous field's is still there, so it is returned at once. | `PhoneImeBridge.kt:42-57`, `68-77`; `PhoneInput.kt:144-157` |
+| W3 | **A field pushed off the screen is tapped where it used to be.** Chrome reports it as visible with an empty rectangle. The position check skips empty rectangles, and the old position is used, where the grown field above now is. | `PhoneBatchGuards.kt:56`; `PhoneNodeActions.kt` `readBounds`, `liveBounds` |
+| W4 | **Text is typed again after a miss**, and the first copy stays in the wrong field. For a `<textarea>` the second try is Shizuku, not "set text" as #92 says. | `PhoneInputStrategyCache.kt` `deliver` |
+| W5 | **Replacing can erase the wrong field.** The clearing step deletes text through the same unproven connection. Not in the issues; read in code, not seen happening. | `PhoneInput.kt:183-186`, `PhoneImeBridge.kt:86-100` |
+| W6 | **A field moved by more than 16–48 px stops the batch**, though it is the same field. | `PhoneBatchGuards.kt:56-61` |
+| W7 | **Nothing is read again at the end**, so a later step can spoil a field already reported "ok". | `PhoneActionBatch.kt:80-85` |
+
+### False "done" and false "screen changed" (#93)
+
+| # | Cause | Where |
+|---|---|---|
+| D1 | A tap on a web page counts as done once the touch is sent; a scroll once it is accepted. A single call adds "the screen did not visibly change"; a step in a batch does not. | `PhoneNodeActions.kt` `tap`, `scroll` |
+| D2 | **iCode asks Android to deliver every event 100 ms late**, and to keep only the last of each kind. The shortest settle waits 60 ms, so it can end before the phone could report the action. The late event then raises the version after the screen was read. This fits the "+1" refusals in #92; it is not proven to be their cause. | `notificationTimeout` in `res/xml/phone_service.xml` and `res/xml-v33/phone_service.xml`, `PhoneSettler.kt` `Quick`; Android `AbstractAccessibilityServiceConnection.notifyAccessibilityEvent` |
+| D3 | Any window change refuses the act, even when the target is still there unchanged. | `PhoneSnapshotObserver.kt:103` |
+| D4 | Tab needs an open text field or Shizuku, so it stops working once focus leaves the fields. | `PhoneInput.kt:135-140` |
+| D5 | Typing into "the focused field" treats a web page as a native app, so a rich editor can show text its page never heard about. | `PhoneInput.kt:75` |
+
+### Extra trips to the model (N+1)
+
+| # | Cause | Extra trips |
+|---|---|---|
+| N1 | `phone_launch`, the way the assistant is told to prefer, does not return the screen it opened. | 1 for each app opened |
+| N2 | A refusal returns words only: the model reads the screen, then tries again. | 2 for each refusal |
+| N3 | Only what is in view is listed, though Chrome also gives the fields below. A long form is scroll, fill, scroll, fill. | 2 for each screenful |
+| N4 | A batch stops when a window opens, so every drop-down list breaks it. | 2 for each drop-down |
+| N5 | Steps can name only elements already read. "Tap Search, type, open the result" cannot be one call. | 1 for each new screen |
+| N6 | Waiting is a number of seconds, not "until this appears". | 1 or more for each slow page |
+
+### Around the tools: the loop that talks to the model
+
+Checked in iCode's code and in Anthropic's current documentation. Not tried with a real key. **All four are fixed in Phase 1**: what follows is how it was; section 8 says how it is now.
+
+| # | Cause | Where |
+|---|---|---|
+| M1 | **After a failed act, the next ones still run.** When a model sends several acts in one reply and the first fails, the rest are carried out on a screen that is not the expected one. Anthropic's rule for its own browser tool is to stop at the first failure. | `NativeAssistantEngine.kt`, `reply.calls.map` |
+| M2 | **Old screens are rewritten in the middle of a turn**: from the third screen on, the oldest is cut to one line, and older pictures are dropped. Claude Opus 5.6, Sonnet 5.6 and Fable 5.2 refuse a chat whose earlier messages changed; the 5.1 and 5.5 models may. iCode's built-in list stops at Claude 5, but its user can pick these from the provider's own list. A provider that reuses the unchanged start of a chat has to process the rest again. | `EngineHistory.compactScreens`, since replaced |
+| M3 | **Choosing an effort can fail on Claude.** iCode sends a fixed thinking budget; Claude Opus 4.7, 4.8 and all of Claude 5 refuse it. "Auto" sends nothing and works. | `AnthropicProtocol.buildRequestBody` |
+| M4 | **Requests to Claude carry no `cache_control`**, so the whole chat is processed again on every step. | `AnthropicProtocol.buildRequestBody` |
+
+### The clipboard
+
+| # | Cause | Where |
+|---|---|---|
+| C1 | Android lets only the app in front, or the keyboard, read the clipboard. While iCode works in another app, it cannot. | Android `ClipboardService.clipboardAccessAllowed` |
+| C2 | **Undo can bring back the wrong text.** In another app iCode cannot save what the user had copied, but still offers undo, which restores an older text. | `PhoneClipboard.kt` `write`, `undo` |
+| C3 | Copying replaces what the user had copied. | `PhoneClipboard.kt`; `PhoneInput.kt` `pasteViaClipboardLegacy` |
+| C4 | Text over 100 characters (280 for web text) is cut in the screen the model gets, so the model cannot carry it over exactly. | `PhoneReading.kt` `MAX_LABEL`, `MAX_WEB_TEXT` |
+
+### Too many tools
+
+In a workspace the model is offered 70 tools, 24 of them for the phone. The phone tools alone are 20,109 characters, about 5,000 tokens, sent with every request (measured from the built classes; tokens at 4 characters each).
+
+- Three tools open an app: `phone_open_app`, `phone_open`, `phone_launch`.
+- Eight tools act on the screen, and `phone_actions` already does the work of five of them.
+- Two tools look up and manage apps, and four only look or wait.
+- `phone_launch` has 16 fields, most of them for rare cases.
+
+## 3. Is "two-way" control a good idea?
+
+Yes, and Android already offers it. It can report which control got text, what it held before, which got focus, and how far something scrolled. iCode listens to four kinds of event only (window state, window content, windows, scroll) and never asked for text or focus.
+
+Two limits shape the design:
+
+- **Events are proof when they come, not when they are missing.** Some apps and drawn canvases send none. Then the control is read again; if that shows nothing either, the result says "not confirmed".
+- **Text events cover the user's own typing too.** They are used only while a turn acts on the phone, and dropped unread otherwise.
+
+## 4. Where this differs from #93
+
+- **#93: find controls again by their description each time.** Two rows with the same label would then be refused, and each act would need a full read. The node iCode holds already carries Android's own identity, and refreshing it finds the same control wherever it moved. So: identity first, description to confirm it, a search only when the control is gone.
+- **#93: undo text that went wrong.** Undoing is itself a write to another field. Proof comes before typing, so there is nothing to undo.
+- **#93: element numbers become hints.** They become better than that: a number stays with its control for as long as it exists. This changes a rule of #83 ("numbers are never valid across versions") on purpose. What #83 protects stays: a changed or missing target is refused before anything is touched.
+
+## 5. The design
+
+Every phone act, one or many, from the assistant or a coding agent, goes through one loop:
+
+**find → bring into view → act → prove → next, or stop with the screen**
+
+| Part | Its one job |
+|---|---|
+| `PhoneTarget` | A control by its number, or by words ("Search", a field's label). Exactly one match, or refused before touching. |
+| `PhoneReports` | What the phone reports while an act runs. Replaces fixed waiting: the loop goes on when the proof arrives, with a limit when it does not. |
+| `PhoneGoal` | What is wanted: set text, press, choose an option, switch on or off, scroll to, open, wait until. Each has its ways in order, what each needs, and its proof. |
+| `PhoneEngine` | The loop. Another way is tried only when the first provably did nothing. |
+| `PhoneStepOutcome` | The result type iCode has, extended: confirmed, not confirmed, no effect, or refused, always with the screen after it. |
+
+**Typing.** A field that accepts its text directly gets it directly, `<textarea>` included. The keyboard is only for rich editors and terminals, and only once the focused control is the target *and* the connection is its own (a new session since it got focus, or the same text in both). Without that proof nothing is typed or cleared.
+
+**iCode's own clipboard.** Two steps inside `phone_act`: *copy* keeps the full text of a control under a name, *paste* puts it in a field. The text goes from app to app inside iCode: exact, any length the app gives, in the same call, and the user's own clipboard is untouched. It lives in memory, ends with the turn, and never takes a password field.
+
+The phone's clipboard stays for what only it can do:
+
+| Need | How |
+|---|---|
+| Put what the user copied into a field | The field pastes it itself. The app in front may read the clipboard, so iCode does not have to. |
+| Read what a "Copy link" button copied | An iCode window takes the focus for a moment, reads, and gives it back. It asks first, as today, and Android shows its own notice. Phase 2 checks that this works and does not close the app's menus. |
+| Give the user something to paste | iCode writes it. Always allowed. |
+
+Becoming the phone's keyboard would lift the limit too, but it would replace the user's own keyboard. Not proposed.
+
+**Kept as they are:** what iCode refuses to touch, policy tiers, audit, hand-over, the Smart Batching setting, the hidden keyboard (#60), terminals (#53), the cursor and glow.
+
+**Removed once the engine works:** `PhoneBatchGuards`, `PhoneInputStrategyCache`, both loops of `PhoneActionBatch`, the position rules in `PhoneSnapshotObserver`, and the second copy of tap, type and scroll.
+
+## 6. The tools
+
+What the research says:
+
+| Rule | Source |
+|---|---|
+| More tools do not mean better results, and overlapping tools confuse. Build a few around whole jobs. | [Anthropic, Writing tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents) |
+| Claude Code has about 20 tools, and the bar for a new one is high. | [Anthropic, Seeing like an agent](https://www.claude.com/blog/seeing-like-an-agent) |
+| Aim for fewer than 20 at the start of a turn (a soft suggestion). Join what is always called in sequence. Do not ask for what the app already knows. | [OpenAI, Function calling](https://developers.openai.com/api/docs/guides/function-calling) |
+| Never give an element already handed out a new number. Stop at the first failure. Return the new screen with the last result. | [Anthropic, Browser use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/browser-use-tool) |
+| Keep tools, instructions and earlier messages unchanged during a chat; add only at the end. | [Anthropic, Prefix checks](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks) |
+
+**Phone: 24 tools become 9.** Everything they can do today stays.
+
+| Tool | Takes over |
+|---|---|
+| `phone_see` | `phone_screen`, `phone_look`, `phone_foreground`, `phone_wait`. Can wait until something appears, or give one control's full text. |
+| `phone_act` | `phone_tap`, `phone_type`, `phone_fill`, `phone_actions`, `phone_scroll`, `phone_drag`, `phone_pinch`, `phone_key`. New steps: open, choose, copy, paste, wait until. |
+| `phone_open` | `phone_open_app`, `phone_open`, `phone_launch` |
+| `phone_apps` | `phone_packages`, `phone_package_ops` |
+| `phone_clipboard` | Itself, for the phone's clipboard only |
+| `phone_notifications`, `phone_media`, `phone_settings`, `phone_hand_over` | Themselves |
+
+`phone_done` goes, as "finish" is already part of an act. `snapshot_version` goes, as iCode knows which screen it gave. `phone_capabilities` moves into setup.
+
+**Setup: 18 tools become 1.** Models, speech, MCP servers, language servers, runtime tools and rules become areas of `icode_setup`. Its first call lists an area with its fields, the next one saves. The model already has to list before it changes something, so this adds no call. Each action keeps its own approval.
+
+In a workspace that is 38 tools instead of 70. The coding tools stay as they are; they are the next place to look, in their own plan.
+
+**Not chosen: loading tools when needed.** It changes the tool list in the middle of a chat, which costs the cache and which the newest Claude models can refuse.
+
+**Not settled by the research: one `phone_act`, or several small ones.** Anthropic's own browser tool uses small ones, several in one reply. One tool with steps works with every model and coding agent iCode supports, and `phone_actions` has this shape already. Phase 5 measures both before the old ones are deleted.
+
+**Later: Android's AppFunctions** let an app offer its actions directly, without the screen. Android 16 gives them only to authorized system assistants, so iCode cannot use them today ([Android](https://developer.android.com/ai/appfunctions)).
+
+## 7. Trips to the model
+
+Counted from the rules in the code, not measured.
+
+| Job | Now | After |
+|---|---|---|
+| Open an app, search, open a result | 5 | 2–3 |
+| 12 fields over 3 screens, 2 drop-downs | about 10 | 2–3 |
+| The target moved | +2 | 0 |
+| The target is really gone | +2 | +1 |
+| Copy a long text to another app | about 4 | 1–2 |
+
+## 8. Phases
+
+Each phase is cut into small steps, with files and checks, in [phone-control-steps.md](phone-control-steps.md).
+
+| Phase | What | Done when |
+|---|---|---|
+| **1. The loop** (built, not tried with a real key) | Stop at the first failed act; earlier messages stay unchanged during a turn; effort and caching for Claude (M1–M4). No phone needed. | Tests show each one; one real chat with a Claude key, if the owner has one |
+| **2. Proof** | A test page: growing text boxes, same-named fields, a drop-down, a rich editor, a bar over the bottom, late content. Counts wrong-field writes, false "done", time and calls. Tries the clipboard window. | #92 is reproduced on the phone and today's numbers are written down |
+| **3. Right field** | `PhoneTarget` and the typing rule (W1–W7, D5) | No wrong-field write in 50 runs of the page |
+| **4. The phone reports, one engine** | Text and focus events, no 100 ms delay, waiting ends on proof; single acts and batches share the loop; old paths deleted (D1–D4) | No false "done"; each act faster than in Phase 2; the page passes one by one and as a batch |
+| **5. The tools** | The 9 phone tools, iCode's clipboard, screen with every launch and refusal, fields below the fold, targets by words, wait until (N1–N6, C1–C4); then `icode_setup` | The counts in section 7, measured with the old and the new tools on the same jobs |
+| **6. Finish** | Coding agents checked on the same engine, docs, then #92 and #93 closed with the owner's OK | |
+
+### What Phase 1 built
+
+- **A failed act stops the ones after it** (M1). Every tool that acts on the phone says that it builds on what the last one did (`AssistantTool.buildsOn`). After a failure, the reply's later acts are answered "Not run"; reading a file or running a command still goes on. A batch that stopped early now counts as failed too: before, it was reported as done.
+- **A refused act brings the screen with it**, with a new picture when the model was working from one. This was planned for Phase 5; it belongs here, because the last act, which used to bring the screen, may now not run. Coding agents get the same.
+- **A turn's messages only grow** (M2), with Claude, OpenAI, Google and DeepSeek. Older screens and pictures are shortened all at once when they weigh about 24,000 tokens, or a quarter of a smaller model's window. The thoughts written after them are then left out, as Claude requires. OpenRouter, Ollama and a server of the user's own keep the earlier way, shortened at every step: a local server may read less than its model could, and some take only one picture.
+- **Effort is sent the way each Claude takes it** (M3): a budget up to 4.5, an effort from 4.6 on and for every newer one. The provider's own model list now also gives a model's window, output limit, pictures and thinking, so a Claude newer than iCode's built-in list works fully when picked from it.
+- **Claude keeps the start of a turn** (M4): instructions and tools, and everything up to the newest message. Tokens it kept are counted in the context meter.
+
+Measured on a made-up turn of 40 taps, with 200-line screens and a picture every third step, against a local server that refuses changed history as Claude does: 84% of the text sent had been sent before, unchanged. Shortening at every step, as before, it was 22%, and the server refused the turn as soon as thoughts were sent back.
+
+## 9. Risks
+
+- **Setting text on some web editors** may show it without the page noticing. Phase 2 tests a React-style page before W1 is changed.
+- **Changing the service's events while it runs** may disturb the keyboard session, which #58 fixed. If it does, the events are declared once and ignored outside a turn.
+- **No delay means more scroll and window events.** Content events, the most frequent, are not merged today either. Phase 4 measures it.
+- **Unchanged earlier screens make a long turn bigger**: in the measured turn, 2.4 million characters in all against 0.9 million, most of them already read. Providers that reuse the start charge a part of the price for those; one that does not would cost more, so only four providers do this. Sending a screen that did not change as "the same" is left for Phase 4.
+- **Fewer, larger tools can confuse a small model.** The old tools are deleted only if the new ones do at least as well on the same jobs.
+- **Permissions are found by a tool's name.** A renamed phone tool would pass a "Never" setting, and uninstalling would no longer always ask (`PhoneCapabilities.kt` `forTool`, `AssistantGate.kt` `destructivePkgOp`). So permissions change before the tools do.
+- **Saved chats name the old tools.** They must keep reading correctly.
+- **A batch that goes on when a window opens** could reach a permission dialog. What iCode refuses is checked at every step, on the screen as it is then.
+- **Phase 2 needs test runs on the phone**, on iCode debug only, and only with the owner's OK.

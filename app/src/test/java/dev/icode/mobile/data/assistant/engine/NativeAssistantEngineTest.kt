@@ -71,6 +71,22 @@ class NativeAssistantEngineTest {
         }
     }
 
+    /** Acts on the phone, refusing the arguments it is told to. */
+    private class ActTool(override val name: String, private val refuses: String? = null) : AssistantTool {
+        val seen = mutableListOf<String>()
+        override val description = "Acts"
+        override val parameters = listOf(AssistantParameter("on", "What"))
+        override val kind = AssistantToolKind.Change
+        override val buildsOn = "phone"
+        override fun summary(arguments: JSONObject) = "Act on ${arguments.optString("on")}"
+        override suspend fun run(arguments: JSONObject): String {
+            val on = arguments.getString("on")
+            if (on == refuses) throw AssistantToolException("Gone")
+            seen += on
+            return "Done"
+        }
+    }
+
     private fun turn(
         tool: AssistantTool,
         history: List<AssistantMessage> = emptyList(),
@@ -137,6 +153,39 @@ class NativeAssistantEngineTest {
         assertTrue(results[2].failed && results[2].output == EngineSchema.refusal(cut))
         val reported = rec.events.filterIsInstance<AssistantMessage.Reply>().first().calls[2]
         assertEquals(cut, reported.arguments)
+    }
+
+    @Test fun `after a failed call, those that build on it are not run and the others are`() = runBlocking {
+        fun act(id: String, tool: String, on: String) = EngineToolCall(id, tool, "{\"on\":\"$on\"}")
+        val adapter = FakeAdapter(
+            listOf(
+                { _, _ ->
+                    EngineReply(
+                        "",
+                        calls = listOf(act("c1", "tap", "a"), act("c2", "tap", "b"), act("c3", "type", "c"), EngineToolCall("c4", "read_file", "{\"path\":\"a.kt\"}"), act("c5", "tap", "d")),
+                        finishReason = "tool_calls",
+                    )
+                },
+                { _, _ -> EngineReply("", calls = listOf(act("c6", "tap", "d")), finishReason = "tool_calls") },
+                { _, _ -> EngineReply("Done", finishReason = "stop") },
+            ),
+        )
+        val tap = ActTool("tap", refuses = "b")
+        val type = ActTool("type")
+        val read = ReadTool()
+        val rec = Recorder()
+        NativeAssistantEngine { _, _ -> adapter }.run(turn(tap).copy(tools = listOf(tap, type, read)), rec)
+
+        assertEquals("the next reply starts afresh", listOf("a", "d"), tap.seen)
+        assertTrue(type.seen.isEmpty())
+        assertEquals(listOf("a.kt"), read.seen)
+        val results = rec.events.filterIsInstance<AssistantResult>()
+        assertEquals(listOf(false, true, true, false, true, false), results.map { it.failed })
+        assertEquals("Gone", results[1].output)
+        assertTrue(results[2].output.startsWith("Not run"))
+        // Every call is announced and answered, so the chat and the provider never miss one.
+        assertEquals(List(6) { "calling:c${it + 1}" }, rec.events.filter { it is String && it.startsWith("calling:") })
+        assertEquals(List(5) { "c${it + 1}" }, (adapter.requests[1].messages.last() as EngineMessage.ToolResults).results.map { it.callId })
     }
 
     @Test fun `retries whole when streaming is refused before first frame and remembers per model`() = runBlocking {

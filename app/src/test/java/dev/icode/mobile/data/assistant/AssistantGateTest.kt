@@ -50,6 +50,7 @@ class AssistantGateTest {
         override val description = "Taps"
         override val parameters = emptyList<AssistantParameter>()
         override val kind = AssistantToolKind.Change
+        override val buildsOn = "phone"
         override fun summary(arguments: JSONObject) = "Tap [2] “Send”"
         override fun place(arguments: JSONObject) = elsewhere
         override suspend fun run(arguments: JSONObject): String = "Tapped".also { ran += it }
@@ -72,6 +73,7 @@ class AssistantGateTest {
         val first = scope.async { gate().run(JSONObject()) }
         until { stateHolder.current.assistant.approval != null }
         val approval = stateHolder.current.assistant.approval!!
+        assertEquals("the engine sees through the gate what an act builds on", "phone", gate().buildsOn)
         assertEquals("WhatsApp", approval.reach!!.place?.name)
         assertEquals(listOf("app:com.whatsapp"), approval.reach!!.roots)
         assertEquals("Act in WhatsApp?", AssistantPermissions.question(approval, "Home"))

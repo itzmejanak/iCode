@@ -247,9 +247,32 @@ class PhoneToolsTest {
     @Test fun `a refusal and phone control off reach the model as what the user can do`() = runBlocking {
         val refused = runCatching { tool("phone_tap").run(args("element" to 9)) }.exceptionOrNull()
         assertTrue(refused is AssistantToolException && refused.message!!.contains("permission dialog"))
+        // It brings the screen as it is now, so the model goes on without a call to read it.
+        assertTrue(refused!!.message!!.contains("[2] button \"Send\" · tap"))
+        assertEquals(1, phone.reads)
+        assertNull(step.take())
         phone.on = false
         val off = runCatching { tool("phone_screen").run(JSONObject()) }.exceptionOrNull()
         assertTrue(off!!.message!!.contains("Phone control is off"))
+    }
+
+    @Test fun `a refusal is pictured again when the model was working from a picture`() = runBlocking {
+        step.seesPictures = true
+        tool("phone_look").run(JSONObject())
+        assertTrue(step.take() != null)
+        phone.snapshotVersion = 11L
+        val moved = runCatching { tool("phone_tap").run(args("x" to 100, "y" to 200, "snapshot_version" to 10)) }.exceptionOrNull()
+        assertTrue(moved!!.message!!.startsWith("[SCREEN_CHANGED]") && moved.message!!.contains("A picture of the screen"))
+        assertTrue(step.take() != null)
+        tool("phone_tap").run(args("x" to 100, "y" to 200, "snapshot_version" to 11))
+        assertEquals("Tapped (200, 400)", phone.done.last())
+    }
+
+    @Test fun `every tool that acts on the phone builds on what the last one did`() {
+        val acting = tools.values.filter { it.kind == AssistantToolKind.Change }
+        assertTrue(acting.size > 10)
+        assertTrue(acting.all { it.buildsOn == ON_THE_PHONE })
+        assertNull(tool("phone_screen").buildsOn)
     }
 
     @Test fun `a hand-over waits for the user, then reads the screen`() = runBlocking {

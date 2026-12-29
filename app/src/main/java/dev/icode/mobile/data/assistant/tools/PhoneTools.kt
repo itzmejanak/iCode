@@ -20,6 +20,8 @@ internal class PhoneTools(
     private val policy: () -> AgentPolicy = { AgentPolicy() },
 ) {
     private val internal = PhoneInternalTools(phone, step, policy)
+    private val screens = PhoneScreens(phone, step)
+
     init { phone.resetTurnApp() }
     fun all(includeVision: Boolean = true): List<AssistantTool> = buildList {
         addAll(internal.all())
@@ -80,7 +82,7 @@ internal class PhoneTools(
 
         override fun summary(arguments: JSONObject) = if (picture) "Look at the screen" else "Read the screen"
 
-        override suspend fun run(arguments: JSONObject): String = guarded { internal.checkRoute(name, arguments); screen(picture = picture) }
+        override suspend fun run(arguments: JSONObject): String = guarded { internal.checkRoute(name, arguments); screens.read(picture) }
     }
 
     private inner class Wait : AssistantTool {
@@ -95,7 +97,7 @@ internal class PhoneTools(
             internal.checkRoute(name, arguments)
             val secs = if (arguments.has("seconds") && !arguments.isNull("seconds")) arguments.optInt("seconds", -1) else 2
             if (secs !in 1..10) throw AssistantToolException("seconds must be between 1 and 10")
-            "${phone.waitFor(secs)}\n\n${screen(picture = false)}"
+            "${phone.waitFor(secs)}\n\n${screens.read()}"
         }
     }
 
@@ -106,6 +108,7 @@ internal class PhoneTools(
         private val act: suspend (JSONObject) -> String,
     ) : AssistantTool, AssistantPlaceActor {
         override val kind = AssistantToolKind.Change
+        override val buildsOn = ON_THE_PHONE
 
         override fun summary(arguments: JSONObject): String = PhoneSummaries.of(name, arguments, phone.latest)
 
@@ -116,8 +119,18 @@ internal class PhoneTools(
                 )?.let { (label, packageName) -> AssistantElsewhere(label, AssistantPermissions.appRoot(packageName), AssistantElsewhere.Kind.App) }
         }.getOrNull()
 
-        override suspend fun run(arguments: JSONObject): String = guarded {
+        override suspend fun run(arguments: JSONObject): String {
+            var reached = false
+            return try {
+                guarded { perform(arguments) { reached = true } }
+            } catch (refused: AssistantToolException) {
+                throw if (reached) screens.with(refused) else refused
+            }
+        }
+
+        private suspend fun perform(arguments: JSONObject, reached: () -> Unit): String =
             internal.narrateAndAudit(name, arguments, summary(arguments)) {
+                reached()
                 phone.clear()
                 val before = phone.latest
                 val done = act(arguments)
@@ -139,9 +152,8 @@ internal class PhoneTools(
                     diff.line.isNotEmpty() -> "\n${diff.line}"
                     else -> ""
                 }
-                "$done$notice\n\n${formatScreen(after, picture = autoLook)}"
+                "$done$notice\n\n${screens.format(after, picture = autoLook)}"
             }
-        }
     }
 
     private inner class HandOver : AssistantTool {
@@ -149,12 +161,13 @@ internal class PhoneTools(
         override val description = "Hands a step to the user — a password, a payment, a CAPTCHA, a permission dialog, or a view Android withholds — and waits until they tap Done."
         override val parameters = listOf(text("reason", "What the user should do, in one sentence"))
         override val kind = AssistantToolKind.Read
+        override val buildsOn = ON_THE_PHONE
 
         override fun summary(arguments: JSONObject) = "Hand over: ${arguments.optString("reason").take(SUMMARY)}"
 
         override suspend fun run(arguments: JSONObject): String = guarded {
             step.handOver(arguments.text("reason"))
-            "The user says they are done.\n\n${screen(picture = false)}"
+            "The user says they are done.\n\n${screens.read()}"
         }
     }
 
@@ -164,6 +177,7 @@ internal class PhoneTools(
             "on screen (a video playing, a message sent, a setting changed); \"answer\" opens iCode's panel with your reply, for something to read. Call it once, before your last reply."
         override val parameters = listOf(text("show", "app or answer"))
         override val kind = AssistantToolKind.Read
+        override val buildsOn = ON_THE_PHONE
 
         override fun summary(arguments: JSONObject) = "Finish on the phone"
 
@@ -175,44 +189,13 @@ internal class PhoneTools(
         }
     }
 
-    private suspend fun screen(picture: Boolean): String = formatScreen(phone.screen(), picture)
-
-    private suspend fun formatScreen(screen: PhoneScreen, picture: Boolean): String {
-        val text = PhoneReading.text(screen)
-        val opaqueTerminal = screen.hasOpaqueTerminal
-        val needsPicture = picture || screen.elements.isEmpty() || opaqueTerminal
-        if (!needsPicture) {
-            lastShot = null
-            return text
-        }
-        if (!step.seesPictures) {
-            lastShot = null
-            return when {
-                opaqueTerminal -> "$text\n\n(Terminal output is drawn on a canvas with no accessibility text, and this model cannot see pictures.)"
-                picture -> "$text\n\n(This model does not see pictures: the text is all there is.)"
-                else -> text
-            }
-        }
-        val shot = when (val captured = phone.capture(marked = screen.elements.isNotEmpty(), highDetail = screen.hasTerminal || opaqueTerminal)) {
-            is dev.icode.mobile.data.phone.PhoneCaptureResult.Success -> captured.shot
-            is dev.icode.mobile.data.phone.PhoneCaptureResult.Failed -> {
-                lastShot = null
-                return "$text\n\n(Android gave no picture: ${captured.reason}.)"
-            }
-        }
-        step.leave(AssistantPicture(shot.jpeg))
-        lastShot = shot
-        val terminalHint = if (opaqueTerminal) " Terminal output is drawn on a canvas without accessibility text: read it directly from the picture." else ""
-        return "$text\n\nA picture of the screen, ${shot.width}×${shot.height} (numbered boxes match the elements above), goes with this result: tap by element number or picture x, y.$terminalHint"
-    }
-
     private suspend fun tap(arguments: JSONObject): String {
         val hold = arguments.flag("hold")
         val doubleTap = arguments.flag("double_tap")
         val expected = PhoneBatchTools.parseSnapshotVersion(arguments)
         if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Tap(hold = hold, doubleTap = doubleTap), expected)
         if (!arguments.has("x") || !arguments.has("y")) throw AssistantToolException("Give an element's number, or x and y of the picture")
-        val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
+        val (x, y) = screens.point(arguments.optInt("x"), arguments.optInt("y"))
         return phone.tapAt(x, y, hold = hold, doubleTap = doubleTap, expectedVersion = expected)
     }
 
@@ -223,7 +206,7 @@ internal class PhoneTools(
         val expected = PhoneBatchTools.parseSnapshotVersion(arguments)
         if (arguments.has("element")) return phone.act(arguments.number("element"), PhoneAct.Type(text, replace = replace, submit = submit), expected)
         if (arguments.has("x") && arguments.has("y")) {
-            val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
+            val (x, y) = screens.point(arguments.optInt("x"), arguments.optInt("y"))
             phone.tapAt(x, y, expectedVersion = expected)
         }
         return phone.typeFocused(text, replace = replace, submit = submit, expectedVersion = expected)
@@ -241,27 +224,19 @@ internal class PhoneTools(
         if (!arguments.has("x1") || !arguments.has("y1") || !arguments.has("x2") || !arguments.has("y2")) {
             throw AssistantToolException("Give element with percent/direction, or x1, y1, x2, y2 of the picture")
         }
-        val (x1, y1) = picturePoint(arguments.optInt("x1"), arguments.optInt("y1"))
-        val (x2, y2) = picturePoint(arguments.optInt("x2"), arguments.optInt("y2"))
+        val (x1, y1) = screens.point(arguments.optInt("x1"), arguments.optInt("y1"))
+        val (x2, y2) = screens.point(arguments.optInt("x2"), arguments.optInt("y2"))
         val duration = arguments.optLong("duration_ms", PhoneGestures.SWIPE_MILLIS)
         val holdStart = if (arguments.flag("hold_start")) PhoneGestures.HOLD_MILLIS else 0L
         return phone.drag(x1, y1, x2, y2, durationMillis = duration, holdStartMillis = holdStart, expectedVersion = expected)
     }
 
     private suspend fun pinch(arguments: JSONObject): String {
-        val (x, y) = picturePoint(arguments.optInt("x"), arguments.optInt("y"))
+        val (x, y) = screens.point(arguments.optInt("x"), arguments.optInt("y"))
         val scale = arguments.optDouble("scale", 1.0).toFloat()
         if (scale <= 0f || scale == 1f) throw AssistantToolException("Give a scale > 1 to zoom in or < 1 to zoom out")
         return phone.pinch(x, y, scale, PhoneBatchTools.parseSnapshotVersion(arguments))
     }
-
-    private fun picturePoint(x: Int, y: Int): Pair<Int, Int> {
-        val shot = lastShot ?: throw AssistantToolException("Look at the screen first: x and y are the picture's")
-        return shot.onScreen(x, y)
-    }
-
-    /** The last picture sent: invalidated whenever a non-picture screen read supersedes it. */
-    @Volatile private var lastShot: PhoneShot? = null
 
     private suspend fun guarded(block: suspend () -> String): String = try {
         if (!phone.on) throw AssistantToolException(OFF)

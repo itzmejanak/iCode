@@ -47,7 +47,7 @@ internal object ProviderCatalogue {
         return AssistantModel(
             id = id,
             contextWindow = entry.contextWindow?.takeIf { it > 0L },
-            maxOutput = null,
+            maxOutput = entry.maxOutput?.takeIf { it > 0L },
             efforts = efforts(kind, id, reasons),
             reasons = reasons,
             images = entry.images == true,
@@ -62,6 +62,20 @@ internal object ProviderCatalogue {
 
     /** Gemini 2.x takes a token thinking budget; Gemini 3.x takes a thinking level. */
     fun usesThinkingBudget(modelId: String): Boolean = modelId.removePrefix(GOOGLE_PREFIX).startsWith("gemini-2")
+
+    /**
+     * Whether Claude [modelId] thinks to a token budget, as it did up to 4.5. From 4.6 on it takes an effort,
+     * and from 4.7 it refuses a budget: a newer or unnumbered Claude is read so too. A model of another name,
+     * behind a server that speaks Claude's API, takes the older form.
+     */
+    fun claudeTakesBudget(modelId: String): Boolean {
+        val id = modelId.lowercase()
+        if ("claude" !in id) return true
+        val version = CLAUDE_VERSION.find(id) ?: return false
+        val major = version.groupValues[1].toLongOrNull() ?: return false
+        val minor = version.groupValues[2].toLongOrNull() ?: 0L
+        return major < 4L || (major == 4L && minor < 6L)
+    }
 
     /** Reasoning efforts supported for [modelId] under [kind] when [reasons] is true. */
     fun efforts(kind: AssistantProviderKind, modelId: String, reasons: Boolean): List<AssistantEffort> {
@@ -108,5 +122,8 @@ internal object ProviderCatalogue {
     }
 
     private const val GOOGLE_PREFIX = "models/"
+
+    /** `claude-opus-4-5-20251101` is 4.5, `claude-3-7-sonnet` 3.7, `claude-sonnet-4-20250514` 4: a date is no minor version. */
+    private val CLAUDE_VERSION = Regex("""claude\D*?(\d+)(?:[-.](\d{1,2})(?!\d))?""")
     private val NON_CHAT_TOKENS = listOf("embedding", "embed-", "-embed", "moderation", "whisper", "dall-e", "imagen", "-tts", "gpt-audio", "audio-preview")
 }

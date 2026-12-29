@@ -17,6 +17,8 @@ internal sealed interface EngineMessage {
         val calls: List<EngineToolCall> = emptyList(),
         /** Provider-native blocks (e.g. Anthropic thinking signatures, Gemini thoughtSignature parts) echoed inside the same turn. */
         val rawParts: List<JsonElement>? = null,
+        /** A message before this one was shortened since it was written: reasoning tied to what it followed no longer holds. */
+        val outdated: Boolean = false,
     ) : EngineMessage
 
     data class ToolResults(
@@ -70,6 +72,7 @@ internal data class EngineReply(
 internal data class ListedModel(
     val id: String,
     val contextWindow: Long? = null,
+    val maxOutput: Long? = null,
     val images: Boolean? = null,
     val supportsTools: Boolean? = null,
     val reasons: Boolean? = null,

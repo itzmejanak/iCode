@@ -80,9 +80,8 @@ internal class PhoneInternalTools(
         if (tier != ControlTier.Free) step.progress(PhoneControlRouter.narrate(layer, safeTarget))
         return try {
             val result = block()
-            val outcome = if (result.startsWith("[${PhoneErrorCode.USER_INTERRUPTED.wire}]")) "interrupted" else "ok"
-            phone.audit?.record(layer, toolName, safeTarget, tier, verify, outcome)
-            if (tier != ControlTier.Free) step.progress(PhoneControlRouter.narrate(layer, safeTarget, outcome = outcome))
+            phone.audit?.record(layer, toolName, safeTarget, tier, verify, "ok")
+            if (tier != ControlTier.Free) step.progress(PhoneControlRouter.narrate(layer, safeTarget, outcome = "ok"))
             result
         } catch (cancelled: CancellationException) {
             phone.audit?.record(layer, toolName, safeTarget, tier, verify, "interrupted", PhoneErrorCode.USER_INTERRUPTED.wire)
@@ -91,7 +90,8 @@ internal class PhoneInternalTools(
             phone.audit?.record(layer, toolName, safeTarget, tier, verify, "blocked", error.error.code.wire)
             throw AssistantToolException(error.message ?: error.error.format())
         } catch (failed: Throwable) {
-            phone.audit?.record(layer, toolName, safeTarget, tier, verify, "failed", failed.javaClass.simpleName)
+            val interrupted = failed.message.orEmpty().startsWith("[${PhoneErrorCode.USER_INTERRUPTED.wire}]")
+            phone.audit?.record(layer, toolName, safeTarget, tier, verify, if (interrupted) "interrupted" else "failed", failed.javaClass.simpleName)
             throw failed
         }
     }
@@ -193,6 +193,7 @@ internal class PhoneInternalTools(
             AssistantParameter("verify_foreground", "Verify foreground package via #83 after launch (default true)", AssistantParameterType.Boolean, required = false),
         )
         override val kind = AssistantToolKind.Change
+        override val buildsOn = ON_THE_PHONE
 
         override fun summary(arguments: JSONObject): String = PhoneSummaries.of(name, arguments, phone.latest)
 

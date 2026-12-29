@@ -110,7 +110,8 @@ class PhoneBatchToolsTest {
             """{"steps":[{"act":"tap","element":3},{"act":"type","element":1,"text":"hi"},{"act":"scroll","direction":"down"},{"act":"key","key":"enter"},{"act":"wait","seconds":2}]}""",
         )
 
-        val out = tool.run(args)
+        // A batch that stopped early did not do what it was asked: the model reads it as failed, with the screen.
+        val out = (runCatching { tool.run(args) }.exceptionOrNull() as AssistantToolException).message!!
         assertEquals(5, phone.ranSteps.size)
         assertTrue(phone.ranSteps[0] is PhoneStep.Tap)
         assertTrue(phone.ranSteps[1] is PhoneStep.Type)
@@ -118,6 +119,7 @@ class PhoneBatchToolsTest {
         assertEquals(PhoneStep.Key(PhoneKey.Enter), phone.ranSteps[3])
         assertEquals(PhoneStep.Wait(2), phone.ranSteps[4])
         assertTrue(out.contains("stopped early: after step 1: unexpected modal dialog appeared"))
+        assertTrue(out.contains("[3] button \"Submit\""))
     }
 
     @Test fun `invalid finish value is refused cleanly`() = runBlocking {

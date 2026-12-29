@@ -174,6 +174,10 @@ Transient provider connection, rate-limit, and overload failures use provider-in
 
 The context meter uses the token count of the last request and the chosen model's context window. When the automatic threshold is reached, iCode asks the model for a continuation summary, saves a compaction marker, resets context accounting, and sends the summary plus later messages on following turns. Manual compaction uses the same path.
 
+Inside a turn, the messages only grow with Claude, OpenAI, Google and DeepSeek, which reuse a chat's unchanged start. Older phone screens and pictures are shortened all at once when they get heavy (`EngineHistory.lightened`), never at every step; other providers get them shortened at every step. For Claude, the instructions and the newest message are marked to be kept (`cache_control`), and the tokens it kept count in the context meter.
+
+When one of a reply's calls fails, the later calls that build on it (`AssistantTool.buildsOn`, today every tool that acts on the phone) are not run and are answered so; the others run.
+
 ### Attachments
 
 **Status: Done**

@@ -38,6 +38,7 @@ internal class PhoneClipboardTool(
         AssistantParameter("sensitive", "Mark clip with EXTRA_IS_SENSITIVE visual privacy hint (default false)", AssistantParameterType.Boolean, required = false),
     )
     override val kind = AssistantToolKind.Change
+    override val buildsOn = ON_THE_PHONE
 
     override fun summary(arguments: JSONObject): String {
         val action = ClipboardAction.fromId(arguments.optString("action")) ?: ClipboardAction.Get

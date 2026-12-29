@@ -34,6 +34,7 @@ internal class PhonePackageOpsTool(
         AssistantParameter("verify", "Verify post-operation state (default true)", AssistantParameterType.Boolean, required = false),
     )
     override val kind = AssistantToolKind.Change
+    override val buildsOn = ON_THE_PHONE
 
     override fun summary(arguments: JSONObject): String {
         val pkg = arguments.textOrNull("package_name") ?: arguments.textOrNull("apk_path")?.substringAfterLast('/') ?: "app"

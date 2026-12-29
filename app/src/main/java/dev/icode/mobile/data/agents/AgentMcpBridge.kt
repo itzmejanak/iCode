@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.agents
 
 import dev.icode.mobile.data.assistant.AssistantStep
+import dev.icode.mobile.data.assistant.AssistantPicture
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.mcp.McpSchema
@@ -177,22 +178,22 @@ internal class AgentMcpBridge(
         binding.step.current = call
         if (name.startsWith("phone_")) binding.step.progress(call.summary)
         return try {
-            val output = tool.run(JSONObject(arguments?.toString() ?: "{}"))
-            val picture = binding.step.take()
-            val content = buildList<ContentBlock> {
-                add(TextContent(output))
-                if (picture != null) add(ImageContent(Base64.getEncoder().encodeToString(picture.bytes), picture.mimeType))
-            }
-            CallToolResult(content)
+            CallToolResult(content(tool.run(JSONObject(arguments?.toString() ?: "{}")), binding.step.take()))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (refused: AssistantToolException) {
-            errorResult(refused.message ?: "Refused")
+            CallToolResult(content(refused.message ?: "Refused", binding.step.take()), isError = true)
         } catch (failed: Throwable) {
             errorResult(failed.message ?: failed.javaClass.simpleName)
         } finally {
             binding.step.current = null
         }
+    }
+
+    /** [text] with the [picture] its call left: a refusal carries one as an answer does. */
+    private fun content(text: String, picture: AssistantPicture?): List<ContentBlock> = buildList {
+        add(TextContent(text))
+        if (picture != null) add(ImageContent(Base64.getEncoder().encodeToString(picture.bytes), picture.mimeType))
     }
 
     private fun errorResult(message: String) = CallToolResult(listOf(TextContent(message)), isError = true)

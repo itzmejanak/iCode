@@ -52,6 +52,7 @@ internal class NativeAssistantEngine(
             ).toMutableList()
             val adapter = adapterFor(turn.connection, turn.model.id)
             val streamKey = "${turn.connection.kind}|${turn.connection.baseUrl}|${turn.model.id}"
+            val spare = EngineHistory.spare(turn.connection.kind, turn.model.contextWindow)
             var useStream = streamKey !in refusedStreams
             var lastCutShort = false
             var lastFiltered = false
@@ -89,17 +90,23 @@ internal class NativeAssistantEngine(
                     EngineToolCall(call.id, call.tool, EngineSchema.readable(call.arguments), sig)
                 }
                 conversation += EngineMessage.Assistant(reply.text, reply.reasoning, engineCalls, wireReply.rawParts)
+                val broken = mutableSetOf<String>()
                 val results = reply.calls.map { call ->
+                    val tool = toolMap[call.tool]
+                    val ground = tool?.buildsOn
                     events.calling(call)
-                    val result = executeTool(toolMap[call.tool], call.id, call.tool, call.arguments)
+                    val result = if (ground != null && ground in broken) {
+                        AssistantResult(call.id, call.tool, NOT_RUN, failed = true)
+                    } else {
+                        executeTool(tool, call.id, call.tool, call.arguments)
+                    }
+                    if (result.failed && ground != null) broken += ground
                     events.answered(result)
                     EngineToolResult(result.callId, result.tool, result.output, result.failed)
                 }
                 val screen = turn.picture()?.takeIf { turn.model.images }?.let(EngineHistory::screenPart)
-                val compacted = EngineHistory.compactScreens(conversation, dropScreens = screen != null)
-                conversation.clear()
-                conversation.addAll(compacted)
                 conversation += EngineMessage.ToolResults(results, screen)
+                conversation.replaceWith(EngineHistory.lightened(conversation, spare))
             }
             throw AssistantStepLimitException()
         }
@@ -161,11 +168,7 @@ internal class NativeAssistantEngine(
             } catch (failure: Exception) {
                 val hasScreen = allowPictureFallback && (conversation.lastOrNull() as? EngineMessage.ToolResults)?.screen != null
                 if (hasScreen && EngineFailures.refusesPictures(failure)) {
-                    val updated = EngineHistory.withLastNote(conversation.map { msg ->
-                        if (msg is EngineMessage.ToolResults) msg.copy(screen = null) else msg
-                    }, PICTURE_REFUSED)
-                    conversation.clear()
-                    conversation.addAll(updated)
+                    conversation.replaceWith(EngineHistory.withoutPictures(conversation, PICTURE_REFUSED))
                     events.picturesRefused()
                     active = active.copy(messages = conversation.toList())
                     continue
@@ -178,6 +181,12 @@ internal class NativeAssistantEngine(
                 throw failure
             }
         }
+    }
+
+    private fun MutableList<EngineMessage>.replaceWith(messages: List<EngineMessage>) {
+        if (messages === this) return
+        clear()
+        addAll(messages)
     }
 
     private suspend fun executeTool(tool: AssistantTool?, callId: String, name: String, rawArgs: String): AssistantResult {
@@ -207,6 +216,7 @@ internal class NativeAssistantEngine(
     }
 
     companion object {
+        private const val NOT_RUN = "Not run: an earlier action in this reply failed. Go on from what that one says."
         private const val PICTURE_REFUSED = "(No picture: this model does not see them. Go on with the screen's text above.)"
 
         /** Creates the process-wide engine on a single Ktor 3.6.3 OkHttp client. */

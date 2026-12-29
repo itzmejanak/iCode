@@ -62,6 +62,17 @@ class ProviderCatalogueTest {
         assertTrue(typed.images && typed.reasons && !typed.known)
     }
 
+    @Test fun `Claude up to 4_5 thinks to a budget, and every newer one to an effort`() {
+        listOf("claude-3-7-sonnet-20250219", "claude-opus-4-0", "claude-sonnet-4-20250514", "claude-opus-4-1", "claude-opus-4-5-20251101", "claude-haiku-4-5", "us.anthropic.claude-sonnet-4-5-20250929-v1:0").forEach {
+            assertTrue(it, ProviderCatalogue.claudeTakesBudget(it))
+        }
+        listOf("claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4-8", "claude-opus-4-10", "claude-sonnet-5", "claude-opus-5-20260401", "claude-fable-5-2", "claude-haiku-5-5", "claude-mythos-preview").forEach {
+            assertFalse(it, ProviderCatalogue.claudeTakesBudget(it))
+        }
+        assertTrue("another model behind Claude's API", ProviderCatalogue.claudeTakesBudget("glm-5"))
+        assertEquals(128_000L, ProviderCatalogue.listed(AssistantProviderKind.Anthropic, ListedModel("claude-opus-9", maxOutput = 128_000L))?.maxOutput)
+    }
+
     @Test fun `OpenRouter GPT-5 specs and Google thinking budget prefix match provider capabilities`() {
         val openRouter = ProviderCatalogue.catalogue.getValue(AssistantProviderKind.OpenRouter).associateBy { it.id }
         listOf("openai/gpt-5", "openai/gpt-5-mini", "openai/gpt-5-nano", "openai/gpt-5.2", "openai/gpt-5.2-pro").forEach { id ->

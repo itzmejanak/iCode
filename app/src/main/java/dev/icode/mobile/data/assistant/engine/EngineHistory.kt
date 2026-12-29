@@ -9,6 +9,7 @@ import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantModel
+import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.phone.PhonePromptCompactor
 import java.io.File
@@ -104,46 +105,60 @@ internal object EngineHistory {
         )
     }
 
-    /** Strips prior screen captures and compacts older `phone_*` screen dumps beyond [keepRecent]. */
-    fun compactScreens(
-        messages: List<EngineMessage>,
-        dropScreens: Boolean,
-        keepRecent: Int = PhonePromptCompactor.DEFAULT_KEEP_RECENT,
-    ): List<EngineMessage> {
-        val positions = ArrayList<Pair<Int, Int>>()
-        messages.forEachIndexed { mi, msg ->
-            if (msg is EngineMessage.ToolResults) {
-                msg.results.forEachIndexed { ri, res ->
-                    if (res.tool.startsWith("phone_") && PhonePromptCompactor.containsScreen(res.output)) {
-                        positions += mi to ri
-                    }
-                }
+    /**
+     * [messages] as a turn's next step sends them. While they weigh little they only grow: the provider reads
+     * an unchanged start again at little cost, and Claude refuses reasoning once a message before it changed.
+     * Once older screens and pictures weigh [spare] tokens they are shortened, all at once: the newest
+     * [PhonePromptCompactor.DEFAULT_KEEP_RECENT] screens and the newest picture stay.
+     */
+    fun lightened(messages: List<EngineMessage>, spare: Long): List<EngineMessage> {
+        val screens = messages.flatMapIndexed { mi, msg ->
+            (msg as? EngineMessage.ToolResults)?.results.orEmpty().mapIndexedNotNull { ri, res ->
+                (mi to ri).takeIf { res.tool.startsWith("phone_") && PhonePromptCompactor.containsScreen(res.output) }
             }
         }
-        val toCompact = positions.size - keepRecent.coerceAtLeast(0)
-        val targets = if (toCompact > 0) positions.take(toCompact).toHashSet() else emptySet()
+        val shortened = screens.dropLast(PhonePromptCompactor.DEFAULT_KEEP_RECENT).mapNotNull { at ->
+            val output = (messages[at.first] as EngineMessage.ToolResults).results[at.second].output
+            PhonePromptCompactor.compactOutput(output).takeIf { it.length < output.length }?.let { at to (it to output.length - it.length) }
+        }.toMap()
+        val pictures = messages.indices.filter { (messages[it] as? EngineMessage.ToolResults)?.screen != null }.dropLast(1).toSet()
+        val weight = shortened.values.sumOf { it.second.toLong() } / CHARS_A_TOKEN + pictures.size * PICTURE_TOKENS
+        if ((shortened.isEmpty() && pictures.isEmpty()) || weight < spare) return messages
         return messages.mapIndexed { mi, msg ->
-            if (msg !is EngineMessage.ToolResults) return@mapIndexed msg
-            val results = msg.results.mapIndexed { ri, res ->
-                if ((mi to ri) in targets) res.copy(output = PhonePromptCompactor.compactOutput(res.output)) else res
+            when (msg) {
+                is EngineMessage.ToolResults -> msg.copy(
+                    results = msg.results.mapIndexed { ri, res -> shortened[mi to ri]?.let { res.copy(output = it.first) } ?: res },
+                    screen = msg.screen.takeIf { mi !in pictures },
+                )
+                is EngineMessage.Assistant -> msg.copy(outdated = true)
+                is EngineMessage.User -> msg
             }
-            val screen = if (dropScreens) null else msg.screen
-            msg.copy(results = results, screen = screen)
         }
     }
 
+    /**
+     * The tokens of older screens a turn may carry before they are shortened: with the providers known to
+     * reuse a chat's unchanged start, up to a quarter of the [window]. None with the others: a server of the
+     * user's own may read less than its model could, and one picture at a time.
+     */
+    fun spare(kind: AssistantProviderKind, window: Long?): Long =
+        if (kind in REUSES) minOf((window ?: UNKNOWN_WINDOW) / 4, MAX_SPARE) else 0L
+
     fun screenPart(picture: AssistantPicture) = EnginePart.Image(picture.bytes, picture.mimeType, SCREEN_NAME)
 
-    fun withLastNote(messages: List<EngineMessage>, note: String): List<EngineMessage> {
-        val last = messages.lastOrNull() ?: return messages
-        return when (last) {
-            is EngineMessage.ToolResults -> messages.dropLast(1) + last.copy(
-                results = last.results.mapIndexed { i, r ->
-                    if (i == last.results.lastIndex) r.copy(output = "${r.output}\n$note") else r
-                },
-                screen = null,
-            )
-            else -> messages
+    /** [messages] with no picture of the screen, and [note] after the last result: for a model that turns out not to see them. */
+    fun withoutPictures(messages: List<EngineMessage>, note: String): List<EngineMessage> {
+        val last = messages.lastIndex
+        val changesEarlier = messages.dropLast(1).any { it is EngineMessage.ToolResults && it.screen != null }
+        return messages.mapIndexed { mi, msg ->
+            when {
+                msg is EngineMessage.ToolResults -> msg.copy(
+                    results = msg.results.mapIndexed { ri, r -> if (mi == last && ri == msg.results.lastIndex) r.copy(output = "${r.output}\n$note") else r },
+                    screen = null,
+                )
+                msg is EngineMessage.Assistant && changesEarlier -> msg.copy(outdated = true)
+                else -> msg
+            }
         }
     }
 
@@ -166,4 +181,16 @@ internal object EngineHistory {
 
     private const val SCREEN_NAME = "icode-screen.jpg"
     private const val MAX_REASONING = 32_000
+    private const val CHARS_A_TOKEN = 4L
+
+    /** A 1280-pixel screen, at a token for some 750 pixels, rounded up. */
+    private const val PICTURE_TOKENS = 1_500L
+    private const val UNKNOWN_WINDOW = 128_000L
+
+    /**
+     * Some ten steps of the phone, where the two costs meet: shortening makes the provider read the turn's
+     * messages anew, some 7,000 tokens, and a screen carried on costs a tenth of its 2,500 at every step.
+     */
+    private const val MAX_SPARE = 24_000L
+    private val REUSES = setOf(AssistantProviderKind.Anthropic, AssistantProviderKind.OpenAI, AssistantProviderKind.Google, AssistantProviderKind.DeepSeek)
 }

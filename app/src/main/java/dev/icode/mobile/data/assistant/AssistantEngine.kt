@@ -34,8 +34,8 @@ internal interface AssistantEngine {
 
     /**
      * Answers [turn]'s input: the model is asked, the tools it calls are run (one at a time, in
-     * order), and it is asked again with their results, until a reply calls none or the step limit is
-     * reached. Cancelling the caller stops it.
+     * order, none after a failed one it builds on), and it is asked again with their results, until a
+     * reply calls none or the step limit is reached. Cancelling the caller stops it.
      */
     suspend fun run(turn: AssistantTurnRequest, events: AssistantEvents)
 
@@ -155,6 +155,12 @@ internal interface AssistantTool {
      * (docs/assistant-and-mcp.md): what it changes outlasts the chat, as an MCP server does.
      */
     val asksAlways: Boolean get() = false
+
+    /**
+     * What this tool's calls build on, one after another, such as the phone's screen: once one of a
+     * reply's calls fails, the reply's later calls on the same thing are not run. Null: each stands alone.
+     */
+    val buildsOn: String? get() = null
 
     /** What the model reads back. A refusal is an [AssistantToolException]. */
     suspend fun run(arguments: JSONObject): String
