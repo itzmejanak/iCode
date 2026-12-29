@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug build only: the phone control proof runs (docs/phone-control-steps.md, 2.2). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Exported for `adb shell am broadcast` alone: apps cannot hold DUMP, the shell does. -->
+        <receiver
+            android:name="dev.icode.mobile.bench.PhoneProofReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <!-- A task of its own, out of iCode's and out of Recents. -->
+        <activity
+            android:name="dev.icode.mobile.bench.PhoneProofScreen"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Test screen"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.icode.mobile.proof"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+    </application>
+</manifest>

@@ -1,0 +1,123 @@
+package dev.icode.mobile.bench
+
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Browser
+import android.util.Log
+import androidx.core.net.toUri
+import dev.icode.mobile.data.phone.AndroidPhoneControl
+import dev.icode.mobile.data.phone.PhoneLauncher
+import dev.icode.mobile.data.phone.PhoneService
+import dev.icode.mobile.data.phone.PhoneSnapshotObserver
+import dev.icode.mobile.data.phone.shizuku.ShizukuShell
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Starts the proof runs from the computer, in the debug app as the user has it installed: no test install,
+ * so nothing is wiped (docs/phone-control-steps.md, 2.2). The manifest lets only the computer's shell in.
+ *
+ * `adb shell am broadcast -n dev.icode.mobile.debug/dev.icode.mobile.bench.PhoneProofReceiver`, with
+ * `--es jobs growing,form` (all without), `--es way single` or `batch` (both without), `--ei runs 5`
+ * (1 without), or `--ez stop true`. The answers go to the log as `PhoneProof` and, run by run, to
+ * `files/phone-proof/<when>.jsonl`.
+ */
+class PhoneProofReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        resultData = when {
+            intent.getBooleanExtra("stop", false) -> if (work?.isActive == true) "Stopping".also { work?.cancel() } else "Nothing runs"
+            work?.isActive == true -> "Runs are under way already"
+            PhoneService.current.value == null -> "Phone control is off in iCode"
+            else -> runCatching { ProofOrder.of(intent.getStringExtra("jobs"), intent.getStringExtra("way"), intent.getIntExtra("runs", 1)) }.fold(
+                onSuccess = { order ->
+                    val file = File(app.filesDir, "phone-proof").apply { mkdirs() }.resolve("${System.currentTimeMillis()}.jsonl")
+                    work = scope.launch { runAll(app, order, file) }
+                    "Started ${order.size} runs: ${file.path}"
+                },
+                onFailure = { it.message },
+            )
+        }
+    }
+
+    private suspend fun runAll(app: Context, order: List<ProofOrder>, file: File) {
+        val launcher = PhoneLauncher(app)
+        val shizuku = ShizukuShell(app)
+        val keyguard = app.getSystemService(KeyguardManager::class.java)
+        // As PhoneCoordinator wires it, the "screen changed" check included.
+        val phone = AndroidPhoneControl(
+            launcher = launcher,
+            shizuku = shizuku,
+            own = app.packageName,
+            observer = PhoneSnapshotObserver(app, launcher, shizuku, app.packageName),
+            lockedCheck = { keyguard?.isKeyguardLocked == true },
+        )
+        val reports = PhoneProofScreen.reports
+        val results = mutableListOf<ProofResult>()
+        // Nobody touches the phone while it works, so it would go dark.
+        @Suppress("DEPRECATION")
+        val awake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "icode:phone-proof")
+        awake.acquire(LONGEST_MILLIS)
+        // As in a turn of the assistant: the keyboard stays away from start to end.
+        PhoneService.current.value?.setTurnKeyboardSuppressed(true)
+        var end = "All done"
+        try {
+            PhoneProofServer(app.assets.open(PAGE).use { it.readBytes() }, reports).start().use { server ->
+                val runner = PhoneProofRunner(phone, reports, show = { case, run -> show(app, server, case, run) }, clock = SystemClock::elapsedRealtime)
+                order.forEach { (job, batch) ->
+                    val result = runner.run(job, run = ++runs, batch)
+                    results += result
+                    file.appendText("${result.json()}\n")
+                }
+            }
+        } catch (stopped: ProofStopped) {
+            end = "Stopped: ${stopped.message}"
+        } catch (cancelled: CancellationException) {
+            end = "Stopped from the computer"
+            throw cancelled
+        } catch (broken: Exception) {
+            // Said, not thrown: nobody is above to catch it, and iCode would go down with it.
+            Log.e(TAG, "Broken", broken)
+            end = "Broken: $broken"
+        } finally {
+            PhoneService.current.value?.setTurnKeyboardSuppressed(false)
+            if (awake.isHeld) awake.release()
+            "${PhoneProofTally.of(results)}\n$end, ${results.size} of ${order.size} runs: ${file.path}".trim().lines().forEach { Log.i(TAG, it) }
+        }
+    }
+
+    private fun show(app: Context, server: PhoneProofServer, case: ProofCase, run: Int): String {
+        if (case.native) {
+            PhoneProofScreen.reports.open(run)
+            app.startActivity(PhoneProofScreen.intent(app, case, run))
+            return app.packageName
+        }
+        val page = Intent(Intent.ACTION_VIEW, server.open(case, run).toUri()).setPackage(CHROME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // Chrome opens one app's pages in one tab, so the runs leave a single one behind.
+            .putExtra(Browser.EXTRA_APPLICATION_ID, app.packageName)
+        app.startActivity(page)
+        return CHROME
+    }
+
+    private companion object {
+        const val TAG = "PhoneProof"
+        const val PAGE = "phone-proof.html"
+        const val CHROME = "com.android.chrome"
+        const val LONGEST_MILLIS = 60 * 60 * 1000L
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+        @Volatile var work: Job? = null
+
+        /** Counted on for as long as the process lives: no run ever has another's number, nor its texts. */
+        @Volatile var runs = 0
+    }
+}

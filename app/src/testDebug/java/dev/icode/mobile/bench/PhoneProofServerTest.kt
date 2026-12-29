@@ -14,7 +14,8 @@ import org.junit.Test
 /** The test page's own server: what a page says is kept in order, for its own run only. */
 class PhoneProofServerTest {
     private val page = File("src/debug/assets/phone-proof.html")
-    private val server = runBlocking { PhoneProofServer(page.readBytes()).start() }
+    private val reports = ProofReports()
+    private val server = runBlocking { PhoneProofServer(page.readBytes(), reports).start() }
 
     @After
     fun stop() = server.close()
@@ -26,7 +27,7 @@ class PhoneProofServerTest {
         assertEquals(204, say(address, """{"at":10,"items":{"tools":["",""]},"error":null}"""))
         assertEquals(204, say(address, """{"at":20,"items":{"tools":["Claude \"Code\"\nनमस्ते",""]},"error":null}"""))
         assertEquals(204, say(address, """{"at":30}"""))
-        val report = server.report(1)
+        val report = reports.of(1)
         assertEquals(listOf(10L, 20L), report.states.map { it.at })
         assertEquals(ProofItem("Claude \"Code\"\nनमस्ते", heard = ""), report.states.last().items["tools"])
         assertEquals(30L, report.heardAt)
@@ -37,15 +38,15 @@ class PhoneProofServerTest {
     fun `a page left from another run cannot speak for this one`() {
         val address = server.open(ProofCase.Lines, run = 2)
         assertEquals(404, say(address.dropLast(1) + "1", """{"at":10,"items":{"name":["x","x"]}}"""))
-        assertEquals(emptyList<ProofState>(), server.report(2).states)
+        assertEquals(emptyList<ProofState>(), reports.of(2).states)
     }
 
     @Test
     fun `waits for a word said after the act, or says there was none`() = runBlocking {
         val address = server.open(ProofCase.Lines, run = 3)
         say(address, """{"at":10,"items":{"name":["",""]}}""")
-        assertNull(server.reportAfter(3, at = 10, limitMillis = 50))
-        val waiting = async { server.reportAfter(3, at = 10, limitMillis = 5_000) }
+        assertNull(reports.after(3, at = 10, limitMillis = 50))
+        val waiting = async { reports.after(3, at = 10, limitMillis = 5_000) }
         say(address, """{"at":11,"items":{"name":["Asha","Asha"]}}""")
         assertEquals("Asha", waiting.await()!!.states.last().items.getValue("name").shown)
     }
@@ -57,14 +58,14 @@ class PhoneProofServerTest {
         assertEquals(400, say(address, """{"items":{}}"""))
         say(address, """{"at":1,"items":{},"error":"x is not defined"}""")
         say(address, """{"at":2,"items":{},"error":null}""")
-        assertEquals("x is not defined", server.report(4).error)
+        assertEquals("x is not defined", reports.of(4).error)
     }
 
     @Test
     fun `every case has its section, and loads nothing from outside`() {
         val html = page.readText()
         val sections = Regex("""<section data-case="(\w+)">""").findAll(html).map { it.groupValues[1] }.toList()
-        assertEquals(ProofCase.entries.map { it.name.lowercase() }, sections)
+        assertEquals(ProofCase.entries.filterNot { it.native }.map { it.id }, sections)
         assertTrue(Regex("""https?://|\bsrc=|@import|<link""").find(html) == null)
     }
 

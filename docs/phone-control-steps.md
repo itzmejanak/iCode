@@ -30,12 +30,13 @@ Nothing in the app itself changes. Everything new is in the debug build only (`a
 - **Checked by:** tests of the counting: text in the wrong field, "done" without a result, refused though the field was there, text the page shows but never heard of. Every case worked by hand-like input in the computer's Chrome, the same version as the phone's.
 - **Cases:** single lines, which worked in #92 and should pass today; six growing boxes under a bar; text and choices with two fields of the same name; an issue form; drop-downs; a page that comes late and moves.
 
-### 2.2 The runner
+### 2.2 The runner (built, not yet run on a phone)
 
 - **Does:** starts the runs from the computer inside the normal iCode debug app. No test install, so nothing is uninstalled or wiped. It uses the same parts as the app, **with** the "screen changed" check; the benchmark we have leaves that check out, so it could never show #93. Every text is different, so a wrong field is certain. Each job runs one by one and as a batch, on the page and on a small native screen with a recycled list.
-- **Files:** new `PhoneProofRunner.kt`, `PhoneProofReceiver.kt`, `PhoneProofScreen.kt`, `app/src/debug/AndroidManifest.xml`. Only the computer's shell may start it.
+- **Files:** new `PhoneProofRunner.kt`, `PhoneProofJobs.kt` (what is done, and how a model would ask for it), `PhoneProofReports.kt` (what the pages say, taken out of the server so the native screen speaks the same way), `PhoneProofReceiver.kt`, `PhoneProofScreen.kt`, `app/src/debug/AndroidManifest.xml`, and tests. Only the computer's shell may start it; how is written at `PhoneProofReceiver`.
 - **Needs:** 2.1.
-- **Checked by:** the release manifest does not contain it; debug build.
+- **Stops by itself** when phone control goes off, the screen is locked, another app comes to the front, or the user takes the phone.
+- **Checked by:** tests on a pretend phone that makes the mistakes of #92 and #93: text in another field, a refusal that goes away, one that stays, a batch that stops halfway. The release manifest does not contain it; debug build.
 
 ### 2.3 Two trials
 
