@@ -8,12 +8,14 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.Collections
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -51,6 +53,9 @@ class LocalModelManagerTest {
 
     private fun stub(spec: LocalModelSpec) =
         spec.requiredFiles.forEach { File(store.modelDir(spec), it).apply { parentFile?.mkdirs() }.writeText("ok") }
+
+    /** What the manager still has going: a download, a removal. */
+    private val going get() = scope.coroutineContext.job.children.count()
 
     private fun until(what: () -> Boolean) = runBlocking { withTimeout(5_000) { while (!what()) delay(2) } }
 
@@ -105,11 +110,28 @@ class LocalModelManagerTest {
         manager.handle(LocalModelIntent.Download(piper.id))
         until { "install ${piper.id}" in events }
         manager.handle(LocalModelIntent.Remove(piper.id))
-        until { "over ${piper.id}" in events && models.downloading == null }
+        until { "over ${piper.id}" in events && models.downloading == null && going == 0 }
         listOf(turn, english).forEach(::stub)
         manager.start()
         assertTrue(models.ready(english))
         manager.handle(LocalModelIntent.Remove(english.id))
         until { models.installedIds.isEmpty() }
+    }
+
+    @Test
+    fun `removing a voice leaves Smart Turn to the recognizer that is coming`() {
+        stub(piper)
+        val rest = CompletableDeferred<Unit>()
+        install = { spec, _ ->
+            if (spec == english) rest.await()
+            stub(spec)
+        }
+        manager.handle(LocalModelIntent.Download(english.id))
+        until { "install ${english.id}" in events }
+        manager.handle(LocalModelIntent.Remove(piper.id))
+        until { !store.isInstalled(piper) && going == 1 }
+        assertTrue("Smart Turn came with the recognizer", store.isInstalled(turn))
+        rest.complete(Unit)
+        until { models.ready(english) && models.downloading == null }
     }
 }

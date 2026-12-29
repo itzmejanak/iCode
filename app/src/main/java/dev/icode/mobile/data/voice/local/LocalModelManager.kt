@@ -93,9 +93,13 @@ internal class LocalModelManager(
         scope.launch(io) {
             running?.join()
             delete(modelId)
-            // Smart Turn serves the recognizers alone.
-            if (LocalModelCatalog.sttModels().none(store::isInstalled)) delete(LocalModelCatalog.SMART_TURN_ID)
-            publish(stateHolder.current.voice.localModels.downloading)
+            // As one step: a download that starts meanwhile finds Smart Turn here, or fetches it again.
+            synchronized(lock) {
+                // Smart Turn serves the recognizers alone: it goes with the last one here or on its way.
+                val coming = current?.takeIf { it.job?.isActive == true }?.modelId
+                if (LocalModelCatalog.sttModels().none { it.id == coming || store.isInstalled(it) }) delete(LocalModelCatalog.SMART_TURN_ID)
+                publish(stateHolder.current.voice.localModels.downloading)
+            }
         }
     }
 
