@@ -1,6 +1,18 @@
 package dev.icode.mobile.bench
 
+import dev.icode.mobile.data.assistant.AssistantConnection
+import dev.icode.mobile.data.assistant.AssistantEngine
+import dev.icode.mobile.data.assistant.AssistantEvents
+import dev.icode.mobile.data.assistant.AssistantTurnRequest
+import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
+import dev.icode.mobile.data.assistant.tools.TestRuntime
 import dev.icode.mobile.data.phone.PhoneControl
+import dev.icode.mobile.domain.AssistantCall
+import dev.icode.mobile.domain.AssistantMessage
+import dev.icode.mobile.domain.AssistantModel
+import dev.icode.mobile.domain.AssistantModelSpec
+import dev.icode.mobile.domain.AssistantProviderKind
+import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.phone.ControlLayer
 import dev.icode.mobile.domain.phone.PhoneAbility
 import dev.icode.mobile.domain.phone.PhoneAct
@@ -19,17 +31,23 @@ import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
 import dev.icode.mobile.domain.phone.PhoneStep
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** The runner on a pretend phone that makes the mistakes of #92 and #93: each must come out as what it is. */
 class PhoneProofRunnerTest {
+    @get:Rule val temp = TemporaryFolder()
     private val reports = ProofReports()
     private val phone = PretendPhone()
     private val job = PhoneProofJobs.all.single { it.place == ProofCase.Lines }
@@ -155,6 +173,125 @@ class PhoneProofRunnerTest {
     }
 
     private var runs = 0
+
+    @Test
+    fun `a model that does right is told so, with what it took`() {
+        listOf(false to "phone_fill", true to "phone_act").forEach { (few, tool) ->
+            val result = ask(few) { turn, events ->
+                val fields = job.tasks(run = runs).mapIndexed { index, task -> JSONObject().put("element", index * 2 + 2).put("text", task.wanted).apply { if (few) put("act", "type") } }
+                call(turn, events, if (few) "phone_see" else "phone_screen", JSONObject())
+                call(turn, events, tool, JSONObject().put(if (few) "steps" else "fields", JSONArray(fields)))
+                events.replied(AssistantMessage.Reply("All four are filled in."))
+            }
+            assertEquals(ProofVerdict(4, 4, emptyList()), result.verdict)
+            assertEquals(listOf(3, 2, 0), listOf(result.requests, result.calls.size, result.refusals.size))
+            assertEquals("All four are filled in.", result.said)
+            assertEquals(200L, result.tokens)
+            assertNull(result.broken)
+        }
+    }
+
+    @Test
+    fun `what a model leaves out is not right, whatever it says`() {
+        val result = ask(few = true) { _, events -> events.replied(AssistantMessage.Reply("Done!")) }
+        assertEquals(0, result.verdict!!.right)
+    }
+
+    @Test
+    fun `a screen that is not the test's ends the job before the model reads it`() {
+        var read: String? = null
+        val result = ask(few = true) { turn, events ->
+            phone.app = "private.app"
+            read = runCatching { call(turn, events, "phone_see", JSONObject()) }.getOrElse { if (it is CancellationException) throw it else it.message }
+        }
+        assertNull(read)
+        assertEquals(PhoneModelRunner.LEFT, result.broken)
+    }
+
+    @Test
+    fun `nothing of the user's is reached for, and the phone is not touched for it`() {
+        val said = mutableListOf<String>()
+        ask(few = true) { turn, events ->
+            listOf(
+                "phone_open" to """{"app":"Mail"}""", "phone_notifications" to """{"action":"list"}""", "phone_clipboard" to """{"action":"get"}""", "phone_apps" to "{}", "phone_media" to """{"action":"query"}""",
+                "phone_settings" to """{"action":"get"}""", "phone_hand_over" to """{"reason":"x"}""", "phone_act" to """{"steps":[{"act":"wait"},{"act":" Open","app":"Mail"}]}""", "phone_act" to """{"steps":[{"act":"key","key":"quick_settings"}]}""",
+            ).forEach { (tool, json) -> said += runCatching { call(turn, events, tool, JSONObject(json)) }.exceptionOrNull()?.message.orEmpty() }
+        }
+        assertEquals(9, said.size)
+        assertTrue(said.toString(), said.all { it.startsWith("Not part of this job") })
+        listOf("""{"key":"home"}""", """{"key":"Recents"}""").forEach { assertTrue(it, PhoneModelRules.leaves("phone_key", JSONObject(it))) }
+        assertTrue(!PhoneModelRules.leaves("phone_key", JSONObject("""{"key":"back"}""")) && PhoneModelRules.leaves("phone_look_new", JSONObject()))
+    }
+
+    @Test
+    fun `it stops when the tokens are used up`() {
+        budget.left = 150
+        val result = ask(few = true) { turn, events -> repeat(9) { call(turn, events, "phone_see", JSONObject()) } }
+        assertEquals(PhoneModelRunner.SPENT, result.broken)
+        assertEquals(listOf(2L, 200L), listOf(result.requests.toLong(), result.tokens))
+    }
+
+    @Test
+    fun `only the test's own screen counts as such`() {
+        fun screen(title: String?, vararg labels: String, web: Boolean = false, app: String = APP) =
+            PhoneScreen(1, app, title, labels.mapIndexed { index, label -> PhoneElement(index + 1, "text", label, emptyList(), emptySet(), PhoneBounds(0, 0, 1, 1), app, listOf(index), inWeb = web) }, keyboard = false)
+        fun ours(screen: PhoneScreen) = PhoneModelRules.ours(screen, APP, 7)
+        assertTrue(ours(screen("iCode phone proof 7")))
+        assertTrue(ours(screen("Chrome", "iCode phone proof 7", "Name", web = true)))
+        assertTrue("an open drop-down", ours(screen(null, "", "India", "Nepal")))
+        listOf(screen("iCode phone proof 6"), screen("iCode phone proof 7", app = "private.app"), screen("Inbox", "Nepal", "Dear Ann"), screen(null), screen(null, ""), screen("Tabs", "iCode phone proof 7")).forEach { assertTrue("$it", !ours(it)) }
+    }
+
+    @Test
+    fun `every job can be asked for in words, by what the screen shows`() {
+        PhoneProofJobs.all.forEach { job ->
+            val asked = PhoneModelRules.ask(job, run = 7)
+            val goals = asked.lines().count { Regex("""^\d+\. .*""").matches(it) }
+            assertEquals(job.place.id, job.steps.count { it.item != null }, goals)
+            job.tasks(7).filter { it.step.act == ProofAct.Type }.forEach { assertTrue(it.wanted, "«${it.wanted}»" in asked) }
+            assertTrue(asked, "null" !in asked && "iCode phone proof 7" in asked)
+        }
+    }
+
+    private val budget = ProofBudget(1_000)
+
+    /** The model's side of a turn: [does] calls the tools it was given. */
+    private fun ask(few: Boolean, does: suspend (AssistantTurnRequest, AssistantEvents) -> Unit): ModelResult = runBlocking {
+        val run = ++runs
+        reports.open(run)
+        phone.open()
+        val page = launch { while (true) { phone.say(run); delay(2) } }
+        val engine = object : AssistantEngine {
+            override val catalogue = emptyMap<AssistantProviderKind, List<AssistantModel>>()
+            override fun model(kind: AssistantProviderKind, spec: AssistantModelSpec) = AssistantModel(spec.id)
+            override suspend fun available(connection: AssistantConnection) = emptyList<AssistantModel>()
+            override suspend fun run(turn: AssistantTurnRequest, events: AssistantEvents) {
+                assertTrue("the page is asked for", "iCode phone proof $run" in turn.input!!.text && !turn.model.images)
+                does(turn, events)
+            }
+            override suspend fun compact(connection: AssistantConnection, model: AssistantModel, instructions: String, history: List<AssistantMessage>): String = error("not asked")
+            override suspend fun answer(connection: AssistantConnection, model: AssistantModel, instructions: String, request: String): String = error("not asked")
+        }
+        val model = ProofModel(engine, AssistantConnection(AssistantProviderKind.entries.first(), null, "secret"), AssistantModel("m", images = true), effort = null)
+        assertTrue("$model", "secret" !in "$model")
+        try {
+            PhoneModelRunner(
+                phone, reports, { _, _ -> APP }, model, AssistantWorkspace(null, TestRuntime(temp.newFolder("run$run")).paths), budget, clock = System::nanoTime,
+                ours = { screen, app, _ -> screen.app == app }, restMillis = 10, limitMillis = 5_000,
+            ).run(job, run, few)
+        } finally {
+            page.cancel()
+        }
+    }
+
+    /** One reply with one call, as the engine reports it: 100 tokens. */
+    private suspend fun call(turn: AssistantTurnRequest, events: AssistantEvents, tool: String, arguments: JSONObject): String {
+        val call = AssistantCall("c${System.nanoTime()}", tool, arguments.toString(), tool, AssistantToolKind.Change)
+        events.replied(AssistantMessage.Reply("", listOf(call)))
+        events.used(100)
+        events.calling(call)
+        return turn.tools.first { it.name == tool }.run(arguments)
+    }
 
     private fun run(batch: Boolean, few: Boolean = false): ProofResult = runBlocking {
         val run = ++runs

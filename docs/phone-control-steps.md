@@ -241,11 +241,17 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Checked by:** `PhoneToolSetTest` (every field of the old tools has a place in the new ones or a reason why not), `PhoneArchitectureIntegrationTest`, `PhoneNeedsTest`, `AssistantGateTest`, `PhoneEngineTest`; 29 rules broken on purpose, all 29 noticed. On the phone, on the proof pages: 76 of 76 steps right with either set, with 78 calls in 38.9 s (new) and 38.1 s (old). These jobs give both the same steps, so they show no saving. What only the new ones can do, each in one call: a drop-down, a box, a slider and a button on a page nobody had read in 2.3 s; a form over two screens in 2.7 s.
 - **Not checked:** what a model does with them. That is 5.7. Pinch and opening a link in a named app were not tried on the phone; for the link only which app it would go to was.
 
-### 5.7 Old against new, on the phone (asks the owner)
+### 5.7 Old against new, on the phone (built, not yet run: no model is set up in iCode debug)
 
 - **Does:** the same jobs with the old and the new tools, by the same models, one of them small.
-- **Needs:** 5.6, a model set up in iCode debug, and the owner's OK: it spends that model's tokens.
-- **Checked by:** fewer calls, no more mistakes, not slower. If the small model does worse, `phone_act` is split into small tools and measured again.
+- **How:** the model the assistant has in iCode debug is asked in plain words to fill in a test screen, once with each set of tools, and the page itself says what became of it. Counted for each: requests, calls, refusals, tokens, time, and how much of it was iCode's.
+- **Files:** new `PhoneModelRunner.kt`, changed `PhoneProofReceiver.kt`, both in the debug build alone. `--es model name` says which model there is, `--es model ask` starts a round.
+- **What the model never gets:** any screen but the test's (another one in front ends the job before it is read), pictures, and the tools that leave the screen: opening apps, notifications, media, clipboard, settings.
+- **Limits:** 30 requests and 4 minutes a job; 300,000 tokens a round unless told otherwise.
+- **Needs:** 5.6, a model set up in iCode debug, and the owner's OK for each round: it spends that model's tokens.
+- **Checked so far:** `PhoneProofRunnerTest` with a pretend model; 8 rules broken on purpose, all 8 noticed. On the phone, without a model: the test screens count as the test's own, also with a drop-down open.
+- **Decides:** fewer calls, no more mistakes, not slower. If the small model does worse, `phone_act` is split into small tools and measured again.
+- **Not measured by it:** the acts by picture, and the tools that leave the screen.
 
 ### 5.8 The old tools go
 
