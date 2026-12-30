@@ -2,7 +2,6 @@ package dev.icode.mobile.ui.phone
 
 import android.animation.ValueAnimator
 import android.content.SharedPreferences
-import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -18,6 +17,7 @@ import dev.icode.mobile.designsystem.IcodeResting
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneBounds
+import dev.icode.mobile.ui.LIVE_FOOT
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +46,10 @@ internal class BubblePlacement(
     val resting: PearState?
         get() = if (!tucked || !spot.sinks(ground)) null else if (spot.edge == BubbleEdge.Bottom) PearState.Low else PearState.Tucked
 
+    /** It has come to the middle, where live voice's pear takes its place. */
+    var come by mutableStateOf(false)
+        private set
+
     /** How far the bubble leans with the finger that drags it, in degrees. */
     var lean by mutableFloatStateOf(0f)
         private set
@@ -64,16 +68,17 @@ internal class BubblePlacement(
     private var room: PearRoom? = null
     private var touchPassthrough = false
     private var lastSurface = PanelSurface.Closed
+    private val live get() = lastSurface == PanelSurface.LiveVoice
     private var tucking: Job? = null
     private var gliding: ValueAnimator? = null
 
-    val params = overlay(FLAGS).apply {
+    val params = windows.params(FLAGS).apply {
         gravity = Gravity.TOP or Gravity.LEFT
         title = "iCode bubble"
     }
 
     /** The words' window: a strip as wide as the screen, level with the bubble or over it, that takes no touch. */
-    val wordsParams = overlay(CLOSED or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS).apply {
+    val wordsParams = windows.params(CLOSED or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS).apply {
         gravity = Gravity.TOP or Gravity.LEFT
         width = WindowManager.LayoutParams.MATCH_PARENT
         title = "iCode bubble words"
@@ -83,7 +88,7 @@ internal class BubblePlacement(
      * The panel's window: full-width bottom sheet fitted between the status bar, navigation bar,
      * and software keyboard (IME), wrapping cleanly around whichever inline view is shown.
      */
-    val panelParams = overlay(PANEL_FLAGS or CLOSED).apply {
+    val panelParams = windows.params(PANEL_FLAGS or CLOSED).apply {
         width = WindowManager.LayoutParams.MATCH_PARENT
         height = WindowManager.LayoutParams.WRAP_CONTENT
         fitInsetsTypes = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
@@ -94,7 +99,7 @@ internal class BubblePlacement(
     }
 
     /** The target dragging shows, under the status bar: the bubble let go on it is put away. */
-    val targetParams = overlay(CLOSED or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS).apply {
+    val targetParams = windows.params(CLOSED or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         title = "iCode bubble target"
     }
@@ -113,8 +118,7 @@ internal class BubblePlacement(
     }
 
     private fun flags(): Int {
-        val out = lastSurface == PanelSurface.Open || lastSurface == PanelSurface.LiveVoice
-        return if (out || touchPassthrough || room?.sheet == true) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        return if (lastSurface == PanelSurface.Open || live || touchPassthrough || room?.sheet == true) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
     }
 
     /** The bubble where it belongs on the screen as it is now: before it shows, and when the phone was turned or its display changed. */
@@ -125,24 +129,28 @@ internal class BubblePlacement(
     /** The left of the bubble's words, by their width. */
     fun wordsLeft(width: Int): Int = spot.wordsLeft(ground, size, width)
 
-    /** Updates both the bubble and panel overlay windows for [surface]. */
+    /** Updates both the bubble and panel overlay windows for [surface]; live voice stands on iCode's bars, or on the keyboard with them, as the bubble does. */
     fun panel(surface: PanelSurface, askingAtTop: Boolean = false, askingNeedsIme: Boolean = false) {
+        val was = live
         lastSurface = surface
         params.flags = flags()
+        if (live != was && grip == null) apply()
         val atTop = surface == PanelSurface.Done || (surface == PanelSurface.Asking && askingAtTop)
         panelParams.gravity = (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
         panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
         panelParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        // Closed, what was there still fades, where it is.
+        if (surface != PanelSurface.Closed) panelParams.y = if (live) ground().bottom - screen().bottom else 0
         panelParams.fitInsetsTypes = if (surface == PanelSurface.Done) WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
-        else WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()
+        else WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars() or (if (live && room != null) 0 else WindowInsets.Type.ime())
         panelParams.flags = PANEL_FLAGS or when (surface) {
             PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
             PanelSurface.Asking -> if (askingNeedsIme) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             PanelSurface.Done, PanelSurface.LiveVoice -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             PanelSurface.Working, PanelSurface.Closed -> CLOSED
         }
-        update(view, params)
-        update(panel, panelParams)
+        windows.update(view, params)
+        windows.update(panel, panelParams)
     }
 
     /** Clears focusable/touchable flags before detaching or re-attaching so stale flags never leak. */
@@ -164,7 +172,7 @@ internal class BubblePlacement(
         if (touchPassthrough == enabled) return
         touchPassthrough = enabled
         params.flags = flags()
-        update(view, params)
+        windows.update(view, params)
     }
 
     /** Idle a while, it sinks half behind its edge, as Gemini's overlay recedes; anything new brings it out. */
@@ -202,7 +210,7 @@ internal class BubblePlacement(
         draggedTo = x
         params.x = (x - heldX).roundToInt()
         params.y = (y - heldY).roundToInt().coerceIn(0, ground.height - size)
-        update(view, params)
+        windows.update(view, params)
     }
 
     /** While dragged: whether the bubble is over the target's circle. */
@@ -226,20 +234,22 @@ internal class BubblePlacement(
         apply(animate = !away)
     }
 
-    /** To its [spot] on the screen as it is now. */
+    /** To its [spot] on the screen as it is now, or to the middle for live voice. */
     private fun apply(animate: Boolean = true) {
         ground = ground()
-        val (left, top) = spot.corner(ground, size, resting = tucked)
+        val (left, top) = if (live) BubbleSpot.middle(ground, size, ground.px((LIVE_FOOT + IcodeSizes.PearLive / 2).value)) else spot.corner(ground, size, resting = tucked)
         params.width = size
         params.height = size
         wordsParams.height = size * 2
         wordsParams.y = spot.wordsTop(ground, size, wordsParams.height)
         gliding?.cancel()
-        if (!animate || !view.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) {
+        if (!animate || !view.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() || params.x == left && params.y == top) {
             params.x = left
             params.y = top
-            return update(view, params)
+            come = live
+            return windows.update(view, params)
         }
+        come = false
         val (fromX, fromY) = params.x to params.y
         gliding = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = GLIDE_MILLIS
@@ -248,29 +258,23 @@ internal class BubblePlacement(
                 val t = glide.animatedValue as Float
                 params.x = (fromX + (left - fromX) * t).roundToInt()
                 params.y = (fromY + (top - fromY) * t).roundToInt()
-                update(view, params)
+                windows.update(view, params)
+                if (glide.animatedFraction == 1f) come = live
             }
             start()
         }
     }
 
+    /** What the bubble stands on: the [screen], and what of iCode's page is on it. */
+    private fun ground() = screen().within(room)
+
     /** The screen as it is now: turned, resized, or with other bars than a moment ago. */
-    private fun ground(): BubbleGround {
+    private fun screen(): BubbleGround {
         val metrics = windows.manager.currentWindowMetrics
         val bars = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
         val buttons = metrics.windowInsets.getInsets(WindowInsets.Type.tappableElement()).bottom
-        return BubbleGround(metrics.bounds.width(), metrics.bounds.height(), bars.left, bars.top, bars.right, bars.bottom, buttons, view.resources.displayMetrics.density).within(room)
+        return BubbleGround(metrics.bounds.width(), metrics.bounds.height(), bars.left, bars.top, bars.right, bars.bottom, buttons, view.resources.displayMetrics.density)
     }
-
-    private fun overlay(flags: Int) = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-        windows.type, flags, PixelFormat.TRANSLUCENT,
-    ).apply {
-        fitInsetsTypes = 0
-        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-    }
-
-    private fun update(window: View, params: WindowManager.LayoutParams) = windows.update(window, params)
 
     private companion object {
         const val TARGET_MARGIN_DP = 48f

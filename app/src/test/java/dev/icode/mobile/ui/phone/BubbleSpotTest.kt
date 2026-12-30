@@ -29,6 +29,11 @@ class BubbleSpotTest {
         }
     }
 
+    @Test fun `for live voice it comes to the middle, over the bars`() {
+        assertEquals("its middle 66 dp from the gesture bar", 540 - 96 to 2400 - 60 - 198 - 96, BubbleSpot.middle(gestures, size, gestures.px(66f)))
+        assertEquals("and over the three buttons", 540 - 96 to 2400 - 144 - 198 - 96, BubbleSpot.middle(buttons, size, buttons.px(66f)))
+    }
+
     @Test fun `at rest it is half behind a side, and looks over the bottom with its eyes`() {
         assertEquals(1080 - 96, at(BubbleEdge.Right, 0.5f, resting = true).first)
         assertEquals(-96, at(BubbleEdge.Left, 0.5f, resting = true).first)

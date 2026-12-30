@@ -1,5 +1,9 @@
 package dev.icode.mobile.ui.phone
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -14,9 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.EditNote
@@ -45,7 +47,6 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ChatFeedRules
@@ -63,8 +64,8 @@ import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import dev.icode.mobile.ui.screens.tools.AttachedFile
 
-/** What the panel's window shows now. */
-internal class PanelView(val surface: PanelSurface, val overlay: PhoneOverlay, val snapshot: ICodeSnapshot, val presence: PhonePresence)
+/** What the panel's window shows now; the bubble has [come] to the middle, to be live voice's pear. */
+internal class PanelView(val surface: PanelSurface, val overlay: PhoneOverlay, val snapshot: ICodeSnapshot, val presence: PhonePresence, val come: Boolean)
 
 /** What the panel does, as its controller ([PanelControl]) answers it. */
 internal class PanelActions(
@@ -107,8 +108,11 @@ internal fun PhonePanelWindow(
         PanelSurface.Open -> Panel(view, actions)
         PanelSurface.Asking -> AskingCard(view.snapshot.assistant, view.snapshot.mcp.question, view.presence.askingAtTop, onToggleAskingEdge, actions, view.snapshot.codingAgents.pendingActions)
         PanelSurface.Done -> DoneNote(view.presence.note.orEmpty(), actions.open, onDismissDone)
-        PanelSurface.LiveVoice -> LiveVoiceArcDome(view.snapshot.voice.live, onOpenChat = actions.open, modifier = Modifier.padding(bottom = 8.dp))
-        PanelSurface.Working, PanelSurface.Closed -> Unit
+        // At its end the pear is the bubble again at once, and the rest fades before the window closes on it.
+        PanelSurface.LiveVoice, PanelSurface.Closed -> AnimatedVisibility(view.surface == PanelSurface.LiveVoice, enter = EnterTransition.None, exit = fadeOut(tween(MORPH_MILLIS))) {
+            LiveVoiceArcDome(view.snapshot.voice.live, view.overlay, view.presence.moments.flash, onOpenChat = actions.open, come = view.come)
+        }
+        PanelSurface.Working -> Unit
     }
 }
 

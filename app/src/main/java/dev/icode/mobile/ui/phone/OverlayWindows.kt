@@ -2,6 +2,7 @@ package dev.icode.mobile.ui.phone
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.PixelFormat
 import android.os.Build
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -29,6 +30,12 @@ internal class OverlayWindows(val manager: WindowManager, val type: Int = Window
     /** False once Android has taken the token back. */
     var usable = true
         private set
+
+    /** A window as large as what is in it, with [flags], free of the bars. */
+    fun params(flags: Int) = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT).apply {
+        fitInsetsTypes = 0
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    }
 
     /** [view] in a window of [params]; false when it was not added, because the token is gone. */
     fun add(view: View, params: WindowManager.LayoutParams): Boolean {

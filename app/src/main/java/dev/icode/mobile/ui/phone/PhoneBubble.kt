@@ -56,13 +56,14 @@ import dev.icode.mobile.ui.seen
 internal class BubbleActions(val tap: () -> Unit, val drag: () -> Unit, val dragEnd: () -> Unit)
 
 /**
- * What the bubble shows now: [open] gives way to the panel; [flash] and [moment] are what just happened. Where it stands says
+ * What the bubble shows now: [open] gives way to the panel, and [away] to live voice's pear, which stands just where it is; [flash] and [moment] are what just happened. Where it stands says
  * whether it is [tucked] at its edge and [resting] there, which way it looks, how it [lean]s while [dragging], and how
  * often it has been let go ([landings]).
  */
 internal class BubbleView(
     val overlay: PhoneOverlay,
     val open: Boolean,
+    val away: Boolean = false,
     val flash: PearState? = null,
     val moment: PearState? = null,
     val tucked: Boolean = false,
@@ -94,12 +95,12 @@ internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
                 val gone = MORPH_SCALE + (1 - MORPH_SCALE) * shown
                 scaleX = gone
                 scaleY = gone
-                alpha = fade * shown
+                alpha = if (view.away) 0f else fade * shown
                 rotationZ = lean
                 transformOrigin = FEET
             }
             .then(
-                if (view.open) Modifier.clearAndSetSemantics {}
+                if (view.open || view.away) Modifier.clearAndSetSemantics {}
                 else Modifier.semantics { contentDescription = PearState.words(overlay.look, overlay.asking, view.moment) },
             )
             // At a side it stands where a swipe is Android's Back, which would take the drag away.
@@ -109,7 +110,7 @@ internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
     ) {
         Pear(
             state, Modifier.fillMaxSize(), key = view.activeKey.takeIf { state == PearState.Acting },
-            mirrored = view.looksRight, moving = !view.open, landings = view.landings,
+            mirrored = view.looksRight, moving = !view.open && !view.away, landings = view.landings,
         )
     }
 }

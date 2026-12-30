@@ -193,8 +193,8 @@ fun AssistantScreen(actions: NavigationActions) {
             // Above the composer on every state of the page: a process outlives the chat that started it.
             if (snapshot.processes.isNotEmpty()) AssistantProcessesRow(snapshot.processes) { sheet = AssistantSheet.Processes }
             if (live.active && liveMinimized) {
-                Box(Modifier.fillMaxWidth().padding(bottom = IcodeSpacing.Space2), contentAlignment = Alignment.Center) {
-                    LiveVoiceArcDome(live = live, onOpenChat = { liveMinimized = false })
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    LiveVoiceArcDome(live, pear.overlay, pear.moments.flash, onOpenChat = { liveMinimized = false })
                 }
             } else if (ready) {
                 AgentQueueStrip(agents, state.workspace, state.session, Modifier.padding(horizontal = IcodeSpacing.Gutter))

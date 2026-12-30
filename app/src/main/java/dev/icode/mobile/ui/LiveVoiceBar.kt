@@ -58,8 +58,9 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.LiveVoiceIntent
-import dev.icode.mobile.domain.voice.LiveVoicePhase
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.voice.LiveTranscript
+import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceState
 import kotlin.math.PI
 import kotlin.math.absoluteValue
@@ -224,11 +225,12 @@ internal fun LiveAutoScrollCaption(text: String, style: TextStyle, maxHeight: Dp
     ) { Text(text = text, style = style, textAlign = TextAlign.Center) }
 }
 
-internal fun liveWhisperText(live: LiveVoiceState, words: LiveTranscript): String = when (live.phase) {
+/** What is said, or why nothing is: it [flash]es confused when it listened and no word came. */
+internal fun liveWhisperText(live: LiveVoiceState, words: LiveTranscript, flash: PearState? = null): String = when (live.phase) {
     LiveVoicePhase.Error -> live.error ?: "Voice issue"
     LiveVoicePhase.Muted, LiveVoicePhase.Idle -> ""
     LiveVoicePhase.Speaking -> words.assistant.ifBlank { "Speaking…" }
     LiveVoicePhase.Thinking -> words.user.ifBlank { "Thinking…" }
     LiveVoicePhase.Connecting -> "Starting live voice…"
-    LiveVoicePhase.Listening -> words.user
+    LiveVoicePhase.Listening -> words.user.ifBlank { if (flash == PearState.Confused) "I did not catch that" else "" }
 }

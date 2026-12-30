@@ -202,7 +202,7 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
   - [x] D3 Its place among iCode's own bars, dock and sheets
   - [x] D4 The chat page: it stands on the message field
 - [ ] **E. Live voice with the pear**
-  - [ ] E1 Small, instead of the orb
+  - [x] E1 Small, instead of the orb
   - [ ] E2 The full page
 - [ ] **F. Proof, docs, release**
   - [ ] F1 The list on the phone, and a real chat for each state

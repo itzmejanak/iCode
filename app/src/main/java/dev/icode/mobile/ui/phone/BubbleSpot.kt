@@ -114,6 +114,9 @@ internal data class BubbleSpot(val edge: BubbleEdge, val along: Float) {
         /** On a screen too small for both ends, the first one holds. */
         private fun Int.within(first: Int, last: Int) = coerceAtMost(last).coerceAtLeast(first)
 
+        /** The top left of the bubble in the middle of the [ground]'s foot, its own middle [up] from the bars: where live voice has its pear. */
+        fun middle(ground: BubbleGround, size: Int, up: Int): Pair<Int, Int> = (ground.width - size) / 2 to ground.height - ground.bottom - up - size / 2
+
         /** Let go with its top left at ([left], [top]): the nearest edge, as far along it as it was. */
         fun nearest(left: Int, top: Int, size: Int, ground: BubbleGround): BubbleSpot {
             val edge = listOf(

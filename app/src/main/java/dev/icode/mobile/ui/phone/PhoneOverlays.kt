@@ -98,7 +98,8 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
                     PhoneBubble(
                         BubbleView(
                             overlay = overlay,
-                            open = presence.open || surface == PanelSurface.LiveVoice,
+                            open = presence.open,
+                            away = surface == PanelSurface.LiveVoice && place.come,
                             flash = presence.moments.flash,
                             moment = presence.moments.last,
                             tucked = place.tucked,
@@ -191,7 +192,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
     @Composable
     private fun PanelContent(now: ICodeSnapshot) {
         val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(now))
-        val view = PanelView(surface, overlay, now, presence)
+        val view = PanelView(surface, overlay, now, presence, place.come)
         CompositionLocalProvider(
             LocalICodeSnapshot provides now,
             LocalICodeGateway provides gateway,
@@ -199,7 +200,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
             LocalWorkspacePreferencesRepository provides preferencesRepo,
             LocalOnBackPressedDispatcherOwner provides owner,
         ) {
-            if (surface == PanelSurface.Done || surface == PanelSurface.LiveVoice) {
+            if (surface == PanelSurface.Done || surface == PanelSurface.LiveVoice || surface == PanelSurface.Closed) {
                 PhonePanelWindow(view, control.actions, onDismissDone = { presence.noted(); show() }, onToggleAskingEdge = { presence.askingAtTop = !presence.askingAtTop; show() })
             } else {
                 val align = if (surface == PanelSurface.Asking && presence.askingAtTop) Alignment.TopCenter else Alignment.BottomCenter
