@@ -1,6 +1,6 @@
 # Phone control engine: the steps
 
-Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done. Phase 3 built; 3.7 is half done. Phase 4 done. Phase 5 built; the old phone tools are still the ones in use (5.8).** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
+Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done. Phase 3 built; 3.7 is half done. Phase 4 done. Phase 5 built; the debug build uses the new phone tools, a release still the old ones (5.8).** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
 
 ## Every step
 
@@ -176,7 +176,7 @@ Saved together: the single acts and the batch share the same code, so neither ha
 
 ## Phase 5: the tools
 
-Old and new tools exist side by side until 5.7; only the debug build can choose.
+Old and new tools exist side by side until 5.8; only the debug build can choose, and uses the new ones since 5.9.
 
 ### 5.1 Permissions first (done)
 
@@ -283,6 +283,7 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 
 ### 5.8 The old tools go
 
+- **Before it:** the new tools are the ones in use in the debug build (`PhoneToolChoice.kt` in `app/src/debug`), so that the owner can try real jobs with them. A release keeps the old ones. The way back is that one line, or `--es tools old` from the computer until iCode is closed.
 - **Does:** deletes what 5.7 beat. Old chats still read correctly. The words for a tool, kept in two lists today, become one.
 - **Files:** **deleted** `PhoneTools.kt`, `PhoneBatchTools.kt` and the replaced parts of `PhoneInternalTools.kt`. Changed every place that knows an old name: `AssistantInstructions.kt`, `AssistantTools.kt`, `AssistantTurns.kt`, `domain/AssistantSteps.kt`, `PhoneSummaries.kt`, `PhonePanelStyle.kt`, `AgentEventParser.kt`, `AgentExecutionPolicy.kt`.
 - **Needs:** 5.7, and 5.9 before it: `phone_capabilities` is not among the nine and moves into the setup tool.
