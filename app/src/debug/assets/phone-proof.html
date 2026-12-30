@@ -100,6 +100,13 @@
   </div>
 </section>
 
+<!-- A word is selected in each before it is typed over; the words around it have to stay. -->
+<section data-case="selected">
+  <div class="card"><label for="s1">Title</label><input id="s1" data-item="title" value="Keep OLD end"><button data-pick="s1">Pick in title</button></div>
+  <div class="card"><label for="s2">Story</label><textarea id="s2" rows="2" data-item="story">Keep OLD end</textarea><button data-pick="s2">Pick in story</button></div>
+  <div class="card"><p id="s4">Notes</p><div id="s3" class="rich" role="textbox" aria-multiline="true" aria-labelledby="s4" contenteditable="true" data-item="notes">Keep OLD end</div><button data-pick="s3">Pick in notes</button></div>
+</section>
+
 <script>
 'use strict';
 const LOOK_MS = 100, BEAT_MS = 250, RETRY_MS = 100, TRIES = 50, REDRAW_MS = 300;
@@ -195,6 +202,13 @@ if (rows) {
     rows.prepend(more);
   }, 60), { once: true });
 }
+
+document.querySelectorAll('[data-pick]').forEach(button => button.addEventListener('click', () => {
+  const el = document.getElementById(button.dataset.pick), at = shown(el).indexOf('OLD');
+  el.focus();
+  if (isRich(el)) getSelection().setBaseAndExtent(el.firstChild, at, el.firstChild, at + 3);
+  else el.setSelectionRange(at, at + 3);
+}));
 
 /** Everything, whenever something changed, in order; between changes a beat, so that silence is known to be calm. */
 const queue = [];

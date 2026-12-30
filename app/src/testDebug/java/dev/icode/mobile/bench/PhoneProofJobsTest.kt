@@ -18,7 +18,7 @@ class PhoneProofJobsTest {
         val words = PhoneProofJobs.all.flatMap { job ->
             listOf(1, 11).flatMap { run ->
                 job.tasks(run).filter { it.step.act == ProofAct.Type }.onEach { task ->
-                    assertTrue(task.wanted, task.wanted.split(' ', '\n').all { task.mark in it })
+                    assertTrue(task.text, task.text.split(' ', '\n').all { task.mark in it })
                 }.map { it.mark }
             }.also { marks -> marks.forEach { mark -> assertEquals(mark, 1, marks.count { mark in it }) } }
         }
@@ -105,6 +105,20 @@ class PhoneProofJobsTest {
         val choices = job(ProofCase.Choices)
         val open = PhoneProofJobs.plan(screen(button("Country Choose"), button("Plan Free"), button("Save")), APP, choices.tasks(1), choices.headings, batch = true)!!
         assertEquals("phone_tap" to 1, open.tool to open.covers)
+    }
+
+    @Test
+    fun `a text that goes over a selection is typed alone, and the field should hold what is around it too`() {
+        val over = job(ProofCase.Selected)
+        val task = over.tasks(1)[1]
+        assertEquals("over-1b it-1b" to "Keep over-1b it-1b end", task.text to task.wanted)
+        val screen = screen(words("Title"), field("Title"), button("Pick in title"))
+        val call = PhoneProofJobs.plan(screen, APP, over.tasks(1), over.headings, batch = true)!!
+        val steps = call.arguments.getJSONArray("steps")
+        assertEquals("tap 3", steps.getJSONObject(0).let { "${it.getString("act")} ${it.getInt("element")}" })
+        assertEquals("over-1b it-1b" to false, steps.getJSONObject(1).let { it.getString("text") to it.getBoolean("replace") })
+        val alone = PhoneProofJobs.plan(screen, APP, over.tasks(1).drop(1), over.headings, batch = false)!!
+        assertEquals("over-1b it-1b" to false, alone.arguments.let { it.getString("text") to it.getBoolean("replace") })
     }
 
     @Test

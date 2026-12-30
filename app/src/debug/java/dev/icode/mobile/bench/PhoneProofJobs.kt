@@ -13,7 +13,7 @@ import org.json.JSONObject
 
 /** Where a job is done: a `<section>` of `assets/phone-proof.html`, or a part of [PhoneProofScreen] when [native]. */
 internal enum class ProofCase(val native: Boolean = false) {
-    Lines, Growing, Mixed, Editor, Choices, Late, Moves, Form(native = true), People(native = true), Silent(native = true);
+    Lines, Growing, Mixed, Editor, Choices, Late, Moves, Selected, Form(native = true), People(native = true), Silent(native = true), Over(native = true);
 
     val id: String get() = name.lowercase()
 }
@@ -24,15 +24,25 @@ internal enum class ProofAct { Type, Tap }
  * One step: [act] on the element called one of [labels], the first after the words [under] when given.
  * The page's [item] should then hold [text]; a step without an item only leads to the next, as opening a list does.
  */
-internal data class ProofDo(val act: ProofAct, val labels: List<String>, val under: String? = null, val item: String? = null, val text: String = "") {
+internal data class ProofDo(val act: ProofAct, val labels: List<String>, val under: String? = null, val item: String? = null, val text: String = "", val over: Boolean = false) {
     /** The words above the field, which a reader goes by. */
     val heading: String? get() = under ?: labels.first().takeIf { act == ProofAct.Type }
 }
 
 private val WORD = Regex("""\S+""")
 
-/** A step of one run: the text that is [wanted], with this step's own [mark] in every word of it. */
-internal data class ProofTask(val step: ProofDo, val wanted: String, val mark: String)
+/** A step of one run: the [text] to type, with this step's own [mark] in every word of it, and what is [wanted] in the field then. */
+internal data class ProofTask(val step: ProofDo, val text: String, val mark: String) {
+    val wanted: String get() = if (step.over) BEFORE + text + AFTER else text
+
+    /** [call] with the text in it: over what is selected, when the step is one of those (#94). */
+    fun typed(call: JSONObject): JSONObject = call.put("text", text).apply { if (step.over) put("replace", false) }
+
+    private companion object {
+        const val BEFORE = "Keep "
+        const val AFTER = " end"
+    }
+}
 
 internal data class ProofJob(val place: ProofCase, val steps: List<ProofDo>) {
     val headings: Set<String> = steps.mapNotNull { it.heading }.toSet()
@@ -126,6 +136,14 @@ internal object PhoneProofJobs {
         // The row is gone from under the finger: iCode has to say that it cannot confirm the tap.
         ProofJob(ProofCase.Moves, listOf(tap("Second row", item = "second", shows = "1"))),
         ProofJob(
+            ProofCase.Selected,
+            listOf(
+                tap("Pick in title"), over("Title", "title", "over it"),
+                tap("Pick in story"), over("Story", "story", "in the middle"),
+                tap("Pick in notes"), over("Notes", "notes", "a rich one"),
+            ),
+        ),
+        ProofJob(
             ProofCase.Form,
             listOf(
                 type("Your answer", "first", "The first of two", under = "First question"),
@@ -142,6 +160,7 @@ internal object PhoneProofJobs {
         ),
         // As in Moves: iCode has to say that it cannot confirm the tap on Deaf.
         ProofJob(ProofCase.Silent, listOf(type("Notes", "notes", "Before the button"), tap("Deaf", item = "deaf", shows = "1"), tap("Save", item = "save", shows = "1"))),
+        ProofJob(ProofCase.Over, listOf(tap("Pick in title"), over("Title", "title", "over it"), tap("Pick in notes"), over("Notes", "notes", "in the middle"))),
     )
 
     /**
@@ -179,17 +198,17 @@ internal object PhoneProofJobs {
         val tool = when {
             here.size == 1 -> here.single().let { (task, number) ->
                 arguments.put("element", number)
-                if (task.step.act == ProofAct.Tap) "phone_tap" else "phone_type".also { arguments.put("text", task.wanted) }
+                if (task.step.act == ProofAct.Tap) "phone_tap" else "phone_type".also { task.typed(arguments) }
             }
             here.all { it.first.step.act == ProofAct.Type } -> "phone_fill".also {
-                arguments.put("fields", JSONArray(here.map { (task, number) -> JSONObject().put("element", number).put("text", task.wanted) }))
+                arguments.put("fields", JSONArray(here.map { (task, number) -> task.typed(JSONObject().put("element", number)) }))
             }
             else -> "phone_actions".also {
                 arguments.put(
                     "steps",
                     JSONArray(
                         here.map { (task, number) ->
-                            JSONObject().put("act", task.step.act.name.lowercase()).put("element", number).apply { if (task.step.act == ProofAct.Type) put("text", task.wanted) }
+                            JSONObject().put("act", task.step.act.name.lowercase()).put("element", number).apply { if (task.step.act == ProofAct.Type) task.typed(this) }
                         },
                     ),
                 )
@@ -202,6 +221,9 @@ internal object PhoneProofJobs {
     private fun PhoneElement.says(words: String) = Regex("""(?<!\w)${Regex.escape(words)}(?!\w)""", RegexOption.IGNORE_CASE).containsMatchIn(label)
 
     private fun type(label: String, item: String, text: String, under: String? = null) = ProofDo(ProofAct.Type, listOf(label), under, item, text)
+
+    /** Over the word that the page has selected in a field, whose other words stay. */
+    private fun over(label: String, item: String, text: String) = ProofDo(ProofAct.Type, listOf(label), label, item, text, over = true)
 
     private fun tap(vararg labels: String, item: String? = null, shows: String = "", under: String? = null) = ProofDo(ProofAct.Tap, labels.toList(), under, item, shows)
 }

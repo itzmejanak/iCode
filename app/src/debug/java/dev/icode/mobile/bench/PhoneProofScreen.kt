@@ -66,6 +66,7 @@ class PhoneProofScreen : Activity() {
         val content = when (intent.getStringExtra(CASE)) {
             ProofCase.People.id -> people()
             ProofCase.Silent.id -> silent()
+            ProofCase.Over.id -> over()
             else -> form()
         }
         content.fitsSystemWindows = true
@@ -108,6 +109,20 @@ class PhoneProofScreen : Activity() {
             override fun performAccessibilityAction(action: Int, arguments: Bundle?) = action == AccessibilityNodeInfo.ACTION_CLICK || super.performAccessibilityAction(action, arguments)
         }, "Deaf")
         counts("save", Button(context), "Save")
+        this
+    }
+
+    /** A word is selected in each before it is typed over; the words around it have to stay. */
+    private fun over(): View = column().run {
+        listOf("title" to false, "notes" to true).forEach { (name, lines) ->
+            words(name.replaceFirstChar(Char::uppercase))
+            val field = field(name, hint = "", lines).apply { setText("Keep OLD end") }
+            add(Button(context).apply {
+                text = "Pick in $name"
+                isAllCaps = false
+                setOnClickListener { field.requestFocus(); field.text.indexOf("OLD").let { field.setSelection(it, it + 3) } }
+            })
+        }
         this
     }
 
@@ -163,7 +178,7 @@ class PhoneProofScreen : Activity() {
 
     private fun LinearLayout.words(text: String) = addView(TextView(context).apply { this.text = text })
 
-    private fun LinearLayout.field(name: String, hint: String, lines: Boolean = false) {
+    private fun LinearLayout.field(name: String, hint: String, lines: Boolean = false): EditText {
         val field = EditText(context).apply {
             this.hint = hint
             // Android would keep the text of one run for the next.
@@ -177,6 +192,7 @@ class PhoneProofScreen : Activity() {
             override fun afterTextChanged(text: Editable?) = hear(name, text.toString())
         })
         add(field)
+        return field
     }
 
     private fun hear(name: String, text: String) {
