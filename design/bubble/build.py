@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Draws the pear: every state, both sheets, the parts, and the rig in design/purposed/Pear Assistant.html.
+"""Draws the pear: every state, both sheets, the parts, the rig in design/purposed/Pear Assistant.html, and the app's pear.json.
 
 One pear, one size, one place (240 x 240, feet on y=230). A state is only a pose of it: change a part or a
 pose here and run `python3 design/bubble/build.py`; no picture is edited by hand. Nothing has a background.
+`--check` writes nothing and fails when a file is not what this draws (tools/check-ui-consistency.sh).
 """
-import itertools, json, math, re
+import itertools, json, math, re, sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).parent
 PAGE = HERE.parent / "purposed" / "Pear Assistant.html"
+APP = HERE.parents[1] / "app/src/main/assets/pear/pear.json"
 
 # ---------------------------------------------------------------- colours
 # The body is the blue of iCode's mark. What is warm in the mark is the accent the user chose: leaf, dot, signs, laptop.
@@ -331,6 +334,13 @@ MOVES = {
     "m-tear": ("pear-tear 2.8s ease-in infinite", "0%,20%{opacity:0;transform:none}30%{opacity:1}85%{opacity:1;transform:translateY(24px)}100%{opacity:0;transform:translateY(30px)}"),
 }
 FEET_AT = "121px 230px"
+EASES = {"linear": (0, 0, 1, 1), "ease-in": (.42, 0, 1, 1), "ease-out": (0, 0, .58, 1), "ease-in-out": (.42, 0, .58, 1)}
+WHOLE = ("hop", "bounce", "shake", "peek")
+# From one state to the next: the arms turn for [ms], the face changes behind a blink [face] ms in.
+CHANGE = dict(ms=340, ease=(.3, 1.4, .5, 1), face=90)
+# Docked left the pear is mirrored. These are not: each is turned back round its own middle, so it can be read.
+UPRIGHT = dict(letter=121, laptop=122, sign=42, key=43)
+READ = ("ask", "code", "check", "alert", "sleep", "swirl")
 
 
 def css(used, scope=""):
@@ -379,7 +389,7 @@ def draw(name):
     inside = f'<g transform="{lean}">{inside}</g>' if lean else inside
     whole = f'<g id="feet">{FEET}</g>{inside}'
     # Off the ground the feet go along; on it they stand still while the body breathes.
-    pear = _m(p["body"], whole) if any(m in p["body"] for m in ("hop", "bounce", "shake", "peek")) else f'<g id="feet">{FEET}</g>' + (_m(p["body"], inside) if p["body"] else inside)
+    pear = _m(p["body"], whole) if any(m in p["body"] for m in WHOLE) else f'<g id="feet">{FEET}</g>' + (_m(p["body"], inside) if p["body"] else inside)
     if p["laptop"]:
         pear += f'<g id="laptop">{TYPING}</g>'
     if name in GLANCES:
@@ -390,6 +400,14 @@ def draw(name):
 
 def paint(svg, colours=COLOURS):
     return re.sub(r"@(\w+)@", lambda m: colours[m[1]], svg)
+
+
+def page_css():
+    """What only the live pear has: the way from one pose to the next, and what stays readable when it is mirrored."""
+    ease = "cubic-bezier(" + ",".join(map(str, CHANGE["ease"])) + ")"
+    back = lambda names, x: ",".join(f".left {n}" for n in names) + f"{{transform:scaleX(-1);transform-origin:{x}px 0}}"
+    return "\n".join([f'.pear .turn,.pear .lean,.pear .leaf,.pear .shift{{transition:transform {CHANGE["ms"]}ms {ease}}}', f'.pear .eyes{{transition:transform {CHANGE["face"]}ms ease-in}}',
+                      back([".keep"], UPRIGHT["letter"]), back([".prop"], UPRIGHT["laptop"]), back([f"[data-sign={k}]" for k in READ], UPRIGHT["sign"]), back(["[data-key]"], UPRIGHT["key"])]) + "\n"
 
 
 def moves_in(svg):
@@ -463,23 +481,166 @@ def live(svg):
     return paint(re.sub(r'style="([^"]+)"([^<>]*?) style="([^"]+)"', r'style="\1;\3"\2', svg))
 
 
-def main():
-    (HERE / "states").mkdir(exist_ok=True)
-    (HERE / "all").mkdir(exist_ok=True)
+# ---------------------------------------------------------------- the app's file
+# The states the bubble can show (docs/pear-assistant-plan.md); the others are design only, and not shipped.
+SHOWN = ("idle", "hello", "listening", "thinking", "working", "acting", "speaking", "asking", "done", "error", "tucked", "low", "pressed")
+ROOM = (-60, 360)
+
+
+def tracks(frames):
+    """A movement as numbers over its time from 0 to 1, each by itself: where it is, how far turned, how wide, tall and solid."""
+    still, out = dict(x=0, y=0, turn=0, wide=1, tall=1, alpha=1), {}
+    for whens, what in re.findall(r"([^{}]+)\{([^{}]*)\}", frames):
+        values = {}
+        for prop, value in re.findall(r"(transform|opacity):([^;]+)", what):
+            if prop == "opacity":
+                values["alpha"] = float(value)
+                continue
+            values |= {k: v for k, v in still.items() if k != "alpha"}
+            for does, numbers in re.findall(r"(\w+)\(([^)]*)\)", value):
+                n = [float(x) for x in re.findall(r"-?(?:\d+\.?\d*|\.\d+)", numbers)]
+                values |= {"translate": lambda: dict(x=n[0], y=n[1]), "translateX": lambda: dict(x=n[0]), "translateY": lambda: dict(y=n[0]), "rotate": lambda: dict(turn=n[0]),
+                           "scale": lambda: dict(wide=n[0], tall=n[-1]), "scaleY": lambda: dict(tall=n[0])}[does]()
+        for when in whens.split(","):
+            at = 1.0 if when == "to" else round(float(when.rstrip("%")) / 100, 4)
+            for k, v in values.items():
+                out.setdefault(k, {})[at] = v
+    return {k: [[at, v] for at, v in sorted(line.items())] for k, line in out.items() if set(line.values()) != {still[k]}}
+
+
+def movement(name):
+    """[name] is a move of MOVES, "-slow" for one at rest."""
+    css_time, frames = MOVES["m-" + name.removesuffix("-slow")]
+    seconds, ease, times = re.fullmatch(r"\S+ ([\d.]+)s (\S+) (\S+)", css_time).groups()
+    curve = EASES.get(ease) or tuple(float(x) for x in ease[len("cubic-bezier("):-1].split(","))
+    return dict(ms=4800 if name.endswith("-slow") else round(float(seconds) * 1000), times=0 if times == "infinite" else int(times), ease=curve, **(dict(whole=True) if name in WHOLE else {}), tracks=tracks(frames))
+
+
+class Pieces:
+    """What moves by itself is a picture of its own, once each, with the shades it needs and room around it."""
+
+    def __init__(self):
+        self.svg = {}
+
+    def add(self, name, svg):
+        box = f"{ROOM[0]} {ROOM[0]} {ROOM[1]} {ROOM[1]}"
+        inner = "".join(self.clean(el) for el in ET.fromstring(f"<g>{svg}</g>"))
+        text = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}">' + (defs(inner, clip=False) if "url(#" in inner else "") + inner + "</svg>"
+        same = next((k for k, v in self.svg.items() if v == text), None)
+        assert same or name not in self.svg, name
+        return same or self.svg.setdefault(name, text) and name
+
+    @staticmethod
+    def clean(el):
+        for e in el.iter():
+            for a in ("class", "style"):
+                e.attrib.pop(a, None)
+        return ET.tostring(el, encoding="unicode").replace(" />", "/>")
+
+    def loose(self, name, svg):
+        """A sign or the laptop, in the order it is drawn: what moves by itself, and what stands still between."""
+        out, still = [], ""
+
+        def flush():
+            nonlocal still
+            if still:
+                out.append(dict(piece=self.add(f"{name}-{len(out) + 1}", still)))
+                still = ""
+        for el in ET.fromstring(f"<g>{svg}</g>"):
+            spot = re.fullmatch(r"translate\((\S+) (\S+)\) rotate\((\S+)\)", el.get("transform", ""))
+            inner = el[0] if spot else el
+            named = inner.get("class", "").split()
+            if not named:
+                still += ET.tostring(el, encoding="unicode")
+                continue
+            flush()
+            part = dict(piece=self.add(f"{name}-{len(out) + 1}", "".join(ET.tostring(e, encoding="unicode") for e in inner)), move=named[0][2:])
+            if spot:
+                part |= dict(zip(("x", "y", "turn"), map(number, spot.groups())))
+            origin = re.findall(r"[\d.]+", inner.get("style", ""))
+            part |= dict(round=[number(v) for v in origin]) if origin else {}
+            ahead = [round((int(c[1]) * .5 + .2) * 1000) for c in named[1:] if re.fullmatch(r"d\d", c)]
+            out.append(part | (dict(ahead=ahead[0]) if ahead else {}))
+        flush()
+        return out
+
+
+def number(text):
+    return int(text) if float(text) == int(float(text)) else float(text)
+
+
+def app_file():
+    """The pear for the app: its pieces as small pictures, the poses of the states it shows, and the movements they use."""
+    shown = {n: STATES[n] for n in SHOWN}
+    used = lambda key: [k for k in dict.fromkeys(p[key] for p in shown.values()) if k]
+    pieces = Pieces()
+    for name, svg in (("feet", FEET), ("torso", TORSO), ("sprout", SPROUT), ("letter", LETTER), ("cheek-l", CHEEKS[0]), ("cheek-r", CHEEKS[1])):
+        pieces.add(name, svg)
+    limbs = {}
+    for side in "lr":
+        for front in (False, True):
+            limbs[side, front, True] = pieces.add(("hand-" if front else "arm-") + side, arm(side, front))
+    limbs["r", False, False] = pieces.add("arm-r-down", arm("r", shine=False))
+    glancing, faces = {STATES[n]["eye"] for n in GLANCES}, {}
+    for kind in used("eye"):
+        pair = eyes(kind)
+        if kind in glancing:
+            white, look = pair[0][:pair[0].index('<g class="look">')], pair[0][pair[0].index('<g class="look">'):]
+            faces[kind] = [dict(piece=pieces.add(f"eye-{kind}", white), look=pieces.add(f"look-{kind}", look))] * 2
+        else:
+            faces[kind] = [dict(piece=pieces.add(f"eye-{kind}-{s}", e)) for s, e in zip("lr", pair)]
+    states = {}
+    for name, p in shown.items():
+        arms = [dict(piece=limbs[s, bool(a[3]), not hangs(s, a)], x=a[1], y=a[2], turn=a[0] if s == "l" else -a[0], front=bool(a[3]), move=p[s][2:]) for s, a in (("l", p["L"]), ("r", p["R"])) if a]
+        body = p["body"].replace(" m-slow", "-slow").removeprefix("m-")
+        full = dict(eyes=p["eye"], brows=p["brow"], mouth=p["mouth"], sign=p["sign"], lean=p["lean"], wide=p["squash"][0], tall=p["squash"][1], leaf=p["leaf"], face=p["face"], body=body,
+                    talk=p["mouth_motion"][2:], blink=p["blink"], glance=name in GLANCES, laptop=p["laptop"], arms=[{k: v for k, v in a.items() if v not in ("", False)} for a in arms])
+        states[name] = {k: v for k, v in full.items() if v not in ("", False, 0, []) and not (k in ("wide", "tall") and v == 1)}
+    data = dict(
+        room=ROOM, colours={**FIXED, **BODY}, places=dict(eyes=((94, 126), (148, 127)), mouth=(121, 151), leaf=(126, 67), feet=(121, 230)), shares=TURN, change=CHANGE,
+        upright=dict(letter=UPRIGHT["letter"], laptop=UPRIGHT["laptop"], key=UPRIGHT["key"], signs={k: UPRIGHT["sign"] for k in used("sign") if k in READ}),
+        eyes=faces, brows={k: [dict(piece=pieces.add(f"brow-{k}-{s}", f'<path d="{d}" {st(FACE, 4)}/>')) for s, d in zip("lr", BROWS[k])] for k in used("brow")},
+        mouths={k: dict(piece=pieces.add(f"mouth-{k}", MOUTHS[k])) for k in used("mouth")}, signs={k: pieces.loose(f"sign-{k}", SIGNS[k]) for k in used("sign")},
+        keys={k.title().replace(" ", ""): pieces.loose("key-" + k.replace(" ", "-"), v) for k, v in KEYS.items()}, laptop=pieces.loose("laptop", TYPING), states=states)
+    named = set()
+
+    def look(v, key=""):
+        for k, x in v.items() if isinstance(v, dict) else ((key, x) for x in v) if isinstance(v, (list, tuple)) else ():
+            look(x, k)
+        if isinstance(v, str) and key in ("move", "body", "talk"):
+            named.add(v)
+    look(data)
+    data["moves"] = {m: movement(m) for m in sorted(named | {"leaf", "blink", "glance"})}
+    data["pieces"] = pieces.svg
+    # One line for each thing, so that a change of the drawing shows as what it is.
+    lines = lambda v: "{\n" + ",\n".join(f"    {json.dumps(k)}: {json.dumps(x)}" for k, x in v.items()) + "\n  }"
+    return "{\n" + ",\n".join(f"  {json.dumps(k)}: {lines(v) if k in ('moves', 'states', 'pieces', 'signs', 'keys') else json.dumps(v)}" for k, v in data.items()) + "\n}\n"
+
+
+# ---------------------------------------------------------------- all files
+def files():
+    """Every file this draws, by its place."""
+    out = {HERE / "all" / "pear-sheet-animated.svg": sheet(True), HERE / "all" / "pear-sheet-v2.svg": sheet(False), HERE / "all" / "pear-parts-v2.svg": parts(), APP: app_file()}
     for name, p in STATES.items():
         inner = draw(name)
-        (HERE / "states" / f"pear-{name}.svg").write_text(picture(f'Pear, {p["title"]}', (240, 240), defs(inner) + "\n" + inner, css(moves_in(inner))))
-    (HERE / "all" / "pear-sheet-animated.svg").write_text(sheet(True))
-    (HERE / "all" / "pear-sheet-v2.svg").write_text(sheet(False))
-    (HERE / "all" / "pear-parts-v2.svg").write_text(parts())
-    if PAGE.exists():
-        page = PAGE.read_text()
-        data = {k: {n: v for n, v in p.items() if v not in ("", None, False)} for k, p in STATES.items()}
-        for mark, new in (("rig", live(rig())), ("states", "const STATES = " + json.dumps(data) + ";"), ("moves", css(set(MOVES) | {"d0", "d1", "d2"}, ".pear ")),
-                          ("colours", ":root{" + "".join(f"--pear-{k}:{v};" for k, v in COLOURS.items()) + "}")):
-            page, n = re.subn(rf"(/\*|<!--)pear:{mark}(\*/|-->).*?\1/pear:{mark}\2", lambda m: f"{m[1]}pear:{mark}{m[2]}{new}{m[1]}/pear:{mark}{m[2]}", page, flags=re.S)
-            assert n == 1, mark
-        PAGE.write_text(page)
+        out[HERE / "states" / f"pear-{name}.svg"] = picture(f'Pear, {p["title"]}', (240, 240), defs(inner) + "\n" + inner, css(moves_in(inner)))
+    page = PAGE.read_text()
+    data = {k: {n: v for n, v in p.items() if v not in ("", None, False)} for k, p in STATES.items()}
+    for mark, new in (("rig", live(rig())), ("states", "const STATES = " + json.dumps(data) + ", FACE_MS = " + str(CHANGE["face"]) + ";"), ("moves", css(set(MOVES) | {"d0", "d1", "d2"}, ".pear ").replace("\n@media", "\n" + page_css() + "@media")),
+                      ("colours", ":root{" + "".join(f"--pear-{k}:{v};" for k, v in COLOURS.items()) + "}")):
+        page, n = re.subn(rf"(/\*|<!--)pear:{mark}(\*/|-->).*?\1/pear:{mark}\2", lambda m: f"{m[1]}pear:{mark}{m[2]}{new}{m[1]}/pear:{mark}{m[2]}", page, flags=re.S)
+        assert n == 1, mark
+    return out | {PAGE: page}
+
+
+def main():
+    drawn = files()
+    if "--check" in sys.argv[1:]:
+        old = [str(f.relative_to(HERE.parents[1])) for f, text in drawn.items() if not f.exists() or f.read_text() != text]
+        sys.exit("The pear's drawing changed and these files did not follow. Run: python3 design/bubble/build.py\n  " + "\n  ".join(old) if old else 0)
+    for f, text in drawn.items():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
 
 
 if __name__ == "__main__":

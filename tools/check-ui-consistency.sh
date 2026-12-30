@@ -23,6 +23,8 @@
 #                bell, the Notifications page and Android's shade (docs/engineering-rules.md)
 #   dialog       a Compose or Android dialog anywhere: iCode asks and confirms in sheets
 #                (IcodeConfirmSheet, IcodeModalSheet; owner's request, 2026-11-04)
+#   pear         not a count: assets/pear/pear.json and the design page are what
+#                design/bubble/build.py draws (needs python3)
 
 set -euo pipefail
 
@@ -152,6 +154,11 @@ while IFS='|' read -r rule path count; do
         fail=1
     fi
 done < "$report_file"
+
+# The pear is drawn in one place; the app's file and the design page only follow it.
+if ! python3 -B "$repo_root/design/bubble/build.py" --check; then
+    fail=1
+fi
 
 if (( fail )); then
     echo "UI consistency check failed. Fix the regression; only use --update to record a smaller baseline." >&2

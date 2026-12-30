@@ -64,7 +64,11 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         // SyntaxBenchmark runs only when asked: -Picode.benchmark=true (docs/editor-and-language-services.md).
-        unitTests.all { it.systemProperty("icode.benchmark", providers.gradleProperty("icode.benchmark").getOrElse("false")) }
+        unitTests.all {
+            it.systemProperty("icode.benchmark", providers.gradleProperty("icode.benchmark").getOrElse("false"))
+            // Tests read the shipped assets as files: without this, a changed asset alone would not run them again.
+            it.inputs.dir("src/main/assets").withPropertyName("shippedAssets").withPathSensitivity(PathSensitivity.RELATIVE)
+        }
     }
 
     // EditorColours runs on the JVM and on the phone (native Oniguruma): one source for both.

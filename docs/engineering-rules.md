@@ -184,6 +184,7 @@ Run both scripts in normal verification mode. The tables below describe what the
 | `capture-fork` | Reports `actions.captureMode` under `ui/screens/`. |
 | `orphan-route` | Parses entries from `navigation/Route.kt` and reports a route with no reference outside `Route.kt` and files ending in `ScreenHost.kt`. Any other reference counts as an edge. |
 | `ui-lines` | Reports each `*.kt` anywhere under `ui/` with more than 300 lines. |
+| `pear` | Not a count, and not in the allowlist: fails when `app/src/main/assets/pear/pear.json` or the design's pictures are not what `design/bubble/build.py` draws. Needs `python3`. |
 
 The UI script's shared matcher excludes `IcodeColors.kt` and `designsystem/palettes/` from `raw-color`, `dp-literal`, `sp-literal`, `toast`, `dialog`, and `capture-fork` scans. This implementation detail does not relax the repository-wide prohibition on toasts and dialogs.
 

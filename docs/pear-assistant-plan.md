@@ -1,6 +1,6 @@
 # The pear replaces the bubble: the plan
 
-Status: **approved on 2026-12-30, with every proposal of section 7. The design is done; no step is built yet.**
+Status: **approved on 2026-12-30, with every proposal of section 7. The design is done. Step 1 is built; what the app shows has not changed yet.**
 
 The look, the moments and the movement are on the design page, [Pear Assistant](../design/purposed/Pear%20Assistant.html). This file says how they get into the app, what goes, and how each step is checked.
 
@@ -109,10 +109,11 @@ Each step: a failing test first, only the files it names, its own tests, then al
 
 Several files stand just under the 300-line limit (`PanelControl` 300, `AssistantTurns` 299, `AgentTurnRunner` 297, `PhoneOverlays` 295). What a step adds there takes something else out, and the limit is not raised.
 
-### Step 1. One source
+### Step 1. One source (built)
 - **Does:** `build.py` writes `pear.json`, and has `--check`, which the UI check runs.
-- **Files:** `design/bubble/build.py`, `app/src/main/assets/pear/pear.json`, `tools/check-ui-consistency.sh`.
-- **Checked by:** the 13 states and 5 keys are complete, every part named exists, and a changed drawing with an old file fails the check. The pictures on the page stay the same, byte for byte.
+- **Files:** `design/bubble/build.py`, `app/src/main/assets/pear/pear.json` (41 KB), `tools/check-ui-consistency.sh`, `PearFileTest.kt`.
+- **Checked by:** the 13 states and 5 keys are complete, every part named exists, and a changed drawing with an old file fails the check. The pictures on the page stay the same, byte for byte. Put together from the app's file alone, all 13 states are the design's own pictures.
+- **Found on the way:** Gradle did not know that tests read the app's assets, so a changed asset alone ran no test again. Now it does (`app/build.gradle.kts`), for the icons and grammars too.
 
 ### Step 2. The sums
 - **Does:** `PearPose.kt` and the function in `Oklch.kt`. Nothing uses them yet.
