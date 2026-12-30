@@ -22,6 +22,7 @@ import dev.icode.mobile.domain.AssistantTurn
 import dev.icode.mobile.domain.ContextBudgetRules
 import dev.icode.mobile.domain.LineChanges
 import dev.icode.mobile.domain.answered
+import dev.icode.mobile.domain.at
 import dev.icode.mobile.domain.calling
 import dev.icode.mobile.domain.notices.AssistantNotices
 import java.io.File
@@ -131,7 +132,7 @@ internal class AssistantTurns(
                 page.state {
                     // A new chat on the page is this one from now: it is listed with its first message.
                     val shown = if (it.opened && it.workspace == workspace && it.session == null) session else it.session
-                    it.copy(turn = AssistantTurn(workspace, name, session, THINKING, aloud = aloud), session = shown, failure = if (shows(it.opened, it.workspace, shown)) null else it.failure)
+                    it.copy(turn = AssistantTurn(workspace, name, session, THINKING, aloud = aloud), session = shown, failure = if (it.copy(session = shown).shows(workspace, session)) null else it.failure)
                 }
                 work()
             } catch (cancelled: CancellationException) {
@@ -156,8 +157,7 @@ internal class AssistantTurns(
                     page.clearLive()
                     page.listed(workspace)
                     page.refresh(workspace, session)
-                    page.state { it.turnEnded(failure, stopped).copy(failure = if (shows(it.opened, it.workspace, it.session)) failure else it.failure) }
-                    page.ended(workspace, session, failure, stopped, began, shown = page.current.let { shows(it.opened, it.workspace, it.session) })
+                    page.ended(workspace, session, failure, stopped, began)
                 }
             }
         }
@@ -219,11 +219,12 @@ internal class AssistantTurns(
         /** [request] going on from the chat as saved: its steps so far are the history, and nothing new is said. */
         private fun goOn(request: AssistantTurnRequest) = request.copy(history = AssistantRules.forModel(chats.of(workspace, session).messages).messages, input = null)
 
-        private suspend fun runWithRetry(block: suspend (Int) -> Unit) = AssistantRetries.runWithRetry(step = ::step, block = block)
+        private suspend fun runWithRetry(block: suspend (Int) -> Unit) = AssistantRetries.runWithRetry(waits = { millis, step -> page.waits(millis, THINKING, step) }, block)
 
         /** [history] summarized by the model and marked in the chat. */
         suspend fun compact(setup: Setup, history: AssistantHistory) =
-            AssistantRetries.retryable(COMPACTING, step = ::step) {
+            runWithRetry {
+                step(COMPACTING)
                 val instructions = AssistantInstructions.of(setup.place, setup.settings.mode, permission(), history.summary)
                 chats.compacted(workspace, session, engine.compact(setup.connection, setup.model, instructions, history.messages))
                 page.refresh(workspace, session)
@@ -283,9 +284,7 @@ internal class AssistantTurns(
             page.tell(AssistantNotices.noPictures(model.id))
         }
 
-        private fun shows(opened: Boolean, shownWorkspace: String?, shownSession: String?) = opened && shownWorkspace == workspace && shownSession == session
-
-        private fun step(text: String) = page.state { it.copy(turn = it.turn?.copy(step = text)) }
+        private fun step(text: String) = page.state { it.copy(turn = it.turn?.at(text)) }
     }
 
     private companion object {

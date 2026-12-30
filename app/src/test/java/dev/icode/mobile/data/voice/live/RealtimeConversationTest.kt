@@ -68,6 +68,7 @@ class RealtimeConversationTest {
         assertFalse(output.held)
         assertEquals("Nothing is cancelled or asked again; the noise is forgotten", listOf("response.create", "conversation.item.delete"), sent.toList())
         assertEquals(0, output.flushed)
+        assertEquals(0, events.cutIns)
         done()
         assertEquals(listOf("What time is it?" to "It is noon."), events.turns)
     }
@@ -78,6 +79,7 @@ class RealtimeConversationTest {
         said("b", "And in Tokyo?")
         assertEquals(listOf("response.create", "response.cancel"), sent.toList())
         assertEquals(1, output.flushed)
+        assertEquals(1, events.cutIns)
         assertFalse(output.held)
         // What was still on its way is not heard.
         val played = output.played
@@ -105,6 +107,20 @@ class RealtimeConversationTest {
         done("cancelled")
         assertEquals(listOf("response.create", "conversation.item.delete", "response.cancel"), sent.toList())
         assertEquals(LiveVoicePhase.Listening, events.phases.last())
+    }
+
+    @Test
+    fun `a tap cuts it short, the phone taking the sound away does not`() {
+        answering("Tell me a story")
+        runBlocking { conversation.interrupt(byUser = false) }
+        assertEquals(0, events.cutIns)
+        done("cancelled")
+        answering("Tell me another")
+        runBlocking { conversation.interrupt(byUser = true) }
+        assertEquals(1, events.cutIns)
+        done("cancelled")
+        runBlocking { conversation.interrupt(byUser = true) }
+        assertEquals("nothing was said", 1, events.cutIns)
     }
 
     @Test
@@ -174,6 +190,8 @@ class RealtimeConversationTest {
         val phases: MutableList<LiveVoicePhase> = Collections.synchronizedList(mutableListOf())
         val turns: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
         val completed = CompletableDeferred<Unit>()
+        @Volatile var cutIns = 0
+        override fun onCutIn() { cutIns++ }
         override fun onPhase(phase: LiveVoicePhase) { phases += phase }
         override fun onAecState(active: Boolean) = Unit
         override fun onUserTranscript(text: String) = Unit

@@ -11,6 +11,7 @@ import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantResult
+import dev.icode.mobile.domain.AssistantRetryPolicy
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ContextUsageSnapshot
 import java.io.File
@@ -42,6 +43,8 @@ internal interface AgentTurnListener {
     fun onReasoningDelta(full: String)
     fun onTextDelta(full: String)
     fun onStep(summary: String)
+    /** It waits to try again, as [step] says by the seconds left: for [millis], where the agent tells, else until the next thing comes. */
+    fun onWaiting(millis: Long? = null, step: (seconds: Long) -> String) = onStep(step(AssistantRetryPolicy.seconds(millis ?: 0)))
     fun onToolCall(call: AssistantCall)
     fun onToolResult(result: AssistantResult)
     fun onApprovalNeeded(action: AgentPendingAction)
@@ -58,6 +61,10 @@ internal interface AgentTurnListener {
     fun onComplete(finalText: String, reasoning: String)
     fun onError(message: String)
 }
+
+/** The agent told of a new try in facts: said in the words iCode uses for its own. */
+internal fun AgentTurnListener.retries(status: Int?, code: String?, attempt: Int?, of: Int?, millis: Long?) =
+    onWaiting(millis) { AssistantRetryPolicy.stepText(AssistantRetryPolicy.kindOf(status, code), attempt ?: 1, it, cap = of) }
 
 /**
  * First-party native protocol driver for one coding agent behind `icode-agentd`.

@@ -195,7 +195,7 @@ internal class AgentTurnRunner(
                 toolLookup = turnTools.associateBy { it.name }::get,
             )
             val thinking = "${kind.displayName} is thinking…"
-            page.state { it.copy(turn = it.turn?.copy(step = thinking)) }
+            page.state { it.copy(turn = it.turn?.at(thinking)) }
             pollJob = scope.launch {
                 while (true) {
                     delay(COMMAND_POLL_MS)
@@ -205,7 +205,8 @@ internal class AgentTurnRunner(
             val listener = object : AgentTurnListener {
                 override fun onReasoningDelta(full: String) { latestReasoning = full; page.live(workspace, session, latestReasoning, latestText, thinking) }
                 override fun onTextDelta(full: String) { latestText = full; page.live(workspace, session, latestReasoning, latestText, thinking) }
-                override fun onStep(summary: String) = page.state { it.copy(turn = it.turn?.copy(step = summary)) }
+                override fun onStep(summary: String) = page.state { it.copy(turn = it.turn?.at(summary)) }
+                override fun onWaiting(millis: Long?, step: (Long) -> String) = page.waits(millis, thinking, step)
                 override fun onToolCall(call: AssistantCall) {
                     val changes = call.kind == AssistantToolKind.Change && call.file != null
                     page.state { it.copy(turn = it.turn?.calling(call)?.copy(changedFiles = it.turn.changedFiles || changes)) }
@@ -286,9 +287,7 @@ internal class AgentTurnRunner(
                 attention?.clearForChat(kind, activeRemoteId)
                 update { it.copy(runningCommands = emptyList()) }
                 page.listed(workspace); page.refresh(workspace, session)
-                val shown = page.current.let { it.opened && it.workspace == workspace && it.session == session }
-                page.state { it.turnEnded(failure, stopped).copy(failure = if (shown) failure else it.failure) }
-                page.ended(workspace, session, failure, stopped, began, shown)
+                page.ended(workspace, session, failure, stopped, began)
             }
             if (stateHolder.current.codingAgents.activeAgent != null) queue.next(session, stopped, mayFollow)?.let { send(it.workspace, it.session, it.text, it.attachments, it.aloud) }
         }

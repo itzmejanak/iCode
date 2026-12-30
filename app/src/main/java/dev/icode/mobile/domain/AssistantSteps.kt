@@ -154,18 +154,6 @@ data class AssistantResult(
     val printed: String? = null,
 )
 
-/** The turn while [call] runs. */
-fun AssistantTurn.calling(call: AssistantCall): AssistantTurn =
-    copy(calls = calls + (call.id to call), step = call.summary, commands = commands + if (call.kind == AssistantToolKind.Command) 1 else 0)
-
-/** The turn once [callId] has its answer: what still runs is what it does, and after the last one the model is [thinking] again. */
-fun AssistantTurn.answered(callId: String, thinking: String): AssistantTurn = (calls - callId).let { left ->
-    copy(calls = left, terminal = terminal?.takeIf { it.callId != callId }, step = left.values.lastOrNull()?.summary ?: thinking)
-}
-
-/** The turn as the model writes: with nothing running it is [thinking], whatever it waited for before, such as a new try. */
-fun AssistantTurn.writing(thinking: String): AssistantTurn = if (calls.isNotEmpty() || step == thinking) this else copy(step = thinking)
-
 /** Text a change writes, under [label]: what write_file writes, what edit_file replaces and with what. */
 data class AssistantCode(val label: String, val text: String)
 

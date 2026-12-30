@@ -1,5 +1,8 @@
 package dev.icode.mobile.data.assistant
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import java.net.ConnectException
@@ -21,4 +24,11 @@ internal fun networkWords(cause: Throwable, host: String): String? = when (cause
     is ConnectException -> "Unable to connect to $host — is the server running?"
     is SSLException -> "A secure connection to $host failed"
     else -> null
+}
+
+/** Android has no internet now: no network, or one it could not reach the internet through, as its own status bar says. */
+internal fun Context.offline(): Boolean {
+    val networks = getSystemService(ConnectivityManager::class.java) ?: return false
+    val can = networks.getNetworkCapabilities(networks.activeNetwork) ?: return true
+    return !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }

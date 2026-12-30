@@ -48,14 +48,16 @@ internal class OpenAiRealtimeSession(
     private val asks = Channel<suspend RealtimeConversation.() -> Unit>(Channel.UNLIMITED)
 
     override fun interrupt() {
-        asks.trySend { interrupt() }
+        asks.trySend { interrupt(byUser = true) }
     }
 
     override fun pause(on: Boolean) {
         asks.trySend { pause(on) }
     }
 
-    override suspend fun quiet() = interrupt()
+    override suspend fun quiet() {
+        asks.trySend { interrupt(byUser = false) }
+    }
 
     override fun onMuteChanged(muted: Boolean) {
         asks.trySend { mute(muted) }

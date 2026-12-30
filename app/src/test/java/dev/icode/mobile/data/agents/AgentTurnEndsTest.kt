@@ -4,6 +4,7 @@ import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AgentRunningCommand
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantResult
+import dev.icode.mobile.domain.AssistantRetryPolicy
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ContextUsageSnapshot
@@ -22,9 +23,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** How each coding agent's turn ends: finished, cut off on its own side, or failed. None ends as finished that is not. */
+/** How each coding agent's turn ends: finished, cut off on its own side, or failed. None ends as finished that is not. And how it says that it tries again. */
 class AgentTurnEndsTest {
     private class Told : AgentTurnListener {
         var stopped = false
@@ -32,10 +34,13 @@ class AgentTurnEndsTest {
         var text = ""
         val calls = mutableListOf<AssistantCall>()
         val used = mutableListOf<Long>()
+        val steps = mutableListOf<String>()
+        val waits = mutableListOf<Pair<String, Long?>>()
         val end get() = if (error != null) "failed" else if (stopped) "stopped" else "finished"
         override fun onReasoningDelta(full: String) = Unit
         override fun onTextDelta(full: String) = Unit
-        override fun onStep(summary: String) = Unit
+        override fun onStep(summary: String) { steps += summary }
+        override fun onWaiting(millis: Long?, step: (Long) -> String) { waits += step(AssistantRetryPolicy.seconds(millis ?: 0)) to millis }
         override fun onToolCall(call: AssistantCall) { calls += call }
         override fun onToolResult(result: AssistantResult) = Unit
         override fun onApprovalNeeded(action: AgentPendingAction) = Unit
@@ -126,6 +131,42 @@ class AgentTurnEndsTest {
         )
         assertEquals(listOf(AssistantToolKind.Read, AssistantToolKind.Command), told.calls.map { it.kind })
         assertEquals("All good." to listOf(100L, 120L), told.text to told.used)
+    }
+
+    @Test fun `each agent that tries again says so, and for how long where it knows`() {
+        val claude = claude(
+            line(1, """{"type":"system","subtype":"api_retry","attempt":2,"max_retries":3,"retry_delay_ms":1500,"error_status":529,"error":"overloaded"}"""),
+            line(2, """{"type":"system","subtype":"api_retry","parent_tool_use_id":"t1","attempt":1,"max_retries":3,"retry_delay_ms":500,"error_status":null,"error":"unknown"}"""),
+            line(3, """{"type":"result","is_error":false}"""),
+        )
+        assertEquals("its helper's is its own", listOf("Server overloaded — retrying in 2s (2/3)…" to 1_500L), claude.waits)
+        val dsh = turn("/api/dsh/ws", ::DshDriver, listOf(
+            """{"type":"llm/retry","data":{"retry":1,"maxRetries":5,"delayMs":2000,"failure":{"message":"slow down","code":"rate_limited","status":429}}}""",
+            """{"type":"turn/end","data":{"reason":{"kind":"completed"}}}""",
+        ).mapIndexed { i, event -> line(i + 1, """{"method":"session.event","params":{"sessionId":"$SESSION","event":$event}}""") })
+        assertEquals(listOf("Rate limited — retrying in 2s (1/5)…" to 2_000L), dsh.waits)
+        val codex = turn("/api/codex/ws", ::CodexDriver, listOf(
+            line(1, """{"method":"error","params":{"threadId":"$SESSION","willRetry":true,"error":{"message":"stream disconnected"}}}"""),
+            line(2, """{"method":"turn/completed","params":{"threadId":"$SESSION","turn":{"status":"completed"}}}"""),
+        ))
+        assertEquals(listOf("Reconnecting…" to null), codex.waits)
+        assertEquals("finished", codex.end)
+    }
+
+    @Test fun `OpenCode waits until the time it names, LarpCode until its address is new`() {
+        val at = System.currentTimeMillis() + 4_000
+        val openCode = Told().also { OpenCodeTurnState(SESSION, "/w", it, kind = CodingAgentKind.OpenCode).apply("session.retry.scheduled", AgentdJson.parseObject("""{"attempt":2,"at":$at}""")) }
+        assertEquals("Retrying in 4s (attempt 2)…", openCode.waits.single().first)
+        assertTrue("${openCode.waits}", openCode.waits.single().second!! in 3_000L..4_000L)
+        val larp = Told()
+        val state = OpenCodeTurnState(SESSION, "/w", larp, kind = CodingAgentKind.LarpCode)
+        fun egress(phase: String) = state.apply("larpcode.egress.updated", AgentdJson.parseObject("""{"state":{"mode":"warp","phase":"$phase"}}"""))
+        egress("rotating")
+        state.apply("session.retry.scheduled", AgentdJson.parseObject("""{"attempt":1,"at":$at,"error":{"type":"provider.free-limit"}}"""))
+        assertEquals(listOf("Rotating WARP IP…" to null, "Rotating IP · retrying (attempt 1)…" to null), larp.waits)
+        egress("ready")
+        assertEquals(listOf("WARP IP rotated · retrying…"), larp.steps)
+        assertEquals("it no longer waits", 2, larp.waits.size)
     }
 
     private companion object { const val SESSION = "11111111-1111-1111-1111-111111111111" }

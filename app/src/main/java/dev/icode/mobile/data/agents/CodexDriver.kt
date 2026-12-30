@@ -135,7 +135,7 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                             when (method) {
                                 "turn/started" -> recordTurnId(params.obj("turn")?.str("id"))
                                 "error" -> if (params.bool("willRetry") == true) {
-                                    listener.onStep("Reconnecting…")
+                                    listener.onWaiting { "Reconnecting…" }
                                 } else {
                                     val err = params.obj("error")?.str("message") ?: params.str("message")
                                     if (!err.isNullOrBlank()) {

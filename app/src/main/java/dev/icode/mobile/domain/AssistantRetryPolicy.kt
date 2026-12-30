@@ -34,20 +34,29 @@ object AssistantRetryPolicy {
     /** Back-compat: fixed 30s (used only where kind unknown). */
     fun delayMillis(attempt: Int, retryAfterMillis: Long?): Long = delayMillis(AssistantRetryKind.RateLimited, attempt, retryAfterMillis)
 
-    fun stepText(kind: AssistantRetryKind, attempt: Int, delayMillis: Long, remainingSec: Long? = null): String {
-        val cap = maxRetries(kind)
-        val seconds = remainingSec ?: (delayMillis / 1000).coerceAtLeast(1)
+    /** What a coding agent says of its own new try: the HTTP [status] of the answer, null when none came, and its [code] for it. */
+    fun kindOf(status: Int?, code: String?): AssistantRetryKind {
+        val said = code.orEmpty().lowercase().replace('-', '_')
+        return when {
+            status == 429 || "rate_limit" in said -> AssistantRetryKind.RateLimited
+            status == 529 || "overloaded" in said -> AssistantRetryKind.Overloaded
+            status == null -> AssistantRetryKind.Connection
+            else -> AssistantRetryKind.Server
+        }
+    }
+
+    /** The turn's step [seconds] before try [attempt] of [cap]; null where there is no last one. */
+    fun stepText(kind: AssistantRetryKind, attempt: Int, seconds: Long, cap: Int? = maxRetries(kind)): String {
         val label = when (kind) {
             AssistantRetryKind.RateLimited -> "Rate limited"
             AssistantRetryKind.Connection -> "Connection lost"
             // A 500–504 that does not say it is overloaded (EngineFailures.retryKind).
             AssistantRetryKind.Server -> "Server error"
-            AssistantRetryKind.Overloaded -> "Server overloaded — retrying"
+            AssistantRetryKind.Overloaded -> "Server overloaded"
         }
-        return if (kind == AssistantRetryKind.Overloaded) "$label in ${seconds}s ($attempt/$cap)…"
-        else "$label — retrying in ${seconds}s ($attempt/$cap)…"
+        return "$label — retrying in ${seconds.coerceAtLeast(1)}s (${if (cap == null) "$attempt" else "$attempt/$cap"})…"
     }
 
-    fun stepTextWithCountdown(kind: AssistantRetryKind, attempt: Int, totalDelayMillis: Long, remainingMillis: Long): String =
-        stepText(kind, attempt, totalDelayMillis, (remainingMillis / 1000).coerceAtLeast(1))
+    /** What is left of a wait, in whole seconds as a countdown says them. */
+    fun seconds(millis: Long): Long = (millis.coerceAtLeast(0) + 999) / 1000
 }

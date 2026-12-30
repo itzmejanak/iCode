@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.assistant
 
+import dev.icode.mobile.data.assistant.engine.EngineHttpException
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.assistant.tools.TestRuntime
 import dev.icode.mobile.data.git.CliGitService
@@ -30,16 +31,16 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantTurnEnd
-import dev.icode.mobile.domain.LineChanges
-import dev.icode.mobile.domain.LineEnding
-import dev.icode.mobile.domain.OpenDocument
-import dev.icode.mobile.domain.TextEncoding
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.LineChanges
+import dev.icode.mobile.domain.LineEnding
 import dev.icode.mobile.domain.ModelChoices
+import dev.icode.mobile.domain.OpenDocument
 import dev.icode.mobile.domain.Said
-import dev.icode.mobile.domain.said
+import dev.icode.mobile.domain.TextEncoding
 import dev.icode.mobile.domain.notices.NoticeTone
+import dev.icode.mobile.domain.said
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
@@ -235,7 +236,7 @@ class AssistantCoordinatorTest {
         assertEquals(listOf("in app"), chats.sessions(app).map { it.title })
         assertEquals("~", places.last())
         assertTrue(requests.last().instructions, requests.last().instructions.contains("You work in no workspace, from /root, root's home,"))
-        assertEquals(AssistantTurnEnd(null, 2, changedFiles = false, session = state().session), state().ended)
+        assertEquals(AssistantTurnEnd(null, 2, changedFiles = false, session = state().session), state().ended?.copy(took = 0))
         // Inside the workspace again, its own chats.
         coordinator.handle(ICodeIntent.OpenAssistant(inWorkspace = true))
         until { state().workspace == app }
@@ -353,7 +354,7 @@ class AssistantCoordinatorTest {
         assertEquals(AssistantChat(state().messages, 700), AssistantChatStore(chatsFolder).load(app, session))
         assertNull(state().failure)
         // Its end says it changed a file: the dock suggests Source Control (docs/design-and-navigation.md).
-        assertEquals(AssistantTurnEnd(app, 1, changedFiles = true, session = state().session), state().ended)
+        assertEquals(AssistantTurnEnd(app, 1, changedFiles = true, session = state().session), state().ended?.copy(took = 0))
     }
 
     @Test fun `Deny tells the model the change was refused, and nothing runs`() {
@@ -366,7 +367,7 @@ class AssistantCoordinatorTest {
         val result = (state().messages[2] as AssistantMessage.Results).results.single()
         assertTrue(result.failed)
         assertEquals("The user did not allow this change", result.output)
-        assertEquals(AssistantTurnEnd(app, 1, changedFiles = false, session = state().session), state().ended)
+        assertEquals(AssistantTurnEnd(app, 1, changedFiles = false, session = state().session), state().ended?.copy(took = 0))
     }
 
     @Test fun `Allow in the workspace answers this chat's next changes, a new chat asks again, and the mode chosen answers all`() {
@@ -464,6 +465,21 @@ class AssistantCoordinatorTest {
         val results = (state().messages[2] as AssistantMessage.Results).results.single()
         assertEquals(AssistantRules.STOPPED, results.output)
         assertTrue(ran.isEmpty())
+    }
+
+    @Test fun `while it waits to try again the turn says so, and no longer once it tries`() {
+        val tries = CopyOnWriteArrayList<Boolean>()
+        script = { _, events ->
+            tries += state().turn!!.waiting
+            if (tries.size == 1) throw AssistantTurnException("Rate limited", EngineHttpException("X", 429, "try again in 1"))
+            events.replied(AssistantMessage.Reply("Done."))
+        }
+        coordinator.handle(ICodeIntent.SendAssistantMessage("Hello"))
+        until { state().turn?.waiting == true }
+        assertEquals("Rate limited — retrying in 1s (1/5)…", state().turn!!.step)
+        until { state().turn == null && tries.size == 2 }
+        assertEquals(listOf(false, false), tries)
+        assertNull(state().failure)
     }
 
     @Test fun `a refusal from the provider is said on the page, and what the user wrote stays`() {

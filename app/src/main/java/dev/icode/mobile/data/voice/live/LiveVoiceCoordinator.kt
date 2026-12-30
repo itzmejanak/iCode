@@ -181,6 +181,8 @@ internal class LiveVoiceCoordinator(
             assistant.recordExchange(userText, assistantText)
         }
 
+        override fun onCutIn() = stateHolder.update { it.copy(voice = it.voice.copy(cutIns = it.voice.cutIns + 1)) }
+
         override fun onError(message: String) = update { it.copy(phase = LiveVoicePhase.Error, error = message) }
     }
 

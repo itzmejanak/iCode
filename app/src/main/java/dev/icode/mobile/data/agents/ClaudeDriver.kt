@@ -183,6 +183,7 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                                 }
                                 "system" -> when (data.str("subtype")) {
                                     "local_command" -> extractLocalCommandOutput(data.str("content").orEmpty())?.let(acc::appendText)
+                                    "api_retry" -> if (!helper) listener.retries(data.int("error_status"), data.str("error"), data.int("attempt"), data.int("max_retries"), data.long("retry_delay_ms"))
                                     "compact_boundary" -> { listener.onCompacted(); if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.") }
                                 }
                                 "control_request" -> {

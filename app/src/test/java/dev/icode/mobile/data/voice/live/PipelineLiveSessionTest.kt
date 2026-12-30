@@ -12,6 +12,7 @@ import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.VoiceFrom
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,7 +40,11 @@ class PipelineLiveSessionTest {
     private val phases = Collections.synchronizedList(mutableListOf<LiveVoicePhase>())
     private val completed = Collections.synchronizedList(mutableListOf<String>())
     private val errors = Collections.synchronizedList(mutableListOf<String>())
+    private val cutIns = AtomicInteger()
     private var hearing = 0L
+
+    /** The listener opens the microphone by itself; false: the test says when ([hear]). */
+    private var opens = true
     private var turns = 0
 
     /** What the assistant does with words sent: by default it starts to work. */
@@ -51,7 +56,7 @@ class PipelineLiveSessionTest {
         listening = LiveListening(
             start = { lead ->
                 hearing++
-                hear("", final = false)
+                if (opens) hear("", final = false)
                 asked += if (lead) "ask who" else "listen"
             },
             stop = {},
@@ -95,6 +100,7 @@ class PipelineLiveSessionTest {
                 override fun onUserTranscript(text: String) = Unit
                 override fun onAssistantTranscript(text: String) = Unit
                 override fun onTurnCompleted(userText: String, assistantText: String) { completed += assistantText }
+                override fun onCutIn() { cutIns.incrementAndGet() }
                 override fun onError(message: String) { errors += message }
             })
         }
@@ -104,7 +110,7 @@ class PipelineLiveSessionTest {
     private fun until(what: () -> Boolean) = runBlocking { withTimeout(8_000) { while (!what()) delay(5) } }
 
     private fun hear(text: String, final: Boolean = true, problem: String? = null) =
-        state.update { it.copy(voice = it.voice.copy(heard = Heard(hearing, VoiceFrom.Live, text, final, problem))) }
+        state.update { it.copy(voice = it.voice.copy(heard = Heard(hearing, VoiceFrom.Live, text, final, problem, wordless = problem == NOTHING))) }
 
     private fun speaking(on: Boolean) = state.update { it.copy(voice = it.voice.copy(speaking = on, ttsActive = on)) }
 
@@ -135,7 +141,28 @@ class PipelineLiveSessionTest {
         then()
     }
 
-    private fun nothing() = hear("", problem = "Nothing was heard")
+    private fun nothing() = hear("", problem = NOTHING)
+
+    @Test
+    fun `it says that it listens once the microphone is open, not before`() {
+        opens = false
+        start()
+        runBlocking { delay(100) }
+        assertEquals(emptyList<LiveVoicePhase>(), phases.toList())
+        hear("", final = false)
+        until { phases.toList() == listOf(LiveVoicePhase.Listening) }
+    }
+
+    @Test
+    fun `without a word it listens again, and a microphone that fails ends the talk`() {
+        start()
+        nothing()
+        until { asked.count { it == "listen" } == 2 }
+        assertEquals(emptyList<String>(), errors.toList())
+        hear("", problem = "Microphone access is needed")
+        until { errors.toList() == listOf("Microphone access is needed") }
+        assertFalse("it never listened then", phases.size > 2)
+    }
 
     @Test
     fun `a noise pauses the voice, and the assistant goes on with its work and its sentence`() {
@@ -154,6 +181,7 @@ class PipelineLiveSessionTest {
         until { asked.count { it == "go on" } == 2 }
         assertTrue(state.current.assistant.running)
         assertEquals(listOf("send Fix the build"), asked.filter { it.startsWith("send") })
+        assertEquals("a noise cuts nobody short", 0, cutIns.get())
     }
 
     @Test
@@ -190,6 +218,7 @@ class PipelineLiveSessionTest {
         interruptedBy { hear("Stop!") }
         until { "stop" in asked && asked.last() == "listen" }
         assertTrue(asked.indexOf("hush the turn") < asked.indexOf("stop"))
+        assertEquals(1, cutIns.get())
     }
 
     @Test
@@ -220,6 +249,7 @@ class PipelineLiveSessionTest {
         interruptedBy { hear("Shorter please") }
         until { "send Shorter please" in asked }
         assertTrue(asked.indexOf("stop") < asked.indexOf("send Shorter please"))
+        assertEquals(1, cutIns.get())
     }
 
     @Test
@@ -234,6 +264,7 @@ class PipelineLiveSessionTest {
         nothing()
         until { asked.last() == "go on" }
         assertTrue("hush the turn" in asked)
+        assertEquals("the tap counts, the silence after it does not", 1, cutIns.get())
         assertFalse("stop" in asked)
         assertTrue(state.current.assistant.running)
     }
@@ -245,6 +276,7 @@ class PipelineLiveSessionTest {
         until { phases.last() == LiveVoicePhase.Thinking }
         session.interrupt()
         until { "stop" in asked && asked.last() == "listen" }
+        assertEquals("nobody was cut short: the turn says that it was stopped", 0, cutIns.get())
     }
 
     @Test
@@ -288,6 +320,7 @@ class PipelineLiveSessionTest {
     }
 
     private companion object {
+        const val NOTHING = "Nothing was heard"
         val CALL = AssistantCall("c1", "run_command", "{}", "Run gradle", AssistantToolKind.Change)
     }
 }

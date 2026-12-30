@@ -107,14 +107,13 @@ internal class PipelineLiveSession(
         }
     }
 
-    /** The user's next words; null when there were none. */
+    /** The user's next words; null when there were none. It says that it listens once it does. */
     private suspend fun listen(events: LiveTransportEvents): String? {
         events.onUserTranscript("")
-        events.onPhase(LiveVoicePhase.Listening)
         val heard = hear(lead = false, patience = null, events)
         heard?.sent?.let { return it }
         val problem = heard?.problem ?: return null
-        if (!problem.equals(NOTHING_HEARD, ignoreCase = true)) throw Failed(problem)
+        if (!heard.wordless) throw Failed(problem)
         delay(SILENCE_RETRY_MILLIS)
         return null
     }
@@ -122,7 +121,7 @@ internal class PipelineLiveSession(
     /** One hearing, to its end; null when it was muted, or no word came within [patience]. */
     private suspend fun hear(lead: Boolean, patience: Long?, events: LiveTransportEvents): Heard? {
         val before = snapshots.value.voice.heard?.id
-        var shown = ""
+        var shown = if (askingWho) "" else null
         fun mine(state: ICodeSnapshot) = state.voice.heard?.takeIf { it.from == VoiceFrom.Live && it.id != before }
         listening.start(lead)
         if (patience != null) {
@@ -134,9 +133,9 @@ internal class PipelineLiveSession(
         return mine(
             snapshots.first { state ->
                 val heard = mine(state)
-                if (heard != null && heard.text != shown) {
+                if (heard != null && heard.problem == null && heard.text != shown) {
                     shown = heard.text
-                    events.onUserTranscript(shown)
+                    events.onUserTranscript(heard.text)
                     events.onPhase(LiveVoicePhase.Listening)
                 }
                 muted() || heard?.final == true
@@ -156,19 +155,23 @@ internal class PipelineLiveSession(
         try {
             while (true) {
                 val signal = select<Signal?> { over.onJoin { null }; signals.onReceive { it } } ?: break
-                if (signal == Signal.Tap && !snapshots.value.voice.speaking) {
+                val talked = snapshots.value.voice.speaking
+                if (signal == Signal.Tap && !talked) {
                     // Nothing is said that a tap could cut short: it cancels, as the screen says it does.
                     speech.hush(turn = true)
                     assistant.stop()
                     return@coroutineScope null
                 }
+                if (signal == Signal.Tap) events.onCutIn()
                 if (signal == Signal.Tap) speech.hush(turn = true) else speech.hold(true)
                 // Another app's recognizer, or one with a microphone of its own, needs this one closed.
                 val shares = listener == SpeechProviderKind.Local
                 if (!shares) watch.cancelAndJoin()
                 val said = askWho(shares, events)
                 val state = snapshots.value.assistant
-                when (SpokenOver.of(said, asked = asks(state))) {
+                val meant = SpokenOver.of(said, asked = asks(state))
+                if (signal == Signal.Voice && talked && meant != SpokenOver.Nothing) events.onCutIn()
+                when (meant) {
                     SpokenOver.Nothing -> Unit
                     SpokenOver.Quiet -> speech.hush(turn = true)
                     SpokenOver.Stop -> {
@@ -282,7 +285,6 @@ internal class PipelineLiveSession(
 
     private companion object {
         const val TAG = "Voice"
-        const val NOTHING_HEARD = "Nothing was heard"
         const val SILENCE_RETRY_MILLIS = 300L
         const val SPEECH_START_MILLIS = 400L
         const val START_MILLIS = 10_000L

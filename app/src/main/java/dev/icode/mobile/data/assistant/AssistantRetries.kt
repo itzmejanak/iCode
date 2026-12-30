@@ -5,66 +5,26 @@ import dev.icode.mobile.domain.AssistantRetryPolicy
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 
-/** Provider-agnostic retry — per-kind: Server 5-10s×10, others 30s×5, with countdown. */
+/** Tries again what may work a moment later, whichever the provider: [AssistantRetryPolicy] says how often and after how long. */
 internal object AssistantRetries {
-    suspend fun runWithRetry(step: (String) -> Unit, block: suspend (Int) -> Unit) {
+    /** Runs [block] with the number of the try, from 0, until it works or trying is over; [waits] is told for how long, and its step by the seconds left. */
+    suspend fun runWithRetry(waits: (millis: Long, step: (Long) -> String) -> Unit, block: suspend (attempt: Int) -> Unit) {
         var attempt = 0
-        var lastKind: dev.icode.mobile.domain.AssistantRetryKind? = null
         while (true) {
             try {
-                block(attempt)
-                return
+                return block(attempt)
             } catch (failure: Throwable) {
                 if (failure is CancellationException) throw failure
-                val kind = EngineFailures.retryKind((failure as? AssistantTurnException)?.cause ?: failure)
-                    ?: EngineFailures.retryKind(failure)
-                lastKind = kind ?: lastKind
-                val cap = lastKind?.let { AssistantRetryPolicy.maxRetries(it) } ?: AssistantRetryPolicy.MAX_RETRIES
-                if (kind == null || attempt >= cap) throw failure
-                val ms = EngineFailures.retryAfterMillis((failure as? AssistantTurnException)?.cause ?: failure)
-                    ?: EngineFailures.retryAfterMillis(failure)
-                val wait = AssistantRetryPolicy.delayMillis(kind, attempt, ms)
-                countdown(step, kind, attempt + 1, wait)
+                val cause = (failure as? AssistantTurnException)?.cause ?: failure
+                val kind = EngineFailures.retryKind(cause) ?: EngineFailures.retryKind(failure)
+                if (kind == null || attempt >= AssistantRetryPolicy.maxRetries(kind)) throw failure
                 attempt++
+                val asked = EngineFailures.retryAfterMillis(cause) ?: EngineFailures.retryAfterMillis(failure)
+                val wait = AssistantRetryPolicy.delayMillis(kind, attempt, asked)
+                val next = attempt
+                waits(wait) { AssistantRetryPolicy.stepText(kind, next, it) }
+                delay(wait)
             }
-        }
-    }
-
-    suspend fun retryable(initialStep: String, step: (String) -> Unit, block: suspend () -> Unit) {
-        var attempt = 0
-        var lastKind: dev.icode.mobile.domain.AssistantRetryKind? = null
-        while (true) {
-            try {
-                step(initialStep)
-                block()
-                return
-            } catch (failure: Throwable) {
-                if (failure is CancellationException) throw failure
-                val kind = EngineFailures.retryKind((failure as? AssistantTurnException)?.cause ?: failure)
-                    ?: EngineFailures.retryKind(failure)
-                lastKind = kind ?: lastKind
-                val cap = lastKind?.let { AssistantRetryPolicy.maxRetries(it) } ?: AssistantRetryPolicy.MAX_RETRIES
-                if (kind == null || attempt >= cap) throw failure
-                val ms = EngineFailures.retryAfterMillis((failure as? AssistantTurnException)?.cause ?: failure)
-                    ?: EngineFailures.retryAfterMillis(failure)
-                val wait = AssistantRetryPolicy.delayMillis(kind, attempt, ms)
-                countdown(step, kind, attempt + 1, wait)
-                attempt++
-            }
-        }
-    }
-
-    private suspend fun countdown(step: (String) -> Unit, kind: dev.icode.mobile.domain.AssistantRetryKind, attempt: Int, totalMillis: Long) {
-        var remaining = totalMillis
-        while (remaining > 0) {
-            step(AssistantRetryPolicy.stepTextWithCountdown(kind, attempt, totalMillis, remaining))
-            val tick = minOf(1_000L, remaining)
-            try {
-                delay(tick)
-            } catch (c: CancellationException) {
-                throw c
-            }
-            remaining -= tick
         }
     }
 }

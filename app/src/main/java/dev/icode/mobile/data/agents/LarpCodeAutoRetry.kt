@@ -205,7 +205,7 @@ internal object LarpCodeAutoRetry {
         pollIntervalMs: Long = POLL_INTERVAL_MS,
         waitTimeoutMs: Long = ROTATION_WAIT_TIMEOUT_MS,
         settleDelayMs: Long = SETTLE_DELAY_MS,
-        onStep: (String) -> Unit,
+        listener: AgentTurnListener,
         onEgressUpdated: ((LarpCodeEgressState) -> Unit)? = null,
     ): LarpCodeEgressState? {
         val ready = if (initial.isReady) {
@@ -224,7 +224,7 @@ internal object LarpCodeAutoRetry {
                 }
                 val egress = LarpCodeNetworkClient.parseEgress(raw.obj("state") ?: raw, initial.mode)
                 onEgressUpdated?.invoke(egress)
-                stepLabelForEgress(egress, hadRotation = true)?.let(onStep)
+                stepLabelForEgress(egress, hadRotation = true)?.let { step -> listener.onWaiting { step } }
                 if (egress.isReady) {
                     found = egress
                     break
@@ -233,7 +233,7 @@ internal object LarpCodeAutoRetry {
             }
             found ?: return null
         }
-        onStep("WARP IP rotated · retrying ($attempt/$MAX_RECOVERY_WAVES)…")
+        listener.onStep("WARP IP rotated · retrying ($attempt/$MAX_RECOVERY_WAVES)…")
         if (settleDelayMs > 0L) delay(settleDelayMs)
         return ready
     }

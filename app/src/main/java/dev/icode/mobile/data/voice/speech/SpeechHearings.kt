@@ -76,7 +76,7 @@ internal class SpeechHearings(
             }.collect { event ->
                 val next = when (event) {
                     is SpeechEvent.Words -> heardOf(id, from, event.text, event.final, chosen.provider).also { said = event.text; over = event.final }
-                    is SpeechEvent.Failed -> Heard(id, from, "", final = true, problem = SpeechRules.words(event.failure, chosen.provider, event.detail))
+                    is SpeechEvent.Failed -> Heard(id, from, "", final = true, SpeechRules.words(event.failure, chosen.provider, event.detail), wordless = event.failure == SpeechFailure.NothingHeard)
                         .also { failure = it.problem; over = true }
                 }
                 if (!end(id, next)) throw Stopped()
@@ -113,8 +113,10 @@ internal class SpeechHearings(
         true
     }
 
-    private fun heardOf(id: Long, from: VoiceFrom, text: String, final: Boolean, provider: SpeechProvider) =
-        Heard(id, from, text, final, problem = SpeechRules.words(SpeechFailure.NothingHeard, provider).takeIf { final && text.isBlank() })
+    private fun heardOf(id: Long, from: VoiceFrom, text: String, final: Boolean, provider: SpeechProvider): Heard {
+        val wordless = final && text.isBlank()
+        return Heard(id, from, text, final, SpeechRules.words(SpeechFailure.NothingHeard, provider).takeIf { wordless }, wordless)
+    }
 
     /** A hearing another took the place of: its engine stops at once. */
     private class Stopped : CancellationException("Another hearing started")

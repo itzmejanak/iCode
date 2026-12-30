@@ -62,9 +62,10 @@ internal class RealtimeConversation(
         }
     }
 
-    suspend fun interrupt() = lock.withLock {
+    /** It stops talking: because the user tapped, or as its sound is gone. */
+    suspend fun interrupt(byUser: Boolean) = lock.withLock {
         answerNext = false
-        stopTalking()
+        stopTalking(byUser)
         rest()
     }
 
@@ -140,10 +141,10 @@ internal class RealtimeConversation(
                 events.onUserTranscript(question)
                 goOn()
             }
-            SpokenOver.Quiet, SpokenOver.Stop -> stopTalking()
+            SpokenOver.Quiet, SpokenOver.Stop -> stopTalking(byUser = true)
             SpokenOver.Words -> {
                 answerNext = answering
-                stopTalking()
+                stopTalking(byUser = true)
                 question = userText
                 if (!answerNext) return answer()
             }
@@ -156,11 +157,14 @@ internal class RealtimeConversation(
         if (!muted()) events.onPhase(LiveVoicePhase.Thinking)
     }
 
-    private suspend fun stopTalking() {
+    private suspend fun stopTalking(byUser: Boolean) {
         while (playback.tryReceive().isSuccess) { /* what it had left to say goes */ }
         output.flush()
         samples = WholeSamples()
-        if (speaking || answering) exchanged()
+        if (speaking || answering) {
+            exchanged()
+            if (byUser) events.onCutIn()
+        }
         answer++
         speaking = false
         if (answering) send(event("response.cancel"))

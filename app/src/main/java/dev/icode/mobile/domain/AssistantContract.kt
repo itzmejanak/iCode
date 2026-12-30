@@ -189,30 +189,6 @@ data class AssistantPause(val kind: Kind, val detail: String, val permission: Sy
  */
 enum class AssistantAnswer { Allow, AllowInChat, Deny }
 
-/** The turn in hand: one at a time, in the chat it started in. */
-data class AssistantTurn(
-    /** Its workspace's location; null for a chat in none, which works in `$HOME` (docs/design-and-navigation.md). */
-    val workspace: String?,
-    val workspaceName: String,
-    val session: String,
-    /** "Thinking…", "Read src/App.kt", "Waiting for your answer", "Compacting the chat…". */
-    val step: String,
-    /** The reply being written, as far as it has come; null between replies, and where replies come whole. */
-    val live: AssistantLive? = null,
-    /** It has acted on the phone: the screen's edges glow while it works (docs/voice-and-phone-control.md). */
-    val onPhone: Boolean = false,
-    /** Read aloud, as Spoken replies said when it was sent: its instructions ask for a short spoken answer. */
-    val aloud: Boolean = false,
-    /** The terminal tab the running call's command runs in: its step shows it live while it runs (docs/assistant-and-mcp.md). */
-    val terminal: AssistantTerminal? = null,
-    /** The calls under way, by their ID: what it does now, told by the calls themselves ([calling], [answered]). */
-    val calls: Map<String, AssistantCall> = emptyMap(),
-    /** How many commands it has begun: some are over before anyone could see them run. */
-    val commands: Int = 0,
-    /** One of its tools has changed a file: said when it ends ([AssistantTurnEnd]). */
-    val changedFiles: Boolean = false,
-)
-
 /** A streamed reply as far as it has come: what the model thought, and its answer so far. */
 data class AssistantLive(val reasoning: String, val text: String)
 
@@ -261,10 +237,13 @@ data class AssistantState(
     val running: Boolean get() = turn != null
 
     /** The turn in hand has ended: what it waited on goes with it, and its end is said in [ended]. */
-    fun turnEnded(failure: String? = null, stopped: Boolean = false): AssistantState = copy(
+    fun turnEnded(failure: String? = null, stopped: Boolean = false, offline: Boolean = false, took: Long = 0): AssistantState = copy(
         turn = null, approval = null, pause = null, clarification = null,
-        ended = turn?.let { AssistantTurnEnd(it.workspace, (ended?.number ?: 0) + 1, it.changedFiles, it.session, failure, stopped) } ?: ended,
+        ended = turn?.let { AssistantTurnEnd(it.workspace, (ended?.number ?: 0) + 1, it.changedFiles, it.session, failure, stopped, offline, took) } ?: ended,
     )
+
+    /** The page shows [session] of [workspace]. */
+    fun shows(workspace: String?, session: String?): Boolean = opened && this.workspace == workspace && this.session == session
 
     /** Why the turn of [session] failed, when it was the last to end and its chat was not the one shown: said as that chat opens. */
     fun failureOf(workspace: String?, session: String?): String? =

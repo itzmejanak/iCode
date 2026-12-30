@@ -206,13 +206,13 @@ internal class OpenCodeTurnState(
     fun beginAutoResumeWait(egress: LarpCodeEgressState, step: String) {
         awaitingAutoResume = true; serverAutoResuming = true; lastEgress = egress
         if (egress.isTransitioning) sawEgressRotating = true
-        listener.onStep(step)
+        listener.onWaiting { step }
     }
     fun notePolledEgress(egress: LarpCodeEgressState) {
         lastEgress = egress
         if (egress.isTransitioning) sawEgressRotating = true
         onEgressUpdated?.invoke(egress)
-        LarpCodeAutoRetry.stepLabelForEgress(egress, sawEgressRotating, serverAutoResuming)?.let(listener::onStep)
+        LarpCodeAutoRetry.stepLabelForEgress(egress, sawEgressRotating, serverAutoResuming)?.let { step -> if (egress.isReady) listener.onStep(step) else listener.onWaiting { step } }
     }
     fun replaceFailure(message: String) { failedMessage = message }
     fun failAutoResumeWait(message: String) { awaitingAutoResume = false; serverAutoResuming = false; failedMessage = message }
@@ -273,9 +273,10 @@ internal class OpenCodeTurnState(
             "session.retry.scheduled" -> {
                 if (awaitingAutoResume) clearFailureForRetry()
                 val attempt = payload.int("attempt") ?: 1
-                val waitSec = payload.long("at")?.let { ((it - System.currentTimeMillis()).coerceAtLeast(0L) + 500L) / 1000L } ?: 0L
+                val wait = payload.long("at")?.let { (it - System.currentTimeMillis()).coerceAtLeast(0L) }
                 val isFreeRot = kind == CodingAgentKind.LarpCode && (sawEgressRotating || LarpCodeAutoRetry.isFreeLimitError(payload.obj("error")?.str("type"), payload.obj("error")?.str("message")))
-                listener.onStep(if (isFreeRot) "Rotating IP · retrying (attempt $attempt)…" else if (waitSec > 0L) "Retrying in ${waitSec}s (attempt $attempt)…" else "Retrying (attempt $attempt)…")
+                if (isFreeRot) listener.onWaiting { "Rotating IP · retrying (attempt $attempt)…" }
+                else listener.onWaiting(wait) { if (it > 0L) "Retrying in ${it}s (attempt $attempt)…" else "Retrying (attempt $attempt)…" }
             }
             "larpcode.egress.updated" -> if (kind == CodingAgentKind.LarpCode) notePolledEgress(LarpCodeNetworkClient.parseEgress(payload.obj("state") ?: payload, LarpCodeEgressMode.Warp))
             "permission.replied" -> (payload.str("requestID") ?: payload.str("id"))?.let(listener::onApprovalResolved)

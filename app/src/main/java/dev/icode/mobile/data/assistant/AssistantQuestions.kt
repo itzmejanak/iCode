@@ -11,6 +11,7 @@ import dev.icode.mobile.domain.AssistantReach
 import dev.icode.mobile.domain.AssistantReply
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.SystemPermission
+import dev.icode.mobile.domain.at
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -70,12 +71,12 @@ internal class AssistantQuestions(private val page: AssistantPage) {
     ): T {
         val answer = CompletableDeferred<T>()
         synchronized(lock) { hold(answer) }
-        page.state { show(it).copy(turn = it.turn?.copy(step = WAITING)) }
+        page.state { show(it).copy(turn = it.turn?.at(WAITING)) }
         try {
             return answer.await()
         } finally {
             synchronized(lock) { hold(null) }
-            page.state { hide(it).copy(turn = it.turn?.copy(step = then)) }
+            page.state { hide(it).copy(turn = it.turn?.at(then)) }
         }
     }
 

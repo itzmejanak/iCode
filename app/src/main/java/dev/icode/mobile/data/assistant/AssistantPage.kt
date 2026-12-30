@@ -3,6 +3,7 @@ package dev.icode.mobile.data.assistant
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AssistantLive
 import dev.icode.mobile.domain.AssistantPlace
+import dev.icode.mobile.domain.AssistantRetryPolicy
 import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.notices.AssistantNotices
@@ -11,6 +12,8 @@ import dev.icode.mobile.domain.notices.NoticePlace
 import dev.icode.mobile.domain.notices.NoticeRules
 import dev.icode.mobile.domain.writing
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -21,7 +24,12 @@ internal class AssistantPage(
     private val stateHolder: ICodeStateHolder,
     private val scope: CoroutineScope,
     private val chats: AssistantChats,
+    /** Android has no internet now. */
+    private val offline: () -> Boolean = { false },
 ) {
+    /** Counts down to a new try whose time is known. */
+    private var again: Job? = null
+
     val current: AssistantState get() = stateHolder.current.assistant
 
     /**
@@ -75,6 +83,27 @@ internal class AssistantPage(
 
     fun clearLive() = stateHolder.clearAssistantLive()
 
+    /**
+     * The turn waits to try again, as [step] says by the seconds left; for [millis], where that is known: then the model
+     * is [thinking] again. Where it is not, the next thing that comes says so.
+     */
+    fun waits(millis: Long?, thinking: String, step: (seconds: Long) -> String) {
+        again?.cancel()
+        state { it.copy(turn = it.turn?.copy(step = step(AssistantRetryPolicy.seconds(millis ?: 0)), waiting = true)) }
+        again = scope.launch {
+            var left = millis ?: return@launch
+            while (left > 0) {
+                val tick = minOf(left, 1_000L)
+                delay(tick)
+                left -= tick
+                state { now ->
+                    val turn = now.turn?.takeIf { it.waiting } ?: return@state now
+                    now.copy(turn = if (left > 0) turn.copy(step = step(AssistantRetryPolicy.seconds(left))) else turn.writing(thinking))
+                }
+            }
+        }
+    }
+
     /** [workspace]'s list as saved now. */
     fun listed(workspace: String?) {
         val sessions = chats.sessions(workspace)
@@ -94,15 +123,20 @@ internal class AssistantPage(
     }
 
     /**
-     * [session]'s turn in [workspace] ended (docs/engineering-rules.md): its [failure] told
-     * when its chat is not the one [shown]; one that ran long, unless [stopped], kept and posted
+     * [session]'s turn in [workspace], which [began] then, ended (docs/engineering-rules.md): its [failure] told
+     * when its chat is not the one shown; one that ran long, unless [stopped], kept and posted
      * should iCode be out of view by then. Where it is: the workspace, and the chat by its title.
      */
-    fun ended(workspace: String?, session: String, failure: String?, stopped: Boolean, began: Long, shown: Boolean) {
+    fun ended(workspace: String?, session: String, failure: String?, stopped: Boolean, began: Long) {
+        again?.cancel()
+        val took = System.currentTimeMillis() - began
+        val offline = failure != null && offline()
+        val shown = current.shows(workspace, session)
+        state { it.turnEnded(failure, stopped, offline, took).copy(failure = if (it.shows(workspace, session)) failure else it.failure) }
         val chat = NoticePlace(AssistantPlace.name(workspace), workspace, subject = chats.sessions(workspace).firstOrNull { it.id == session }?.title)
         when {
             failure != null -> if (!shown) tell(AssistantNotices.stopped(failure, chat))
-            !stopped && System.currentTimeMillis() - began >= NoticeRules.LONG_WORK_MILLIS -> tell(AssistantNotices.finished(chat))
+            !stopped && took >= NoticeRules.LONG_WORK_MILLIS -> tell(AssistantNotices.finished(chat))
         }
     }
 }

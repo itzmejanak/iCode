@@ -10,6 +10,9 @@ internal interface LiveTransportEvents {
     fun onUserTranscript(text: String)
     fun onAssistantTranscript(text: String)
     fun onTurnCompleted(userText: String, assistantText: String)
+
+    /** The user cut the assistant short while it talked. */
+    fun onCutIn()
     fun onError(message: String)
 }
 

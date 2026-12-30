@@ -165,7 +165,7 @@ internal class OpenCodeDriver(
             if (streamErr != null) { listener.onError(streamErr); return }
             val pending = legacyRetryPlan
             if (pending != null) {
-                val ready = LarpCodeAutoRetry.waitForInFlightRotationReady(client, endpoint, pending.egress, recoveryWave + 1, autoRetryPollMs, autoRetryRotationTimeoutMs, autoRetrySettleMs, listener::onStep, onEgressUpdated)
+                val ready = LarpCodeAutoRetry.waitForInFlightRotationReady(client, endpoint, pending.egress, recoveryWave + 1, autoRetryPollMs, autoRetryRotationTimeoutMs, autoRetrySettleMs, listener, onEgressUpdated)
                 if (ready != null) {
                     if (!ready.exitIp.isNullOrBlank()) lastExitIp = ready.exitIp
                     recoveryWave++; sendLegacyPrompt = true; state.clearFailureForRetry(); continue

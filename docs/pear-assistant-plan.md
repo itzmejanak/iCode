@@ -190,7 +190,7 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
 - [x] **A. Plan and design**
 - [ ] **B. The ground everything stands on**
   - [x] B1 All 22 states in the app's drawing
-  - [ ] B2 The facts behind the new states
+  - [x] B2 The facts behind the new states
   - [ ] B3 One rule for every place
 - [ ] **C. The same face in icons and chat**
   - [ ] C1 The pear icon instead of the sparkle
@@ -233,9 +233,9 @@ Each has one fact behind it that the app can really know. If a coding agent does
 |---|---|---|
 | Connecting | live voice's phase | `LiveVoicePhase.Connecting` |
 | Muted | live voice's phase, and nothing else goes on | `LiveVoicePhase.Muted` |
-| Surprised | the user pressed Stop, or broke in while it talked | the one place that stops turns; live voice's interruption |
-| Confused | a hearing ended without words | `Heard.problem`, as a kind and not by its words |
-| Sleepy | `AssistantTurn.waiting`, new | iCode's own retries for every provider; Codex, OpenCode and LarpCode, which report theirs. From Claude, DeepSeek and Antigravity iCode reads none today; B2 looks whether they send one |
+| Surprised | the user pressed Stop, or cut in while it talked | `AssistantTurnEnd.stopped`; `VoiceState.cutIns`, counted for a tap and for words said over it, never for a noise |
+| Confused | a hearing ended without words | `Heard.wordless` |
+| Sleepy | `AssistantTurn.waiting`, new | iCode's own retries for every provider; Claude (`api_retry`), Codex, OpenCode, LarpCode and DeepSeek (`llm/retry`) report theirs. Antigravity's protocol has no such message, so there it stays Thinking |
 | Sad | Android has no internet at the moment the turn fails | asked once, in the one place where turns end, so it holds for every agent and provider |
 | Celebrating | the turn took five minutes or more, and finished | the turn's start time, new |
 | Excited | the assistant went from "not set up" to "ready" | the settings, or a coding agent that signed in |

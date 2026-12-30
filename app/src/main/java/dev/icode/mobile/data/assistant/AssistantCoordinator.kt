@@ -266,7 +266,7 @@ internal class AssistantCoordinator(
         ): AssistantCoordinator {
             val dir = File(context.applicationContext.filesDir, "assistant")
             val chats = AssistantChats(AssistantChatStore(File(dir, "chats")))
-            val page = AssistantPage(icode, scope, chats)
+            val page = AssistantPage(icode, scope, chats, context.applicationContext::offline)
             val providerStore = SharedPreferencesAssistantProviderStore(context)
             val attach = { openText: (String) -> String? ->
                 AssistantAttachments(ContentResolverPhoneFiles(context.applicationContext.contentResolver), AssistantImages::prepare, openText) { source.readDocument(it).text }

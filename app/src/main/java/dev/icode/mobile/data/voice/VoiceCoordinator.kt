@@ -175,7 +175,7 @@ internal class VoiceCoordinator(
             is SpeechIntent.Hear -> sample(intent.id)
             is SpeechIntent.Choices -> choices(intent.id)
             is SpeechIntent -> providers.handle(intent)
-            VoiceIntent.Silence -> if (live.active) live.handle(LiveVoiceIntent.Interrupt) else silence()
+            VoiceIntent.Silence -> if (live.active) live.handle(LiveVoiceIntent.Interrupt) else { cutIn(); silence() }
             VoiceIntent.Sample -> sample(provider = null)
             is VoiceIntent.Read -> read(intent.key, intent.text)
             is VoiceIntent.ChooseSpokenReplies -> choose(intent.spoken)
@@ -230,10 +230,8 @@ internal class VoiceCoordinator(
         if (!interrupt && playbackActive) return
         listenRequest?.cancel()
         listenRequest = null
-        if (!playbackActive) {
-            hearings.listen(from, provider, lead)
-            return
-        }
+        if (!playbackActive) return hearings.listen(from, provider, lead)
+        cutIn()
         reader.quiet()
         listenRequest = scope.launch {
             val wasActive = sessions.hushAndWait()
@@ -246,6 +244,9 @@ internal class VoiceCoordinator(
 
     /** The voice is to speak: nothing listens meanwhile, unless the voice itself waits for what is heard. */
     private fun makeWay() { if (!engines.held) stopListening() }
+
+    /** The user stops it while it talks. */
+    private fun cutIn() = update { if (it.speaking) it.copy(cutIns = it.cutIns + 1) else it }
 
     /** Silence, for the rest of the turn being read too. */
     private fun silence() { reader.quiet(); sessions.hush() }

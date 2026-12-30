@@ -76,7 +76,9 @@ class SpeechHearingsTest {
         hearings.listen(VoiceFrom.Bubble)
         engine.started()
         engine.say(SpeechEvent.Failed(SpeechFailure.Busy))
-        assertEquals("Speech recognition is busy: try again", until { it?.final == true }?.problem)
+        val busy = until { it?.final == true }
+        assertEquals("Speech recognition is busy: try again", busy?.problem)
+        assertEquals("it never listened", false, busy?.wordless)
     }
 
     @Test
@@ -94,7 +96,15 @@ class SpeechHearingsTest {
         hearings.listen(VoiceFrom.Bubble)
         engine.started()
         engine.say(SpeechEvent.Words("", final = true))
-        assertEquals("Nothing was heard", until { it?.final == true }?.problem)
+        assertEquals("Nothing was heard" to true, until { it?.final == true }?.let { it.problem to it.wordless })
+    }
+
+    @Test
+    fun `an engine that says it heard nothing says the same`() {
+        hearings.listen(VoiceFrom.Bubble)
+        engine.started()
+        engine.say(SpeechEvent.Failed(SpeechFailure.NothingHeard))
+        assertEquals("Nothing was heard" to true, until { it?.final == true }?.let { it.problem to it.wordless })
     }
 
     @Test

@@ -27,10 +27,10 @@ enum class VoiceFrom { Bubble, Chat, Test, Live }
 
 /**
  * Words heard, as far as they have come; [final] once the user stopped talking, and then they are
- * sent. [problem] ends a hearing that heard nothing, said where the microphone was tapped. [id] tells
- * one hearing from the next.
+ * sent. [problem] ends a hearing that heard nothing, said where the microphone was tapped: [wordless]
+ * when it listened and no word came, and otherwise it failed. [id] tells one hearing from the next.
  */
-data class Heard(val id: Long, val from: VoiceFrom, val text: String, val final: Boolean, val problem: String? = null) {
+data class Heard(val id: Long, val from: VoiceFrom, val text: String, val final: Boolean, val problem: String? = null, val wordless: Boolean = false) {
     /** What is sent: the words, once the user stopped talking. */
     val sent: String? get() = text.takeIf { final && problem == null && it.isNotBlank() }
 }
@@ -50,6 +50,8 @@ data class VoiceState(
     val speaking: Boolean = false,
     /** True from when a speech-output session starts until it ends or is hushed (covers startup and gaps between sentences, #68). */
     val ttsActive: Boolean = false,
+    /** How often the user has cut the assistant short while it talked: with a tap, or by talking themselves. */
+    val cutIns: Int = 0,
     /** The answer read on request ([dev.icode.mobile.domain.VoiceIntent.Read]), by its key, while it is read. */
     val reading: String? = null,
     /** The speech providers (docs/voice-and-phone-control.md), Android's first. */

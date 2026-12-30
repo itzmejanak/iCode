@@ -119,6 +119,7 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
         fun handleEvent(type: String?, data: JsonObject, reqKey: String?) {
             when (type) {
                 "step/start" -> acc.startStep()
+                "llm/retry" -> data.obj("failure").let { why -> listener.retries(why?.int("status"), why?.str("code"), data.int("retry"), data.int("maxRetries"), data.long("delayMs")) }
                 "assistant/delta", "text/delta" -> acc.appendText(data.str("delta").orEmpty())
                 "reasoning/delta", "thinking/delta" -> acc.appendReasoning(data.str("delta").orEmpty())
                 "assistant/message" -> {
