@@ -224,6 +224,13 @@ class PhoneProofRunnerTest {
     }
 
     @Test
+    fun `the time counts from the question on, and what the provider took to begin is told apart`() {
+        val result = ask(few = true, ready = 900) { turn, events -> delay(120); call(turn, events, "phone_see", JSONObject()) }
+        val (first, all) = listOf(result.firstMillis, result.millis).map { it / 1_000_000 }
+        assertTrue("$first of $all ms", first >= 110 && all in first..899)
+    }
+
+    @Test
     fun `it stops when the tokens are used up`() {
         budget.left = 150
         val result = ask(few = true) { turn, events -> repeat(9) { call(turn, events, "phone_see", JSONObject()) } }
@@ -256,7 +263,7 @@ class PhoneProofRunnerTest {
     private val budget = ProofBudget(1_000)
 
     /** The model's side of a turn: [does] calls the tools it was given. */
-    private fun ask(few: Boolean, does: suspend (AssistantTurnRequest, AssistantEvents) -> Unit): ModelResult = runBlocking {
+    private fun ask(few: Boolean, ready: Long = 0, does: suspend (AssistantTurnRequest, AssistantEvents) -> Unit): ModelResult = runBlocking {
         val run = ++runs
         reports.open(run)
         phone.open()
@@ -272,11 +279,12 @@ class PhoneProofRunnerTest {
             override suspend fun compact(connection: AssistantConnection, model: AssistantModel, instructions: String, history: List<AssistantMessage>): String = error("not asked")
             override suspend fun answer(connection: AssistantConnection, model: AssistantModel, instructions: String, request: String): String = error("not asked")
         }
-        val model = ProofModel(engine, AssistantConnection(AssistantProviderKind.entries.first(), null, "secret"), AssistantModel("m", images = true), effort = null)
+        val place = AssistantWorkspace(null, TestRuntime(temp.newFolder("run$run")).paths)
+        val model = ProofModel.of(engine, AssistantConnection(AssistantProviderKind.entries.first(), null, "secret"), AssistantModel("m", images = true), effort = null, place).let { asked -> ProofModel("$asked") { question, events -> delay(ready); question.asked(); asked.ask(question, events) } }
         assertTrue("$model", "secret" !in "$model")
         try {
             PhoneModelRunner(
-                phone, reports, { _, _ -> APP }, model, AssistantWorkspace(null, TestRuntime(temp.newFolder("run$run")).paths), budget, clock = System::nanoTime,
+                phone, reports, { _, _ -> APP }, model, budget, clock = System::nanoTime,
                 ours = { screen, app, _ -> screen.app == app }, restMillis = 10, limitMillis = 5_000,
             ).run(job, run, few)
         } finally {

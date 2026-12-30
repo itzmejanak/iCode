@@ -78,7 +78,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val actions = ActionTracker(stateHolder, scope)
     private val runtimeLayout = RuntimeLayout(appContext)
-    private val execution = RuntimeExecution(runtimeLayout, scope, stateHolder)
+    internal val execution = RuntimeExecution(runtimeLayout, scope, stateHolder)
     private val source = WorkspaceFileSource(runtimeLayout.paths)
     private val settings = AndroidWorkspacePreferencesRepository(appContext)
     /** The runtime's tools, one apt run at a time: Git, the SSH client and search install through it. */

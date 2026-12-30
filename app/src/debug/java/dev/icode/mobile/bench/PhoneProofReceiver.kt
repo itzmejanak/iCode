@@ -8,6 +8,8 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.net.toUri
+import dev.icode.mobile.data.agents.AgentdClient
+import dev.icode.mobile.data.agents.OpenCodeDriver
 import dev.icode.mobile.data.assistant.SharedPreferencesAssistantProviderStore
 import dev.icode.mobile.data.assistant.engine.NativeAssistantEngine
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
@@ -18,6 +20,8 @@ import dev.icode.mobile.data.phone.PhoneService
 import dev.icode.mobile.data.phone.PhoneSnapshotObserver
 import dev.icode.mobile.data.phone.shizuku.ShizukuShell
 import dev.icode.mobile.data.runtime.RuntimeLayout
+import dev.icode.mobile.data.workspace.AndroidICodeGateway
+import dev.icode.mobile.data.workspace.ICodeProcess
 import dev.icode.mobile.domain.AssistantRules
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -37,8 +41,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `--es jobs growing,form` (all without), `--es way single` or `batch` (both without), `--ei runs 5`
  * (1 without), or `--ez stop true`. `--es tools few` or `old` chooses the phone tools, for these runs and for
  * every turn of the assistant until iCode is closed ([PhoneToolChoice]). `--es model name` says which model the
- * assistant has; `--es model ask` has it do the `jobs` with both sets of tools and spends its tokens, `--ei
- * tokens 300000` at most ([PhoneModelRunner]). The answers go to the log as `PhoneProof` and, run by run, to
+ * user's chats go to; `--es model ask` has it do the `jobs` with both sets of tools and spends its tokens, `--ei
+ * tokens 300000` at most, `--es first few` with those before the old ones ([PhoneModelRunner]). The answers go to the log as `PhoneProof` and, run by run, to
  * `files/phone-proof/<when>.jsonl`.
  */
 class PhoneProofReceiver : BroadcastReceiver() {
@@ -52,13 +56,16 @@ class PhoneProofReceiver : BroadcastReceiver() {
                 else -> "tools is few or old"
             }
             PhoneService.current.value == null -> "Phone control is off in iCode"
-            intent.hasExtra("model") -> when (intent.getStringExtra("model")) {
-                "name" -> model(app)?.toString() ?: NO_MODEL
-                "ask" -> runCatching { ProofOrder.of(intent.getStringExtra("jobs"), way = "batch", runs = intent.getIntExtra("runs", 1)).map { it.job } }.fold(
-                    onSuccess = { jobs -> model(app)?.let { asks(app, it, jobs, ProofBudget(intent.getIntExtra("tokens", TOKENS).toLong())) } ?: NO_MODEL },
-                    onFailure = { it.message },
-                )
-                else -> "model is name or ask"
+            intent.hasExtra("model") -> withGateway(app) { gateway ->
+                when (intent.getStringExtra("model")) {
+                    "name" -> model(app, gateway).toString()
+                    "ask" -> {
+                        val jobs = ProofOrder.of(intent.getStringExtra("jobs"), way = "batch", runs = intent.getIntExtra("runs", 1)).map { it.job }
+                        check(gateway.snapshot.value.assistant.turn == null) { "iCode is answering a chat" }
+                        asks(app, model(app, gateway), jobs, ProofBudget(intent.getIntExtra("tokens", TOKENS).toLong()), fewFirst = intent.getStringExtra("first") == "few")
+                    }
+                    else -> "model is name or ask"
+                }
             }
             else -> runCatching { ProofOrder.of(intent.getStringExtra("jobs"), intent.getStringExtra("way"), intent.getIntExtra("runs", 1)) }.fold(
                 onSuccess = { order ->
@@ -71,33 +78,53 @@ class PhoneProofReceiver : BroadcastReceiver() {
         }
     }
 
-    /** The model the user has set up for the assistant, read as the assistant reads it; null when there is none. */
-    private fun model(app: Context): ProofModel? {
+    /** [use] of the app's own backend, which is kept for as long as it takes; what is wrong is said. */
+    private inline fun withGateway(app: Context, use: (AndroidICodeGateway) -> String): String =
+        try { use(ICodeProcess.attach(app)) } catch (wrong: IllegalStateException) { wrong.message.orEmpty() } catch (wrong: IllegalArgumentException) { wrong.message.orEmpty() } finally { ICodeProcess.detach() }
+
+    /** The model the user's chats go to, asked as they ask it: the chosen coding agent's, else the assistant's own. */
+    private fun model(app: Context, gateway: AndroidICodeGateway): ProofModel {
+        val layout = RuntimeLayout(app)
+        val agents = gateway.snapshot.value.codingAgents
+        agents.activeAgent?.let { kind ->
+            check(kind.capabilities.isOpenCodeProtocol) { "${kind.displayName} cannot be asked by the runs yet" }
+            val client = AgentdClient()
+            val choice = PhoneAgentModel.Choice(agents.selectedModel[kind], agents.selectedMode[kind], agents.selectedEffort[kind])
+            val agent = PhoneAgentModel(OpenCodeDriver(client, kind), client, gateway.execution.agentd::ensureRunning, layout.home, File(layout.home, FOLDER), "${RuntimeLayout.GUEST_HOME}/$FOLDER", choice)
+            return ProofModel("${kind.displayName} · ${choice.model ?: "its own model"} · effort ${choice.effort ?: "its own"}", agent::ask)
+        }
         val store = SharedPreferencesAssistantProviderStore(app)
         val settings = store.settings()
-        val provider = settings.providers.firstOrNull { it.id == settings.choice?.provider } ?: return null
-        val spec = provider.models.firstOrNull { it.id == settings.choice?.model } ?: return null
+        val provider = checkNotNull(settings.providers.firstOrNull { it.id == settings.choice?.provider }) { NO_MODEL }
+        val spec = checkNotNull(provider.models.firstOrNull { it.id == settings.choice?.model }) { NO_MODEL }
         val engine = NativeAssistantEngine.create()
         val model = engine.model(provider.kind, spec)
-        return ProofModel(engine, store.connection(provider.id) ?: return null, model, AssistantRules.effortFor(settings.effort, model))
+        return ProofModel.of(engine, checkNotNull(store.connection(provider.id)) { NO_MODEL }, model, AssistantRules.effortFor(settings.effort, model), AssistantWorkspace(null, layout.paths))
     }
 
     /** Has [asked] do each of [jobs] with the old tools and with the few, in turns; spends its tokens. */
-    private fun asks(app: Context, asked: ProofModel, jobs: List<ProofJob>, budget: ProofBudget): String {
+    private fun asks(app: Context, asked: ProofModel, jobs: List<ProofJob>, budget: ProofBudget, fewFirst: Boolean): String {
         val file = File(app.filesDir, "phone-proof").apply { mkdirs() }.resolve("${System.currentTimeMillis()}-model.jsonl")
+        // Kept past the last screen: a coding agent runs in it.
+        ICodeProcess.attach(app)
         work = scope.launch {
-            withPhone(app, file) { bench ->
-                val place = AssistantWorkspace(null, RuntimeLayout(app).paths)
-                val runner = PhoneModelRunner(bench.phone, PhoneProofScreen.reports, bench.show, asked, place, budget, clock = SystemClock::elapsedRealtime)
-                jobs.forEachIndexed { index, job ->
-                    // Each goes first as often as the other: what the provider still has of the one before helps both alike.
-                    listOf(false, true).let { if (index % 2 == 0) it else it.reversed() }.forEach { few ->
-                        if (budget.left <= 0) throw ProofStopped(PhoneModelRunner.SPENT)
-                        val result = runner.run(job, ++runs, few)
-                        bench.file.appendText("${result.json()}\n")
-                        Log.i(TAG, "$result")
+            try {
+                withPhone(app, file) { bench ->
+                    val runner = PhoneModelRunner(bench.phone, PhoneProofScreen.reports, bench.show, asked, budget, clock = SystemClock::elapsedRealtime)
+                    jobs.forEachIndexed { index, job ->
+                        // Each goes first as often as the other: what the provider still has of the one before helps both alike.
+                        listOf(fewFirst, !fewFirst).let { if (index % 2 == 0) it else it.reversed() }.forEach { few ->
+                            if (budget.left <= 0) throw ProofStopped(PhoneModelRunner.SPENT)
+                            val result = runner.run(job, ++runs, few)
+                            bench.file.appendText("${result.json()}\n")
+                            Log.i(TAG, "$result")
+                            // A provider that refuses is not asked over and over.
+                            if (result.calls.isEmpty() || result.broken == PhoneAgentModel.NEW_ADDRESS) throw ProofStopped(result.broken ?: "The model did nothing")
+                        }
                     }
                 }
+            } finally {
+                ICodeProcess.detach()
             }
         }
         return "Started ${jobs.size * 2} jobs with $asked: ${file.path}"
@@ -186,7 +213,10 @@ class PhoneProofReceiver : BroadcastReceiver() {
         private const val CHROME = "com.android.chrome"
         private const val SHOWN_MILLIS = 10_000L
         private const val LOOK_MILLIS = 50L
-        private const val NO_MODEL = "The assistant has no model set up"
+        private const val NO_MODEL = "No model is set up: neither a coding agent nor one of the assistant's own"
+
+        /** Where a coding agent's chats for the runs are, in its home: empty, and gone after. */
+        private const val FOLDER = ".icode-phone-proof"
         private const val TOKENS = 300_000
         private const val LONGEST_MILLIS = 60 * 60 * 1000L
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

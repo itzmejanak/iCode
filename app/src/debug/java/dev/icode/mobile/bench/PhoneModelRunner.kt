@@ -29,9 +29,21 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The model the runs ask: the one the user has set up. Its key is used, never told. */
-internal class ProofModel(val engine: AssistantEngine, val connection: AssistantConnection, val model: AssistantModel, val effort: AssistantEffort?) {
-    override fun toString(): String = "${connection.kind} · ${model.id} · effort ${effort ?: "its own"}"
+/** What a model is asked in one job: the words, and the tools it has for it. [asked] is called as it goes out: what comes before is no part of the job. */
+internal class ProofQuestion(val text: String, val few: Boolean, val tools: List<AssistantTool>, val step: AssistantStep, val maxRequests: Int, val asked: () -> Unit = {})
+
+/** The model the runs ask, the one the user has set up: [ask] has it answer. Its [name] never holds a key. */
+internal class ProofModel(private val name: String, val ask: suspend (ProofQuestion, AssistantEvents) -> Unit) {
+    override fun toString(): String = name
+
+    companion object {
+        /** The assistant's own [model], asked as it is in a chat in [place]. */
+        fun of(engine: AssistantEngine, connection: AssistantConnection, model: AssistantModel, effort: AssistantEffort?, place: AssistantWorkspace) =
+            ProofModel("${connection.kind} · ${model.id} · effort ${effort ?: "its own"}") { question, events ->
+                val instructions = AssistantInstructions.of(place, AssistantMode.Code, AssistantPermission.FullAccess, null, phoneTools = true, seesPictures = false, fewPhoneTools = question.few)
+                engine.run(AssistantTurnRequest(connection, model.copy(images = false), effort, instructions, emptyList(), AssistantMessage.User(question.text), question.tools, question.maxRequests), events)
+            }
+    }
 }
 
 /** How many tokens the runs may still read and write, all together. */
@@ -50,16 +62,20 @@ internal data class ModelResult(
     /** From the question to the last word of the answer, and the part of it that iCode took. */
     val millis: Long,
     val phoneMillis: Long,
+    /** Until the first thing it did: what the provider took to begin. */
+    val firstMillis: Long,
+    /** Each time the provider had to be asked again. */
+    val retries: List<String>,
     val verdict: ProofVerdict?,
     val said: String,
     val broken: String?,
 ) {
     fun json(): JSONObject = JSONObject().put("job", job.id).put("tools", if (few) "few" else "old").put("run", run).put("requests", requests).put("calls", JSONArray(calls))
-        .put("refusals", JSONArray(refusals)).put("tokens", tokens).put("millis", millis).put("phoneMillis", phoneMillis).put("steps", verdict?.steps ?: 0).put("right", verdict?.right ?: 0)
+        .put("refusals", JSONArray(refusals)).put("tokens", tokens).put("millis", millis).put("phoneMillis", phoneMillis).put("firstMillis", firstMillis).put("retries", JSONArray(retries)).put("steps", verdict?.steps ?: 0).put("right", verdict?.right ?: 0)
         .put("faults", JSONArray(verdict?.findings.orEmpty().map { JSONObject().put("fault", it.fault.name).put("item", it.item).put("saw", it.saw) }))
         .put("said", said).put("broken", broken ?: JSONObject.NULL)
 
-    override fun toString(): String = "${job.id} ${if (few) "few" else "old"}: ${verdict?.right ?: 0}/${verdict?.steps ?: 0} right, $requests requests, ${calls.size} calls, ${refusals.size} refused, $tokens tokens, $millis ms (iCode $phoneMillis)${broken?.let { ", $it" }.orEmpty()}"
+    override fun toString(): String = "${job.id} ${if (few) "few" else "old"}: ${verdict?.right ?: 0}/${verdict?.steps ?: 0} right, $requests requests, ${calls.size} calls, ${refusals.size} refused, $tokens tokens, $millis ms (iCode $phoneMillis, first answer after $firstMillis)${if (retries.isEmpty()) "" else ", ${retries.size} retries"}${broken?.let { ", $it" }.orEmpty()}"
 }
 
 /**
@@ -72,7 +88,6 @@ internal class PhoneModelRunner(
     private val reports: ProofReports,
     private val show: suspend (ProofCase, Int) -> String,
     private val asked: ProofModel,
-    private val place: AssistantWorkspace,
     private val budget: ProofBudget,
     private val clock: () -> Long,
     private val pageClock: () -> Long = System::currentTimeMillis,
@@ -89,7 +104,10 @@ internal class PhoneModelRunner(
     }
 
     private inner class Turn(private val job: ProofJob, private val app: String, private val run: Int, private val few: Boolean) : AssistantEvents {
-        private val step = AssistantStep()
+        private val step = AssistantStep(progress = { if ("etrying" in it) retries += it })
+        private val retries = mutableListOf<String>()
+        private var began = 0L
+        private var first = 0L
         private var requests = 0
         private val calls = mutableListOf<String>()
         private val refusals = mutableListOf<String>()
@@ -101,15 +119,13 @@ internal class PhoneModelRunner(
         private var ended: String? = null
 
         suspend fun work(): ModelResult {
-            val tools = (if (few) PhoneToolSet(phone, step).all(includeVision = false) else PhoneTools(phone, step).all(includeVision = false)).map(::OnPage)
-            val instructions = AssistantInstructions.of(place, AssistantMode.Code, AssistantPermission.FullAccess, null, phoneTools = true, seesPictures = false, fewPhoneTools = few)
             // Without pictures: what slides over the page, a message of the user's, would be in them.
-            val model = asked.model.copy(images = false)
-            val request = AssistantTurnRequest(asked.connection, model, asked.effort, instructions, emptyList(), AssistantMessage.User(PhoneModelRules.ask(job, run)), tools, MAX_REQUESTS)
-            val began = clock()
+            val tools = (if (few) PhoneToolSet(phone, step).all(includeVision = false) else PhoneTools(phone, step).all(includeVision = false)).map(::OnPage)
+            val question = ProofQuestion(PhoneModelRules.ask(job, run), few, tools, step, MAX_REQUESTS, asked = { began = clock() })
+            began = clock()
             var broken: String? = null
             try {
-                withTimeoutOrNull(LONGEST_MILLIS) { asked.engine.run(request, this@Turn); true } ?: run { broken = "Its time was up" }
+                withTimeoutOrNull(LONGEST_MILLIS) { asked.ask(question, this@Turn); true } ?: run { broken = "Its time was up" }
             } catch (stopped: CancellationException) {
                 broken = ended ?: throw stopped
             } catch (failed: AssistantTurnException) {
@@ -123,13 +139,15 @@ internal class PhoneModelRunner(
             return result(verdict, millis, broken ?: "The page stopped reporting".takeIf { verdict == null })
         }
 
-        fun result(verdict: ProofVerdict?, millis: Long, broken: String?) = ModelResult(job.place, few, run, requests, calls, refusals, tokens, millis, phoneMillis, verdict, said, broken)
+        fun result(verdict: ProofVerdict?, millis: Long, broken: String?) = ModelResult(job.place, few, run, requests, calls, refusals, tokens, millis, phoneMillis, first, retries, verdict, said, broken)
+
+        private fun begun() { if (first == 0L) first = clock() - began }
 
         private fun end(why: String): Nothing { ended = why; throw CancellationException(why) }
 
         override fun writing(reasoning: String, text: String) = Unit
-        override fun replied(reply: AssistantMessage.Reply) { requests++; step.calls = reply.calls; if (reply.text.isNotBlank()) said = reply.text }
-        override fun calling(call: AssistantCall) { step.current = call; calls += "${call.tool}: ${call.summary}" }
+        override fun replied(reply: AssistantMessage.Reply) { begun(); requests++; step.calls = reply.calls; if (reply.text.isNotBlank()) said = reply.text }
+        override fun calling(call: AssistantCall) { begun(); step.current = call; calls += "${call.tool}: ${call.summary}" }
         override fun answered(result: AssistantResult) { if (result.failed) refusals += "${result.tool}: ${result.output.lineSequence().first()}" }
         override fun used(tokens: Long) {
             this.tokens += tokens

@@ -241,15 +241,29 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Checked by:** `PhoneToolSetTest` (every field of the old tools has a place in the new ones or a reason why not), `PhoneArchitectureIntegrationTest`, `PhoneNeedsTest`, `AssistantGateTest`, `PhoneEngineTest`; 29 rules broken on purpose, all 29 noticed. On the phone, on the proof pages: 76 of 76 steps right with either set, with 78 calls in 38.9 s (new) and 38.1 s (old). These jobs give both the same steps, so they show no saving. What only the new ones can do, each in one call: a drop-down, a box, a slider and a button on a page nobody had read in 2.3 s; a form over two screens in 2.7 s.
 - **Not checked:** what a model does with them. That is 5.7. Pinch and opening a link in a named app were not tried on the phone; for the link only which app it would go to was.
 
-### 5.7 Old against new, on the phone (built, not yet run: no model is set up in iCode debug)
+### 5.7 Old against new, on the phone (first small round done; a small model and more jobs are still to come)
 
 - **Does:** the same jobs with the old and the new tools, by the same models, one of them small.
-- **How:** the model the assistant has in iCode debug is asked in plain words to fill in a test screen, once with each set of tools, and the page itself says what became of it. Counted for each: requests, calls, refusals, tokens, time, and how much of it was iCode's.
-- **Files:** new `PhoneModelRunner.kt`, changed `PhoneProofReceiver.kt`, both in the debug build alone. `--es model name` says which model there is, `--es model ask` starts a round.
-- **What the model never gets:** any screen but the test's (another one in front ends the job before it is read), pictures, and the tools that leave the screen: opening apps, notifications, media, clipboard, settings.
-- **Limits:** 30 requests and 4 minutes a job; 300,000 tokens a round unless told otherwise.
+- **How:** the model the user's chats go to in iCode debug is asked in plain words to fill in a test screen, once with each set of tools, and the page itself says what became of it. Counted for each: requests, calls, refusals, tokens, time, how long the first answer took, and how much of it was iCode's.
+- **Files:** new `PhoneModelRunner.kt` and `PhoneAgentModel.kt`, changed `PhoneProofReceiver.kt`, all in the debug build alone; `execution` in `AndroidICodeGateway.kt` is `internal` for it. `--es model name` says which model there is, `--es model ask` starts a round.
+- **Which model:** the chosen coding agent's (LarpCode, OpenCode), asked by its own program over the same local link as a chat, or else one of the assistant's own.
+- **What the model never gets:** any screen but the test's (another one in front ends the job before it is read), pictures, and the tools that leave the screen: opening apps, notifications, media, clipboard, settings. What a coding agent asks to do by itself is refused.
+- **What is left behind:** nothing. The agent's chat is the job's own, in an empty folder; both are deleted, and the chat is looked for until it is gone. The agent's link to iCode is put back as it was. An agent with saved approvals is not asked, because asking would delete them.
+- **Limits:** 30 requests and 4 minutes a job; 300,000 tokens a round unless told otherwise. At a free model's limit LarpCode goes on by itself from another internet address; the round stops there. It can stop for the same reason when LarpCode's network has only just started.
 - **Needs:** 5.6, a model set up in iCode debug, and the owner's OK for each round: it spends that model's tokens.
-- **Checked so far:** `PhoneProofRunnerTest` with a pretend model; 8 rules broken on purpose, all 8 noticed. On the phone, without a model: the test screens count as the test's own, also with a drop-down open.
+- **Checked:** `PhoneProofRunnerTest` and `PhoneAgentModelTest` with a pretend model and a pretend agent; 29 rules broken on purpose, all noticed. On the phone: no chat of the test is left in LarpCode, and its link and choices are as they were.
+- **First round,** 30 December 2026, LarpCode with `opencode/muse-ember-1.1-free`, effort max, each job once with each set:
+
+| Job | Tools | Right | Requests | Calls | Refused | Tokens | Time | First answer after | iCode's part |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| late (a second page that loads slowly) | old | 4 of 4 | 6 | 5 | 0 | 94,407 | not comparable | not measured | 3.0 s |
+| late | new | 4 of 4 | 3 | 2 | 0 | 38,732 | 15.1 s | not measured | 2.3 s |
+| growing (fields that grow and move) | new | 6 of 6 | 3 | 2 | 0 | 40,821 | 14.2 s | 3.6 s | 2.4 s |
+| growing | old | 6 of 6 | 6 | 5 | 0 | 98,791 | 26.0 s | 7.4 s | 3.0 s |
+
+- **What it says so far:** with this model the new tools need 2 calls in place of 5 and about 41 % of the tokens, with nothing wrong in either. The first job took 233 s: the provider refused it with "Free usage limit reached" (429), and LarpCode changed its address and went on, which the runner did not stop then. It does since. A second round ended after 4 s for one of the two reasons above, which one is not known; the third was the job "growing".
+- **What it does not say yet:** four runs are few, both sets were right each time, and it was one model at its highest effort. The other jobs (choices, form, people) did not fit into the 300,000 tokens.
+- **For the next round:** a model with a key of its own. The shared free one is at its limit too soon, and its times say little.
 - **Decides:** fewer calls, no more mistakes, not slower. If the small model does worse, `phone_act` is split into small tools and measured again.
 - **Not measured by it:** the acts by picture, and the tools that leave the screen.
 
