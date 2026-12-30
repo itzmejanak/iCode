@@ -138,6 +138,7 @@ private class PearPen(private val canvas: Canvas, private val art: PearArt, priv
             shift(PearShift(tall = stage.lids(at)), drawing.lidsAt)
             EYES.forEachIndexed { i, share -> keep { eye(i, pose.face * drawing.shares.getValue(share)) } }
         }
+        if (worn.pose.tear) parts(drawing.tear, null)
         val mouth = worn.pose.mouth ?: return
         canvas.keep {
             translate(drawing.mouthAt.x + pose.face * drawing.shares.getValue("mouth"), drawing.mouthAt.y)

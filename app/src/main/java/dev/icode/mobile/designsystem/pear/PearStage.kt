@@ -4,7 +4,7 @@ import dev.icode.mobile.domain.phone.BubbleState
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One piece of a sign or the laptop: where it stands, how it moves round its [middle], and how far [ahead] of the others. */
+/** One piece of a sign, the laptop or the tear: where it stands, how it moves round its [middle], and how far [ahead] of the others. */
 internal class PearPart(val piece: String, val move: PearMove?, val x: Float, val y: Float, val turn: Float, val middle: PearSpot, val ahead: Long)
 
 internal data class PearSpot(val x: Float, val y: Float)
@@ -25,6 +25,7 @@ internal class PearDrawing(file: JSONObject) {
     val signs = file.getJSONObject("signs").map { parts(getJSONArray(it)) }
     val keys = file.getJSONObject("keys").map { parts(getJSONArray(it)) }
     val laptop = parts(file.getJSONArray("laptop"))
+    val tear = parts(file.getJSONArray("tear"))
     /** How much of a turned face's shift each part of it takes. */
     val shares = file.getJSONObject("shares").map { getDouble(it).toFloat() }
     val eyesAt = places.getJSONArray("eyes").let { at -> List(2) { spot(at.getJSONArray(it)) } }

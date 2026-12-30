@@ -503,7 +503,6 @@ def live(svg):
 
 # ---------------------------------------------------------------- the app's file
 # The states the bubble can show (docs/pear-assistant-plan.md); the others are design only, and not shipped.
-SHOWN = ("idle", "hello", "listening", "thinking", "working", "acting", "speaking", "asking", "done", "error", "tucked", "low", "pressed")
 ROOM = (-60, 360)
 
 
@@ -525,15 +524,18 @@ def tracks(frames):
             at = 1.0 if when == "to" else round(float(when.rstrip("%")) / 100, 4)
             for k, v in values.items():
                 out.setdefault(k, {})[at] = v
-    return {k: [[at, v] for at, v in sorted(line.items())] for k, line in out.items() if set(line.values()) != {still[k]}}
+    # Where a movement does not say how it starts or ends, that is the pose itself.
+    return {k: [[at, v] for at, v in sorted(({0.0: still[k], 1.0: still[k]} | line).items())] for k, line in out.items() if set(line.values()) != {still[k]}}
 
 
 def movement(name):
-    """[name] is a move of MOVES, "-slow" for one at rest."""
-    css_time, frames = MOVES["m-" + name.removesuffix("-slow")]
+    """[name] is a move of MOVES, "-slow" for one at rest, "-loop" for one that goes on and on."""
+    base, _, way = name.partition("-")
+    css_time, frames = MOVES["m-" + base]
     seconds, ease, times = re.fullmatch(r"\S+ ([\d.]+)s (\S+) (\S+)", css_time).groups()
     curve = EASES.get(ease) or tuple(float(x) for x in ease[len("cubic-bezier("):-1].split(","))
-    return dict(ms=4800 if name.endswith("-slow") else round(float(seconds) * 1000), times=0 if times == "infinite" else int(times), ease=curve, **(dict(whole=True) if name in WHOLE else {}), tracks=tracks(frames))
+    return dict(ms={"slow": 4800, "loop": 1000}.get(way) or round(float(seconds) * 1000), times=0 if times == "infinite" or way == "loop" else int(times), ease=curve,
+                **(dict(whole=True) if base in WHOLE else {}), tracks=tracks(frames))
 
 
 class Pieces:
@@ -590,9 +592,8 @@ def number(text):
 
 
 def app_file():
-    """The pear for the app: its pieces as small pictures, the poses of the states it shows, and the movements they use."""
-    shown = {n: STATES[n] for n in SHOWN}
-    used = lambda key: [k for k in dict.fromkeys(p[key] for p in shown.values()) if k]
+    """The pear for the app: its pieces as small pictures, the poses of its states, and the movements they use."""
+    used = lambda key: [k for k in dict.fromkeys(p[key] for p in STATES.values()) if k]
     pieces = Pieces()
     for name, svg in (("feet", FEET), ("torso", TORSO), ("sprout", SPROUT), ("letter", LETTER), ("cheek-l", CHEEKS[0]), ("cheek-r", CHEEKS[1])):
         pieces.add(name, svg)
@@ -610,18 +611,18 @@ def app_file():
         else:
             faces[kind] = [dict(piece=pieces.add(f"eye-{kind}-{s}", e)) for s, e in zip("lr", pair)]
     states = {}
-    for name, p in shown.items():
+    for name, p in STATES.items():
         arms = [dict(piece=limbs[s, bool(a[3]), not hangs(s, a)], x=a[1], y=a[2], turn=a[0] if s == "l" else -a[0], front=bool(a[3]), move=p[s][2:]) for s, a in (("l", p["L"]), ("r", p["R"])) if a]
-        body = p["body"].replace(" m-slow", "-slow").removeprefix("m-")
+        body = p["body"].replace(" m-", "-").removeprefix("m-")
         full = dict(eyes=p["eye"], brows=p["brow"], mouth=p["mouth"], sign=p["sign"], lean=p["lean"], wide=p["squash"][0], tall=p["squash"][1], leaf=p["leaf"], face=p["face"], body=body,
-                    talk=p["mouth_motion"][2:], blink=p["blink"], glance=name in GLANCES, laptop=p["laptop"], arms=[{k: v for k, v in a.items() if v not in ("", False)} for a in arms])
+                    talk=p["mouth_motion"][2:], blink=p["blink"], glance=name in GLANCES, tear=p["tear"], laptop=p["laptop"], arms=[{k: v for k, v in a.items() if v not in ("", False)} for a in arms])
         states[name] = {k: v for k, v in full.items() if v not in ("", False, 0, []) and not (k in ("wide", "tall") and v == 1)}
     data = dict(
         room=ROOM, colours={**FIXED, **BODY}, places=dict(eyes=((94, 126), (148, 127)), lids=EYES_AT, mouth=(121, 151), leaf=(126, 67), feet=(121, 230)), shares=TURN, change=CHANGE,
         upright=dict(letter=UPRIGHT["letter"], laptop=UPRIGHT["laptop"], key=UPRIGHT["key"], signs={k: UPRIGHT["sign"] for k in used("sign") if k in READ}),
         eyes=faces, brows={k: [dict(piece=pieces.add(f"brow-{k}-{s}", f'<path d="{d}" {st(FACE, 4)}/>')) for s, d in zip("lr", BROWS[k])] for k in used("brow")},
         mouths={k: dict(piece=pieces.add(f"mouth-{k}", MOUTHS[k])) for k in used("mouth")}, signs={k: pieces.loose(f"sign-{k}", SIGNS[k]) for k in used("sign")},
-        keys={k.title().replace(" ", ""): pieces.loose("key-" + k.replace(" ", "-"), v) for k, v in KEYS.items()}, laptop=pieces.loose("laptop", TYPING), states=states)
+        keys={k.title().replace(" ", ""): pieces.loose("key-" + k.replace(" ", "-"), v) for k, v in KEYS.items()}, laptop=pieces.loose("laptop", TYPING), tear=pieces.loose("tear", TEAR), states=states)
     named = set()
 
     def look(v, key=""):

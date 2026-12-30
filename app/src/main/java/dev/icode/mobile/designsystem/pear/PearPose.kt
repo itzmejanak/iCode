@@ -34,6 +34,7 @@ internal data class PearPose(
     val talk: String?,
     val blink: Boolean,
     val glance: Boolean,
+    val tear: Boolean,
     val laptop: Boolean,
 ) {
     /** [share] of the way to [next]: what can be between two poses is, and the rest is [next]'s from the start. */
@@ -69,6 +70,7 @@ internal data class PearPose(
                 talk = state.name("talk"),
                 blink = state.optBoolean("blink"),
                 glance = state.optBoolean("glance"),
+                tear = state.optBoolean("tear"),
                 laptop = state.optBoolean("laptop"),
             )
         }

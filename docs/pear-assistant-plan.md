@@ -189,7 +189,7 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
 
 - [x] **A. Plan and design**
 - [ ] **B. The ground everything stands on**
-  - [ ] B1 All 22 states in the app's drawing
+  - [x] B1 All 22 states in the app's drawing
   - [ ] B2 The facts behind the new states
   - [ ] B3 One rule for every place
 - [ ] **C. The same face in icons and chat**

@@ -17,8 +17,11 @@ class PearFileTest {
     private val pieces = pear.getJSONObject("pieces")
     private val states = pear.getJSONObject("states").let { all -> all.keys().asSequence().associateWith(all::getJSONObject) }
 
-    @Test fun `the states the bubble can show are there, and no other`() {
-        val shown = setOf("idle", "hello", "listening", "thinking", "working", "acting", "speaking", "asking", "done", "error", "tucked", "low", "pressed")
+    @Test fun `the states the pear can show are there, and no other`() {
+        val shown = setOf(
+            "idle", "hello", "listening", "thinking", "working", "acting", "speaking", "asking", "done", "error", "tucked", "low", "pressed",
+            "connecting", "muted", "surprised", "confused", "sleepy", "sad", "celebrating", "excited", "happy",
+        )
         assertEquals(shown, states.keys)
     }
 
@@ -42,6 +45,7 @@ class PearFileTest {
                 if (kind.isNotEmpty()) assertTrue("$name: $part $kind", pear.getJSONObject(drawn).has(kind))
             }
             assertTrue("$name has eyes", state.has("eyes"))
+            if (state.optBoolean("tear")) assertEquals("$name: its tear falls", "tear", pear.getJSONArray("tear").getJSONObject(0).getString("move"))
             assertEquals("$name: two arms, or a laptop", !state.optBoolean("laptop"), state.optJSONArray("arms")?.length() == 2)
         }
     }
@@ -78,7 +82,8 @@ class PearFileTest {
                 assertTrue("$name $track", track in setOf("x", "y", "turn", "wide", "tall", "alpha"))
                 assertEquals("$name $track", points.map { it.first }.sorted().distinct(), points.map { it.first })
                 assertEquals("$name $track", 0.0 to 1.0, points.first().first to points.last().first)
-                if (move.getInt("times") == 0 && !unseen) assertEquals("$name $track", points.first().second, points.last().second, 0.0)
+                val round = if (track == "turn") 360.0 else Double.MAX_VALUE
+                if (move.getInt("times") == 0 && !unseen) assertEquals("$name $track", points.first().second.mod(round), points.last().second.mod(round), 0.0)
             }
         }
     }
