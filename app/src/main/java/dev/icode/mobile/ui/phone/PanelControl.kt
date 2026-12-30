@@ -1,7 +1,6 @@
 package dev.icode.mobile.ui.phone
 
 import androidx.compose.runtime.snapshotFlow
-import dev.icode.mobile.data.phone.PhoneService
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantRules
@@ -26,7 +25,7 @@ import kotlinx.coroutines.launch
 
 /** Controller for the floating assistant panel: voice, typing, routes, edits, hands-off runs, and persistence. */
 internal class PanelControl(
-    private val service: PhoneService,
+    private val pear: PearHost,
     private val gateway: ICodeGateway,
     private val presence: PhonePresence,
     private val scope: CoroutineScope,
@@ -38,7 +37,7 @@ internal class PanelControl(
     private var heardId = 0L
     private var ends: Int? = null
 
-    private val host = PanelHostBridge(service, gateway, presence, scope, show, ::close, ::open)
+    private val host = PanelHostBridge(pear, gateway, presence, scope, show, ::close, ::open)
 
     init {
         host.restoreState()
@@ -148,7 +147,7 @@ internal class PanelControl(
      */
     private fun editMessage(entry: AssistantEntry.Said) {
         val state = now()?.assistant ?: return
-        val restored = rehydrateAttachments(service, state.workspace, entry.attachments)
+        val restored = rehydrateAttachments(pear.context, state.workspace, entry.attachments)
         val isUnanswered = AssistantRules.unanswered(state) == entry.key
         presence.draft = entry.text; presence.attached = restored
         presence.editingLabel = if (isUnanswered) "Editing taken-back message" else "Editing message copy"

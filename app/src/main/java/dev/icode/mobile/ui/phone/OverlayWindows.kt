@@ -2,11 +2,13 @@ package dev.icode.mobile.ui.phone
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.window.OnBackInvokedDispatcher
 import dev.icode.mobile.data.log.BackendLog
 
 /**
@@ -23,7 +25,7 @@ import dev.icode.mobile.data.log.BackendLog
  * [revoked], which puts the overlays away; from then on every call is a no-op, until the service
  * connects again and makes new overlays.
  */
-internal class OverlayWindows(val manager: WindowManager, private val revoked: () -> Unit) {
+internal class OverlayWindows(val manager: WindowManager, val type: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, private val revoked: () -> Unit) {
     /** False once Android has taken the token back. */
     var usable = true
         private set
@@ -63,7 +65,7 @@ internal class OverlayWindows(val manager: WindowManager, private val revoked: (
     private fun revoke(cause: Exception) {
         if (!usable) return
         usable = false
-        BackendLog.w(TAG, "Phone control's windows lost their token (${cause.javaClass.simpleName}): the overlays are put away")
+        BackendLog.w(TAG, "The pear's windows lost their token (${cause.javaClass.simpleName}): the overlays are put away")
         revoked()
     }
 
@@ -75,15 +77,22 @@ internal class OverlayWindows(val manager: WindowManager, private val revoked: (
 /**
  * An overlay window's root, telling [touched] each touch before its content has it: where the finger
  * is on the screen (`rawX`, `rawY`), which a window moved under it does not change. Back, which no
- * activity hears for it, goes to [back]. [changed] is told when the phone was turned or its display changed.
+ * activity hears for it, goes to [back]: as a key, and since Android 16 as a call of its own. [changed] is told when the phone was turned or its display changed.
  */
 internal class OverlayFrame(
     context: Context,
     private val canHandleBack: () -> Boolean = { false },
-    private val back: () -> Unit = {},
+    private val back: (() -> Unit)? = null,
     private val touched: (MotionEvent) -> Unit = {},
     private val changed: () -> Unit = {},
 ) : FrameLayout(context) {
+    /** Each time it is added its window is a new one, with a dispatcher of its own. */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (back == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { if (canHandleBack()) back.invoke() }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
         changed()
@@ -95,7 +104,7 @@ internal class OverlayFrame(
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        dispatchOverlayBack(event.keyCode, event.action, event.isCanceled, canHandleBack, back) ?: super.dispatchKeyEvent(event)
+        dispatchOverlayBack(event.keyCode, event.action, event.isCanceled, canHandleBack) { back?.invoke() } ?: super.dispatchKeyEvent(event)
 }
 
 /** Shared Back-key interception rule: passes through (`false`) whenever no active overlay owns Back. */

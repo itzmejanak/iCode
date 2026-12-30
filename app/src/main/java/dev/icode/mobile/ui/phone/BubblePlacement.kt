@@ -245,6 +245,14 @@ internal class BubblePlacement(
         return BubbleGround(metrics.bounds.width(), metrics.bounds.height(), bars.left, bars.top, bars.right, bars.bottom, buttons, view.resources.displayMetrics.density)
     }
 
+    private fun overlay(flags: Int) = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+        windows.type, flags, PixelFormat.TRANSLUCENT,
+    ).apply {
+        fitInsetsTypes = 0
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    }
+
     private fun update(window: View, params: WindowManager.LayoutParams) = windows.update(window, params)
 
     private companion object {
@@ -263,13 +271,5 @@ internal class BubblePlacement(
         const val KEY_EDGE = "edge"
         const val KEY_ALONG = "along"
         const val KEY_GREETED = "greeted"
-
-        fun overlay(flags: Int) = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT,
-        ).apply {
-            fitInsetsTypes = 0
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        }
     }
 }

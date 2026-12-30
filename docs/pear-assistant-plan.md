@@ -192,12 +192,12 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
   - [x] B1 All 22 states in the app's drawing
   - [x] B2 The facts behind the new states
   - [x] B3 One rule for every place
-- [ ] **C. The same face in icons and chat**
+- [x] **C. The same face in icons and chat**
   - [x] C1 The pear icon instead of the sparkle
   - [x] C2 The pear instead of iCode's mark where the assistant speaks
   - [x] C3 The grey sign for a stopped step
 - [ ] **D. Always there inside iCode**
-  - [ ] D1 One bubble, two hosts (nothing to see yet)
+  - [x] D1 One bubble, two hosts (nothing to see yet)
   - [ ] D2 The pear inside iCode, and its one switch
   - [ ] D3 Its place among iCode's own bars, dock and sheets
   - [ ] D4 The chat page: it stands on the message field
@@ -263,7 +263,7 @@ Exactly one host at a time. When Phone Control is switched, the pear moves over 
 | A second bubble drawn in the app's pages | Two of everything: place, drag, panel, states. They would drift apart. |
 | Android's "display over other apps" permission | One more permission to ask for. The owner's rule is: outside iCode only with Phone Control. |
 
-**To be proven first (D1):** that the panel, the keyboard, Back and a drag work the same in iCode's own window. If not, the plan stops there and is changed.
+**Proven (D1, on a phone with Android 14):** the panel, the keyboard, Back and a drag work the same in iCode's own window. `PearHost` says who holds the windows; an activity's own window type gets iCode's token by itself. Since Android 16 Back is no key any more but a call, which the panel now takes too, in both hosts; that part no phone here could show.
 
 **The icon** is drawn by `build.py` from the pear's own outline. `IcodeIcons.Assistant` holds its paths, and a test compares them with the drawing.
 

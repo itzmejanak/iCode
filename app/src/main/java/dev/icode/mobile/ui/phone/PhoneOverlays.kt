@@ -3,10 +3,8 @@ package dev.icode.mobile.ui.phone
 import android.content.Context
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowManager
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -22,14 +20,11 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.icode.mobile.data.phone.PhoneOverlayHost
-import dev.icode.mobile.data.phone.PhoneService
 import dev.icode.mobile.data.phone.PhoneStage
 import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.settings.AndroidWorkspacePreferencesRepository
 import dev.icode.mobile.data.workspace.ICodeProcess
-import dev.icode.mobile.designsystem.IcodeTheme
 import dev.icode.mobile.designsystem.PaletteKind
-import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.PearState
@@ -54,14 +49,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The glow, the bubble and the floating panel over every app (docs/voice-and-phone-control.md). */
-internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHost {
-    private val gateway = ICodeProcess.attach(service)
-    private val preferencesRepo = AndroidWorkspacePreferencesRepository(service)
-    private val windows = OverlayWindows(service.getSystemService(WindowManager::class.java)) { putAway() }
+/** The bubble and the floating panel on [pear], and over other apps the glow and the cursor too (docs/voice-and-phone-control.md). */
+internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
+    private val context = pear.context
+    private val gateway = ICodeProcess.attach(context)
+    private val preferencesRepo = AndroidWorkspacePreferencesRepository(context)
+    private val windows = OverlayWindows(pear.windows, pear.windowType) { putAway() }
     private val scope = MainScope()
-    private val glow = PhoneGlow(service, windows)
-    private val cursor = PhoneCursorOverlay(service, windows, scope)
+    private val glow = PhoneGlow(context, windows)
+    private val cursor = PhoneCursorOverlay(context, windows, scope)
     private val presence = PhonePresence()
 
     override val stage: PhoneStage get() = cursor
@@ -74,15 +70,15 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     private var wordsOut = false
     private var lastHandsOffActing = false
 
-    private val control = PanelControl(service, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, away = { !onScreen }, show = ::show)
+    private val control = PanelControl(pear, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, away = { !onScreen }, show = ::show)
     private val owner = OverlayOwner(onBack = control::back)
-    private val bubble = ComposeView(service)
-    private val bubbleWindow = OverlayFrame(service, touched = { drag.finger = it.rawX to it.rawY }, changed = { turned(); bubble.post(::turned) }).apply { addView(bubble) }
-    private val panel = ComposeView(service)
-    private val panelWindow = OverlayFrame(service, canHandleBack = { presence.open || (presence.handsOff && askingCardNeedsIme(snapshot)) }, back = owner.onBackPressedDispatcher::onBackPressed, touched = ::outside).apply { addView(panel) }
-    private val words = ComposeView(service)
-    private val place = BubblePlacement(windows, bubbleWindow, panelWindow, service.getSharedPreferences(PLACE_PREFERENCES, Context.MODE_PRIVATE))
-    private val drag: BubbleDrag = BubbleDrag(windows, place, ComposeView(service), ::dropped)
+    private val bubble = ComposeView(context)
+    private val bubbleWindow = OverlayFrame(context, touched = { drag.finger = it.rawX to it.rawY }, changed = { turned(); bubble.post(::turned) }).apply { addView(bubble) }
+    private val panel = ComposeView(context)
+    private val panelWindow = OverlayFrame(context, canHandleBack = { presence.open || (presence.handsOff && askingCardNeedsIme(snapshot)) }, back = owner.onBackPressedDispatcher::onBackPressed, touched = ::outside).apply { addView(panel) }
+    private val words = ComposeView(context)
+    private val place = BubblePlacement(windows, bubbleWindow, panelWindow, context.getSharedPreferences(PLACE_PREFERENCES, Context.MODE_PRIVATE))
+    private val drag: BubbleDrag = BubbleDrag(windows, place, ComposeView(context), ::dropped)
 
     init {
         owner.start()
@@ -92,7 +88,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
             it.setViewTreeOnBackPressedDispatcherOwner(owner)
         }
         bubble.setContent {
-            Themed {
+            PearTheme(preferences) {
                 snapshot?.let { snap ->
                     val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(snap))
                     PhoneBubble(
@@ -114,10 +110,10 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
                 }
             }
         }
-        words.setContent { Themed { BubbleWords(overlay.step?.takeIf { it.isNotBlank() } ?: "Working…", place.spot.edge == BubbleEdge.Bottom, place::wordsLeft) } }
-        panel.setContent { Themed { snapshot?.let { PanelContent(it) } } }
-        drag.target.setContent { Themed { PhoneBubbleTarget(overlay.working, drag.overTarget) } }
-        val visible = TerminalSessionManager.get(service).screenVisible
+        words.setContent { PearTheme(preferences) { BubbleWords(overlay.step?.takeIf { it.isNotBlank() } ?: "Working…", place.spot.edge == BubbleEdge.Bottom, place::wordsLeft) } }
+        panel.setContent { PearTheme(preferences) { snapshot?.let { PanelContent(it) } } }
+        drag.target.setContent { PearTheme(preferences) { PhoneBubbleTarget(overlay.working, drag.overTarget) } }
+        val visible = TerminalSessionManager.get(context).screenVisible
         val appearance = preferencesRepo.values(null)
         scope.launch {
             combine(gateway.snapshot, visible, appearance) { snapshot, front, prefs -> Triple(snapshot, front, prefs) }.collect { (next, front, prefs) ->
@@ -147,7 +143,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     }
 
     private fun putAway() {
-        if (lastHandsOffActing) { lastHandsOffActing = false; service.setTurnKeyboardSuppressed(false) }
+        if (lastHandsOffActing) { lastHandsOffActing = false; pear.phone?.setTurnKeyboardSuppressed(false) }
         scope.cancel()
         cursor.hide()
         glow.hide()
@@ -219,12 +215,8 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, onScreen, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty(), now.codingAgents.runningCommands.isNotEmpty())
         overlay = next
         val handsOffActing = now.assistant.turn?.onPhone == true && !next.asking && !presence.open && !presence.looking
-        if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; service.setTurnKeyboardSuppressed(handsOffActing) }
-        val palette = appearancePalette(preferences.appearance.takeIf { preferences.loaded }, service.systemDark)
-        val cursorBorder = (if (palette.kind == PaletteKind.Light) palette.surface else palette.textPrimary).toArgb()
-        val cursorShadow = (if (palette.kind == PaletteKind.Light) palette.textPrimary else palette.background).toArgb()
-        glow.show(next.glow, palette.accent.toArgb())
-        cursor.show(next.glow, palette.accent.toArgb(), cursorBorder, cursorShadow)
+        if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; pear.phone?.setTurnKeyboardSuppressed(handsOffActing) }
+        if (pear.phone != null) act(next.glow)
         if (!windows.usable) return
         val hasCard = hasAskingOverlayCard(now); val askingNeedsIme = askingCardNeedsIme(now)
         val surface = presence.surface(next.asking, next.working, next.liveVoice, hasCard)
@@ -245,6 +237,15 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         place.panel(surface, presence.askingAtTop, askingNeedsIme)
         place.rest(next.look == PearState.Idle && surface == PanelSurface.Closed && !next.asking && !next.liveVoice && presence.moments.none, scope)
         words()
+    }
+
+    /** The glow and the cursor, while the turn acts on the phone. */
+    private fun act(glow: PhoneOverlay.Glow) {
+        val palette = appearancePalette(preferences.appearance.takeIf { preferences.loaded }, context.systemDark)
+        val cursorBorder = (if (palette.kind == PaletteKind.Light) palette.surface else palette.textPrimary).toArgb()
+        val cursorShadow = (if (palette.kind == PaletteKind.Light) palette.textPrimary else palette.background).toArgb()
+        this.glow.show(glow, palette.accent.toArgb())
+        cursor.show(glow, palette.accent.toArgb(), cursorBorder, cursorShadow)
     }
 
     /** The step's words are out while the turn works on the phone, and not while the bubble is dragged. */
@@ -275,18 +276,6 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     /** A touch outside the open panel closes it, and goes on to the app under it. */
     private fun outside(event: MotionEvent) {
         if (event.action == MotionEvent.ACTION_OUTSIDE) control.close()
-    }
-
-    @Composable
-    private fun Themed(content: @Composable () -> Unit) {
-        val appearance = preferences.appearance.takeIf { preferences.loaded }
-        IcodeTheme(
-            palette = appearancePalette(appearance, isSystemInDarkTheme()),
-            uiTextScalePercent = appearance?.uiTextScalePercent ?: 100,
-            compactLayout = appearance?.compactLayout ?: true,
-            borderLines = appearance?.borderLines ?: true,
-            content = content,
-        )
     }
 
     private companion object {

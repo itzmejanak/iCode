@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
  * persistence for [PanelControl].
  */
 internal class PanelHostBridge(
-    private val service: PhoneService,
+    private val pear: PearHost,
     private val gateway: ICodeGateway,
     private val presence: PhonePresence,
     private val scope: CoroutineScope,
@@ -42,13 +42,14 @@ internal class PanelHostBridge(
     private val close: () -> Unit,
     private val open: () -> Unit,
 ) {
-    private val prefs = service.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+    private val context = pear.context
+    private val prefs = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
 
     val pickers = AssistantPickers(
         photos = { pick(PhonePickActivity.Pick.Photos) },
         files = { pick(PhonePickActivity.Pick.Files) },
-        camera = { pick(PhonePickActivity.Pick.Camera) }.takeIf { service.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) },
-        screen = ::captureScreen,
+        camera = { pick(PhonePickActivity.Pick.Camera) }.takeIf { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) },
+        screen = pear.phone?.let { phone -> { captureScreen(phone) } },
     )
 
     fun restoreState() {
@@ -59,7 +60,7 @@ internal class PanelHostBridge(
         prefs.edit().putString(KEY_SAVED, presence.savedState().encode()).apply()
     }
 
-    fun openIn(place: BackgroundPlace) = startMainActivity(NotificationLink.intent(service, NotificationLink.Work(place)))
+    fun openIn(place: BackgroundPlace) = startMainActivity(NotificationLink.intent(context, NotificationLink.Work(place)))
 
     fun openFileInEditor(location: String) {
         gateway.dispatch(ICodeIntent.OpenFile(location))
@@ -71,18 +72,18 @@ internal class PanelHostBridge(
         openIn(BackgroundPlace.DiffView)
     }
 
-    fun openTerminalSession(sessionId: String) = startMainActivity(NotificationLink.intent(service, NotificationLink.Session(sessionId)))
+    fun openTerminalSession(sessionId: String) = startMainActivity(NotificationLink.intent(context, NotificationLink.Session(sessionId)))
 
     /**
      * Launches iCode's [MainActivity] BEFORE closing the overlay window so the still-visible
      * overlay preserves Android 14+ background-activity-launch eligibility across OEMs.
      */
     private fun startMainActivity(intent: Intent) {
-        val launched = runCatching { service.startActivity(intent) }.isSuccess
+        val launched = runCatching { context.startActivity(intent) }.isSuccess
         if (!launched) {
             runCatching {
                 PendingIntent.getActivity(
-                    service,
+                    context,
                     0,
                     intent,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -155,7 +156,7 @@ internal class PanelHostBridge(
 
     private fun shareChat(title: String, text: String) {
         close()
-        if (!SharedFiles.shareText(service, title, text, gateway::dispatch)) copyText(service, title, text, "Transcript copied", gateway::dispatch)
+        if (!SharedFiles.shareText(context, title, text, gateway::dispatch)) copyText(context, title, text, "Transcript copied", gateway::dispatch)
     }
 
     /** Launches Android's permission prompt/page via [PhonePermissionActivity] over the current app (#73). */
@@ -164,7 +165,7 @@ internal class PanelHostBridge(
         presence.addOpen = false
         presence.picking = true
         show()
-        PhonePermissionActivity.start(service, permission, settingsOnly) { granted ->
+        PhonePermissionActivity.start(context, permission, settingsOnly) { granted ->
             presence.picking = false
             onResolved(granted)
             if (wasOpen && !presence.open && !presence.talk && !presence.handsOff) open() else show()
@@ -175,21 +176,21 @@ internal class PanelHostBridge(
         presence.addOpen = false
         presence.picking = true
         show()
-        PhonePickActivity.start(service, pick, ::attach)
+        PhonePickActivity.start(context, pick, ::attach)
     }
 
-    private fun captureScreen() {
+    private fun captureScreen(phone: PhoneService) {
         presence.addOpen = false
         presence.picking = true
         show()
         scope.launch {
             delay(GIVE_WAY_MILLIS)
-            val file = PhoneCapture.shot(service)?.let { shot ->
+            val file = PhoneCapture.shot(phone)?.let { shot ->
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        val (picture, uri) = pictureFile(service, SCREEN)
+                        val (picture, uri) = pictureFile(context, SCREEN)
                         picture.writeBytes(shot.jpeg)
-                        describe(service, uri)
+                        describe(context, uri)
                     }.getOrNull()
                 }
             }

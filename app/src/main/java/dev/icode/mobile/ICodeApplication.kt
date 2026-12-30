@@ -6,6 +6,7 @@ import dev.icode.mobile.data.notify.IcodeChannels
 import dev.icode.mobile.data.phone.PhoneService
 import dev.icode.mobile.ui.AiIcons
 import dev.icode.mobile.ui.FileIcons
+import dev.icode.mobile.ui.phone.PearHost
 import dev.icode.mobile.ui.phone.PhoneOverlays
 
 /**
@@ -18,7 +19,7 @@ class ICodeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         IcodeChannels.register(getSystemService(NotificationManager::class.java))
-        PhoneService.overlayFactory = ::PhoneOverlays
+        PhoneService.overlayFactory = { PhoneOverlays(PearHost(it)) }
         // The file and AI icon themes, read ahead off the main thread: the first list draws without waiting on them.
         Thread({
             FileIcons.warm(this)

@@ -3,6 +3,7 @@ package dev.icode.mobile.ui.phone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -37,16 +38,19 @@ import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
+import dev.icode.mobile.designsystem.IcodeTheme
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.PinchToScaleText
 import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantToolName
+import dev.icode.mobile.domain.WorkspacePreferences
 import dev.icode.mobile.domain.ZoomSettings
 import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.ui.LocalWorkspacePreferences
 import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
+import dev.icode.mobile.ui.appearancePalette
 import kotlinx.coroutines.launch
 
 /**
@@ -261,3 +265,16 @@ private val BARE_TAP_INDEX = Regex("""\b(Tap|Hold)\s+\[\d+](?!\s*[“"])""")
 private val NODE_INDEX_REGEX = Regex("""\s*\[\d+]\s*""")
 private val PHONE_TOOL_PREFIX_REGEX = Regex("""\bphone_""", RegexOption.IGNORE_CASE)
 private val MULTI_SPACE_REGEX = Regex("""\s{2,}""")
+
+/** iCode's look for the pear's windows, which no screen of iCode themes: its palette, text size and density, as Settings has them. */
+@Composable
+internal fun PearTheme(preferences: WorkspacePreferences, content: @Composable () -> Unit) {
+    val appearance = preferences.appearance.takeIf { preferences.loaded }
+    IcodeTheme(
+        palette = appearancePalette(appearance, isSystemInDarkTheme()),
+        uiTextScalePercent = appearance?.uiTextScalePercent ?: 100,
+        compactLayout = appearance?.compactLayout ?: true,
+        borderLines = appearance?.borderLines ?: true,
+        content = content,
+    )
+}
