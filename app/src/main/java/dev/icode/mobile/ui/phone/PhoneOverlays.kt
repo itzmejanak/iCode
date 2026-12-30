@@ -67,7 +67,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
     override val stage: PhoneStage get() = cursor
 
     private var snapshot by mutableStateOf<ICodeSnapshot?>(null)
-    private var under = PearStage(PearGround.SetUp)
+    private var under = PearPlace(PearGround.SetUp)
     private var preferences by mutableStateOf(WorkspacePreferences(workspaceLocation = null, loaded = false))
     private var overlay by mutableStateOf(PhoneOverlay(bubble = false, glow = PhoneOverlay.Glow.Off, look = PearState.Idle, working = false, asking = false, step = null))
     private var bubbleOut = false
@@ -121,7 +121,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
         val appearance = preferencesRepo.values(null)
         scope.launch {
             // iCode's own window is hidden and shown with iCode: there the page stays the ground.
-            val page = combine(visible, iCodeStage) { front, shown -> if (front || pear.phone == null) shown else PearStage(PearGround.Abroad) }
+            val page = combine(visible, iCodePlace) { front, shown -> if (front || pear.phone == null) shown else PearPlace(PearGround.Abroad) }
             combine(gateway.snapshot, page, appearance, ::Triple).collect { (next, stands, prefs) ->
                 if (snapshot == null) control.began(next)
                 snapshot = next
@@ -214,7 +214,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
 
     private fun show() {
         val now = snapshot ?: return
-        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, under.ground, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty(), now.codingAgents.runningCommands.isNotEmpty())
+        val next = PhoneOverlay.of(now, under.ground, presence.looking)
         overlay = next
         val handsOffActing = now.assistant.turn?.onPhone == true && !next.asking && !presence.open && !presence.looking
         if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; pear.phone?.setTurnKeyboardSuppressed(handsOffActing) }

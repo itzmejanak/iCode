@@ -1,8 +1,14 @@
 package dev.icode.mobile.ui
 
+import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.icode.mobile.domain.AssistantTurnEnd
@@ -86,4 +92,24 @@ internal class PearMoments {
             }
         }
     }
+}
+
+/** [wanted], but the state before it stays long enough to be seen ([PearState.wait]), and so does each of the [commands]. */
+@Composable
+internal fun seen(wanted: PearState, commands: Int): PearState {
+    var state by remember { mutableStateOf(wanted) }
+    var since by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    var told by remember { mutableIntStateOf(commands) }
+    LaunchedEffect(wanted, commands) {
+        suspend fun to(next: PearState) {
+            if (next == state) return
+            delay(PearState.wait(state, SystemClock.uptimeMillis() - since, next))
+            state = next
+            since = SystemClock.uptimeMillis()
+        }
+        if (PearState.missed(commands, told, wanted)) to(PearState.Working)
+        to(wanted)
+        told = commands
+    }
+    return state
 }

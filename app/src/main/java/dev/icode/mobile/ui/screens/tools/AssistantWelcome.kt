@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,7 +21,6 @@ import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantState
@@ -45,9 +43,9 @@ internal fun rememberGreeting(opened: Boolean, needsSetUp: Boolean): PearState {
     return if (justSetUp) PearState.Excited else PearState.Happy
 }
 
-/** An empty chat: the assistant, who [greets], and a few things to ask. */
+/** An empty chat: the assistant, whose [face] greets, and a few things to ask. */
 @Composable
-internal fun AssistantWelcome(state: AssistantState, greets: PearState, modifier: Modifier, onSuggestion: (String) -> Unit) {
+internal fun AssistantWelcome(state: AssistantState, face: @Composable () -> Unit, modifier: Modifier, onSuggestion: (String) -> Unit) {
     // The workspace's name; null for a chat in none, which works in `~` (docs/design-and-navigation.md).
     val workspace = state.workspace?.let(AssistantPlace::name)
     // A coding agent has modes of its own.
@@ -75,7 +73,7 @@ internal fun AssistantWelcome(state: AssistantState, greets: PearState, modifier
                     orchestrating -> "It plans, builds and checks step by step."
                     else -> "It changes files and runs commands in ${workspace ?: "~"}."
                 },
-                mark = { Pear(greets, Modifier.size(IcodeSizes.PearLg)) },
+                mark = { face() },
             )
             IcodeSection {
                 when {
@@ -98,7 +96,7 @@ private val CODE_SUGGESTIONS = listOf(
 )
 
 private val PLAN_SUGGESTIONS = listOf(
-    "Analyze the architecture and suggest improvements",
+    "Suggest a better architecture",
     "Plan how to add authentication",
     "What would it take to add dark mode?",
 )
@@ -111,6 +109,6 @@ private val ASK_SUGGESTIONS = listOf(
 
 private val ORCHESTRATOR_SUGGESTIONS = listOf(
     "Add a new settings screen with search",
-    "Refactor the gateway into smaller coordinators",
+    "Split a large file into smaller ones",
     "Set up CI with GitHub Actions",
 )

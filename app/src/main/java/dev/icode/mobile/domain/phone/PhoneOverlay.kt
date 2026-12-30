@@ -1,6 +1,7 @@
 package dev.icode.mobile.domain.phone
 
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.McpQuestion
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.voice.VoiceState
@@ -34,6 +35,12 @@ data class PhoneOverlay(
     enum class Glow { Off, On, Dim }
 
     companion object {
+        /** What [now] shows, on [ground]. */
+        fun of(now: ICodeSnapshot, ground: PearGround, looking: Boolean): PhoneOverlay = of(
+            now.assistant, now.voice, now.phone, ground, looking, now.mcp.question,
+            agentAsking = now.codingAgents.pendingActions.isNotEmpty(), agentWorking = now.codingAgents.runningCommands.isNotEmpty(),
+        )
+
         /** [looking]: the user opened the panel while the turn works on the phone, which waits. [question]: an MCP server asks the user. */
         fun of(assistant: AssistantState, voice: VoiceState, access: PhoneAccess, ground: PearGround, looking: Boolean, question: McpQuestion? = null, agentAsking: Boolean = false, agentWorking: Boolean = false): PhoneOverlay {
             val turn = assistant.turn
@@ -45,7 +52,7 @@ data class PhoneOverlay(
                 else -> Glow.On
             }
             return PhoneOverlay(
-                bubble = access.bubble == true && ground.free, glow = glow, look = PearState.of(assistant, voice), working = working, asking = asking, step = turn?.step, commands = turn?.commands ?: 0,
+                bubble = access.bubble == true && ground.free, glow = glow, look = PearState.of(assistant, voice, ground.ear), working = working, asking = asking, step = turn?.step, commands = turn?.commands ?: 0,
                 question = question, replying = assistant.replying, liveVoice = voice.live.active,
             )
         }

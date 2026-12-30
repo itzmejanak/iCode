@@ -1,6 +1,6 @@
 package dev.icode.mobile.ui.phone
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import dev.icode.mobile.data.phone.PhoneService
 import dev.icode.mobile.designsystem.IcodeFloors
 import dev.icode.mobile.domain.phone.PearGround
@@ -26,7 +25,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
 /** What iCode shows, for whoever holds the pear: nothing to stand on until its screen has said so. */
-internal val iCodeStage = MutableStateFlow(PearStage(PearGround.SetUp))
+internal val iCodePlace = MutableStateFlow(PearPlace(PearGround.SetUp))
 
 /**
  * The pear inside iCode (docs/voice-and-phone-control.md): in iCode's own window while phone control is off.
@@ -45,13 +44,13 @@ internal fun PearInICode(floors: IcodeFloors, page: Route, setUp: Boolean) {
         },
     )
     LaunchedEffect(floors, ground) {
-        snapshotFlow { area.value?.let { (width, height, foot) -> PearStage(ground, PearRoom.of(width, height, foot, floors)) } }.filterNotNull().collectLatest {
+        snapshotFlow { area.value?.let { (width, height, foot) -> PearPlace(ground, PearRoom.of(width, height, foot, floors)) } }.filterNotNull().collectLatest {
             // A page, a bar, the keyboard on its way: the pear goes once, when they stand still.
             if (ground.free) delay(STILL_MILLIS)
-            iCodeStage.value = it
+            iCodePlace.value = it
         }
     }
-    val screen = LocalContext.current as? Activity ?: return
+    val screen = LocalActivity.current ?: return
     val service by PhoneService.current.collectAsState()
     if (service == null) {
         DisposableEffect(screen) {

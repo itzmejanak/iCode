@@ -1,6 +1,5 @@
 package dev.icode.mobile.ui.phone
 
-import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -23,11 +22,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,7 +50,7 @@ import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneOverlay
-import kotlinx.coroutines.delay
+import dev.icode.mobile.ui.seen
 
 /** What the bubble does: tapped, and dragged — it follows the finger on the screen. */
 internal class BubbleActions(val tap: () -> Unit, val drag: () -> Unit, val dragEnd: () -> Unit)
@@ -117,26 +112,6 @@ internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
             mirrored = view.looksRight, moving = !view.open, landings = view.landings,
         )
     }
-}
-
-/** [wanted], but the state before it stays long enough to be seen ([PearState.wait]), and so does each of the [commands]. */
-@Composable
-private fun seen(wanted: PearState, commands: Int): PearState {
-    var state by remember { mutableStateOf(wanted) }
-    var since by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    var told by remember { mutableIntStateOf(commands) }
-    LaunchedEffect(wanted, commands) {
-        suspend fun to(next: PearState) {
-            if (next == state) return
-            delay(PearState.wait(state, SystemClock.uptimeMillis() - since, next))
-            state = next
-            since = SystemClock.uptimeMillis()
-        }
-        if (PearState.missed(commands, told, wanted)) to(PearState.Working)
-        to(wanted)
-        told = commands
-    }
-    return state
 }
 
 private fun Modifier.bubbleDrag(actions: BubbleActions): Modifier = pointerInput(Unit) {

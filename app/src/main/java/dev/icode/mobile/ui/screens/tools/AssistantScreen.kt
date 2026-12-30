@@ -113,7 +113,7 @@ fun AssistantScreen(actions: NavigationActions) {
     }
     val needsSetUp = !state.settings.ready && agents.activeAgent == null
     val ready = !needsSetUp && state.opened
-    val greets = rememberGreeting(state.opened, needsSetUp)
+    val pear = rememberChatPear(snapshot, rememberGreeting(state.opened, needsSetUp))
     val title = state.sessions.firstOrNull { it.id == state.session }?.title ?: "New chat"
     val live = snapshot.voice.live
     var liveMinimized by rememberSaveable { mutableStateOf(false) }
@@ -176,7 +176,7 @@ fun AssistantScreen(actions: NavigationActions) {
                 !state.opened -> Box(Modifier.weight(1f))
                 else -> AssistantChatView(
                     state,
-                    greets,
+                    pear,
                     Modifier.weight(1f),
                     onSuggestion = { draft = it },
                     onOpen = { row, step ->

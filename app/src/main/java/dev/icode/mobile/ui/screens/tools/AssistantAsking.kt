@@ -7,6 +7,7 @@ import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.ChatFeedRules
 import dev.icode.mobile.ui.LocalICodeSnapshot
 
 /**
@@ -22,9 +23,7 @@ internal fun AssistantAsking(state: AssistantState, rows: List<AssistantEntry>, 
     val modifier = Modifier.padding(start = IcodeSpacing.Space3, end = IcodeSpacing.Space3, top = IcodeSpacing.Space2)
     state.approval?.let { approval ->
         // Its details are its step's page, in the sheet of the run it is in.
-        val asked = rows.firstNotNullOfOrNull { row ->
-            (row as? AssistantEntry.Steps)?.steps?.firstOrNull { it.call.id == approval.call.id }?.let { row.key to it.key }
-        }
+        val asked = ChatFeedRules.step(rows) { it.call.id == approval.call.id }
         AssistantApprovalCard(approval, turn.workspace?.let(AssistantPlace::name), modifier, onDetails = asked?.let { (row, step) -> { onOpen(row, step) } })
     }
     state.pause?.let { AssistantPauseCard(it, modifier) }

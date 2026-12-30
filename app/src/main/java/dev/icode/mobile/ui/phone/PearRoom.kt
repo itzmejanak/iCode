@@ -7,7 +7,7 @@ import dev.icode.mobile.domain.phone.PhoneBounds
 import kotlin.math.roundToInt
 
 /** What iCode shows under the pear: which page is its [ground], and the [room] there, null where iCode is not. */
-internal data class PearStage(val ground: PearGround, val room: PearRoom? = null)
+internal data class PearPlace(val ground: PearGround, val room: PearRoom? = null)
 
 /**
  * What of iCode's page the pear stands clear of (docs/voice-and-phone-control.md), in the pixels of iCode's

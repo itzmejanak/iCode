@@ -44,6 +44,10 @@ object ChatFeedRules {
         }
     }
 
+    /** The newest step of [rows] that is the one [wanted]: its row's key, and its own. */
+    fun step(rows: List<AssistantEntry>, wanted: (AssistantEntry.Step) -> Boolean): Pair<String, String>? =
+        rows.asReversed().firstNotNullOfOrNull { row -> (row as? AssistantEntry.Steps)?.steps?.lastOrNull(wanted)?.let { row.key to it.key } }
+
     /** Slices [all] to its newest [limit] rows, reporting how many earlier rows stay hidden. */
     fun window(all: List<AssistantEntry>, limit: Int = INITIAL_WINDOW): ChatFeedWindow {
         val bounded = limit.coerceAtLeast(1)

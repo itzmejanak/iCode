@@ -89,15 +89,16 @@ enum class PearState(private val words: String = "iCode assistant", val goesOn: 
          * What goes on, the first of these that does: live voice opens, the microphone is open, an answer is read, a turn
          * acts on the phone, a command runs, a turn waits to try again, one thinks. A live talk that is muted or cut off
          * hides none of it, nor does a voice that is ready to read while the turn still works; once that is over, reading
-         * is all that is left. While a turn waits and nothing of it runs, it does not act either.
+         * is all that is left. While a turn waits and nothing of it runs, it does not act either. It hears by its own [ear]: the
+         * floating pear's microphone, or the chat page's.
          */
-        fun of(assistant: AssistantState, voice: VoiceState): PearState {
+        fun of(assistant: AssistantState, voice: VoiceState, ear: VoiceFrom = VoiceFrom.Bubble): PearState {
             val turn = assistant.turn
             val live = voice.live.phase.takeIf { voice.live.active }
             val waits = turn?.waiting == true && turn.calls.isEmpty()
             return when {
                 live == LiveVoicePhase.Connecting -> Connecting
-                if (live != null) live == LiveVoicePhase.Listening else voice.listening(VoiceFrom.Bubble) -> Listening
+                if (live != null) live == LiveVoicePhase.Listening else voice.listening(ear) -> Listening
                 if (live != null) live == LiveVoicePhase.Speaking else voice.speaking || voice.ttsActive && turn == null -> Speaking
                 turn?.onPhone == true && !waits -> Acting
                 turn != null && turn.calls.values.any { it.kind == AssistantToolKind.Command } -> Working
