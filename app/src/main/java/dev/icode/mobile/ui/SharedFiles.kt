@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import dev.icode.mobile.data.storage.WorkspacesProvider
+import dev.icode.mobile.domain.AssistantExports
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.NoticeIntent
@@ -56,11 +57,25 @@ internal object SharedFiles {
         launchChooser(context, intent, "Share ${FileWords.subject(files.map { it.name })}")
     }
 
-    /** Shares plain text (such as a chat transcript), truncated to fit safely inside Android's Binder limit. */
-    fun shareText(context: Context, title: String, text: String) {
-        val body = if (text.length > MAX_SHARE_CHARS) text.take(MAX_SHARE_CHARS) + "\n\n[Truncated to fit Android share limit]" else text
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body)
-        launchChooser(context, send, "Share $title")
+    /**
+     * Shares [text], a chat called [title]: as text, or whole in a file of that name where it is longer than Android
+     * hands from app to app. False when it was short and there was nothing to share it with.
+     */
+    fun shareText(context: Context, title: String, text: String, dispatch: (ICodeIntent) -> Unit): Boolean {
+        if (text.length <= MAX_SHARE_CHARS) return launchChooser(context, Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share $title")
+        val file = File(cacheFolder(context, CHAT_FOLDER), AssistantExports.fileName(title))
+        runCatching { file.writeText(text) }
+            .onSuccess { share(context, listOf(file.path), dispatch) }
+            .onFailure { dispatch(NoticeIntent.Tell(FileNotices.cannotHandOver(file.name))) }
+        return true
+    }
+
+    /** [name] in iCode's cache, for files made only to be handed out; those a day old are cleared. */
+    fun cacheFolder(context: Context, name: String): File {
+        val folder = File(context.cacheDir, name).apply { mkdirs() }
+        val dayAgo = System.currentTimeMillis() - DAY_MILLIS
+        folder.listFiles()?.filter { it.lastModified() < dayAgo }?.forEach(File::delete)
+        return folder
     }
 
     private fun launchChooser(context: Context, intent: Intent, title: String): Boolean = runCatching {
@@ -76,5 +91,7 @@ internal object SharedFiles {
     /** A kind Android does not name goes to every app that takes any file. */
     private fun typeOf(file: File): String = WorkspacesProvider.mimeTypeOf(file) ?: "*/*"
 
-    private const val MAX_SHARE_CHARS = 200_000
+    private const val MAX_SHARE_CHARS = 100_000
+    private const val CHAT_FOLDER = "shared-chats"
+    private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 }

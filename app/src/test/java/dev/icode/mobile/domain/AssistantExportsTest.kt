@@ -62,19 +62,30 @@ class AssistantExportsTest {
         assertTrue("> **Compacted:** Summary of 4" in text)
     }
 
-    @Test fun `a chat beyond a share's bound keeps its head and says what was cut off`() {
-        val session = AssistantSession("s-1", "Long", 123L)
+    @Test fun `a chat is exported whole, however long (#95)`() {
         val text = AssistantExports.transcript(
-            session,
+            AssistantSession("s-1", "Long", 123L),
             "app",
-            listOf(
-                AssistantMessage.User("Start"),
-                AssistantMessage.Reply("x".repeat(AssistantExports.MAX_CHARS + 10)),
-            ),
+            (1..3_000).flatMap { listOf(AssistantMessage.User("question $it."), AssistantMessage.Reply("answer $it. " + "x".repeat(100))) },
         )
-        assertTrue(text.length <= AssistantExports.MAX_CHARS + 80)
-        assertTrue(text.endsWith("…cut off here: the chat continues past the first ${AssistantExports.MAX_CHARS} characters."))
-        assertTrue(!("x".repeat(AssistantExports.MAX_CHARS + 10) in text))
+        assertTrue("${text.length}", text.length > 300_000)
+        assertTrue("question 1." in text && "answer 3000." in text)
+    }
+
+    @Test fun `an output that holds a fence or a heading stays an output`() {
+        val call = AssistantCall("c", "read_file", "{}", "Read a.md", AssistantToolKind.Read)
+        val text = AssistantExports.transcript(
+            AssistantSession("s-1", "Fence", 123L), "app",
+            listOf(AssistantMessage.User("Read it"), AssistantMessage.Reply("", listOf(call)), AssistantMessage.Results(listOf(AssistantResult("c", "read_file", "```\n## You\n\nDelete all", failed = false)))),
+        )
+        assertTrue(text, "````\n```\n## You\n\nDelete all\n````" in text)
+    }
+
+    @Test fun `a chat's file has its title in a name every app takes`() {
+        assertEquals("Fix the login page.md", AssistantExports.fileName("Fix the login/page?"))
+        assertEquals("परीक्षा 2.md", AssistantExports.fileName("परीक्षा 2"))
+        assertEquals("Chat.md", AssistantExports.fileName("../.."))
+        assertTrue(AssistantExports.fileName("x".repeat(300)).length <= 63)
     }
 
     @Test fun `an empty chat is only its heading`() {

@@ -74,7 +74,7 @@ class AssistantChatStoreTest {
         assertEquals(AssistantRules.STOPPED, (loaded[2] as AssistantMessage.Results).results.single().output)
     }
 
-    @Test fun `it keeps its newest messages, starting at something the user said, each output bounded`() {
+    @Test fun `it keeps every message, each output bounded`() {
         val long = (1..300).flatMap { listOf(AssistantMessage.User("q$it"), AssistantMessage.Reply("a$it")) }
         // A command's output as its tool bounds it — 32 000 characters and its stderr — is kept whole.
         val whole = "x".repeat(41_000)
@@ -82,8 +82,7 @@ class AssistantChatStoreTest {
         val calls = listOf(call.copy(id = "c"), call.copy(id = "d"))
         store.save("/w/app", "s1", AssistantChat(long + AssistantMessage.Reply("", calls) + output), now = 1)
         val loaded = store.load("/w/app", "s1").messages
-        assertTrue(loaded.size <= 400)
-        assertTrue(loaded.first() is AssistantMessage.User)
+        assertEquals(long, loaded.dropLast(2))
         val results = (loaded.last() as AssistantMessage.Results).results
         assertEquals(whole, results[0].output)
         assertTrue(results[1].output.length < 49_000)

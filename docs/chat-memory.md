@@ -56,6 +56,6 @@ The agent gets it as a record of what was said, not as orders. It opens the file
 
 | Step | What | Status |
 |---|---|---|
-| 1 | Whole chats, whole export | Not Started |
+| 1 | Whole chats, whole export | Done |
 | 2 | Handover for all six agents, with one test each of them must pass | Not Started |
 | 3 | Backup and Restore: one file with the saved chats, their files and the rules, never a key or a sign-in | Not Started; an HTML design comes first |

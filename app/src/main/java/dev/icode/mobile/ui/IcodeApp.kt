@@ -224,7 +224,7 @@ fun IcodeApp(
                     }
                     is ICodeEffect.Told -> notices.arrived(effect.notice, pageOpen = navigation.current == Route.Notifications)
                     // A chat shared as its transcript: Android's share sheet, as the terminal's output is.
-                    is ICodeEffect.ShareChat -> if (foreground) SharedFiles.shareText(context, effect.title, effect.text)
+                    is ICodeEffect.ShareChat -> if (foreground) SharedFiles.shareText(context, effect.title, effect.text, gateway::dispatch)
                     is ICodeEffect.ViewFile -> fileViewer.show(effect.location, File(effect.location).name, effect.viewer)
                     is ICodeEffect.OpenInOtherApp -> SharedFiles.open(context, effect.location, gateway::dispatch)
                     is ICodeEffect.OpenExternalUrl -> {

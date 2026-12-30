@@ -11,6 +11,7 @@ import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.Collections
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,9 +25,17 @@ internal data class AssistantChat(
 /**
  * Each workspace's chats, in iCode's storage: a folder per workspace named by the sha256 of its
  * location, and one for the chats in no workspace ([NO_WORKSPACE]), holding one file per chat
- * and `index.json`. Every file is written whole and renamed into place atomically.
+ * and `index.json`. Every file is written whole and renamed into place atomically; a long chat's older
+ * messages are beside it ([AssistantOlderMessages]).
  */
 internal class AssistantChatStore(private val folder: File) {
+    /** The older messages of the chats last read or saved, by their file; null for a chat that has none. */
+    private val older: MutableMap<String, OlderMessages?> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, OlderMessages?>(MAX_KNOWN + 1, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OlderMessages?>): Boolean = size > MAX_KNOWN
+        },
+    )
+
     /** [workspace]'s chats, newest first. */
     fun sessions(workspace: String?): List<AssistantSession> = listed(workspace)
 
@@ -36,24 +45,21 @@ internal class AssistantChatStore(private val folder: File) {
         val wsFolder = folderOf(workspace)
         return runCatching {
             val json = JSONObject(file.readText())
+            val before = olderOf(workspace, session, json)
             AssistantChat(
-                messages = AssistantRules.closed(json.getJSONArray("messages").objects().map { AssistantChatCodec.decode(wsFolder, it) }),
+                messages = AssistantRules.closed(before?.messages.orEmpty() + json.getJSONArray("messages").objects().map { AssistantChatCodec.decode(wsFolder, it) }),
                 contextTokens = json.optLong("contextTokens", -1).takeIf { it >= 0 },
                 contextUsageAgent = json.optString("contextUsageAgent").takeIf { it.isNotBlank() },
             )
         }.onFailure { warn("read a chat", it) }.getOrDefault(AssistantChat())
     }
 
-    /**
-     * Saves [chat] as [session] of [workspace], updated at [now]: its newest [MAX_MESSAGES] from
-     * something the user said, each output bounded. Its title, once given, stays.
-     */
+    /** Saves [chat] as [session] of [workspace], updated at [now]: every message, each output bounded. Its title, once given, stays. */
     fun save(workspace: String?, session: String, chat: AssistantChat, now: Long) {
-        val kept = chat.messages.takeLast(MAX_MESSAGES).dropWhile { it !is AssistantMessage.User }
         val others = listed(workspace)
         val title = others.firstOrNull { it.id == session }?.title
             ?: AssistantRules.sessionTitle(chat.messages.firstNotNullOfOrNull { it as? AssistantMessage.User }?.let(::titled).orEmpty())
-        writeChat(workspace, AssistantSession(session, title, now), chat.copy(messages = kept), others.filter { it.id != session })
+        writeChat(workspace, AssistantSession(session, title, now), chat, others.filter { it.id != session })
     }
 
     /** Renames [session] atomically in both `<id>.json` and `index.json`, preserving its timestamp. */
@@ -88,9 +94,8 @@ internal class AssistantChatStore(private val folder: File) {
         return runCatching {
             val sourceDir = filesOf(workspace, sourceSession)
             val targetDir = filesOf(workspace, newSession)
-            if (sourceDir.isDirectory) {
-                sourceDir.copyRecursively(targetDir, overwrite = true)
-            }
+            // Its attachments; its older messages are written anew, since they name the copied ones.
+            sourceDir.listFiles { file -> !file.name.startsWith(AssistantOlderMessages.PREFIX) }?.forEach { it.copyTo(File(targetDir, it.name), overwrite = true) }
             val rewrittenMessages = loaded.messages.map { msg ->
                 if (msg !is AssistantMessage.User || msg.attachments.isEmpty()) msg
                 else msg.copy(
@@ -122,6 +127,7 @@ internal class AssistantChatStore(private val folder: File) {
     fun delete(workspace: String?, session: String) {
         chatFile(workspace, session).delete()
         filesOf(workspace, session).deleteRecursively()
+        older -= chatFile(workspace, session).path
         writeIndex(workspace, listed(workspace).filter { it.id != session })
     }
 
@@ -130,6 +136,7 @@ internal class AssistantChatStore(private val folder: File) {
         val source = folderOf(from).takeIf { it.isDirectory } ?: return
         val target = folderOf(to)
         target.deleteRecursively()
+        older.clear()
         try {
             Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
         } catch (_: AtomicMoveNotSupportedException) {
@@ -140,20 +147,37 @@ internal class AssistantChatStore(private val folder: File) {
     /** The workspace was deleted: its chats go with it. */
     fun forget(workspace: String) {
         folderOf(workspace).deleteRecursively()
+        older.clear()
     }
 
     private fun writeChat(workspace: String?, entry: AssistantSession, chat: AssistantChat, others: List<AssistantSession>) {
         val wsFolder = folderOf(workspace)
+        val file = chatFile(workspace, entry.id)
+        val before = if (older.containsKey(file.path)) older[file.path] else file.takeIf { it.isFile }?.let { olderOf(workspace, entry.id, JSONObject(it.readText())) }
+        val files = AssistantOlderMessages(filesOf(workspace, entry.id), wsFolder)
+        val settled = files.settle(before, chat.messages)
+        val newest = chat.messages.drop(settled?.messages?.size ?: 0)
         val json = JSONObject()
             .put("id", entry.id)
             .put("title", entry.title)
             .put("updatedAt", entry.updatedAt)
             .put("workspace", workspace)
-            .put("messages", JSONArray().apply { chat.messages.forEach { put(AssistantChatCodec.encode(wsFolder, it)) } })
+            .put("messages", JSONArray().apply { newest.forEach { put(AssistantChatCodec.encode(wsFolder, it)) } })
         chat.contextTokens?.let { json.put("contextTokens", it) }
         chat.contextUsageAgent?.let { json.put("contextUsageAgent", it) }
-        write(chatFile(workspace, entry.id), json.toString())
+        settled?.let { json.put("older", JSONObject().put("file", it.file).put("bytes", it.bytes)) }
+        write(file, json.toString())
+        older[file.path] = settled
+        files.tidy(before, settled)
         writeIndex(workspace, listOf(entry) + others.filter { it.id != entry.id })
+    }
+
+    /** The older messages [chat], a chat's own file, counts on; kept in mind for its next save. */
+    private fun olderOf(workspace: String?, session: String, chat: JSONObject): OlderMessages? {
+        val found = chat.optJSONObject("older")?.let { AssistantOlderMessages(filesOf(workspace, session), folderOf(workspace)).read(it.getString("file"), it.getLong("bytes")) }
+        if (found?.whole == false) BackendLog.w(TAG, "Some older messages of a chat could not be read")
+        older[chatFile(workspace, session).path] = found
+        return found
     }
 
     private fun titled(first: AssistantMessage.User): String = first.text.ifBlank { first.attachments.joinToString(", ") { it.name } }
@@ -219,7 +243,7 @@ internal class AssistantChatStore(private val folder: File) {
     private companion object {
         const val TAG = "AssistantChatStore"
         const val INDEX = "index.json"
-        const val MAX_MESSAGES = 400
+        const val MAX_KNOWN = 16
         const val NAME_LENGTH = 24
         val SESSION_ID = Regex("^[A-Za-z0-9-]{1,64}$")
         const val NO_WORKSPACE = "no-workspace"

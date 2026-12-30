@@ -104,10 +104,7 @@ private fun launch(dispatch: (ICodeIntent) -> Unit, onNone: () -> Unit, start: (
  * shared with the app that takes it for this capture alone; pictures a day old are cleared.
  */
 internal fun pictureFile(context: Context, prefix: String): Pair<File, Uri> {
-    val folder = File(context.cacheDir, PICTURE_FOLDER).apply { mkdirs() }
-    val dayAgo = System.currentTimeMillis() - DAY_MILLIS
-    folder.listFiles()?.filter { it.lastModified() < dayAgo }?.forEach(File::delete)
-    val picture = File(folder, "$prefix-${System.currentTimeMillis()}.jpg")
+    val picture = File(SharedFiles.cacheFolder(context, PICTURE_FOLDER), "$prefix-${System.currentTimeMillis()}.jpg")
     return picture to checkNotNull(SharedFiles.uriOf(context, picture))
 }
 
@@ -184,7 +181,6 @@ internal val AssistantAttachmentKind.icon: ImageVector
 
 private const val PICTURE_FOLDER = "assistant-camera"
 private const val CAMERA = "photo"
-private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
 /** The size a file going with the message is drawn at in the composer. */
 internal val DRAFT_THUMBNAIL = IcodeSizes.BadgeMd

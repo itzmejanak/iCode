@@ -162,9 +162,7 @@ internal fun rehydrateAttachments(
     attachments: List<AssistantAttachment>,
 ): List<DraftFile> {
     if (attachments.isEmpty()) return emptyList()
-    val cacheFolder = File(context.cacheDir, EDIT_CACHE_FOLDER).apply { mkdirs() }
-    val dayAgo = System.currentTimeMillis() - DAY_MILLIS
-    cacheFolder.listFiles()?.filter { it.lastModified() < dayAgo }?.forEach(File::delete)
+    val cacheFolder = SharedFiles.cacheFolder(context, EDIT_CACHE_FOLDER)
 
     return attachments.mapNotNull { att ->
         if (att.inWorkspace && workspace != null) {
@@ -193,4 +191,3 @@ internal fun rehydrateAttachments(
 private const val PRESS_SCALE = 0.985f
 private const val PRESS_GRACE_MILLIS = 90L
 private const val EDIT_CACHE_FOLDER = "assistant-camera"
-private const val DAY_MILLIS = 24L * 60 * 60 * 1000L

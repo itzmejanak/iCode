@@ -155,8 +155,7 @@ internal class PanelHostBridge(
 
     private fun shareChat(title: String, text: String) {
         close()
-        val shared = runCatching { SharedFiles.shareText(service, title, text) }.isSuccess
-        if (!shared) copyText(service, title, text, "Transcript copied", gateway::dispatch)
+        if (!SharedFiles.shareText(service, title, text, gateway::dispatch)) copyText(service, title, text, "Transcript copied", gateway::dispatch)
     }
 
     /** Launches Android's permission prompt/page via [PhonePermissionActivity] over the current app (#73). */

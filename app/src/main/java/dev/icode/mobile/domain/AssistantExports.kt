@@ -1,15 +1,11 @@
 package dev.icode.mobile.domain
 
 /**
- * A chat as it is shared: the transcript a session is shared by, mirroring the
- * page itself — what was said, what the assistant answered, and each step with what it did and the
- * output that followed. Text only, bounded: a chat holds a command's whole output, and a share
- * intent carries a limited amount.
+ * A chat as text, mirroring the page itself — what was said, what the assistant answered, and each step with what it
+ * did and the output that followed. One export, always whole, for the user who shares it and for an agent that goes on
+ * with the chat (docs/chat-memory.md).
  */
 object AssistantExports {
-    /** A share intent's bound; above it, the transcript ends with what was cut off. */
-    const val MAX_CHARS = 100_000
-
     /** A session's transcript, as the page shows it: said, thinking, answered, each step and the compaction its read starts at. */
     fun transcript(session: AssistantSession, workspace: String, messages: List<AssistantMessage>): String {
         val builder = StringBuilder()
@@ -17,15 +13,19 @@ object AssistantExports {
         builder.appendLine()
         builder.appendLine("Worked in $workspace")
         builder.appendLine()
-        messages.forEachIndexed { index, message ->
-            when (message) {
-                is AssistantMessage.User -> user(builder, message)
-                is AssistantMessage.Reply -> reply(builder, message, resultsOf(messages, index))
-                is AssistantMessage.Results -> Unit
-                is AssistantMessage.Compacted -> compacted(builder, message)
-            }
-        }
-        return bounded(builder.toString())
+        messages.indices.forEach { said(builder, messages, it) }
+        return builder.toString()
+    }
+
+    /** The file a chat called [title] is shared as, in a name every app takes. */
+    fun fileName(title: String): String =
+        title.replace(Regex("""[^\p{L}\p{M}\p{N} ._-]"""), " ").replace(Regex(" +"), " ").trim(' ', '.').take(60).trim().ifEmpty { "Chat" } + ".md"
+
+    private fun said(out: StringBuilder, messages: List<AssistantMessage>, index: Int) = when (val message = messages[index]) {
+        is AssistantMessage.User -> user(out, message)
+        is AssistantMessage.Reply -> reply(out, message, resultsOf(messages, index))
+        is AssistantMessage.Results -> Unit
+        is AssistantMessage.Compacted -> compacted(out, message)
     }
 
     private fun user(out: StringBuilder, message: AssistantMessage.User) {
@@ -60,23 +60,23 @@ object AssistantExports {
         out.appendLine("### ${call.summary}")
         out.appendLine()
         call.command?.takeIf { it.isNotBlank() }?.let {
-            out.appendLine("```sh")
-            out.appendLine(it)
-            out.appendLine("```")
-            out.appendLine()
+            fenced(out, "sh", it)
         }
         result?.let { answered ->
             answered.output.takeIf { it.isNotBlank() }?.let { output ->
-                out.appendLine("```")
-                out.appendLine(output.let(::trimmed))
-                out.appendLine("```")
-                out.appendLine()
+                fenced(out, "", trimmed(output))
             }
             answered.changes?.let { changes ->
                 out.appendLine("_${changes.label}_")
                 out.appendLine()
             }
         }
+    }
+
+    /** [text] between fences longer than any in it: an output that holds a fence, or a heading, stays an output. */
+    private fun fenced(out: StringBuilder, kind: String, text: String) {
+        val fence = "`".repeat(maxOf(3, (Regex("`{3,}").findAll(text).maxOfOrNull { it.value.length } ?: 0) + 1))
+        out.append(fence).appendLine(kind).appendLine(text).appendLine(fence).appendLine()
     }
 
     private fun compacted(out: StringBuilder, message: AssistantMessage.Compacted) {
@@ -86,12 +86,6 @@ object AssistantExports {
 
     /** A tool's output, trimmed around: a trailing blank line is its printing, not its words. */
     private fun trimmed(output: String): String = output.trim('\n')
-
-    /** Beyond a share's bound: keep the head, say what was left out. */
-    private fun bounded(text: String): String = when {
-        text.length <= MAX_CHARS -> text
-        else -> text.take(MAX_CHARS).trimEnd() + "\n\n…cut off here: the chat continues past the first $MAX_CHARS characters."
-    }
 
     /** The results of the reply at [index]: those right after it, matched there as the page does. */
     private fun resultsOf(messages: List<AssistantMessage>, index: Int): List<AssistantResult> =

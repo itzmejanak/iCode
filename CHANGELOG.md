@@ -22,6 +22,11 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- A chat is kept whole. Until now the oldest messages were deleted past 400 (#95).
+- Share gives the whole chat; a long one goes as a file. Until now it was cut at its end (#95).
+
 ### Fixed
 
 - Text the assistant types goes over what is selected in a field, as when a person types, instead of beside it (#94).
