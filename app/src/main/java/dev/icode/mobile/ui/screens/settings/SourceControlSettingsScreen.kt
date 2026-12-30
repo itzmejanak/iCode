@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,7 +80,6 @@ fun SourceControlSettingsScreen(actions: NavigationActions) {
                                 AiIconBadge(
                                     AiIconResolver.resolveModel(own?.model?.id, own?.provider),
                                     highlighted = own != null,
-                                    fallback = Icons.Outlined.AutoAwesome,
                                 )
                             }
                         },

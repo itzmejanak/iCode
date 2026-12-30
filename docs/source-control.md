@@ -112,7 +112,7 @@ It does not stage files automatically. Configured hooks and signing run because 
 
 ### AI commit messages
 
-The sparkle action is available when changes are staged. It uses the model chosen under **Settings › Source Control › Commit Message Model**: any provider's model, or any installed coding agent's. **Same as chat**, the first row there, uses whatever the chat uses; so does a chosen model that is no longer available. `domain/ModelChoices.kt` decides this in one place for the settings row, the picker, and the writer. iCode reads from the currently selected repository:
+The pear icon, the assistant's, is available when changes are staged. It uses the model chosen under **Settings › Source Control › Commit Message Model**: any provider's model, or any installed coding agent's. **Same as chat**, the first row there, uses whatever the chat uses; so does a chosen model that is no longer available. `domain/ModelChoices.kt` decides this in one place for the settings row, the picker, and the writer. iCode reads from the currently selected repository:
 
 - `git diff --cached --numstat --find-renames`, bounded to 8,000 characters;
 - `git diff --cached --find-renames --no-color --no-ext-diff`, bounded to 24,000 characters using its head and tail;

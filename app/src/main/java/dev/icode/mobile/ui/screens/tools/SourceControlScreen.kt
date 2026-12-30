@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +32,7 @@ import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeIconButton
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
@@ -232,7 +232,7 @@ fun SourceControlScreen(actions: NavigationActions) {
     }
 }
 
-/** ✨ in the commit field: the staged changes described by the assistant's model; a spinner while it writes. */
+/** The assistant in the commit field: the staged changes described by its model; a spinner while it writes. */
 @Composable
 private fun WriteMessageButton(writing: Boolean, enabled: Boolean, onClick: () -> Unit) {
     if (writing) {
@@ -240,7 +240,7 @@ private fun WriteMessageButton(writing: Boolean, enabled: Boolean, onClick: () -
     } else {
         IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(IcodeSizes.BadgeSm)) {
             Icon(
-                Icons.Outlined.AutoAwesome,
+                IcodeIcons.Assistant,
                 contentDescription = "Write a commit message",
                 tint = if (enabled) IcodeColors.Accent else IcodeColors.TextMuted,
                 modifier = Modifier.size(IcodeSizes.IconMd),

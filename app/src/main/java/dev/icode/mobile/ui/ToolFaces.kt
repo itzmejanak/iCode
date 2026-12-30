@@ -2,7 +2,6 @@ package dev.icode.mobile.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Search
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.domain.ToolBadge
 import dev.icode.mobile.domain.WorkspaceTool
 
@@ -21,7 +21,7 @@ internal val WorkspaceTool.icon: ImageVector
         WorkspaceTool.Editor -> Icons.Outlined.Description
         WorkspaceTool.Search -> Icons.Outlined.Search
         WorkspaceTool.SourceControl -> Icons.Outlined.AccountTree
-        WorkspaceTool.Assistant -> Icons.Outlined.AutoAwesome
+        WorkspaceTool.Assistant -> IcodeIcons.Assistant
         WorkspaceTool.Terminal -> Icons.Outlined.Terminal
     }
 

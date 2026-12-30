@@ -7,9 +7,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.caverock.androidsvg.SVG
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodePalette
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
@@ -47,7 +45,7 @@ internal fun AiIcon(
     size: Dp = IcodeSizes.IconMd,
     modifier: Modifier = Modifier,
     tint: Color = IcodeColors.TextPrimary,
-    fallback: ImageVector = Icons.Outlined.AutoAwesome,
+    fallback: ImageVector = IcodeIcons.Model,
     fallbackTint: Color = IcodeColors.TextSecondary,
 ) {
     val context = LocalContext.current.applicationContext
@@ -75,7 +73,7 @@ internal fun AiIconBadge(
     iconSize: Dp = IcodeSizes.IconMd,
     shape: Shape = IcodeShapes.Small,
     background: Color = IcodeColors.SurfaceElevated,
-    fallback: ImageVector = Icons.Outlined.Hub,
+    fallback: ImageVector = IcodeIcons.Model,
 ) {
     Box(
         modifier = modifier.size(size).background(background, shape),

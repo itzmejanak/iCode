@@ -2,7 +2,6 @@ package dev.icode.mobile.ui.screens.settings
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -12,6 +11,7 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.ThemeVariants
 import dev.icode.mobile.domain.AppTheme
 import dev.icode.mobile.navigation.Route
@@ -44,7 +44,7 @@ internal val settingsCategories = listOf(
             "background notifications battery optimization bell alert long command"),
     SettingsCategory("Source Control", "Git credentials, commit message model", Icons.Outlined.AccountTree, Route.SourceControlSettings,
         "git identity name email credentials authentication https token ssh key provider commit message write generate ai model"),
-    SettingsCategory("Assistant", "Providers, coding agents, voice, phone control, rules", Icons.Outlined.AutoAwesome, Route.AssistantSettings,
+    SettingsCategory("Assistant", "Providers, coding agents, voice, phone control, rules", IcodeIcons.Assistant, Route.AssistantSettings,
         "ai agent assistant provider model api key openai anthropic claude gemini google openrouter ollama deepseek approval voice microphone speech spoken rules policy autonomy pace steps instructions guidance handover batching coding agents opencode codex claude deepseek cli"),
     SettingsCategory("Languages", "Language servers", Icons.Outlined.Public, Route.SettingsLanguages,
         "language server lsp command start stop restart"),

@@ -193,7 +193,7 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
   - [x] B2 The facts behind the new states
   - [x] B3 One rule for every place
 - [ ] **C. The same face in icons and chat**
-  - [ ] C1 The pear icon instead of the sparkle
+  - [x] C1 The pear icon instead of the sparkle
   - [ ] C2 The pear instead of iCode's mark where the assistant speaks
   - [ ] C3 The grey sign for a stopped step
 - [ ] **D. Always there inside iCode**
