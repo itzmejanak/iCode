@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantStepRules
 import dev.icode.mobile.domain.BackgroundPlace
+import dev.icode.mobile.domain.ComposerRules
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
@@ -19,7 +20,6 @@ import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.phone.PhoneOverlay.Look
 import dev.icode.mobile.domain.voice.VoiceFrom
-import dev.icode.mobile.ui.screens.tools.sendable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -236,9 +236,10 @@ internal class PanelControl(
     }
 
     private fun send(text: String) {
-        val state = now()?.assistant ?: return
+        val snapshot = now() ?: return
+        val state = snapshot.assistant
         val files = presence.attached
-        if (!sendable(state, text, files)) return
+        if (!ComposerRules.sendable(state, snapshot.codingAgents, text, files.map { it.kind })) return
         cancelListeningIfActive()
         if (!state.opened) gateway.dispatch(ICodeIntent.OpenAssistant(inWorkspace = true))
         gateway.dispatch(ICodeIntent.SendAssistantMessage(text.trim(), files.map { it.location }, aloud = true))

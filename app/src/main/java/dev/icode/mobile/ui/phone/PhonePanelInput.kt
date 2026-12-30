@@ -51,10 +51,10 @@ import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.domain.AssistantRules
+import dev.icode.mobile.domain.ComposerRules
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.LiveVoicePanelStrip
-import dev.icode.mobile.ui.screens.tools.sendable
 
 /**
  * Floating panel composer pill matching States 2, 3, 4, 7, 8, 9, 12, 14, and 15:
@@ -185,7 +185,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
                     FloatingIconButton(Icons.Outlined.StopCircle, "Stop", tint = IcodeColors.Accent, iconSize = 26.dp, onClick = actions.stop)
                 }
                 hasInput -> {
-                    val canSend = sendable(state, draft, presence.attached, externalAgent)
+                    val canSend = ComposerRules.sendable(state, view.snapshot.codingAgents, draft, presence.attached.map { it.kind })
                     if (working && externalAgent) FloatingIconButton(Icons.Outlined.StopCircle, "Stop", tint = IcodeColors.Error, iconSize = 22.dp, onClick = actions.stop)
                     else FloatingIconButton(Icons.Outlined.Mic, "Speak", onClick = actions.listen)
                     FloatingIconButton(

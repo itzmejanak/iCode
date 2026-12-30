@@ -143,7 +143,7 @@ internal class AgentTurnRunner(
             runCatching { management.createTurnCheckpoint(ep, cwd, "$session-$began", input) }
             val state = stateHolder.current.codingAgents
             val workspaceKey = workspace.orEmpty()
-            val activeModel = state.models[kind]?.firstOrNull { it.id == state.selectedModel[kind] }
+            val activeModel = state.modelOf(kind)
             val knownSlash = if (input.trimStart().startsWith("/") && (state.slashCommands[kind].isNullOrEmpty() || state.slashCommandsWorkspace[kind] != workspaceKey)) {
                 runCatching { driver.listSlashCommands(ep, cwd) }.getOrNull()?.also { onSlashCommandsUpdated(kind, cwd, workspaceKey, it) } ?: state.slashCommands[kind].orEmpty()
             } else state.slashCommands[kind].orEmpty()

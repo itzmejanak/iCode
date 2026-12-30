@@ -281,6 +281,8 @@ data class CodingAgentsState(
     val openCodeIntegrations: List<OpenCodeIntegration> get() = integrationsOf(CodingAgentKind.OpenCode)
     val loadingOpenCodeAuth: Boolean get() = isLoadingIntegrations(CodingAgentKind.OpenCode)
 
+    /** The model chosen for [kind]; null while its list is not known. */
+    fun modelOf(kind: CodingAgentKind): AgentModelOption? = models[kind]?.firstOrNull { it.id == selectedModel[kind] }
     fun statusOf(kind: CodingAgentKind): CodingAgentStatus = statuses[kind] ?: CodingAgentStatus(kind)
     fun credentialsOf(kind: CodingAgentKind): List<OpenCodeCredential> = integrationCredentials[kind].orEmpty()
     fun integrationsOf(kind: CodingAgentKind): List<OpenCodeIntegration> = integrations[kind].orEmpty()

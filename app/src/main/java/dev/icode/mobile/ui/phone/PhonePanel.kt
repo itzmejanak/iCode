@@ -46,12 +46,12 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantEntry
-import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ChatFeedRules
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.domain.CodingAgentsState
+import dev.icode.mobile.domain.ComposerRules
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
@@ -139,9 +139,7 @@ private fun Panel(view: PanelView, actions: PanelActions) {
         ?.takeIf { it.from == VoiceFrom.Bubble && it.id > presence.voiceProblemSeenId }
         ?.problem
         ?.takeUnless { presence.typing || it.equals("Nothing was heard", ignoreCase = true) }
-    val attachmentProblem = remember(presence.attached, state.settings.model) {
-        AssistantRules.attachmentProblem(presence.attached.map { it.kind }, state.settings.model)
-    }
+    val attachmentProblem = ComposerRules.problem(state, view.snapshot.codingAgents, presence.attached.map { it.kind })
     val setTall = { value: Boolean -> presence.tall = value; actions.persistDraft() }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {

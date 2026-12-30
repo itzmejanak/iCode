@@ -110,9 +110,7 @@ object ContextBudgetRules {
     ): ContextMeterModel {
         val activeAgent = agents.activeAgent
         val expectedAgentId = activeAgent?.id
-        val modelOption = activeAgent?.let { kind ->
-            agents.models[kind]?.firstOrNull { it.id == agents.selectedModel[kind] }
-        }
+        val modelOption = activeAgent?.let(agents::modelOf)
         val runtime = if (activeAgent != null && state.session != null) {
             agents.sessionUsage[usageKey(activeAgent, state.session)]
         } else {

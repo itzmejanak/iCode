@@ -108,7 +108,7 @@ internal fun ComposerReasoningPill(state: AssistantState, agents: CodingAgentsSt
     val isAuto: Boolean
     val onCycle: () -> Unit
     if (active != null) {
-        val variants = agents.models[active]?.firstOrNull { it.id == agents.selectedModel[active] }?.variants.orEmpty()
+        val variants = agents.modelOf(active)?.variants.orEmpty()
         if (variants.isEmpty()) return
         val activeWire = variants.firstOrNull { it.equals(agents.selectedEffort[active], ignoreCase = true) }
         isAuto = activeWire == null

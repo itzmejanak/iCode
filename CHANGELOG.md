@@ -25,6 +25,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 ### Fixed
 
 - Text the assistant types goes over what is selected in a field, as when a person types, instead of beside it (#94).
+- In the floating panel, the warning about pictures names the model that will answer, and Send is sent to the coding agent in use whatever the built-in assistant's model can read (#95).
 
 ## [1.4.0] - 2026-12-30
 

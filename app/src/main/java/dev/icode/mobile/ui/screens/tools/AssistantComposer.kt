@@ -40,6 +40,7 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentsState
+import dev.icode.mobile.domain.ComposerRules
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.LiveVoiceIntent
@@ -94,8 +95,8 @@ internal fun AssistantComposer(
         if (!state.running || state.replying && attached.isEmpty()) onSend()
     }
 
-    val unreadable = if (externalAgent) null else AssistantRules.attachmentProblem(attached.map { it.kind }, state.settings.model)
-    val canSend = sendable(state, draft, attached, externalAgent)
+    val unreadable = ComposerRules.problem(state, agents, attached.map { it.kind })
+    val canSend = ComposerRules.sendable(state, agents, draft, attached.map { it.kind })
     val onLiveVoice = {
         when {
             voice.live.active -> gateway.dispatch(LiveVoiceIntent.Stop)
@@ -225,12 +226,6 @@ private fun ComposerInputField(
             cursorBrush = SolidColor(IcodeColors.Accent),
         )
     }
-}
-
-internal fun sendable(state: AssistantState, draft: String, attached: List<DraftFile>, externalAgent: Boolean = false): Boolean = when {
-    state.replying -> draft.isNotBlank() && attached.isEmpty()
-    externalAgent -> draft.isNotBlank() || attached.isNotEmpty()
-    else -> (draft.isNotBlank() || attached.isNotEmpty()) && !state.running && AssistantRules.attachmentProblem(attached.map { it.kind }, state.settings.model) == null
 }
 
 internal fun permissionLine(permission: AssistantPermission, workspace: String?, activeAgent: CodingAgentKind? = null): String {
