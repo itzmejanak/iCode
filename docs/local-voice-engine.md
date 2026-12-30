@@ -117,7 +117,7 @@ Attribution: proven VAD, Smart Turn, and ASR-scheduling designs below will be ad
 - `./tools/check-ui-consistency.sh` — **PASSED**
 - `./tools/check-backend-consistency.sh` — **PASSED**
 - Debug unit suite after the voice clean-up (2026-12-29) — **PASSED**, 2,111 tests, 0 failures, 0 errors, 1 skipped. The device tests compile against the new code and have not been run since.
-- `./gradlew :app:lintDebug :app:assembleDebug` — **PASSED**, no lint errors. The R8 staging build has not been rebuilt since v1.3.0.
+- `./gradlew :app:lintDebug :app:assembleDebug` — **PASSED**, no lint errors. The shrunk (R8) staging build of 1.4.0 was run on a phone on 2026-12-30: first start with the Linux setup, terminal, settings, and a Piper voice downloaded and heard. On-device listening was not tried in it.
 - Earlier Phase 1/2 device suites (`LocalSttDeviceTest`, `FullDuplexAudioDeviceTest`, `LiveVoiceDeviceTest`, `VoiceMutualExclusionDeviceTest`) — **PASSED** on `Infinix X6881` (Android 14); the current review fixes were verified by unit tests and builds, not a fresh device-test run.
 
 ## 8. How it works now

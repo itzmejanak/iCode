@@ -18,30 +18,26 @@ Each item records four things:
 - **Not Started** — no production implementation exists for the intended capability.
 - **Needs Verification** — production implementation exists, but required device, provider, network, performance, release, or integration evidence is absent.
 
-## Next release: 1.4.0
+## Next release
 
 **Status:** **Partially Done**
 
-**Current implementation:** Since 1.3.0, `main` has the new phone engine (#92, #93), live voice that works through noise, the redesigned Voice settings, one setup tool in place of 18, and fixes for coding agents. The debug build also has the nine new phone tools; every other build still has the old ones (`PhoneToolChoice`). It is 1.4.0 and not 1.3.1 because it adds features.
+**Current implementation:** 1.4.0 has the new phone engine (#92, #93), live voice that works through noise, the redesigned Voice settings and one setup tool in place of 18. The nine new phone tools are in the debug build alone; every other build has the old ones, on the same engine (`PhoneToolChoice`).
 
 **Remaining scope**, in this order:
 
 | Step | What | Done when |
 |---|---|---|
 | 1. Real jobs | Cards A16, A17 and D17–D21 of the [testing plan](../app/src/test/java/dev/icode/mobile/data/assistant/README.md), in the debug build | D17 and D18 pass on real sites. #92 and #93 can then be closed |
-| 2. Repairs | What step 1 finds, each with a test that fails first | The same cards pass |
+| 2. Repairs | What step 1 and the users of 1.4.0 find, each with a test that fails first. What is urgent goes out as 1.4.1 | The same cards pass |
 | 3. One set of phone tools | The new tools in every build, the old ones deleted, then one phone job with each coding agent in use ([steps 5.8 and 6.1](phone-control-steps.md)) | A search finds the old names only in the list kept for old chats |
 | 4. Documents | What was built moves to its lasting pages (steps 6.2 and 6.3) | `phone-control-engine.md` and `phone-control-steps.md` are gone |
-| 5. A shrunk build | The signed staging APK of the manual release workflow, on a phone: first start, runtime setup, a chat, a phone job, on-device voice. It is an app of its own beside the others | No crash. 1.2.1 had to repair one that only shrunk builds had |
-| 6. Core run | The testing plan's Core run on that build | No false success, no text in a wrong field, no open P0 or P1 |
-| 7. Beta | `versionName` 1.4.0, the changelog dated, all checks, tag `v1.4.0-beta.1` | Some days of real use without a P0 or P1 |
-| 8. Release | Tag `v1.4.0` | The published APK installs over 1.3.0 and keeps its data |
-
-If step 3 is not ready, 1.4.0 can go out with the old phone tools: the engine and its fixes are the same under both.
+| 5. Core run | The testing plan's Core run on a signed staging build. 1.4.0 went out without one | No false success, no text in a wrong field, no open P0 or P1 |
+| 6. Beta, then release | `versionName`, the changelog, all checks, a beta tag, some days of real use, then the release tag | The published APK installs over the version before and keeps its data |
 
 Not part of it: 32-bit ARM phones (#77), and designs that are not approved yet.
 
-**Verification evidence needed:** The run report of step 6 with its five headline numbers, the staging and beta checks on a phone, and an update from 1.3.0 that keeps workspaces, chats and settings.
+**Verification evidence needed:** The run report of step 5 with its five headline numbers, and an update from the version before that keeps workspaces, chats and settings.
 
 ## Product gaps
 
