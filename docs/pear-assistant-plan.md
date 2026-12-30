@@ -1,6 +1,6 @@
 # The pear replaces the bubble: the plan
 
-Status: **approved on 2026-12-30, with every proposal of section 7. The design is done. Steps 1 to 7 are built: the bubble is the pear. Step 8 is begun, 9 and 10 are not.**
+Status: **part 1 (the floating bubble) is built, steps 1 to 7. Part 2 (the pear everywhere) is approved on 2026-12-30, with every proposal of section 13, and is being built.** The todo list is at the start of [part 2](#part-2-one-assistant-everywhere).
 
 The look, the moments and the movement are on the design page, [Pear Assistant](../design/purposed/Pear%20Assistant.html). This file says how they get into the app, what goes, and how each step is checked.
 
@@ -72,7 +72,7 @@ It uses only what the app knows already, plus one new fact: `AssistantTurnEnd` s
 
 Every agent's tool names go through one list (`AssistantToolName`), so a command is a command in the pear, the chat and the panel.
 
-Seven drawn states stay out: Confused, Sleepy, Happy, Excited, Celebrating, Surprised, Sad. Nothing in the bubble would ever show them: when a hearing fails, for example, the panel is open and covers the bubble. They stay in the design only, so the app carries no unused art.
+Seven drawn states were left out of part 1, because nothing showed them. Part 2 gives each of them a real moment.
 
 ### 4.2 What screen readers hear
 
@@ -164,24 +164,10 @@ Several files stand just under the 300-line limit (`PanelControl` 300, `Assistan
 - **Does:** Working, Done, Error, Hello. Solves 4. Hello comes only when Phone Control or the bubble is turned on, not after a restart of the phone or an update. The first pear greets once.
 - **Checked by:** finished, failed and stopped, each in the shown chat and in another one, with the panel open and closed; Error goes when the panel opens or a new turn starts.
 
-### Step 8. On the phone
-- **Does:** the list below, and the limits of 4.5 before and after. **Needs the phone and the owner's OK**; no model is needed for the measuring.
-- **List:** three edges, resting and waking; turning the phone; large display size and large text; three buttons and gestures; dark and light app; drag to Hide while it works; panel opening and closing; a phone job from start to Done; a question; voice muted while it works; a screenshot without the pear in it; animations off; TalkBack.
-
-- **Done so far (debug build, Android 14, gestures):** dragged from each edge to the next, resting and waking at the right and at the bottom, over Hide and away again, no second hello after an update. At rest 0 frames in 15 s; while it is dragged about 1 frame in 100 is late.
-- **Still to do:** the rest of the list, and the processor time of a minute's work against the old bubble.
-
-### Step 9. The same face in the chat
-- **Does:** where the assistant speaks, the pear takes the mark's place: the panel's header, the Done note, the reply's menu, the welcome and the set-up of the chat. The mark stays where it stands for the app: editor, about, providers.
-- **First:** its own HTML design, because at 24 dp only the head fits, and the owner's yes. The bubble does not wait for it.
-
-### Step 10. Docs and release
-- **Does:** `voice-and-phone-control.md`, `architecture.md`, `design-and-navigation.md`, `roadmap.md`, the bubble in `Assistant Phone Cursor.html`, the changelog. What of this plan stays true moves there, and this file goes.
-- **Checked by:** the release build on a phone, because it is shrunk and the debug build is not. Publishing only on the owner's word.
+Steps 8 to 10 (the rest of the list on the phone, the pear in the chat, docs and release) are now phases C and F of part 2.
 
 ## 6. What stays open
 
-- **Listening** will rarely be seen: the panel covers the bubble while it listens. It shows in a live voice talk while iCode works on the phone.
 - The see-through corners of the pear's 64 dp square take touches, as those of the round bubble did.
 - Everything is tried on one phone. Other makers' phones stay unproven, as `roadmap.md` says today.
 
@@ -192,3 +178,128 @@ Several files stand just under the 300-line limit (`PanelControl` 300, `Assistan
 3. The two new looks: **Tucked, bottom** and the **five keys**.
 4. The tap of **4.3**.
 5. Two specks are gone from the drawing: a white one at the right arm, a pale line at the foot of the leaf. Nothing else in it changed.
+
+# Part 2: one assistant everywhere
+
+The design is on the same page, [Pear Assistant](../design/purposed/Pear%20Assistant.html), under "New: one assistant everywhere". The owner approved it on 2026-12-30.
+
+## 8. Todo
+
+One step at a time, top to bottom. A phase ends with the whole check, a fresh build on the phone, and the owner's look; then one local commit for each step.
+
+- [x] **A. Plan and design**
+- [ ] **B. The ground everything stands on**
+  - [ ] B1 All 22 states in the app's drawing
+  - [ ] B2 The facts behind the new states
+  - [ ] B3 One rule for every place
+- [ ] **C. The same face in icons and chat**
+  - [ ] C1 The pear icon instead of the sparkle
+  - [ ] C2 The pear instead of iCode's mark where the assistant speaks
+  - [ ] C3 The grey sign for a stopped step
+- [ ] **D. Always there inside iCode**
+  - [ ] D1 One bubble, two hosts (nothing to see yet)
+  - [ ] D2 The pear inside iCode, and its one switch
+  - [ ] D3 Its place among iCode's own bars, dock and sheets
+  - [ ] D4 The chat page: it stands on the message field
+- [ ] **E. Live voice with the pear**
+  - [ ] E1 Small, instead of the orb
+  - [ ] E2 The full page
+- [ ] **F. Proof, docs, release**
+  - [ ] F1 The list on the phone, and a real chat for each state
+  - [ ] F2 Docs and changelog
+  - [ ] F3 The release build on a phone. Publishing only on the owner's word
+
+**Why this order.** Everything shows states, so the states come first (B). Icons and chat (C) need only them. Living inside iCode (D) also needs the chat page's pear, so that there are never two. Live voice (E) grows out of the floating pear, so it follows D.
+
+## 9. What is wrong today, and where it is solved
+
+| # | Today | Where | Solved in |
+|---|---|---|---|
+| 1 | The assistant has four faces: the pear, a sparkle, iCode's mark, an orb. | `ToolFaces.kt:24`, `SettingsCatalog.kt:47`, `SourceControlScreen.kt:243`; 6 marks; `LiveVoiceArcDome.kt:135` | C, E |
+| 2 | The sparkle also stands for "a model without a logo". | `AiIcons.kt:50`, `SourceControlSettingsScreen.kt:84` | C1 |
+| 3 | The pear leaves when iCode opens, and does not exist without Phone Control. | `PhoneOverlay.kt:47`; `PhoneOverlays` is made only by `PhoneService` | D |
+| 4 | Waiting to try again looks like thinking. The app knows it only as text. | `AssistantRetries.kt:60`, `CodexDriver.kt:138`, `OpenCodeWire.kt:278` | B2 |
+| 5 | No internet looks like a fault of iCode. | `AssistantTurnEnd.failure` is only words | B2 |
+| 6 | Live voice: "opening" and "muted" have no face. Opening even looks like Listening, before anything can hear. | `BubbleState.kt:68` | B |
+| 7 | A step the user stopped is red like a failed one. | `PhonePanelSteps.kt:74`, `PhonePanelStepViews.kt:242`, `AssistantSteps.kt:198` | C3 |
+| 8 | A command that ran and was stopped can say "Stopped before it ran". | `AssistantRules.kt:45` | C3 |
+| 9 | Done and Error show only when the user is outside iCode. In another page of iCode they learn nothing. | `PhoneOverlays.kt`, `away = { !onScreen }` | D2 |
+
+## 10. The nine new moments
+
+Each has one fact behind it that the app can really know. If a coding agent does not report it, the pear does not guess.
+
+| State | Fact | Who tells it |
+|---|---|---|
+| Connecting | live voice's phase | `LiveVoicePhase.Connecting` |
+| Muted | live voice's phase, and nothing else goes on | `LiveVoicePhase.Muted` |
+| Surprised | the user pressed Stop, or broke in while it talked | the one place that stops turns; live voice's interruption |
+| Confused | a hearing ended without words | `Heard.problem`, as a kind and not by its words |
+| Sleepy | `AssistantTurn.waiting`, new | iCode's own retries for every provider; Codex, OpenCode and LarpCode, which report theirs. From Claude, DeepSeek and Antigravity iCode reads none today; B2 looks whether they send one |
+| Sad | Android has no internet at the moment the turn fails | asked once, in the one place where turns end, so it holds for every agent and provider |
+| Celebrating | the turn took five minutes or more, and finished | the turn's start time, new |
+| Excited | the assistant went from "not set up" to "ready" | the settings, or a coding agent that signed in |
+| Happy | the chat is new and empty | the page itself |
+
+Surprised and Confused last a moment and then give way, also when something already goes on. So a break-in is seen although the pear listens again at once.
+
+## 11. How it is built
+
+**One rule.** `BubbleState` becomes `PearState`: the floating pear, the chat and live voice ask the same function. No place decides by itself.
+
+**One bubble, two hosts.** `PhoneOverlays` holds bubble, panel, words, place and drag, and knows only `PhoneService`. It gets a small host instead:
+
+| | Phone Control on | Phone Control off |
+|---|---|---|
+| Who hosts it | the accessibility service, as today | iCode's own window |
+| Where it shows | over other apps and in iCode | only in iCode |
+| Permission | the one that is there | none, and iCode asks for none |
+| Glow, cursor, screenshots of other apps | yes | no |
+
+Exactly one host at a time. When Phone Control is switched, the pear moves over with its place, draft and panel, which are saved already. The panel, the place and the drag are the same code in both.
+
+| Other way | Why not |
+|---|---|
+| A second bubble drawn in the app's pages | Two of everything: place, drag, panel, states. They would drift apart. |
+| Android's "display over other apps" permission | One more permission to ask for. The owner's rule is: outside iCode only with Phone Control. |
+
+**To be proven first (D1):** that the panel, the keyboard, Back and a drag work the same in iCode's own window. If not, the plan stops there and is changed.
+
+**The icon** is drawn by `build.py` from the pear's own outline. `IcodeIcons.Assistant` holds its paths, and a test compares them with the drawing.
+
+## 12. The steps
+
+### Phase B
+- **B1** `build.py` writes all 22 states. **Checked by:** `PearFileTest`; the file's size before and after (limit for the whole pear: 100 KB); the time for making the pictures at start, as measured in step 3.
+- **B2** `AssistantTurn.waiting` and its start time; `AssistantTurnEnd` says stopped, offline and how long; a hearing without words as a kind. **Checked by:** one test for each agent that reports a retry, one for the providers; a turn that fails with and without internet.
+- **B3** `PearState` with the order on the design page. **Checked by:** every row, each pair where two are true, the two short ones over what goes on, with a made-up clock.
+
+### Phase C
+- **C1** `IcodeIcons.Assistant` in five places, a plain model icon for models without a logo. **Checked by:** no `AutoAwesome` left in the app.
+- **C2** The small pear beside a reply, on the Done note and in the reply's menu; Happy, Hello and Excited on the empty chat and the set-up pages. iCode's mark stays where it means the app: editor, About, notifications, app icon. **Checked by:** each place in light and dark, and at 200 % text.
+- **C3** One question, `AssistantStepRules.stopped(step)`, asked by both chats and the run's line. "Stopped before it ran" only for a step that really never began. **Checked by:** stopped by the user, stopped by the agent, failed, and a run with both.
+
+### Phase D
+- **D1** The host. **Checked by:** nothing changes with Phone Control on; all bubble tests stay as they are.
+- **D2** The pear in iCode, not on the first set-up pages. The switch "Floating Assistant" in Settings › Assistant replaces "Bubble" on the Phone Control page. Who had put the bubble away keeps it away. Done and Error show wherever the user does not see the chat. **Also:** the microphone's permission and "Share chat", which app and panel would both answer now, are answered once. **Checked by:** switching Phone Control with the panel open and words typed; the app going away and coming back; turning the phone.
+- **D3** It stands above iCode's bars (`IcodeFloors` knows them) and gives way to the tool dock on the same edge. Under an open sheet it rests at the edge. **Checked by:** the sums of `BubbleSpot`, for each edge with dock and bar.
+- **D4** On the chat page the page itself draws it, on the message field, and the floating one is away. A tap goes to the open question, the running step or the newest message. **Checked by:** never two, never none, when going in and out, with keyboard, live voice and an empty chat.
+
+### Phase E
+- **E1** The pear in the place of the orb: Mute, End, the words, a tap to interrupt stay. The light behind it follows `voiceLevel`. The orb's code goes. **Checked by:** each phase; the light only draws, nothing is laid out again for each sound.
+- **E2** The full page with the pear; its five bars go. The thin bar inside the open panel keeps its bars, as there is no pear beside them. **Checked by:** as E1, and long words with large text.
+
+### Phase F
+- **F1** What was left of step 8: turning the phone, large text and display, three buttons, light app, animations off, TalkBack, a screenshot without the pear, processor time against the old bubble. Then a real chat for each state with GPT-6 Luna. **Needs the phone, and the owner for its settings.**
+- **F2** `voice-and-phone-control.md`, `architecture.md`, `design-and-navigation.md`, `roadmap.md`, the orb in `Live Voice Experience.html`, the bubble in `Assistant Phone Cursor.html`, the changelog. What of this plan stays true moves there, and this file goes.
+- **F3** The shrunk release build on a phone.
+
+## 13. What the owner decided
+
+| # | Question | Decided |
+|---|---|---|
+| 1 | The chat page: does it stand on the message field, or float there too? | On the message field. Floating, a tap would open the same chat over itself. |
+| 2 | Is the pear in iCode on for everyone after the update? | Yes, except for who had put the bubble away. |
+| 3 | When is a job long enough for Celebrating? | Five minutes |
+| 4 | The button that writes the commit message: the pear icon too? | Yes, the assistant writes it. |
+| 5 | The five bars on the full live voice page | They go. Pear and light say the same. |

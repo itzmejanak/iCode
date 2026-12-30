@@ -263,6 +263,10 @@ SIGNS = {
     "stars": _m("m-twinkle", _star(38, 60, 20), (38, 60)) + _m("m-twinkle d2", _star(64, 36, 10), (64, 36)),
     "cheer": _m("m-flash", _tick(26, 66, 17, 52) + _tick(45, 56, 41, 39), (44, 76)),
     "gasp": _m("m-pop", ink("M42 34V60", AMB, 8.5) + ink("M42 77V77.1", AMB, 8.5), (42, 60)),
+    "link": _m("m-turn", ink("M42 40A18 18 0 1 1 24 58", ACC, 6), (42, 58)),
+    # As the app's own Mute button, once pressed: a light disc, the microphone crossed out.
+    "muted": _m("m-pop", f'<circle cx="42" cy="58" r="22" fill="@white@" {EDGE}/><rect x="37.500" y="45" width="9" height="15" rx="4.500" fill="@dark@"/><path d="M33.500 56C33.500 66.5 50.500 66.5 50.500 56M42 64.5V70" {st("@dark@", 3.2)}/>'
+                f'<path d="M31 47L53 69" {st("@white@", 8)}/><path d="M31 47L53 69" {st("@dark@", 3.6)}/>', (42, 58)),
     "sleep": _m("m-drift", ink("M50 68H62L50 82H62", ACC, 4.6)) + _m("m-drift d2", ink("M20 36H40L20 58H40", ACC, 6)),
     "party": "".join(_m(f"m-fall d{i % 3}", f'<rect x="{x - 4.5}" y="{y - 3}" width="9" height="6" rx="2" transform="rotate({r} {x} {y})" fill="@{c}@"/>', (x, y)) for i, (x, y, c, r) in enumerate(_bits)),
 }
@@ -303,16 +307,18 @@ STATES = {
     "working": pose("Working", "A command runs", eye="down", mouth="small", sign="code", laptop=True, L=None, R=None),
     "done": pose("Done", "The job is finished", eye="happy", mouth="smile", sign="check", L=(40, 60, 160, 0), R=(40, 183, 160, 0), body="m-hop", once=True, blink=False),
     "error": pose("Error", "Something failed", mouth="wobble", sign="alert", brow="worry", leaf=10, body="m-shake", once=True),
-    "confused": pose("Confused", "It did not understand", eye="up", mouth="wobble", sign="swirl", R=(166, 190, 156, 1), brow="uneven", lean=-5, r="m-tap"),
+    "confused": pose("Confused", "It heard no words", eye="up", mouth="wobble", sign="swirl", R=(166, 190, 156, 1), brow="uneven", lean=-5, r="m-tap"),
     "tucked": pose("Tucked", "Half behind the edge", eye="peek", mouth="small", lean=-7, face=-18, L=(30, 60, 160, 0), body="m-peek"),
     "low": pose("Tucked, bottom", "Behind the bottom edge", mouth="", L=(180, 62, 170, 1), R=(180, 181, 170, 1), body="m-breathe m-slow"),
     "pressed": pose("Pressed", "A finger is on it", eye="squint", mouth="small", squash=(1.07, .9), L=(52, 58, 162, 0), R=(52, 185, 162, 0), body="", blink=False, leaf=8),
-    "sleepy": pose("Sleepy", "Unused for long", eye="closed", mouth="small", sign="sleep", squash=(1.02, .97), leaf=16, L=(14, 60, 162, 0), R=(14, 183, 162, 0), body="m-breathe m-slow", blink=False),
-    "happy": pose("Happy", "Thanked, or a good result", eye="happy", mouth="grin", sign="stars", L=(112, 60, 160, 0), R=(112, 183, 160, 0), body="m-bounce", blink=False, l="m-swing", r="m-swing"),
-    "excited": pose("Excited", "Something new is ready", eye="squint", mouth="grin", sign="cheer", L=(138, 58, 154, 0), R=(138, 185, 154, 0), body="m-hop m-loop", blink=False),
-    "celebrating": pose("Celebrating", "A big job is done", eye="happy", mouth="grin", sign="party", L=(136, 60, 158, 0), R=(136, 183, 158, 0), body="m-hop m-loop", blink=False, l="m-swing", r="m-swing"),
-    "surprised": pose("Surprised", "The user stopped it", eye="wide", mouth="oh", sign="gasp", L=(200, 72, 188, 1), R=(200, 172, 188, 1), brow="up", leaf=-8, once=True),
-    "sad": pose("Sad", "Offline, nothing to do", eye="sad", mouth="frown", leaf=24, L=(12, 60, 162, 0), R=(12, 183, 162, 0), tear=True, body="m-breathe m-slow", blink=False),
+    "connecting": pose("Connecting", "Live voice opens", eye="left", mouth="small", sign="link", L=(52, 60, 160, 0), R=(40, 183, 160, 0), brow="up"),
+    "muted": pose("Muted", "The microphone is off, live voice goes on", mouth="hum", sign="muted", L=(190, 58, 150, 1), R=(190, 185, 150, 1)),
+    "sleepy": pose("Sleepy", "It waits to try again", eye="closed", mouth="small", sign="sleep", squash=(1.02, .97), leaf=16, L=(14, 60, 162, 0), R=(14, 183, 162, 0), body="m-breathe m-slow", blink=False),
+    "happy": pose("Happy", "A new chat", eye="happy", mouth="grin", sign="stars", L=(112, 60, 160, 0), R=(112, 183, 160, 0), body="m-bounce", blink=False, l="m-swing", r="m-swing"),
+    "excited": pose("Excited", "It is set up now", eye="squint", mouth="grin", sign="cheer", L=(138, 58, 154, 0), R=(138, 185, 154, 0), body="m-hop m-loop", blink=False),
+    "celebrating": pose("Celebrating", "A long job is done", eye="happy", mouth="grin", sign="party", L=(136, 60, 158, 0), R=(136, 183, 158, 0), body="m-hop m-loop", blink=False, l="m-swing", r="m-swing"),
+    "surprised": pose("Surprised", "The user broke in", eye="wide", mouth="oh", sign="gasp", L=(200, 72, 188, 1), R=(200, 172, 188, 1), brow="up", leaf=-8, once=True),
+    "sad": pose("Sad", "No internet", eye="sad", mouth="frown", leaf=24, L=(12, 60, 162, 0), R=(12, 183, 162, 0), tear=True, body="m-breathe m-slow", blink=False),
 }
 
 # ---------------------------------------------------------------- motion
@@ -339,6 +345,7 @@ MOVES = {
     "m-bar": ("pear-bar .9s ease-in-out infinite", "0%,100%{transform:scaleY(.45)}50%{transform:none}"),
     "m-ring": ("pear-ring 1.4s ease-out infinite", "0%,14%{transform:scale(.35);opacity:0}24%{opacity:1}100%{transform:none;opacity:0}"),
     "m-spin": ("pear-spin 6s linear infinite", "to{transform:rotate(360deg)}"),
+    "m-turn": ("pear-turn 1.1s linear infinite", "to{transform:rotate(360deg)}"),
     "m-twinkle": ("pear-twinkle 1.8s ease-in-out infinite", "0%,100%{transform:scale(.7) rotate(-8deg)}50%{transform:none}"),
     "m-drift": ("pear-drift 3.2s ease-in-out infinite", "0%,100%{opacity:.35;transform:translate(3px,4px)}50%{opacity:1;transform:none}"),
     "m-fall": ("pear-fall 1.8s linear infinite", "0%{opacity:0;transform:translateY(-22px) rotate(-6deg)}25%,70%{opacity:1}100%{opacity:0;transform:translateY(26px) rotate(8deg)}"),
@@ -352,7 +359,7 @@ CHANGE = dict(ms=340, ease=(.3, 1.4, .5, 1), face=90, shut=.06, lids=EASES["ease
 EYES_AT = (121, 127)
 # Docked left the pear is mirrored. These are not: each is turned back round its own middle, so it can be read.
 UPRIGHT = dict(letter=121, laptop=122, sign=42, key=42)
-READ = ("ask", "code", "check", "alert", "sleep", "swirl")
+READ = ("ask", "code", "check", "alert", "muted", "sleep", "swirl")
 
 
 def css(used, scope=""):
@@ -636,10 +643,19 @@ PICKED = ("#ff6b2c", "#ffb020", "#9bd447", "#43d9a3", "#4fb3ff", "#7c83ff", "#b6
           "#000000", "#ffffff", "#808080", "#1a237e", "#ffff00", "#00ff00", "#0000ff", "#ff0000")
 
 
+# ---------------------------------------------------------------- the small icon
+def icon():
+    """The assistant among the app's other icons: the same outline and leaf in one colour, on their grid of 24."""
+    body, leaf = bake(OUTLINE, .0246, .0232, -4.0, -1.55), bake(LEAF, .128, .122, -3.6, -1.35)
+    return (f'<path d="{body}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M11.900 7C11.900 5.300 11.500 4.300 10.300 3.500" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+            f'<path d="{leaf}" fill="currentColor"/><path d="M8.900 13V14.600M13.500 13V14.600" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>')
+
+
 # ---------------------------------------------------------------- all files
 def files():
     """Every file this draws, by its place."""
     out = {HERE / "all" / "pear-sheet-animated.svg": sheet(True), HERE / "all" / "pear-sheet-v2.svg": sheet(False), HERE / "all" / "pear-parts-v2.svg": parts(), APP: app_file(),
+           HERE / "all" / "pear-icon.svg": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">\n<title>Pear, the small icon</title>\n{icon()}\n</svg>\n',
            ACCENTS: "{\n" + ",\n".join(f"  {json.dumps(a)}: {json.dumps(ramp(a))}" for a in PICKED) + "\n}\n"}
     for name, p in STATES.items():
         inner = draw(name)
@@ -647,7 +663,7 @@ def files():
     page = PAGE.read_text()
     data = {k: {n: v for n, v in p.items() if v not in ("", None, False)} for k, p in STATES.items()}
     for mark, new in (("rig", live(rig())), ("states", "const STATES = " + json.dumps(data) + ", FACE_MS = " + str(CHANGE["face"]) + ";"), ("moves", css(set(MOVES) | {"d0", "d1", "d2"}, ".pear ").replace("\n@media", "\n" + page_css() + "@media")),
-                      ("colours", ":root{" + "".join(f"--pear-{k}:{v};" for k, v in COLOURS.items()) + "}")):
+                      ("icon", "const PEAR_ICON = " + json.dumps(icon()) + ";"), ("colours", ":root{" + "".join(f"--pear-{k}:{v};" for k, v in COLOURS.items()) + "}")):
         page, n = re.subn(rf"(/\*|<!--)pear:{mark}(\*/|-->).*?\1/pear:{mark}\2", lambda m: f"{m[1]}pear:{mark}{m[2]}{new}{m[1]}/pear:{mark}{m[2]}", page, flags=re.S)
         assert n == 1, mark
     return out | {PAGE: page}
