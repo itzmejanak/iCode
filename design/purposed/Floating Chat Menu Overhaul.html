@@ -660,13 +660,10 @@
   }
   .composer-pill input::placeholder { color: var(--text-muted); }
 
-  /* Floating bubble when closed */
+  /* The floating pear when the panel is closed */
   .closed-bubble {
     position: absolute; right: 16px; bottom: 88px; z-index: 4;
-    width: 56px; height: 56px; border-radius: 28px;
-    background: var(--surface-elevated-solid);
-    border: 1.5px solid var(--accent);
-    box-shadow: 0 10px 26px rgba(0,0,0,0.42);
+    width: 64px; height: 64px; border: 0; padding: 0; background: none;
     display: none; align-items: center; justify-content: center; cursor: pointer;
   }
   .closed-bubble.visible { display: flex; }
@@ -803,9 +800,9 @@
           </div>
         </div>
 
-        <!-- Closed floating bubble -->
+        <!-- The pear, while the panel is closed -->
         <button class="closed-bubble" id="closedBubble" title="Reopen floating panel">
-          <span class="icode-mark" style="width:30px;height:30px;border-radius:15px;font-size:13px;">iC</span>
+          <img alt="iCode assistant" width="64" height="64" src="../bubble/states/pear-idle.svg">
         </button>
 
         <!-- Existing iCode Floating Panel Sheet -->
@@ -2016,7 +2013,7 @@
       } else if (j === 'simulateClose') {
         if (!state.draft) state.draft = 'Draft preserved across panel close / process death';
         closePanel();
-        toast('Panel closed — tap bubble to see deterministic return to Chat');
+        toast('Panel closed — tap the pear to see deterministic return to Chat');
       }
     });
   });

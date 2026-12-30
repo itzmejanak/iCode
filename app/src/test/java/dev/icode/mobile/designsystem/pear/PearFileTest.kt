@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 
-/** The pear as the app reads it: written by `design/bubble/build.py`, never by hand (docs/pear-assistant-plan.md). */
+/** The pear as the app reads it: written by `design/bubble/build.py`, never by hand (docs/design-and-navigation.md). */
 class PearFileTest {
     private val file = File("src/main/assets/pear/pear.json")
     private val pear = JSONObject(file.readText())

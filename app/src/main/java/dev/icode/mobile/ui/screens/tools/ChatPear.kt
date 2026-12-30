@@ -36,7 +36,7 @@ import dev.icode.mobile.ui.PearMoments
 import dev.icode.mobile.ui.seen
 
 /**
- * The pear of the chat page (docs/pear-assistant-plan.md), while the floating one is away: large over an empty chat,
+ * The pear of the chat page (docs/design-and-navigation.md), while the floating one is away: large over an empty chat,
  * where it [greets], and small [onField] once there is something to read; never both. It shows what the floating one
  * would, and how a turn ended too: here one sees it.
  */

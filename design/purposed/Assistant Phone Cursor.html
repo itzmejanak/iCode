@@ -522,7 +522,7 @@
   }
   .app-nav .nav-on { color: var(--app-ink); font-weight: 600; }
 
-  /* Floating Hands-off Bubble + Step Pill (matching PhoneBubble.kt State 10) */
+  /* The pear while it acts, and its step (PhoneBubble.kt) */
   .hands-off-bubble {
     position: absolute;
     right: 14px;
@@ -548,22 +548,13 @@
     text-overflow: ellipsis;
     box-shadow: 0 4px 14px rgba(0,0,0,0.28);
   }
-  .bubble-orb {
-    width: 52px; height: 52px; border-radius: 26px;
-    background: var(--surface-elevated-solid);
-    border: 2.5px solid var(--accent);
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.35);
-    position: relative;
-  }
-  .bubble-orb svg { color: var(--accent); }
-  .asking-dot {
-    position: absolute;
-    top: -1px; right: -1px;
-    width: 12px; height: 12px; border-radius: 6px;
-    background: var(--amber);
-    border: 2px solid var(--bg);
-  }
+  .pear { position: relative; width: 64px; height: 64px; flex: none; }
+  .pear img { width: 100%; height: 100%; display: block; }
+  .pear-key { position: absolute; left: 5.3px; top: 9.6px; width: 11.7px; height: 11.7px; border-radius: 50%; background: var(--accent); display: none; }
+  .pear-key svg { width: 100%; height: 100%; display: block; fill: #000; stroke: #000; stroke-linecap: round; stroke-linejoin: round; }
+  .pear.key .pear-key { display: block; }
+  /* A pressed key stands in the place of the fingertip's ring. */
+  .pear.key img { -webkit-mask: radial-gradient(circle at 5.9px 29.3px, transparent 4.6px, #000 4.7px); mask: radial-gradient(circle at 5.9px 29.3px, transparent 4.6px, #000 4.7px); }
 
   /* Approval Card (State 11) */
   .asking-card {
@@ -793,12 +784,10 @@
           <span>Account</span>
         </div>
 
-        <!-- Existing Hands-off Bubble + Step Pill -->
+        <!-- The pear while it acts, and its step -->
         <div class="hands-off-bubble" id="liveBubble">
           <div class="step-pill" id="liveStep">Tap Wi-Fi</div>
-          <div class="bubble-orb" id="liveBubbleOrb">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg>
-          </div>
+          <div class="pear" id="livePear"><img alt="" src="../bubble/states/pear-acting.svg"><span class="pear-key"></span></div>
         </div>
 
         <canvas class="cursor-canvas" id="liveCanvas" width="780" height="1688"></canvas>
@@ -913,7 +902,7 @@
         </div>
         <div class="hands-off-bubble">
           <div class="step-pill">Tap Bluetooth</div>
-          <div class="bubble-orb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg></div>
+          <div class="pear"><img alt="" src="../bubble/states/pear-acting.svg"></div>
         </div>
         <canvas class="cursor-canvas static-board" data-board="tap" width="780" height="1688"></canvas>
       </div>
@@ -939,7 +928,7 @@
         </div>
         <div class="hands-off-bubble">
           <div class="step-pill">Hold Jhol</div>
-          <div class="bubble-orb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg></div>
+          <div class="pear"><img alt="" src="../bubble/states/pear-acting.svg"></div>
         </div>
         <canvas class="cursor-canvas static-board" data-board="hold" width="780" height="1688"></canvas>
       </div>
@@ -961,7 +950,7 @@
         </div>
         <div class="hands-off-bubble">
           <div class="step-pill">Scroll down</div>
-          <div class="bubble-orb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg></div>
+          <div class="pear"><img alt="" src="../bubble/states/pear-acting.svg"></div>
         </div>
         <canvas class="cursor-canvas static-board" data-board="swipe" width="780" height="1688"></canvas>
       </div>
@@ -984,7 +973,7 @@
         </div>
         <div class="hands-off-bubble">
           <div class="step-pill">Type in Search</div>
-          <div class="bubble-orb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg></div>
+          <div class="pear"><img alt="" src="../bubble/states/pear-acting.svg"></div>
         </div>
         <canvas class="cursor-canvas static-board" data-board="type" width="780" height="1688"></canvas>
       </div>
@@ -1617,27 +1606,26 @@
     teleCue.textContent = 'Rest';
   }
 
-  const BUBBLE_ICONS = {
-    touch: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 10.5a2 2 0 1 1 4 0V14"/><path d="M17 12a2 2 0 1 1 4 0v2.5A7.5 7.5 0 0 1 13.5 22h-1A7.5 7.5 0 0 1 6 18.2L3.6 14a1.8 1.8 0 0 1 3-2L9 15"/></svg>',
-    back: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>',
-    home: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/></svg>',
-    recents: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="4" width="10" height="16" rx="2"/><path d="M3 7h1.5M3 17h1.5M19.5 7H21M19.5 17H21"/></svg>',
+  // The keys' own drawing, as in design/bubble/build.py.
+  const PEAR_KEYS = {
+    back: '<path d="M53 58H32M41 48.5L31.5 58L41 67.5" fill="none" stroke-width="5.4"/>',
+    home: '<path d="M42 46.5L54 57.5H50.5V68H45V62H39V68H33.5V57.5H30Z" stroke-width="3"/>',
+    recents: '<path d="M40 47.5H52.5V60" fill="none" stroke-width="4.4"/><rect x="31" y="53" width="16" height="16" rx="3" stroke="none"/>',
   };
-  const liveBubbleOrb = document.getElementById('liveBubbleOrb');
+  const livePear = document.getElementById('livePear');
   let keyResetTimer = null;
-  function setBubbleIcon(kind) {
-    liveBubbleOrb.innerHTML = BUBBLE_ICONS[kind] || BUBBLE_ICONS.touch;
-    if (keyResetTimer) { clearTimeout(keyResetTimer); keyResetTimer = null; }
-    if (kind !== 'touch') {
-      keyResetTimer = setTimeout(() => { liveBubbleOrb.innerHTML = BUBBLE_ICONS.touch; }, 900);
-    }
+  function pressKey(kind) {
+    clearTimeout(keyResetTimer);
+    livePear.querySelector('.pear-key').innerHTML = `<svg viewBox="20 36 44 44">${PEAR_KEYS[kind]}</svg>`;
+    livePear.classList.add('key');
+    keyResetTimer = setTimeout(() => livePear.classList.remove('key'), 900);
   }
 
   async function doKey(kind = 'back', label = 'Press back') {
     setDimmed(false);
     liveStep.textContent = label;
-    teleCue.textContent = `SystemKey(${kind}) → Bubble Icon`;
-    setBubbleIcon(kind);
+    teleCue.textContent = `SystemKey(${kind}) → the pear's key`;
+    pressKey(kind);
     state.targetAlpha = 0.68;
     document.getElementById('elSearch').classList.remove('focused');
     document.getElementById('elSearchText').textContent = 'Search settings, apps, music…';

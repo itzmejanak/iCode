@@ -1,6 +1,6 @@
 package dev.icode.mobile.domain
 
-/** Where a tap on the chat page's pear leads: to what it shows (docs/pear-assistant-plan.md). */
+/** Where a tap on the chat page's pear leads: to what it shows (docs/design-and-navigation.md). */
 sealed interface PearTap {
     /** An answer is read aloud: it stops. */
     data object Silence : PearTap

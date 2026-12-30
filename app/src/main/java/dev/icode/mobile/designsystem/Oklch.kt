@@ -32,7 +32,7 @@ internal object Oklch {
 
     /**
      * As [color], but a hue sRGB cannot show this strong stays strong and shifts a little instead of
-     * paling: for a drawing, whose gold must not turn beige (docs/pear-assistant-plan.md).
+     * paling: for a drawing, whose gold must not turn beige (docs/design-and-navigation.md).
      */
     fun vivid(lightness: Double, chroma: Double, hue: Double): Color = srgb(linearRgb(lightness, chroma, hue))
 

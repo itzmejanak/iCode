@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The sums that move the pear, on the file the app ships (docs/pear-assistant-plan.md, step 2). */
+/** The sums that move the pear, on the file the app ships (docs/design-and-navigation.md). */
 class PearPoseTest {
     private val pear = JSONObject(File("src/main/assets/pear/pear.json").readText())
     private val poses = pear.getJSONObject("states").let { all -> all.keys().asSequence().associateWith { PearPose.of(all.getJSONObject(it)) } }

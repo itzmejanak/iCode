@@ -537,7 +537,7 @@
     return `${!S.mic ? `<div class="card-i amber row"><span class="ibadge" style="color:var(--amber)">${I.mic}</span><div class="txt"><div class="rt">Microphone</div><div class="rs">Allow it to speak to the assistant</div></div><button class="btn pri compact" data-act="allowMic">Allow</button></div>` : ''}
       <div class="sec">${sectionLabel('Listening')}${chooserRow(L, L.destL, 'sheetL')}</div>
       <div class="sec">${sectionLabel('Speaking')}
-        <div class="card-i row"><span class="ibadge">${I.speak}</span><div class="txt"><div class="rt">Read aloud</div><div class="rs">Answers asked from the bubble</div></div><div class="tgl${S.readAloud ? ' on' : ''}" data-act="toggleRead" role="switch" aria-checked="${S.readAloud}"></div></div>
+        <div class="card-i row"><span class="ibadge">${I.speak}</span><div class="txt"><div class="rt">Read aloud</div><div class="rs">Answers in the floating assistant</div></div><div class="tgl${S.readAloud ? ' on' : ''}" data-act="toggleRead" role="switch" aria-checked="${S.readAloud}"></div></div>
         <div class="card-i click row" data-act="sheetS">${badge(V, true)}<div class="txt"><div class="rt">Voice</div><div class="rs mono">${S.sample ? 'Playing a sample…' : V.destS}</div></div><button class="ibtn acc${S.sample ? ' on' : ''}" data-act="sample" aria-label="${S.sample ? 'Stop the sample' : 'Play a sample'}">${S.sample ? I.stop : I.play}</button>${chev}</div>
       </div>`;
   }

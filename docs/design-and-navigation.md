@@ -83,6 +83,10 @@ Maintainer entry points:
 - `app/src/main/java/dev/icode/mobile/designsystem/IcodeFloatingPills.kt`
 - `app/src/main/java/dev/icode/mobile/domain/FloatingPills.kt`
 
+### Floating assistant
+
+The pear floats over iCode's own pages and, with phone control on, over other apps. It gives way to the hub, to a page's bars and to a list's +, never the other way round. Its place and its panel are described in [Bubble, glow, and system overlays](voice-and-phone-control.md#bubble-glow-and-system-overlays), its look in [The assistant's pear](#the-assistants-pear).
+
 ## Sheets, overlays, and pill state
 
 Bottom sheets are iCode's global in-app modal pattern. The root sheet host lets any composed screen present a sheet while retaining the caller underneath. Several sheets can be open; the newest is on top. Sheet routes also keep the preceding route composed and visible beneath the overlay.
@@ -154,6 +158,41 @@ The full text-scale matrix across all screens remains **Needs Verification** on 
 Border Lines is enabled by default. Turning it off removes one-dp lines that only mark a surface edge, such as card, menu, top-bar, sheet, and foot-bar boundaries. It does not remove control boundaries, focus and selection indicators, warning/error lines, or meaningful separators. Borderless palettes adjust surface lightness so adjacent surfaces remain distinguishable.
 
 Palette and unit tests cover the rules. The complete Dark, Light, and AMOLED phone matrix remains **Needs Verification**.
+
+## The assistant's pear
+
+The assistant has one face, a blue pear, wherever it is. iCode's mark means the app: the editor's empty page, About, notifications, the launcher icon. A model or provider without a logo gets `IcodeIcons.Model`, because it is not the assistant.
+
+| Where | What | Code |
+|---|---|---|
+| Floating, 64 dp | The bubble | `ui/phone/PhoneBubble.kt` |
+| The chat page | Large over an empty chat, otherwise small on the message field | `ui/screens/tools/ChatPear.kt` |
+| Live voice, 96 dp and 176 dp | In a light that follows the sound | `ui/LivePear.kt` |
+| Beside a reply, on the Done note | The face without arms and sign, which small ones cannot show | `designsystem/pear/Pear.kt` |
+| Bars, dock, Settings, the commit-message button | One color, on the grid of the icons beside it | `IcodeIcons.Assistant` |
+
+There are never two of them for one assistant on a page, and never none: the chat page and live voice draw it themselves, and the floating one is away meanwhile.
+
+### What it shows
+
+`domain/PearState.kt` decides it for every place, without Android in it. The first of these that is true shows:
+
+1. **Pressed:** a finger is on it.
+2. **Surprised, Confused:** for a moment, when the user pressed Stop or cut in, or when it listened and no word came. Noise startles nobody.
+3. **Asking:** a question waits.
+4. What goes on: **Connecting, Listening, Speaking** (sound is really playing), **Acting** on the phone, with the Android key it presses, **Working** (a command runs, whatever an agent calls its tool), **Sleepy** (waits to try again), **Thinking, Muted**, and **Error** of live voice.
+5. What just happened: **Done**, **Celebrating** after five minutes or more, **Error**, **Sad** without internet, **Hello**, **Excited** once when it was just set up, **Happy** in an empty chat. A turn the user stopped says nothing more.
+6. How it rests: **Tucked** at a side, **Low** at the bottom, or **Idle**.
+
+Each state goes by a fact the app knows. What a coding agent does not report is not guessed: Antigravity's protocol has no word for trying again, so there the pear goes on thinking. `ui/PearMoments.kt` keeps what only just happened. A state stays at least 0.6 seconds, so quick steps do not flicker; a question, an error and a finger do not wait.
+
+### Changing it
+
+`design/bubble/build.py` is the only source of the drawing. It writes `assets/pear/pear.json` for the app, the pictures in `design/bubble/`, and the live parts of the design page, [Pear Assistant](../design/purposed/Pear%20Assistant.html). Change it there, run `python3 design/bubble/build.py`, and never edit what it writes: the UI check fails when a file does not follow. `PearFileTest` holds the app to the file, `IcodeIconsTest` the small icon to the drawing.
+
+- The body stays blue. Leaf, signs and laptop take the user's accent through `Oklch.vivid`, which keeps a strong color strong. What is drawn on a sign is black or white, by the same rule as text on the accent.
+- AndroidSVG makes the pictures once for each accent, off the main thread. After that only positions change: movement and light draw, and compose or lay out nothing.
+- What goes on keeps moving. Everything else stands still after ten seconds, and always when it is covered or Android's animations are off.
 
 ## Loading and action vocabulary
 

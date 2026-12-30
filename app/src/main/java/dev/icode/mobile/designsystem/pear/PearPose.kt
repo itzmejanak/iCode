@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /*
  * The sums that move the pear: how it stands, the way from one pose to the next, and each movement as a
- * matter of time alone. The numbers are the design's, from assets/pear/pear.json (docs/pear-assistant-plan.md).
+ * matter of time alone. The numbers are the design's, from assets/pear/pear.json (docs/design-and-navigation.md).
  */
 
 /** An arm or a hand: where its shoulder is, how far it is turned (degrees), and whether it is before the body. */

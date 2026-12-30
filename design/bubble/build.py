@@ -502,7 +502,7 @@ def live(svg):
 
 
 # ---------------------------------------------------------------- the app's file
-# The states the bubble can show (docs/pear-assistant-plan.md); the others are design only, and not shipped.
+# Every state goes to the app (docs/design-and-navigation.md).
 ROOM = (-60, 360)
 
 

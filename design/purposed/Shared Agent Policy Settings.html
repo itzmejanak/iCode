@@ -293,7 +293,7 @@
       <div class="c-head">
         <div class="c-badges"><span class="badge accent">Screen 3</span><span class="badge">#70</span></div>
         <div class="c-title">Settings › Phone Control</div>
-        <p class="c-desc">Adds one native <code>SettingRow</code> with <code>IcodeToggle</code> (<code>Smart Batching</code>) directly under Bubble.</p>
+        <p class="c-desc">Adds one native <code>SettingRow</code> with <code>IcodeToggle</code> (<code>Smart Batching</code>) as the first row. The pear has its own switch in Settings › Assistant.</p>
       </div>
       <div class="phone-wrap"><div class="phone" id="s3"></div></div>
     </section>
@@ -311,7 +311,6 @@
     tune: '<svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--surface-el)"/><circle cx="15" cy="12" r="2" fill="var(--surface-el)"/><circle cx="10" cy="18" r="2" fill="var(--surface-el)"/></svg>',
     lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
     timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>',
-    bubble: '<svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="4"/><circle cx="16" cy="8" r="3"/><circle cx="16.5" cy="17" r="2"/></svg>',
     bolt: '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
     power: '<svg viewBox="0 0 24 24"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>',
     term: '<svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
@@ -402,15 +401,10 @@
 
     // Screen 3: Phone Control (Exact PhoneControlScreen)
     document.getElementById('s3').innerHTML = `
-      <div class="topbar"><span class="back">${ICO.back}</span><div><div class="t">Phone Control</div><div class="s">Active over other apps</div></div></div>
+      <div class="topbar"><span class="back">${ICO.back}</span><div><div class="t">Phone Control</div><div class="s">On</div></div></div>
       <div class="page">
         <div class="section">
           <div class="sec-lbl">Phone Control</div>
-          <div class="srow static">
-            <div class="ibadge">${ICO.bubble}</div>
-            <div class="txt"><div class="rt">Bubble</div><div class="rs">Over other apps, with the edge glow</div></div>
-            <div class="switch on"></div>
-          </div>
           <div class="srow hl" onclick="togBatch()">
             <div class="ibadge">${ICO.bolt}</div>
             <div class="txt">

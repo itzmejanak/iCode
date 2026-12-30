@@ -5,7 +5,7 @@ import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.domain.voice.VoiceState
 
 /**
- * What the assistant's pear shows, one at a time, wherever it is (docs/pear-assistant-plan.md). Each is a state of
+ * What the assistant's pear shows, one at a time, wherever it is (docs/design-and-navigation.md). Each is a state of
  * `assets/pear/pear.json` by its name. One that [goesOn] keeps moving; the others come to rest. One that comes
  * [atOnce] does not wait for the state before it to have been seen. What only just happened [lasts] so many ms;
  * without such a time it stays until the user looks.

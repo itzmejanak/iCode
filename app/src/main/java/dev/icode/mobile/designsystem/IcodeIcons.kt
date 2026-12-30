@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 object IcodeIcons {
     /**
      * The assistant, wherever a small icon stands for it: its pear in one colour, as `design/bubble/build.py` draws it
-     * (docs/pear-assistant-plan.md). `IcodeIconsTest` holds it to that drawing.
+     * (docs/design-and-navigation.md). `IcodeIconsTest` holds it to that drawing.
      */
     val Assistant: ImageVector by lazy {
         ImageVector.Builder("Assistant", 24.dp, 24.dp, 24f, 24f)

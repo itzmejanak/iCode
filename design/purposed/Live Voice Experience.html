@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Final Implemented Design · iCode Live Voice (In-App Gemini Horizon + Floating F1 Living Light Orb)</title>
+<title>Final Implemented Design · iCode Live Voice (In-App Horizon + Floating Pear)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -185,7 +185,7 @@
 
   svg { stroke: currentColor; fill: none; stroke-width: 2.0; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* ==================== SURFACE 1: IN-APP GEMINI HORIZON (OPTION A) ==================== */
+  /* ==================== SURFACE 1: THE FULL PAGE ==================== */
   .stage {
     position: absolute; inset: 0; background: var(--bg); z-index: 10;
     display: flex; flex-direction: column; justify-content: space-between;
@@ -212,7 +212,7 @@
 
   .stage-center {
     flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
-    text-align: center; gap: 14px; padding: 0 10px; z-index: 5; cursor: pointer;
+    text-align: center; gap: 12px; padding: 0 10px; z-index: 5; cursor: pointer;
   }
   .stage-phase {
     font-size: 11.5px; font-weight: 600; letter-spacing: 0.10em; text-transform: uppercase;
@@ -220,7 +220,7 @@
   }
   .stage-caption {
     font-size: 20px; font-weight: 500; line-height: 1.4; color: var(--text-primary);
-    letter-spacing: -0.015em; max-width: 268px; max-height: 170px; overflow-y: auto;
+    letter-spacing: -0.015em; max-width: 268px; min-height: 90px; max-height: 170px; overflow-y: auto;
     scrollbar-width: none; padding: 4px 0;
   }
   .stage-caption::-webkit-scrollbar { display: none; }
@@ -229,8 +229,17 @@
   .stage-hint { font-size: 11.5px; color: var(--text-muted); min-height: 18px; }
 
   .stage-bottom { display: flex; flex-direction: column; align-items: center; gap: 18px; z-index: 5; }
-  .bars { display: inline-flex; align-items: center; gap: 5px; height: 36px; }
-  .bars span { width: 4px; border-radius: 99px; background: var(--phase-color); height: 10px; }
+  /* The pear in its light: the same picture the app draws, from design/bubble/states */
+  .pear { position: relative; flex: none; display: block; }
+  .pear img { position: relative; width: 100%; height: 100%; display: block; }
+  .pear::before {
+    content: ''; position: absolute; left: 50%; top: 52%; width: var(--light); height: var(--light); border-radius: 50%;
+    transform: translate(-50%, -50%) scale(calc(0.6 + 0.4 * var(--sound, 0))); opacity: calc(0.55 + 0.45 * var(--sound, 0));
+    background: radial-gradient(circle closest-side, rgba(var(--phase-rgb), 0.62), rgba(var(--phase-rgb), 0.22) 69%, rgba(var(--phase-rgb), 0));
+  }
+  [data-state="muted"] .pear::before { opacity: 0.25; }
+  .stage .pear { width: 176px; height: 176px; --light: 352px; margin-bottom: 8px; }
+  .f1-pear { width: 96px; height: 96px; --light: 127px; }
 
   .ctrl-row { display: flex; align-items: center; justify-content: center; gap: 20px; }
   .c-btn {
@@ -288,7 +297,7 @@
   .hw-p { font-size: 12px; color: #454c59; line-height: 1.5; }
   .hw-box { background: #f5f7fa; border: 1px solid #e4e7ec; border-radius: 12px; padding: 10px 12px; font-size: 11.5px; color: #2b313c; }
 
-  /* ==================== SURFACE 2: F1 — LIVING LIGHT ORB + SATELLITES ==================== */
+  /* ==================== SURFACE 2: SMALL, OVER APPS ==================== */
   .f1-wrap {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 16;
     display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
@@ -331,13 +340,7 @@
   .f1-sat.muted { background: var(--text-primary); color: var(--bg); border-color: transparent; }
   .f1-sat.end { background: var(--end-bg); color: var(--error); border-color: var(--end-border); }
 
-  .f1-orb-btn {
-    width: 92px; height: 92px; border: none; background: transparent; padding: 0;
-    position: relative; cursor: pointer; display: grid; place-items: center;
-    transition: transform 0.14s ease;
-  }
-  .f1-orb-btn:active { transform: scale(0.93); }
-  .f1-orb-canvas { width: 92px; height: 92px; pointer-events: none; }
+  .f1-pear-btn { border: none; background: transparent; padding: 0; cursor: pointer; }
 
   .spec-box {
     margin-top: 28px; background: var(--page-surface); border: 1px solid var(--page-line);
@@ -353,18 +356,17 @@
 <body data-theme="dark" data-state="listening" data-bg="wallpaper">
 <div class="wrap">
   <header class="hero">
-    <div class="eyebrow">iCode Live Voice · Final Implemented Design <span class="final-pill">IN-APP HORIZON + FLOATING F1 ORB</span></div>
-    <h1>Gemini Horizon Stage + F1 Living Light Orb &amp; Auto-Scrolling Captions</h1>
-    <p class="subtitle"><strong>The orb and the five bars are to be replaced by the pear: see "Live voice" in <a href="Pear%20Assistant.html" style="color:inherit">Pear Assistant</a>. Buttons, captions and gestures below stay.</strong></p>
-    <p class="subtitle">
-      Final implemented pair: <strong>Option A (Gemini Horizon)</strong> inside the Assistant screen, and <strong>F1 (Living Light Orb + Satellites)</strong> floating over apps in a compact <code>WRAP_CONTENT</code> window with real-time audio-amplitude orb motion and non-truncating auto-scrolling live captions.
-    </p>
+    <div class="eyebrow">iCode Live Voice · Final Implemented Design <span class="final-pill">IN-APP HORIZON + FLOATING PEAR</span></div>
+    <h1>The Pear in Live Voice: Full Page and Small</h1>
+    <p class="subtitle">The full page inside the chat, and the small view over iCode's pages and other apps. In both the pear stands in a light that has the colour of the phase and follows the real sound. Its faces are the ones of <a href="Pear%20Assistant.html" style="color:inherit">Pear Assistant</a>.</p>
   </header>
 
   <div class="toolbar">
     <div class="tb-group">
       <span class="tb-label">Live State</span>
+      <button class="chip state-btn" data-state="connecting">Connecting</button>
       <button class="chip state-btn active" data-state="listening">Listening</button>
+      <button class="chip state-btn" data-state="unheard">No words</button>
       <button class="chip state-btn" data-state="thinking">Thinking</button>
       <button class="chip state-btn" data-state="speaking">Speaking</button>
       <button class="chip state-btn" data-state="interrupted">Interrupted</button>
@@ -388,15 +390,15 @@
   </div>
 
   <div class="pair-grid">
-    <!-- ==================== 1. IN-APP: GEMINI HORIZON ==================== -->
+    <!-- ==================== 1. IN THE CHAT: THE FULL PAGE ==================== -->
     <section class="surface-card">
       <div class="sc-head">
         <div class="sc-badges">
           <span class="sc-tag">In-App Assistant</span>
-          <span class="sc-tag green">Option A · Implemented</span>
+          <span class="sc-tag green">Implemented</span>
         </div>
-        <div class="sc-title">Gemini Horizon Stage</div>
-        <p class="sc-desc">Full-stage live screen with reactive bottom horizon glow, toggleable <code>CC</code> auto-scrolling captions (never truncated), tap-anywhere interrupt, and 3 thumb controls.</p>
+        <div class="sc-title">Full page</div>
+        <p class="sc-desc">The pear at 176 dp over the words, which have room for three lines before they move it. <code>CC</code> hides the words, a tap in the middle interrupts, and the horizon glows with the sound.</p>
       </div>
 
       <div class="phone-wrap">
@@ -417,13 +419,13 @@
             </div>
 
             <div class="stage-center interrupt-zone" title="Tap anywhere to interrupt">
+              <span class="pear"><img class="js-pear" alt=""></span>
               <div class="stage-phase js-phase">Listening</div>
               <div class="stage-caption" id="stage-cap"></div>
               <div class="stage-hint" id="stage-hint">Speak anytime · hands free</div>
             </div>
 
             <div class="stage-bottom">
-              <div class="bars" id="stage-bars"><span></span><span></span><span></span><span></span><span></span></div>
               <div class="ctrl-row">
                 <button class="c-btn c-sub" title="Return to chat">
                   <svg style="width:20px;height:20px" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
@@ -443,15 +445,15 @@
       </div>
     </section>
 
-    <!-- ==================== 2. FLOATING: F1 — LIVING LIGHT ORB + SATELLITES ==================== -->
+    <!-- ==================== 2. SMALL, OVER APPS ==================== -->
     <section class="surface-card">
       <div class="sc-head">
         <div class="sc-badges">
           <span class="sc-tag">Floating Over Apps &amp; Minimized</span>
-          <span class="sc-tag green">F1 · Implemented</span>
+          <span class="sc-tag green">Implemented</span>
         </div>
-        <div class="sc-title">F1 · Living Light Orb + Satellites</div>
-        <p class="sc-desc">Zero rectangular box in a compact <code>WRAP_CONTENT</code> window—one audio-aligned liquid-light orb flanked by frosted Mute &amp; End satellites with a fixed-height auto-scrolling live caption pill above.</p>
+        <div class="sc-title">Small: the pear between Mute and End</div>
+        <p class="sc-desc">No box: the floating pear itself comes to the middle and grows from 64 to 96 dp, with the words over it. After End it goes back to its edge.</p>
       </div>
 
       <div class="phone-wrap">
@@ -469,8 +471,8 @@
               <button class="f1-sat js-mute" title="Mute / Resume">
                 <svg style="width:19px;height:19px" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>
               </button>
-              <button class="f1-orb-btn interrupt-zone" title="Tap orb to interrupt or open chat">
-                <canvas class="f1-orb-canvas" id="f1-orb-canvas" width="92" height="92"></canvas>
+              <button class="f1-pear-btn interrupt-zone" title="Tap to interrupt or open the chat">
+                <span class="pear f1-pear"><img class="js-pear" alt=""></span>
               </button>
               <button class="f1-sat end" title="End live voice">
                 <svg style="width:19px;height:19px" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -489,8 +491,8 @@
     <h2>Implemented Architecture Highlights</h2>
     <div class="spec-grid">
       <div class="spec-item">
-        <h4>Real Listening-State Orb Alignment</h4>
-        <p>Reads live mic readiness (<code>voice.listening(VoiceFrom.Live)</code>) and 60ms-smoothed <code>gateway.voiceLevel</code>: poised when quiet/re-arming, instantly swells and ripples with every spoken syllable, steady amber swirl in Thinking, rhythmic green in Speaking, completely still in Muted.</p>
+        <h4>One rule for its face</h4>
+        <p><code>PearState</code> decides, as everywhere. Listening shows once the microphone is really open, Surprised when you cut in, and Confused when no word came. The light (<code>LivePear</code>) follows <code>gateway.voiceLevel</code> and only draws.</p>
       </div>
       <div class="spec-item">
         <h4>Auto-Scrolling Unlimited Captions</h4>
@@ -498,7 +500,7 @@
       </div>
       <div class="spec-item">
         <h4>Zero-Box Compact Overlay Window</h4>
-        <p><code>PanelSurface.LiveVoice</code> uses <code>WRAP_CONTENT × WRAP_CONTENT</code> with <code>FLAG_NOT_FOCUSABLE</code> so ~95% of the host app and bottom dock remains directly touchable around the Orb + Mute/End satellites.</p>
+        <p><code>PanelSurface.LiveVoice</code> uses <code>WRAP_CONTENT × WRAP_CONTENT</code> with <code>FLAG_NOT_FOCUSABLE</code> so ~95% of the host app and bottom dock remains directly touchable around the pear, Mute and End. Over iCode it stands above the page's bars.</p>
       </div>
       <div class="spec-item">
         <h4>Isolated Live Transcript Pipeline</h4>
@@ -555,7 +557,7 @@
         </div>
         <div class="host-card">
           <div class="hc-t">LiveVoiceArcDome.kt</div>
-          <div class="hc-s">F1 Living Light Orb + Satellites aligned with live mic amplitude and auto-scrolling captions…</div>
+          <div class="hc-s">The pear between Mute and End, with the live words over it…</div>
         </div>
         <div class="host-card">
           <div class="hc-t">VoiceCoordinator.kt</div>
@@ -572,20 +574,22 @@
   }
 
   const STATES = {
+    connecting:  { pear: 'connecting', phase: 'Connecting', cap: 'Starting live voice…', hint: '', dim: true, err: false, showWhisper: true },
+    unheard:     { pear: 'confused', phase: 'Listening', cap: 'I did not catch that', hint: 'Say it again', dim: false, err: false, showWhisper: true },
     listening:   {
-      phase: 'Listening',
+      pear: 'listening', phase: 'Listening',
       cap: '“The problem with the code is that we can see the screen clearly, and as I keep talking every new word auto-scrolls smoothly without getting cut off.”',
       hint: 'Speak anytime · hands free', dim: false, err: false, showWhisper: true
     },
-    thinking:    { phase: 'Thinking',    cap: 'Checking the latest release build logs…', hint: 'Tap anywhere to cancel', dim: true, err: false, showWhisper: true },
+    thinking:    { pear: 'thinking', phase: 'Thinking',    cap: 'Checking the latest release build logs…', hint: 'Tap anywhere to cancel', dim: true, err: false, showWhisper: true },
     speaking:    {
-      phase: 'Speaking',
+      pear: 'speaking', phase: 'Speaking',
       cap: 'Maven Central returned HTTP 429 on compose-group-mapping during the release job. Re-running the workflow or warming the Gradle cache will clear it right away.',
       hint: 'Just talk or tap to interrupt', dim: false, err: false, showWhisper: true
     },
-    interrupted: { phase: 'Listening',   cap: 'Listening to you…', hint: 'Audio cleared immediately', dim: true, err: false, showWhisper: true },
-    muted:       { phase: 'Muted',       cap: 'Microphone is paused', hint: 'Tap the mic to resume', dim: true, err: false, showWhisper: false },
-    error:       { phase: 'Voice issue', cap: 'Allow the microphone in Settings › Assistant › Voice.', hint: 'Tap × to close', dim: false, err: true, showWhisper: true }
+    interrupted: { pear: 'surprised', phase: 'Listening',   cap: 'Listening to you…', hint: 'Audio cleared immediately', dim: true, err: false, showWhisper: true },
+    muted:       { pear: 'muted', phase: 'Muted',       cap: 'Microphone is paused', hint: 'Tap the mic to resume', dim: true, err: false, showWhisper: false },
+    error:       { pear: 'error', phase: 'Voice issue', cap: 'Allow the microphone in Settings › Assistant › Voice.', hint: 'Tap × to close', dim: false, err: true, showWhisper: true }
   };
 
   let state = 'listening';
@@ -597,6 +601,7 @@
     document.querySelectorAll('.state-btn').forEach(b => b.classList.toggle('active', b.dataset.state === next));
     const s = STATES[next];
     document.querySelectorAll('.js-phase').forEach(el => el.textContent = s.phase);
+    document.querySelectorAll('.js-pear').forEach(el => { el.src = `../bubble/states/pear-${s.pear}.svg`; });
 
     const sc = document.getElementById('stage-cap');
     sc.textContent = (captionsOn || s.err) ? s.cap : '';
@@ -637,24 +642,20 @@
   }));
 
   const stageCtx = document.getElementById('stage-horizon').getContext('2d');
-  const orbCtx = document.getElementById('f1-orb-canvas').getContext('2d');
-  const barSpans = Array.from(document.querySelectorAll('#stage-bars span'));
+  const pears = Array.from(document.querySelectorAll('.pear'));
 
   function getTokens() {
     const cs = getComputedStyle(document.querySelector('.ov'));
-    return {
-      rgb: cs.getPropertyValue('--phase-rgb').trim() || '255,107,44',
-      isLight: document.body.dataset.theme === 'light'
-    };
+    return { rgb: cs.getPropertyValue('--phase-rgb').trim() || '255,107,44' };
   }
 
   function energyAt(t) {
-    if (state === 'muted') return 0;
+    if (state === 'muted' || state === 'connecting' || state === 'unheard') return 0;
     if (state === 'error') return 0.06;
     if (state === 'thinking') return 0.28 + 0.14 * Math.abs(Math.sin(t * 2.2));
     if (state === 'speaking') return 0.56 + 0.34 * Math.abs(Math.sin(t * 4.4) * Math.cos(t * 1.9));
     if (state === 'interrupted') return 0.90;
-    // Simulates real speech bursts + quiet pauses so you feel live mic-to-orb response
+    // Simulates real speech bursts + quiet pauses so the light answers as it does to a microphone
     const burst = Math.max(0, Math.sin(t * 1.6)) * Math.abs(Math.sin(t * 5.2));
     return 0.08 + 0.88 * burst;
   }
@@ -672,92 +673,13 @@
     ctx.beginPath(); ctx.arc(w / 2, h * 1.06, radius, 0, Math.PI * 2); ctx.fill();
   }
 
-  function drawLivingOrb(ctx, w, h, t, energy, rgb, isLight) {
-    ctx.clearRect(0, 0, w, h);
-    const cx = w / 2, cy = h / 2;
-    const muted = state === 'muted';
-    const baseR = 23 + 6.5 * energy + (muted ? 0 : 1.3 * Math.sin(t * 2.4));
-    const wobbleAmp = muted ? 0 : (state === 'listening' ? 0.5 + 3.4 * energy : 1.4 + 2.0 * energy);
-
-    const haloR = Math.min(w * 0.49, baseR + 10 + 8 * energy);
-    const haloAlpha = muted ? 0.14 : Math.min(0.68, 0.28 + 0.38 * energy);
-    const halo = ctx.createRadialGradient(cx, cy, baseR * 0.4, cx, cy, haloR);
-    halo.addColorStop(0.00, `rgba(${rgb}, ${haloAlpha})`);
-    halo.addColorStop(0.55, `rgba(${rgb}, ${haloAlpha * 0.34})`);
-    halo.addColorStop(0.92, `rgba(${rgb}, 0)`);
-    halo.addColorStop(1.00, `rgba(${rgb}, 0)`);
-    ctx.fillStyle = halo;
-    ctx.beginPath(); ctx.arc(cx, cy, haloR, 0, Math.PI * 2); ctx.fill();
-
-    const buildOrganic = () => {
-      ctx.beginPath();
-      const pts = 48;
-      for (let i = 0; i <= pts; i++) {
-        const a = (i / pts) * Math.PI * 2;
-        const r = baseR + wobbleAmp * (0.62 * Math.sin(a * 3 + t * 2.6) + 0.38 * Math.cos(a * 2 - t * 1.6));
-        const x = cx + Math.cos(a) * r;
-        const y = cy + Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-    };
-
-    buildOrganic();
-    const core = ctx.createRadialGradient(cx - 4, cy - 5, 2, cx, cy, baseR + 4);
-    core.addColorStop(0.00, muted ? (isLight ? 'rgba(210,218,210,0.92)' : 'rgba(130,142,130,0.75)') : 'rgba(255, 253, 250, 0.96)');
-    core.addColorStop(0.34, `rgba(${rgb}, ${muted ? 0.48 : 0.96})`);
-    core.addColorStop(0.82, `rgba(${rgb}, ${muted ? 0.32 : 0.82})`);
-    core.addColorStop(1.00, `rgba(10, 13, 11, ${isLight ? 0.22 : 0.68})`);
-    ctx.fillStyle = core;
-    ctx.fill();
-
-    ctx.save();
-    buildOrganic();
-    ctx.clip();
-    const drift = muted ? 0 : (5 + 5 * energy);
-    const l1 = ctx.createRadialGradient(cx + Math.cos(t * 2.2) * drift, cy + Math.sin(t * 1.6) * drift, 1, cx + Math.cos(t * 2.2) * drift, cy + Math.sin(t * 1.6) * drift, baseR * 0.85);
-    l1.addColorStop(0.00, `rgba(255,255,255,${muted ? 0.22 : 0.48 + 0.30 * energy})`);
-    l1.addColorStop(0.50, `rgba(${rgb},${muted ? 0.08 : 0.32})`);
-    l1.addColorStop(1.00, 'rgba(255,255,255,0)');
-    ctx.fillStyle = l1;
-    ctx.fillRect(0, 0, w, h);
-
-    const l2 = ctx.createRadialGradient(cx + Math.sin(t * 1.5 + 2) * drift, cy + Math.cos(t * 2.3) * drift, 1, cx + Math.sin(t * 1.5 + 2) * drift, cy + Math.cos(t * 2.3) * drift, baseR * 0.72);
-    l2.addColorStop(0.00, `rgba(${rgb},${muted ? 0.20 : 0.88})`);
-    l2.addColorStop(1.00, `rgba(${rgb},0)`);
-    ctx.fillStyle = l2;
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-
-    buildOrganic();
-    ctx.strokeStyle = muted
-      ? (isLight ? 'rgba(23,32,24,0.22)' : 'rgba(233,239,231,0.26)')
-      : `rgba(255, 252, 248, ${Math.min(0.86, 0.52 + 0.32 * energy)})`;
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
-  }
-
   function loop(ts) {
     const t = ts * 0.001;
-    const { rgb, isLight } = getTokens();
+    const { rgb } = getTokens();
     const energy = energyAt(t);
 
     drawStageHorizon(stageCtx, 320, 290, t, energy, rgb);
-    drawLivingOrb(orbCtx, 92, 92, t, energy, rgb, isLight);
-
-    barSpans.forEach((sp, i) => {
-      const weight = 1 - Math.abs(i - 2) / 3 * 0.44;
-      let frac = 0.14;
-      if (state === 'listening' || state === 'interrupted') {
-        frac = 0.22 + (0.16 + 0.60 * energy * Math.abs(Math.sin(t * 3.8 + i * 1.15))) * weight;
-      } else if (state === 'speaking') {
-        frac = 0.26 + (0.44 + 0.36 * Math.abs(Math.sin(t * 7.2 + i * 0.95) * Math.cos(t * 2.1 + i))) * weight;
-      } else if (state === 'thinking') {
-        frac = 0.22 + 0.18 * Math.abs(Math.sin(t * 2.6 + i * 0.7));
-      }
-      sp.style.height = Math.max(4, 36 * frac) + 'px';
-      sp.style.opacity = state === 'muted' ? '0.35' : '1';
-    });
+    pears.forEach(p => p.style.setProperty('--sound', energy.toFixed(3)));
 
     requestAnimationFrame(loop);
   }

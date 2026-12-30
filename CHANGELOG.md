@@ -23,6 +23,28 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- The assistant has a face: a blue pear with your accent color, in place of the floating bubble. It shows what goes on: it listens, thinks, types while a command runs, taps while it works on the phone, waits to try again, asks, is done, or could not finish.
+- The floating assistant is there inside iCode too, without Phone Control. Settings › Assistant › Floating Assistant turns it off everywhere. If you had hidden the bubble, it stays hidden.
+- In the chat the pear stands on the message field. A tap stops reading aloud, or leads to the open question, the running step or the newest message.
+- When a turn fails without internet, the pear shows that, not a fault of iCode.
+
+### Changed
+
+- Live voice shows the pear in its light in place of the orb and the five bars. Small, it stands above iCode's bottom bar, no longer on it.
+- The assistant's icon is the pear everywhere, in place of the sparkle. A model without a logo has a plain icon.
+- A step you stopped is grey, no longer red like a failed one. "Stopped before it ran" is said only of a step that never began.
+- Menus, questions, hints and empty pages say it in fewer words. The access menu says once what an agent may always do.
+
+### Fixed
+
+- A phone job stopped from the notification no longer says "Done", and one that failed in another chat no longer looks finished: a tap opens that chat.
+- Live voice says that it listens only once the microphone is open, and says so when it did not catch a word.
+- The floating assistant stays on the screen when the phone is turned, keeps off Android's three buttons, and its words no longer take touches meant for the app under them.
+- Dragging the floating assistant from a side edge is no longer taken for Android's Back.
+- A tool call with wrong field names is refused with the right ones before you are asked about it.
+
 ## [1.4.1] - 2026-12-30
 
 ### Changed

@@ -28,7 +28,7 @@ import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneKey
 
 /**
- * The assistant's face (docs/pear-assistant-plan.md): [state], with the [key] it presses while it acts, looking to the
+ * The assistant's face (docs/design-and-navigation.md): [state], with the [key] it presses while it acts, looking to the
  * left, or [mirrored] to the right. It moves while the state goes on, and otherwise comes to rest after ten seconds;
  * not [moving], and with Android's animations off, it stands still. Each time [landings] grows it hops, as it does where
  * it was let go. Moving only draws again: nothing is laid out or composed for a frame.
