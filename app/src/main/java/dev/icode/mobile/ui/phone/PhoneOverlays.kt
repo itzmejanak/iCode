@@ -140,7 +140,6 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
 
     override fun detach() {
         putAway()
-        place.greeted = false
         owner.stop()
         ICodeProcess.detach()
     }

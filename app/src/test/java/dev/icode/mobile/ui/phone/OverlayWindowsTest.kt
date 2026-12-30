@@ -61,6 +61,20 @@ class OverlayWindowsTest {
         assertEquals(listOf("removeViewImmediate", "removeViewImmediate"), calls)
     }
 
+    /** The pear once worked half hidden on every page after the chat: it was told to come out before Android had drawn it. */
+    @Test fun `a window just added moves at once, one that is not there does not`() {
+        windows.update(view, params)
+        assertEquals(emptyList<String>(), calls)
+
+        windows.add(view, params)
+        windows.update(view, params)
+        assertEquals(listOf("addView", "updateViewLayout"), calls)
+
+        windows.remove(view)
+        windows.update(view, params)
+        assertEquals(listOf("addView", "updateViewLayout", "removeViewImmediate"), calls)
+    }
+
     @Test fun `OverlayFrame passes Back through unless an overlay surface owns Back`() {
         var backed = 0
         assertEquals(false, dispatchOverlayBack(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, false, { false }) { backed++ })

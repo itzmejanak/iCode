@@ -206,7 +206,7 @@ Not part of it: 32-bit ARM phones (#77), and designs that are not approved yet.
 | Step | What | Done when |
 |---|---|---|
 | 1. The change of hosts | Phone control switched on and off in iCode with the panel open and words typed; then live voice over another app | Never two pears, never none; place, words and panel go along |
-| 2. A real chat for each state | With a coding agent: a command, a question, a retry, Stop, a failure with and without internet, a job of five minutes, a finished job seen from another page. Then live voice with a real voice | Each state shows when [the rules](design-and-navigation.md#what-it-shows) say, and a tap leads to what it shows |
+| 2. A real chat for each state | Seen with Codex on 31 December 2026: a command, a question, Stop, a job on the phone with its note, a job of five minutes, a finished job seen from another page, and the taps to the step, the chat and the panel in iCode. Left: a retry, a failure with and without internet, live voice with a real voice | Each state shows when [the rules](design-and-navigation.md#what-it-shows) say, and a tap leads to what it shows |
 | 3. The phone's own settings | Phone turned, large text and display, three buttons, light theme, animations off, TalkBack, a screenshot without the pear | Nothing is cut off, covered or lost, and TalkBack says what goes on |
 | 4. Speed | Release build: first picture, late frames, processor time | Drawn within 0.1 s, no frame in 30 s at rest, not more processor time in a minute of work than the old bubble. In the debug build the first picture took 0.25 to 0.3 s, once for each start |
 | 5. The release build | The shrunk build on a phone | The pear, its icon and live voice look as in the debug build |

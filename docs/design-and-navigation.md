@@ -168,7 +168,7 @@ The assistant has one face, a blue pear, wherever it is. iCode's mark means the 
 | Floating, 64 dp | The bubble | `ui/phone/PhoneBubble.kt` |
 | The chat page | Large over an empty chat, otherwise small on the message field | `ui/screens/tools/ChatPear.kt` |
 | Live voice, 96 dp and 176 dp | In a light that follows the sound | `ui/LivePear.kt` |
-| Beside a reply, on the Done note | The face without arms and sign, which small ones cannot show | `designsystem/pear/Pear.kt` |
+| In the floating panel beside a reply and in its menu, and on the Done note | The face without arms and sign, which small ones cannot show | `designsystem/pear/Pear.kt` |
 | Bars, dock, Settings, the commit-message button | One color, on the grid of the icons beside it | `IcodeIcons.Assistant` |
 
 There are never two of them for one assistant on a page, and never none: the chat page and live voice draw it themselves, and the floating one is away meanwhile.

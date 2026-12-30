@@ -31,6 +31,9 @@ internal class OverlayWindows(val manager: WindowManager, val type: Int = Window
     var usable = true
         private set
 
+    /** The views that have a window now. One just added has it before Android has drawn, or even attached, anything. */
+    private val out = mutableSetOf<View>()
+
     /** A window as large as what is in it, with [flags], free of the bars. */
     fun params(flags: Int) = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type, flags, PixelFormat.TRANSLUCENT).apply {
         fitInsetsTypes = 0
@@ -42,6 +45,7 @@ internal class OverlayWindows(val manager: WindowManager, val type: Int = Window
         if (!usable) return false
         return try {
             manager.addView(view, params)
+            out += view
             true
         } catch (gone: WindowManager.BadTokenException) {
             revoke(gone)
@@ -54,12 +58,13 @@ internal class OverlayWindows(val manager: WindowManager, val type: Int = Window
 
     /** [view]'s window put away, if it is one: never an error, whether or not it was ever added. */
     fun remove(view: View) {
+        out -= view
         runCatching { manager.removeViewImmediate(view) }
     }
 
-    /** [view]'s window laid out again as [params], while it is on screen. */
+    /** [view]'s window laid out again as [params], while it has one. */
     fun update(view: View, params: WindowManager.LayoutParams) {
-        if (!usable || !view.isAttachedToWindow) return
+        if (!usable || view !in out) return
         try {
             manager.updateViewLayout(view, params)
         } catch (gone: WindowManager.BadTokenException) {

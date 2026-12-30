@@ -337,12 +337,8 @@
 
   /* Assistant Header & Answer */
   .asst-head { display: flex; align-items: center; gap: 8px; }
-  .icode-mark {
-    width: 22px; height: 22px; border-radius: 11px;
-    background: var(--accent); color: var(--on-accent);
-    display: inline-flex; align-items: center; justify-content: center;
-    font: 700 11px "IBM Plex Mono", monospace; flex-shrink: 0;
-  }
+  /* The assistant beside what it says: the idle pear, cropped as the app's PearHead does. */
+  .pear-head { width: 20px; height: 26px; flex-shrink: 0; }
   .asst-head .name { font: 600 14px "Chakra Petch", sans-serif; flex: 1; }
   .amber-badge { display: inline-flex; align-items: center; gap: 6px; font: 500 12px system-ui, sans-serif; color: var(--amber); }
   .amber-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
@@ -854,7 +850,7 @@
             </tr>
             <tr>
               <td><strong>Assistant Reply</strong></td>
-              <td>iCode mark · <code>Assistant reply</code></td>
+              <td>Pear · <code>Assistant reply</code></td>
               <td>Links / code copy</td>
               <td><code>Copy</code> · <code>Select text</code> · <code>Read aloud / Stop</code> · <code>Try again*</code></td>
             </tr>
@@ -1089,7 +1085,7 @@
       <div class="mini-phone">
         <div class="mini-sheet">
           <div class="handle-wrap"><div class="handle-bar"></div></div>
-          <div class="asst-head"><span class="icode-mark">iC</span><span class="name">iCode</span><span class="amber-badge">Waiting for you</span></div>
+          <div class="asst-head"><img class="pear-head" alt="" src="../bubble/states/pear-idle.svg#svgView(viewBox(37,12,170,224))"><span class="name">iCode</span><span class="amber-badge">Waiting for you</span></div>
           <div class="clarif-card">
             <div class="clarif-top">
               <div class="step-chips">
@@ -1379,7 +1375,7 @@
       } else if (m.kind === 'steps') {
         const wrap = document.createElement('div');
         wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
-        wrap.innerHTML = `<div class="asst-head"><span class="icode-mark">iC</span><span class="name">iCode</span></div>`;
+        wrap.innerHTML = `<div class="asst-head"><img class="pear-head" alt="" src="../bubble/states/pear-idle.svg#svgView(viewBox(37,12,170,224))"><span class="name">iCode</span></div>`;
         const pill = document.createElement('div');
         pill.className = 'steps-pill holdable';
         pill.innerHTML = `
@@ -1513,7 +1509,7 @@
     const isLast = state.clarifIdx === clarifQuestions.length - 1;
     const chosen = state.clarifAnswers[state.clarifIdx];
     card.innerHTML = `
-      <div class="asst-head"><span class="icode-mark">iC</span><span class="name">iCode</span><span class="amber-badge">Waiting for you</span></div>
+      <div class="asst-head"><img class="pear-head" alt="" src="../bubble/states/pear-idle.svg#svgView(viewBox(37,12,170,224))"><span class="name">iCode</span><span class="amber-badge">Waiting for you</span></div>
       <div class="clarif-top">
         <div class="step-chips">
           ${clarifQuestions.map((item, i) => `

@@ -228,7 +228,11 @@ private fun TurnLine(state: AssistantState, beside: Dp = IcodeSpacing.None) {
     ) {
         if (state.runningHere) IndeterminateProgressTrack(Modifier.fillMaxWidth())
         Text(
-            if (state.runningHere) turn.step else "Working in another chat of ${turn.workspaceName}: ${turn.step}",
+            when {
+                state.runningHere -> turn.step
+                turn.workspace == state.workspace -> "In another chat: ${turn.step}"
+                else -> "In ${turn.workspaceName}: ${turn.step}"
+            },
             Modifier.padding(end = beside),
             style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary),
             maxLines = 1,
