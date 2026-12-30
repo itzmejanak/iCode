@@ -6,7 +6,7 @@ package dev.icode.mobile.domain.voice
 /** When the assistant's answers are read aloud. */
 enum class SpokenReplies(val label: String, val description: String) {
     Off("Off", "Answers are only written"),
-    InBubble("In the bubble", "Answers to what is asked from the bubble"),
+    InBubble("In the floating assistant", "Answers to what is asked in the floating assistant"),
     ;
 
     /**

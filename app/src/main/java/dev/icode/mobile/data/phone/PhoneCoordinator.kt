@@ -151,7 +151,7 @@ internal class PhoneCoordinator(
         val access = PhoneAccess(
             service = service,
             shizuku = shizuku.state(),
-            bubble = service && preferences.getBoolean(BUBBLE, true),
+            bubble = preferences.getBoolean(BUBBLE, true),
             systemButton = onSystemButton(),
             lastAppLabel = control.lastApp?.let(control::label),
             recentAudit = auditLog.entries(),

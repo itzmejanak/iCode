@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.BubbleChart
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
@@ -36,7 +35,7 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 
 /**
  * Settings › Assistant › Phone Control (docs/voice-and-phone-control.md): off by default. Off, the steps
- * that turn it on — one tap with Shizuku; on, the bubble and Turn Off. Shizuku has its own page.
+ * that turn it on — one tap with Shizuku; on, how it acts and Turn Off. Shizuku has its own page.
  */
 @Composable
 fun PhoneControlScreen(actions: NavigationActions) {
@@ -51,9 +50,6 @@ fun PhoneControlScreen(actions: NavigationActions) {
         IcodePageColumn(Modifier.weight(1f)) {
             if (access.service) {
                 IcodeSection("Phone Control") {
-                    SettingRow("Bubble", Modifier.fillMaxWidth(), subtitle = "Over other apps, with the edge glow", leadingIcon = Icons.Outlined.BubbleChart) {
-                        IcodeToggle(access.bubble) { gateway.dispatch(PhoneIntent.ShowBubble(it)) }
-                    }
                     SettingRow(
                         "Smart Batching",
                         Modifier.fillMaxWidth(),
@@ -67,7 +63,7 @@ fun PhoneControlScreen(actions: NavigationActions) {
                         SettingRow(
                             "Android's Accessibility Button",
                             Modifier.fillMaxWidth(),
-                            subtitle = "Turn off its shortcut: the bubble replaces it",
+                            subtitle = "Turn off its shortcut: iCode's own replaces it",
                             leadingIcon = Icons.Outlined.AccessibilityNew,
                             leadingTint = IcodeColors.Amber,
                             onClick = { gateway.dispatch(PhoneIntent.OpenAccessibility) },

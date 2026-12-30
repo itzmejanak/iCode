@@ -276,7 +276,7 @@ internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: Stri
 internal fun PauseActionsContent(pause: AssistantPause, actions: PanelActions, showBadge: Boolean = true) {
     pause.permission?.let { p ->
         return FloatingPermissionCard(p, pause.detail, framed = showBadge,
-            onAllow = { actions.dispatch(ICodeIntent.RequestSystemPermission(p)) },
+            onAllow = { actions.allow(p) },
             onNotNow = { actions.dispatch(ICodeIntent.DeclineAssistantPause) })
     }
     if (showBadge) AmberStatusBadge("Needs your OK")

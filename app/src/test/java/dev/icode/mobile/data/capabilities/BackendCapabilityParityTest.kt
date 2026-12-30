@@ -124,7 +124,7 @@ class BackendCapabilityParityTest {
         val saveSpeech = tools.single { it.name == AssistantToolName.SaveSpeechProvider.id }
         val spokenResult = saveSpeech.run(JSONObject().put("spoken_replies", "InBubble"))
         assertEquals(SpokenReplies.InBubble, spoken)
-        assertTrue(spokenResult, spokenResult.contains("In the bubble"))
+        assertTrue(spokenResult, spokenResult.contains("In the floating assistant"))
 
         // Verify runtime tools list + install parity AND licence boundary enforcement.
         val listRuntime = tools.single { it.name == AssistantToolName.ListRuntimeTools.id }

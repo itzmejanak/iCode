@@ -12,6 +12,7 @@ import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantTurn
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ContextUsageSnapshot
+import dev.icode.mobile.domain.phone.PearGround
 import dev.icode.mobile.domain.phone.PhoneAccess
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceState
@@ -362,8 +363,8 @@ class AgentHarnessConformanceTest {
 
     @Test fun `PhoneOverlay dims glow when an external agent approval is pending`() {
         val state = AssistantState(turn = AssistantTurn(null, "No workspace", "s1", "Working", onPhone = true))
-        val active = PhoneOverlay.of(state, VoiceState(), PhoneAccess(service = true, bubble = true), iCodeOnScreen = false, looking = false, agentAsking = false)
-        val dimmed = PhoneOverlay.of(state, VoiceState(), PhoneAccess(service = true, bubble = true), iCodeOnScreen = false, looking = false, agentAsking = true)
+        val active = PhoneOverlay.of(state, VoiceState(), PhoneAccess(service = true, bubble = true), ground = PearGround.Abroad, looking = false, agentAsking = false)
+        val dimmed = PhoneOverlay.of(state, VoiceState(), PhoneAccess(service = true, bubble = true), ground = PearGround.Abroad, looking = false, agentAsking = true)
         assertEquals(PhoneOverlay.Glow.On, active.glow)
         assertEquals(PhoneOverlay.Glow.Dim, dimmed.glow)
         assertTrue(dimmed.asking)

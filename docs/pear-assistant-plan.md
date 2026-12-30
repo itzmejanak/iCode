@@ -198,7 +198,7 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
   - [x] C3 The grey sign for a stopped step
 - [ ] **D. Always there inside iCode**
   - [x] D1 One bubble, two hosts (nothing to see yet)
-  - [ ] D2 The pear inside iCode, and its one switch
+  - [x] D2 The pear inside iCode, and its one switch
   - [ ] D3 Its place among iCode's own bars, dock and sheets
   - [ ] D4 The chat page: it stands on the message field
 - [ ] **E. Live voice with the pear**

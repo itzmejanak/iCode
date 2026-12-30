@@ -1,6 +1,7 @@
 package dev.icode.mobile.domain
 
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.phone.PearGround
 import dev.icode.mobile.domain.phone.PhoneAccess
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.SpokenReplies
@@ -89,7 +90,7 @@ class AssistantQuestionRulesTest {
         assertTrue(waiting.replying)
         assertFalse(waiting.copy(session = "s2").replying)
         assertFalse(waiting.copy(clarification = null).asking)
-        val bubble = PhoneOverlay.of(waiting, VoiceState(), PhoneAccess(service = true, bubble = true), iCodeOnScreen = false, looking = false)
+        val bubble = PhoneOverlay.of(waiting, VoiceState(), PhoneAccess(service = true, bubble = true), ground = PearGround.Abroad, looking = false)
         assertTrue(bubble.asking)
         assertTrue(bubble.replying)
     }

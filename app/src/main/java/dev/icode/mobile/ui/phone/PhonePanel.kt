@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
@@ -48,17 +49,17 @@ import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ChatFeedRules
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.ComposerRules
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.ui.LiveVoiceArcDome
+import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import dev.icode.mobile.ui.screens.tools.AttachedFile
 
@@ -89,6 +90,7 @@ internal class PanelActions(
     val agents: () -> Unit,
     val settings: () -> Unit,
     val persistDraft: () -> Unit,
+    val allow: (SystemPermission) -> Unit,
     val dismissPermission: () -> Unit,
     val pickers: AssistantPickers,
 )

@@ -68,6 +68,7 @@ class FloatingChatScrollDeviceTest {
         agents = {},
         settings = {},
         persistDraft = {},
+        allow = {},
         dismissPermission = {},
         pickers = AssistantPickers({}, {}, null, null),
     )

@@ -169,7 +169,7 @@ private fun VoiceTab(
         SettingRow(
             title = "Read aloud",
             modifier = Modifier.fillMaxWidth(),
-            subtitle = "Answers asked from the bubble",
+            subtitle = "Answers in the floating assistant",
             leadingIcon = Icons.Outlined.RecordVoiceOver,
             onClick = { onReadAloud(!reads) },
         ) {

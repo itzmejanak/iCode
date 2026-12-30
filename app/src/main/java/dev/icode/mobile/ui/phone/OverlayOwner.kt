@@ -27,6 +27,11 @@ internal class OverlayOwner(onBack: () -> Unit) : SavedStateRegistryOwner, OnBac
         registry.currentState = Lifecycle.State.RESUMED
     }
 
+    /** iCode's own window goes out of sight with iCode: nothing of it moves meanwhile. */
+    fun seen(seen: Boolean) {
+        registry.currentState = if (seen) Lifecycle.State.RESUMED else Lifecycle.State.CREATED
+    }
+
     fun stop() {
         registry.currentState = Lifecycle.State.DESTROYED
     }

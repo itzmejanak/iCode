@@ -6,10 +6,10 @@ import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.voice.VoiceState
 
 /**
- * What iCode shows over other apps (docs/voice-and-phone-control.md): one bubble while phone control
- * is on and the user has not put it away — never over iCode itself — and the glow while a turn acts on
- * the phone, dimmed while it waits on the user, or on the user looking at the floating panel. Put away,
- * the bubble takes the glow with it.
+ * What floats over the screen (docs/voice-and-phone-control.md): one bubble, unless the user has put it
+ * away or the page under it is not one to float on ([PearGround]), and the glow while a turn acts on the
+ * phone, dimmed while it waits on the user, or on the user looking at the floating panel. Put away, the
+ * bubble takes the glow with it.
  */
 data class PhoneOverlay(
     val bubble: Boolean,
@@ -35,17 +35,17 @@ data class PhoneOverlay(
 
     companion object {
         /** [looking]: the user opened the panel while the turn works on the phone, which waits. [question]: an MCP server asks the user. */
-        fun of(assistant: AssistantState, voice: VoiceState, access: PhoneAccess, iCodeOnScreen: Boolean, looking: Boolean, question: McpQuestion? = null, agentAsking: Boolean = false, agentWorking: Boolean = false): PhoneOverlay {
+        fun of(assistant: AssistantState, voice: VoiceState, access: PhoneAccess, ground: PearGround, looking: Boolean, question: McpQuestion? = null, agentAsking: Boolean = false, agentWorking: Boolean = false): PhoneOverlay {
             val turn = assistant.turn
             val working = turn != null || agentWorking
             val asking = assistant.asking || agentAsking || (working && question != null)
             val glow = when {
-                !access.bubble || turn?.onPhone != true -> Glow.Off
+                access.bubble != true || turn?.onPhone != true -> Glow.Off
                 asking || looking -> Glow.Dim
                 else -> Glow.On
             }
             return PhoneOverlay(
-                bubble = access.bubble && !iCodeOnScreen, glow = glow, look = PearState.of(assistant, voice), working = working, asking = asking, step = turn?.step, commands = turn?.commands ?: 0,
+                bubble = access.bubble == true && ground.free, glow = glow, look = PearState.of(assistant, voice), working = working, asking = asking, step = turn?.step, commands = turn?.commands ?: 0,
                 question = question, replying = assistant.replying, liveVoice = voice.live.active,
             )
         }

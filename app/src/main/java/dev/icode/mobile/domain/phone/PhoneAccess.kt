@@ -17,8 +17,8 @@ data class PhoneAccess(
     /** iCode's accessibility service is on and connected: phone control is on. */
     val service: Boolean = false,
     val shizuku: ShizukuState = ShizukuState.NotInstalled,
-    /** The bubble is out over other apps: phone control is on and the user has not put it away. */
-    val bubble: Boolean = false,
+    /** The user wants the floating assistant, and has not put it away: iCode's switch, null until it is read. */
+    val bubble: Boolean? = null,
     /**
      * Android's own accessibility button still names iCode — an earlier build asked for it — and shows
      * a second icon whose tap turns phone control off. iCode's bubble replaces it; the user removes it.
@@ -33,8 +33,11 @@ data class PhoneAccess(
 ) {
     val shizukuReady: Boolean get() = shizuku == ShizukuState.Ready
 
-    /** The user put the bubble away. Not said before the service is known to be on: then nothing is out yet. */
-    val bubbleAway: Boolean get() = service && !bubble
+    /** The user put the bubble away. Not said before that is read. */
+    val bubbleAway: Boolean get() = bubble == false
+
+    /** The bubble is out over other apps too: only phone control lets it leave iCode. */
+    val overApps: Boolean get() = service && bubble == true
 }
 
 /**

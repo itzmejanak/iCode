@@ -155,7 +155,7 @@ class PhonePresenceTest {
             agentSnap.assistant,
             agentSnap.voice,
             dev.icode.mobile.domain.phone.PhoneAccess(service = true, bubble = true),
-            iCodeOnScreen = false,
+            ground = dev.icode.mobile.domain.phone.PearGround.Abroad,
             looking = false,
             agentAsking = true,
         )
@@ -180,7 +180,7 @@ class PhonePresenceTest {
             workingSnap.assistant,
             workingSnap.voice,
             dev.icode.mobile.domain.phone.PhoneAccess(service = true, bubble = true),
-            iCodeOnScreen = false,
+            ground = dev.icode.mobile.domain.phone.PearGround.Abroad,
             looking = false,
             agentWorking = true,
         )

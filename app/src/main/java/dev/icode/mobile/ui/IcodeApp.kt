@@ -39,15 +39,17 @@ import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.LanguageServiceStatus
 import dev.icode.mobile.domain.NoticeIntent
-import dev.icode.mobile.domain.WorkspaceTool
 import dev.icode.mobile.domain.WorkspacePreferences
 import dev.icode.mobile.domain.WorkspacePreferencesRepository
+import dev.icode.mobile.domain.WorkspaceTool
+import dev.icode.mobile.domain.notices.WebNotices
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.navigation.RouteGroup
 import dev.icode.mobile.navigation.ToolPanelTab
 import dev.icode.mobile.ui.dock.rememberToolDock
 import dev.icode.mobile.ui.editor.CodeEditorSessions
+import dev.icode.mobile.ui.phone.PearInICode
 import dev.icode.mobile.ui.screens.entry.EntryScreenHost
 import dev.icode.mobile.ui.screens.recovery.RecoveryScreenHost
 import dev.icode.mobile.ui.screens.settings.SettingsScreenHost
@@ -56,7 +58,6 @@ import dev.icode.mobile.ui.screens.tools.ToolScreenHost
 import dev.icode.mobile.ui.screens.workspace.WorkspaceScreenHost
 import dev.icode.mobile.ui.terminal.TerminalSessionSource
 import java.io.File
-import dev.icode.mobile.domain.notices.WebNotices
 import kotlinx.coroutines.launch
 
 @Composable
@@ -192,6 +193,7 @@ fun IcodeApp(
         val notices = remember { NoticeHostState() }
         val dock = rememberToolDock(snapshot, navigation.model.tool)
         val floors = remember { IcodeFloors() }
+        PearInICode(navigation.current, setUp = captureMode || navigation.current in ONBOARDING_SCREENS)
         ArrivalEffect(arrival, navigation, pastOnboarding = navigation.current !in ONBOARDING_SCREENS, gateway, snapshot, notices, onArrived)
         val systemPrompts = rememberSystemPrompts(gateway)
         val fileViewer = remember { FileViewerState() }
@@ -293,8 +295,4 @@ private fun ScreenHost(screen: Route, actions: NavigationActions) {
 }
 
 /** The first-run screens; each replaces the one before it. */
-private val ONBOARDING_SCREENS = setOf(
-    Route.Splash,
-    Route.RuntimeInstalling,
-    Route.PermissionExplanation,
-)
+private val ONBOARDING_SCREENS = setOf(Route.Splash, Route.RuntimeInstalling, Route.PermissionExplanation)

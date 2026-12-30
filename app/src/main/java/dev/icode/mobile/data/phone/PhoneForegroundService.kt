@@ -33,15 +33,15 @@ import kotlinx.coroutines.launch
  * while phone control is on, and holds the microphone for the bubble while iCode is away. Android
  * gives that only to a service started while iCode is on screen; one started again without it runs
  * without the microphone ([microphone] false), and the bubble says so. Its notification says phone
- * control is on, with Show bubble while the bubble is put away, and Turn off. A turn in hand is not
+ * control is on, with Show assistant while the bubble is put away, and Turn off. A turn in hand is not
  * repeated here: it is the work's own notification, with its step, Stop and its question.
  */
 class PhoneForegroundService : Service() {
     private val scope = MainScope()
     private lateinit var gateway: AndroidICodeGateway
     private lateinit var shade: IcodeNotifications
-    /** The bubble is out: the notification offers Show bubble only while it is put away. */
-    private var bubble = true
+    /** The floating assistant is put away: only then the notification offers to show it. */
+    private var bubbleAway = false
     private var started = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -57,8 +57,8 @@ class PhoneForegroundService : Service() {
         gateway = ICodeProcess.attach(this)
         active = true
         scope.launch {
-            gateway.snapshot.map { it.phone.bubble }.distinctUntilChanged().collect {
-                bubble = it
+            gateway.snapshot.map { it.phone.bubbleAway }.distinctUntilChanged().collect {
+                bubbleAway = it
                 if (started) shade.post(NotificationKey.PhoneControl, notification())
             }
         }
@@ -116,7 +116,7 @@ class PhoneForegroundService : Service() {
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .apply {
-                if (!bubble) addAction(action("Show bubble", ACTION_SHOW_BUBBLE))
+                if (bubbleAway) addAction(action("Show assistant", ACTION_SHOW_BUBBLE))
                 addAction(action("Turn off", ACTION_TURN_OFF))
             }
             .build()

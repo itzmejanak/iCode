@@ -186,7 +186,7 @@ internal class VoiceCoordinator(
     private suspend fun refusal(): String? {
         if (!microphone()) return "Microphone access is needed"
         if (iCodeOnScreen.value || voice.away) return null
-        if (stateHolder.current.phone.bubble) {
+        if (stateHolder.current.phone.overApps) {
             PhoneForegroundService.start(app, microphone = true)
             withTimeoutOrNull(MIC_WAIT_MILLIS) { PhoneForegroundService.microphone.first { it } }
         }

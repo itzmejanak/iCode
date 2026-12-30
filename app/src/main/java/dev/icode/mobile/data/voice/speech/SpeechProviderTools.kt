@@ -57,7 +57,7 @@ internal class ListSpeechProvidersTool(
     private val fetchChoices: (suspend (String) -> VoiceChoices)? = null,
 ) : AssistantTool {
     override val name = AssistantToolName.ListSpeechProviders.id
-    override val description = "Lists the speech providers that hear the user's microphone, in the bubble and the chat, and that read the " +
+    override val description = "Lists the speech providers that hear the user's microphone, in the floating assistant and the chat, and that read the " +
         "answers aloud — Android's own and the ones the user added: each one's id, name, kind, model, language, whether its API key is " +
         "set (never the key), where its audio goes, how it reads aloud (voice, voice model, speed, where the text goes), its last " +
         "failure, and which one listens and which one speaks now. Pass choices_for with a provider id to fetch its live remote voices/models."

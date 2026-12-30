@@ -31,7 +31,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
-import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.SystemPermission
 
 /**
@@ -116,7 +115,7 @@ internal fun FloatingComposerNotice(
         permissionPrompt != null -> FloatingPermissionCard(
             permission = permissionPrompt,
             framed = true,
-            onAllow = { actions.dispatch(ICodeIntent.RequestSystemPermission(permissionPrompt)) },
+            onAllow = { actions.allow(permissionPrompt) },
             onNotNow = actions.dismissPermission,
         )
         inlineHint != null -> Text(

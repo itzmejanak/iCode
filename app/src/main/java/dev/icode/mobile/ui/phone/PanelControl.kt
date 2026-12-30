@@ -15,9 +15,11 @@ import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
+import dev.icode.mobile.domain.phone.PearGround
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
+import dev.icode.mobile.domain.voice.VoiceState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -31,13 +33,13 @@ internal class PanelControl(
     private val scope: CoroutineScope,
     private val now: () -> ICodeSnapshot?,
     private val overlay: () -> PhoneOverlay,
-    private val away: () -> Boolean,
+    private val ground: () -> PearGround,
     private val show: () -> Unit,
 ) {
     private var heardId = 0L
     private var ends: Int? = null
 
-    private val host = PanelHostBridge(pear, gateway, presence, scope, show, ::close, ::open)
+    private val host = PanelHostBridge(pear, gateway, presence, scope, show, ::close, ::open, ::startBubbleListen, ::startBubbleTalk)
 
     init {
         host.restoreState()
@@ -66,6 +68,7 @@ internal class PanelControl(
         agents = { host.openIn(BackgroundPlace.CodingAgents) },
         settings = { host.openIn(BackgroundPlace.AssistantSettings) },
         persistDraft = host::persistState,
+        allow = host::allow,
         dismissPermission = ::dismissPermission,
         pickers = host.pickers,
     )
@@ -97,7 +100,7 @@ internal class PanelControl(
             if (!asking) return
         }
         open(failed = now()?.assistant?.ended?.takeIf { it.failed && presence.moments.last == PearState.of(it) })
-        if (!presence.looking && !overlay().working && voice?.microphone == true && voice.away) listen(interrupt = false)
+        if (!presence.looking && !overlay().working && hears(voice)) listen(interrupt = false)
     }
 
     fun back() {
@@ -117,7 +120,11 @@ internal class PanelControl(
         show()
     }
 
-    fun handleBackgroundEffect(effect: ICodeEffect) = host.handleBackgroundEffect(effect, ::startBubbleListen, ::startBubbleTalk)
+    /** A chat to share: iCode's screen shares it while it is there, and the panel only gives way. */
+    fun share(chat: ICodeEffect.ShareChat) = if (ground() == PearGround.Abroad) host.shareChat(chat.title, chat.text) else close()
+
+    /** The microphone is allowed, and works here: in iCode, and over other apps while phone control holds it. */
+    private fun hears(voice: VoiceState?) = voice?.microphone == true && (voice.away || ground() != PearGround.Abroad)
 
     private fun dismissPermission() { host.clearPendingMic(); presence.permissionPrompt = null; show() }
 
@@ -186,13 +193,7 @@ internal class PanelControl(
         show()
     }
 
-    private fun toggleAdd() {
-        val opening = !presence.addOpen
-        if (opening) cancelListeningIfActive()
-        presence.openAdd(opening)
-        show()
-    }
-
+    private fun toggleAdd() { if (!presence.addOpen) cancelListeningIfActive(); presence.openAdd(!presence.addOpen); show() }
     private fun openModel() { cancelListeningIfActive(); presence.openModel(); show() }
     private fun openChats() { cancelListeningIfActive(); presence.openChats(); show() }
 
@@ -201,7 +202,7 @@ internal class PanelControl(
     private fun listen(interrupt: Boolean) {
         val voice = now()?.voice
         if (!interrupt && voice?.playbackActive == true) return
-        if (voice?.microphone != true || !voice.away) return host.queueMicListen(interrupt)
+        if (!hears(voice)) return host.queueMicListen(interrupt)
         startBubbleListen(interrupt)
     }
 
@@ -230,7 +231,7 @@ internal class PanelControl(
             gateway.dispatch(LiveVoiceIntent.Stop)
             return show()
         }
-        if (voice?.microphone != true || !voice.away) return host.queueMicTalk()
+        if (!hears(voice)) return host.queueMicTalk()
         startBubbleTalk()
     }
 
@@ -284,7 +285,7 @@ internal class PanelControl(
             ends = end.number
             val here = end.workspace == assistant.workspace && end.session == assistant.session
             val reply = assistant.messages.lastOrNull { it is AssistantMessage.Reply } as? AssistantMessage.Reply
-            presence.ended(end, reply?.text?.takeIf { here }, away())
+            presence.ended(end, reply?.text?.takeIf { here }, away = ground() != PearGround.Chat)
         }
         if (!hasActivePhoneWork(next) && presence.handsOff) presence.resetHandsOff()
     }

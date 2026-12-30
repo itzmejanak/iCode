@@ -40,11 +40,9 @@ class SystemPrompts internal constructor(
     private val installPage: ActivityResultLauncher<Intent>,
     private val microphoneDialog: ActivityResultLauncher<String>,
     private val microphonePage: ActivityResultLauncher<Intent>,
-    private val settingsPage: ActivityResultLauncher<Intent>,
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private var pendingMicFallback = false
-    private var pendingSettings: SystemPermission? = null
 
     /** Shows Android's prompt for [permission]. */
     // The battery prompt is the owner's decision; Google Play limits it to
@@ -106,22 +104,9 @@ class SystemPrompts internal constructor(
         }
     }
 
-    /** Completes [openSettingsForResult] when Android's settings page closes. */
-    internal fun onSettingsPageResult() {
-        val permission = pendingSettings ?: return
-        pendingSettings = null
-        answered(permission)
-    }
-
     /** Opens Android's settings page for [permission]; the change is read on return. */
     fun openSettings(permission: SystemPermission) {
         startFirst(settingsIntent(permission), appPage(Settings.ACTION_APPLICATION_DETAILS_SETTINGS))
-    }
-
-    /** Opens Android's settings page for [permission] and reports [answered] when the page closes. */
-    fun openSettingsForResult(permission: SystemPermission) {
-        pendingSettings = permission
-        launch(settingsPage, permission, settingsIntent(permission), appPage(Settings.ACTION_APPLICATION_DETAILS_SETTINGS))
     }
 
     private fun settingsIntent(permission: SystemPermission): Intent = when (permission) {
@@ -156,7 +141,6 @@ class SystemPrompts internal constructor(
                 // A ROM that blocks this settings page; try the next.
             }
         }
-        if (pendingSettings == permission) pendingSettings = null
         answered(permission)
     }
 
@@ -203,16 +187,13 @@ fun rememberSystemPrompts(gateway: ICodeGateway): SystemPrompts {
     val microphonePage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         answered(SystemPermission.Microphone)
     }
-    val settingsPage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        promptsRef[0]?.onSettingsPageResult()
-    }
     val prompts = remember(
         context, gateway, storagePage, notificationDialog, notificationPage, batteryDialog,
-        installPage, microphoneDialog, microphonePage, settingsPage,
+        installPage, microphoneDialog, microphonePage,
     ) {
         SystemPrompts(
             context, ::answered, storagePage, notificationDialog, notificationPage, batteryDialog,
-            installPage, microphoneDialog, microphonePage, settingsPage,
+            installPage, microphoneDialog, microphonePage,
         )
     }
     promptsRef[0] = prompts

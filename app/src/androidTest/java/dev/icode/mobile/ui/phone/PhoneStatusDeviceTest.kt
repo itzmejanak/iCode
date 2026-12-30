@@ -68,6 +68,7 @@ class PhoneStatusDeviceTest {
         agents = {},
         settings = {},
         persistDraft = {},
+        allow = {},
         dismissPermission = {},
         pickers = AssistantPickers({}, {}, null, null),
     )

@@ -33,9 +33,5 @@ object PhoneSetup {
     fun oneTap(access: PhoneAccess): Boolean = !access.service && access.shizukuReady
 
     /** The page's status line. */
-    fun status(access: PhoneAccess): String = when {
-        access.service && access.bubble -> "On · bubble shown"
-        access.service -> "On · bubble hidden"
-        else -> "Off"
-    }
+    fun status(access: PhoneAccess): String = if (access.service) "On" else "Off"
 }

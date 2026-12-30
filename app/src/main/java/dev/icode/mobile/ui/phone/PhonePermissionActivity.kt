@@ -33,11 +33,10 @@ class PhonePermissionActivity : ComponentActivity() {
         val gateway = ICodeProcess.attach(this)
         val permission = SystemPermission.entries.firstOrNull { it.name == intent.getStringExtra(PERMISSION) }
         if (permission == null) return done(false)
-        val settingsOnly = intent.getBooleanExtra(SETTINGS_ONLY, false)
         setContent {
             val prompts = rememberSystemPrompts(gateway)
             var opened by rememberSaveable { mutableStateOf(false) }
-            LaunchedEffect(permission, settingsOnly) {
+            LaunchedEffect(permission) {
                 // Subscribe synchronously before launching so already-granted or fast answers cannot race.
                 val resolved = async(start = CoroutineStart.UNDISPATCHED) {
                     gateway.effects.first {
@@ -46,10 +45,10 @@ class PhonePermissionActivity : ComponentActivity() {
                 }
                 if (!opened) {
                     opened = true
-                    if (settingsOnly) prompts.openSettingsForResult(permission) else prompts.request(permission)
+                    prompts.request(permission)
                 }
                 val answer = resolved.await()
-                if (permission == SystemPermission.Microphone && answer.granted && gateway.snapshot.value.phone.bubble) {
+                if (permission == SystemPermission.Microphone && answer.granted && gateway.snapshot.value.phone.overApps) {
                     PhoneForegroundService.start(this@PhonePermissionActivity, microphone = true)
                     withTimeoutOrNull(MIC_ACQUIRE_MILLIS) { PhoneForegroundService.microphone.first { it } }
                 }
@@ -71,17 +70,15 @@ class PhonePermissionActivity : ComponentActivity() {
 
     internal companion object {
         private const val PERMISSION = "permission"
-        private const val SETTINGS_ONLY = "settings_only"
         private const val MIC_ACQUIRE_MILLIS = 600L
 
         /** One floating permission request at a time, on the main thread. */
         private var waiting: ((Boolean) -> Unit)? = null
 
-        fun start(context: Context, permission: SystemPermission, settingsOnly: Boolean = false, then: (Boolean) -> Unit) {
+        fun start(context: Context, permission: SystemPermission, then: (Boolean) -> Unit) {
             waiting = then
             val intent = Intent(context, PhonePermissionActivity::class.java)
                 .putExtra(PERMISSION, permission.name)
-                .putExtra(SETTINGS_ONLY, settingsOnly)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }.onFailure { answer(false) }
         }

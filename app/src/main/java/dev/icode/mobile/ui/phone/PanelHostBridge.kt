@@ -9,7 +9,6 @@ import dev.icode.mobile.data.phone.PhoneCapture
 import dev.icode.mobile.data.phone.PhoneService
 import dev.icode.mobile.domain.BackgroundPlace
 import dev.icode.mobile.domain.GitChange
-import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.NoticeIntent
@@ -41,6 +40,8 @@ internal class PanelHostBridge(
     private val show: () -> Unit,
     private val close: () -> Unit,
     private val open: () -> Unit,
+    private val startListen: (Boolean) -> Unit,
+    private val startTalk: () -> Unit,
 ) {
     private val context = pear.context
     private val prefs = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
@@ -102,37 +103,18 @@ internal class PanelHostBridge(
     fun queueMicListen(interrupt: Boolean) {
         pendingMicTalk = false
         pendingMicListen = interrupt
-        gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
+        allow(SystemPermission.Microphone)
     }
 
     fun queueMicTalk() {
         pendingMicTalk = true
         pendingMicListen = null
-        gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
-    }
-
-    fun handleBackgroundEffect(
-        effect: ICodeEffect,
-        startListen: (Boolean) -> Unit,
-        startTalk: () -> Unit,
-    ) {
-        when (effect) {
-            is ICodeEffect.ShareChat -> shareChat(effect.title, effect.text)
-            is ICodeEffect.RequestSystemPermission -> requestSystemPermission(effect.permission, settingsOnly = false) { granted ->
-                onPermissionFinished(effect.permission, granted, startListen, startTalk)
-            }
-            is ICodeEffect.OpenSystemSettings -> requestSystemPermission(effect.permission, settingsOnly = true) { granted ->
-                onPermissionFinished(effect.permission, granted, startListen, startTalk)
-            }
-            else -> Unit
-        }
+        allow(SystemPermission.Microphone)
     }
 
     private fun onPermissionFinished(
         permission: SystemPermission,
         granted: Boolean,
-        startListen: (Boolean) -> Unit,
-        startTalk: () -> Unit,
     ) {
         if (permission != SystemPermission.Microphone) {
             if (granted && presence.permissionPrompt == permission) presence.permissionPrompt = null
@@ -154,20 +136,23 @@ internal class PanelHostBridge(
         }
     }
 
-    private fun shareChat(title: String, text: String) {
+    fun shareChat(title: String, text: String) {
         close()
         if (!SharedFiles.shareText(context, title, text, gateway::dispatch)) copyText(context, title, text, "Transcript copied", gateway::dispatch)
     }
 
-    /** Launches Android's permission prompt/page via [PhonePermissionActivity] over the current app (#73). */
-    private fun requestSystemPermission(permission: SystemPermission, settingsOnly: Boolean, onResolved: (Boolean) -> Unit) {
+    /**
+     * Android's question for [permission], over the app under the panel (#73). The panel asks and is answered
+     * itself, in iCode too: iCode's screen answers what its own pages ask, so nothing is asked twice.
+     */
+    fun allow(permission: SystemPermission) {
         val wasOpen = presence.open
         presence.addOpen = false
         presence.picking = true
         show()
-        PhonePermissionActivity.start(context, permission, settingsOnly) { granted ->
+        PhonePermissionActivity.start(context, permission) { granted ->
             presence.picking = false
-            onResolved(granted)
+            onPermissionFinished(permission, granted)
             if (wasOpen && !presence.open && !presence.talk && !presence.handsOff) open() else show()
         }
     }

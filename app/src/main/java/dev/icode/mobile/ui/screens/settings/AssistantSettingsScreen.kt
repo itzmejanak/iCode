@@ -27,12 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MonoLine
@@ -47,6 +49,7 @@ import dev.icode.mobile.domain.AssistantProvider
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.PearState
+import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.AiIconBadge
@@ -60,6 +63,7 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 @Composable
 fun AssistantSettingsScreen(actions: NavigationActions) {
     val snapshot = LocalICodeSnapshot.current
+    val gateway = LocalICodeGateway.current
     val settings = snapshot.assistant.settings
     val model = settings.model
     Column(Modifier.fillMaxSize()) {
@@ -106,10 +110,16 @@ fun AssistantSettingsScreen(actions: NavigationActions) {
                 SettingRow(
                     "Voice",
                     Modifier.fillMaxWidth(),
-                    subtitle = "Answers read aloud: ${snapshot.voice.spoken.label.lowercase()}",
+                    subtitle = "Read aloud: ${snapshot.voice.spoken.label.lowercase()}",
                     leadingIcon = Icons.Outlined.Mic,
                     onClick = { actions.navigate(Route.VoiceSettings) },
                 ) { Chevron() }
+                SettingRow(
+                    "Floating Assistant",
+                    Modifier.fillMaxWidth(),
+                    subtitle = if (snapshot.phone.service) "In iCode and over other apps" else "In iCode. Over other apps with Phone Control",
+                    leadingIcon = IcodeIcons.Assistant,
+                ) { IcodeToggle(snapshot.phone.bubble == true) { gateway.dispatch(PhoneIntent.ShowBubble(it)) } }
                 val policy = snapshot.agentPolicy
                 SettingRow(
                     "Phone Control",

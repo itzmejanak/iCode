@@ -38,6 +38,14 @@ class PhoneRulesTest {
         assertFalse("nothing is known yet", PhoneAccess().bubbleAway)
         assertFalse(PhoneAccess(service = true, bubble = true).bubbleAway)
         assertTrue(PhoneAccess(service = true, bubble = false).bubbleAway)
+        assertTrue("in iCode it can be put away too", PhoneAccess(bubble = false).bubbleAway)
+    }
+
+    @Test fun `only phone control lets the bubble leave iCode`() {
+        assertTrue(PhoneAccess(service = true, bubble = true).overApps)
+        assertFalse(PhoneAccess(service = false, bubble = true).overApps)
+        assertFalse(PhoneAccess(service = true, bubble = false).overApps)
+        assertFalse(PhoneAccess(service = true).overApps)
     }
 
     @Test fun `a Settings page is opened by its name or a word for it, and Accessibility is not one`() {
@@ -112,14 +120,17 @@ class PhoneRulesTest {
 
     private val quiet = VoiceState()
 
-    private fun of(assistant: AssistantState, access: PhoneAccess, front: Boolean = false, voice: VoiceState = quiet, looking: Boolean = false) =
-        PhoneOverlay.of(assistant, voice, access, front, looking)
+    private fun of(assistant: AssistantState, access: PhoneAccess, ground: PearGround = PearGround.Abroad, voice: VoiceState = quiet, looking: Boolean = false) =
+        PhoneOverlay.of(assistant, voice, access, ground, looking)
 
-    @Test fun `the bubble is out unless put away or iCode is in front, and the glow shows while a turn acts on the phone`() {
+    @Test fun `the bubble is out unless put away or where the chat or the set-up is, and the glow shows while a turn acts on the phone`() {
         val on = PhoneAccess(service = true, bubble = true)
         val idle = AssistantState()
         assertEquals(PhoneOverlay(bubble = true, glow = PhoneOverlay.Glow.Off, look = PearState.Idle, working = false, asking = false, step = null), of(idle, on))
-        assertFalse(of(idle, on, front = true).bubble)
+        assertTrue("in iCode as over other apps", of(idle, on, ground = PearGround.Page).bubble)
+        assertTrue("and there without phone control", of(idle, PhoneAccess(bubble = true), ground = PearGround.Page).bubble)
+        listOf(PearGround.Chat, PearGround.SetUp).forEach { assertFalse(it.name, of(idle, on, ground = it).bubble) }
+        assertFalse("not before its switch is read", of(idle, PhoneAccess(service = true)).bubble)
         val acting = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Tap [3]", onPhone = true))
         assertEquals(PhoneOverlay.Glow.On, of(acting, on).glow)
         val waiting = acting.copy(approval = AssistantApproval(call, "Tap [3]"))

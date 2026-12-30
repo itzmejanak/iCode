@@ -25,12 +25,16 @@ import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.settings.AndroidWorkspacePreferencesRepository
 import dev.icode.mobile.data.workspace.ICodeProcess
 import dev.icode.mobile.designsystem.PaletteKind
+import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LiveVoiceIntent
+import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.WorkspacePreferences
+import dev.icode.mobile.domain.notices.PhoneNotices
+import dev.icode.mobile.domain.phone.PearGround
 import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
@@ -63,14 +67,14 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
     override val stage: PhoneStage get() = cursor
 
     private var snapshot by mutableStateOf<ICodeSnapshot?>(null)
-    private var onScreen = false
+    private var ground = PearGround.SetUp
     private var preferences by mutableStateOf(WorkspacePreferences(workspaceLocation = null, loaded = false))
     private var overlay by mutableStateOf(PhoneOverlay(bubble = false, glow = PhoneOverlay.Glow.Off, look = PearState.Idle, working = false, asking = false, step = null))
     private var bubbleOut = false
     private var wordsOut = false
     private var lastHandsOffActing = false
 
-    private val control = PanelControl(pear, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, away = { !onScreen }, show = ::show)
+    private val control = PanelControl(pear, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, ground = { ground }, show = ::show)
     private val owner = OverlayOwner(onBack = control::back)
     private val bubble = ComposeView(context)
     private val bubbleWindow = OverlayFrame(context, touched = { drag.finger = it.rawX to it.rawY }, changed = { turned(); bubble.post(::turned) }).apply { addView(bubble) }
@@ -116,21 +120,19 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
         val visible = TerminalSessionManager.get(context).screenVisible
         val appearance = preferencesRepo.values(null)
         scope.launch {
-            combine(gateway.snapshot, visible, appearance) { snapshot, front, prefs -> Triple(snapshot, front, prefs) }.collect { (next, front, prefs) ->
+            // iCode's own window is hidden and shown with iCode: there the page stays the ground.
+            val under = combine(visible, iCodeGround) { front, page -> if (front || pear.phone == null) page else PearGround.Abroad }
+            combine(gateway.snapshot, under, appearance, ::Triple).collect { (next, ground, prefs) ->
                 if (snapshot == null) control.began(next)
                 snapshot = next
-                onScreen = front
+                this@PhoneOverlays.ground = ground
                 preferences = prefs
                 control.update(next)
                 show()
             }
         }
-        // Handle background-triggered share and on-demand Android permission effects when iCode is away (#73).
-        scope.launch {
-            gateway.effects.collect { effect ->
-                if (!onScreen) control.handleBackgroundEffect(effect)
-            }
-        }
+        if (pear.phone == null) scope.launch { visible.collect(owner::seen) }
+        scope.launch { gateway.effects.collect { effect -> if (effect is ICodeEffect.ShareChat) control.share(effect) } }
         scope.launch { presence.passing(free = { overlay.look == PearState.Idle && !overlay.asking }, ::show) }
         scope.launch { snapshotFlow { place.dragging }.collect { words() } }
     }
@@ -212,7 +214,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
 
     private fun show() {
         val now = snapshot ?: return
-        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, onScreen, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty(), now.codingAgents.runningCommands.isNotEmpty())
+        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, ground, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty(), now.codingAgents.runningCommands.isNotEmpty())
         overlay = next
         val handsOffActing = now.assistant.turn?.onPhone == true && !next.asking && !presence.open && !presence.looking
         if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; pear.phone?.setTurnKeyboardSuppressed(handsOffActing) }
@@ -269,6 +271,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
             if (overlay.working) control.stop()
             if (overlay.liveVoice) gateway.dispatch(LiveVoiceIntent.Stop) else gateway.dispatch(VoiceIntent.Silence)
             gateway.dispatch(PhoneIntent.ShowBubble(false))
+            if (ground != PearGround.Abroad) gateway.dispatch(NoticeIntent.Tell(PhoneNotices.assistantHidden()))
         }
         show()
     }

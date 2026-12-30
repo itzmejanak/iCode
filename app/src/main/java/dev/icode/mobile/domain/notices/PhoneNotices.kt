@@ -18,4 +18,10 @@ object PhoneNotices {
         NoticeTone.HeadsUp, NoticeSource.Phone, "Couldn't open $appName",
         detail = "Switch to it from Android's app switcher.",
     )
+
+    /** Put away inside iCode, where no notification offers it back: where its switch is. */
+    fun assistantHidden() = Notice(
+        NoticeTone.Done, NoticeSource.Assistant, "Floating assistant hidden",
+        detail = "Turn it on again in Settings › Assistant.", keep = NoticeKeep.Moment,
+    )
 }
