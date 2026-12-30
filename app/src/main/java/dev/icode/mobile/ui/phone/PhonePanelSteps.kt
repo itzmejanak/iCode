@@ -37,24 +37,24 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpinner
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LocalCodeTextScale
+import dev.icode.mobile.designsystem.pear.PearHead
 import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantStepRules
 import dev.icode.mobile.domain.AssistantStepStatus
 import dev.icode.mobile.domain.AssistantToolKind
 
-/** Assistant header row: 24 dp circular iCode mark + "iCode" + optional right-aligned waiting badge. */
+/** Assistant header row: the small pear + "iCode" + optional right-aligned waiting badge. */
 @Composable
 internal fun AssistantHeader(waiting: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        IcodeBrandMark(Modifier.size(24.dp).clip(CircleShape))
+        PearHead(26.dp)
         Text("iCode", style = floatingText(15f, FontWeight.Medium), modifier = Modifier.weight(1f))
         if (waiting) AmberStatusBadge("Waiting for you", spacing = 6.dp)
     }

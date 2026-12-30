@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import dev.icode.mobile.designsystem.Divider
 import dev.icode.mobile.designsystem.EmptyState
-import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodePageColumn
@@ -38,9 +37,11 @@ import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LocalCodeTextScale
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
+import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantAttachment
 import dev.icode.mobile.domain.AssistantEntry
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.markdown.MarkdownPlace
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -178,7 +179,7 @@ internal fun AssistantSetUp(modifier: Modifier, onSetUp: () -> Unit, onAgents: (
             description = "It reads and changes this workspace's files and runs commands in its runtime, " +
                 "asking before each change. It needs a model provider: OpenAI, Anthropic, Google, OpenRouter, " +
                 "Ollama, or any OpenAI-compatible server.",
-            mark = { IcodeBrandMark(Modifier.size(IcodeSizes.MarkLg)) },
+            mark = { Pear(PearState.Hello, Modifier.size(IcodeSizes.PearLg)) },
         )
         IcodeSection {
             Text(

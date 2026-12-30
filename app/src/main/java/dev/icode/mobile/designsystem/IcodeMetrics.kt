@@ -89,6 +89,8 @@ object IcodeSizes {
     /** The assistant's bubble over other apps (docs/voice-and-phone-control.md): the pear with room for its sign; and what it is dropped on to be put away. */
     val Bubble = 64.dp
     val BubbleTarget = 52.dp
+    /** The pear in the middle of a page it greets on: a new chat, and where it asks to be set up. */
+    val PearLg = 132.dp
     /** The floating panel's line of light over its field while it listens (docs/voice-and-phone-control.md). */
     val ListeningLine = 3.dp
     /** A grid of files (docs/workspaces-and-files.md): each tile at least this wide, its picture this big. */

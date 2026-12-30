@@ -22,8 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -45,6 +45,7 @@ import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ChatFeedRules
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
@@ -64,7 +65,7 @@ import kotlinx.coroutines.launch
  * two fingers as the editor is; then what the turn is doing and what it waits on ([AssistantAsking]). A row with
  * more behind it [onOpen]s it in a sheet, at a step for the question's details; a long press on one
  * that offers actions [onHold]s it, for its actions' sheet. A chat with nothing
- * in it yet is the home screen's: the logo, and what to ask.
+ * in it yet shows the assistant, who [greets], and what to ask.
  *
  * The feed is derived off the main thread and windowed to its newest rows ([rememberChatFeed]); the
  * reply being written comes from the gateway's own stream, so a streamed token redraws this list
@@ -73,6 +74,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AssistantChatView(
     state: AssistantState,
+    greets: PearState,
     modifier: Modifier,
     onSuggestion: (String) -> Unit,
     onOpen: (row: String, step: String?) -> Unit,
@@ -86,7 +88,7 @@ internal fun AssistantChatView(
     val rows = feed.rows
     Column(modifier) {
         if (rows.isEmpty() && state.failure == null) {
-            AssistantWelcome(state, Modifier.weight(1f), onSuggestion)
+            AssistantWelcome(state, greets, Modifier.weight(1f), onSuggestion)
         } else {
             val failureItems = if (state.failure != null) 1 else 0
             val olderItem = if (feed.hasOlder) 1 else 0

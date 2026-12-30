@@ -44,8 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.pear.PearHead
 import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeSnapshot
@@ -190,7 +190,7 @@ internal fun DoneNote(note: String, onChat: () -> Unit, onDismiss: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        IcodeBrandMark(Modifier.size(32.dp).clip(CircleShape))
+        PearHead(32.dp)
         Text(
             text = buildAnnotatedString {
                 withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append("Done") }

@@ -7,24 +7,47 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.EmptyState
-import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeWatermark
+import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import kotlinx.coroutines.delay
 
-/** An empty chat: the logo over its letterpress, as on the home screen, and a few things to ask. */
+/**
+ * The face a new chat greets with: happy, but excited once where the page asked to be set up until now ([needsSetUp],
+ * told apart from "not read yet" by [opened]).
+ */
 @Composable
-internal fun AssistantWelcome(state: AssistantState, modifier: Modifier, onSuggestion: (String) -> Unit) {
+internal fun rememberGreeting(opened: Boolean, needsSetUp: Boolean): PearState {
+    var justSetUp by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(opened, needsSetUp) {
+        if (!opened) return@LaunchedEffect
+        if (!needsSetUp && justSetUp) delay(PearState.Excited.lasts ?: 0)
+        justSetUp = needsSetUp
+    }
+    return if (justSetUp) PearState.Excited else PearState.Happy
+}
+
+/** An empty chat: the assistant, who [greets], and a few things to ask. */
+@Composable
+internal fun AssistantWelcome(state: AssistantState, greets: PearState, modifier: Modifier, onSuggestion: (String) -> Unit) {
     // The workspace's name; null for a chat in none, which works in `~` (docs/design-and-navigation.md).
     val workspace = state.workspace?.let(AssistantPlace::name)
     val activeAgent = LocalICodeSnapshot.current.codingAgents.activeAgent
@@ -32,9 +55,8 @@ internal fun AssistantWelcome(state: AssistantState, modifier: Modifier, onSugge
     val planning = state.settings.mode == AssistantMode.Plan
     val orchestrating = state.settings.mode == AssistantMode.Orchestrator
     Box(modifier.fillMaxWidth()) {
-        IcodeWatermark(Modifier.align(Alignment.Center))
         Column(
-            Modifier.align(Alignment.Center).widthIn(max = IcodeSizes.ContentMaxWidth).padding(IcodeSpacing.Gutter),
+            Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).widthIn(max = IcodeSizes.ContentMaxWidth).padding(IcodeSpacing.Gutter),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(IcodeSpacing.SectionGap),
         ) {
@@ -52,7 +74,7 @@ internal fun AssistantWelcome(state: AssistantState, modifier: Modifier, onSugge
                     else -> (if (workspace != null) "It reads and changes $workspace's files and runs commands in its terminal. " else "It works from ~ and runs commands in its terminal. ") +
                         "${permissionLine(state.permission, workspace, activeAgent)}."
                 },
-                mark = { IcodeBrandMark(Modifier.size(IcodeSizes.MarkLg)) },
+                mark = { Pear(greets, Modifier.size(IcodeSizes.PearLg)) },
             )
             IcodeSection {
                 when {

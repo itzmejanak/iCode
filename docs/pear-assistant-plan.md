@@ -194,7 +194,7 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
   - [x] B3 One rule for every place
 - [ ] **C. The same face in icons and chat**
   - [x] C1 The pear icon instead of the sparkle
-  - [ ] C2 The pear instead of iCode's mark where the assistant speaks
+  - [x] C2 The pear instead of iCode's mark where the assistant speaks
   - [ ] C3 The grey sign for a stopped step
 - [ ] **D. Always there inside iCode**
   - [ ] D1 One bubble, two hosts (nothing to see yet)
@@ -238,7 +238,7 @@ Each has one fact behind it that the app can really know. If a coding agent does
 | Sleepy | `AssistantTurn.waiting`, new | iCode's own retries for every provider; Claude (`api_retry`), Codex, OpenCode, LarpCode and DeepSeek (`llm/retry`) report theirs. Antigravity's protocol has no such message, so there it stays Thinking |
 | Sad | Android has no internet at the moment the turn fails | asked once, in the one place where turns end, so it holds for every agent and provider |
 | Celebrating | the turn took five minutes or more, and finished | the turn's start time, new |
-| Excited | the assistant went from "not set up" to "ready" | the settings, or a coding agent that signed in |
+| Excited | the chat page asked to be set up, and then it was | `rememberGreeting`: a provider or a coding agent, whichever came |
 | Happy | the chat is new and empty | the page itself |
 
 Surprised and Confused last a moment and then give way, also when something already goes on. So a break-in is seen although the pear listens again at once.

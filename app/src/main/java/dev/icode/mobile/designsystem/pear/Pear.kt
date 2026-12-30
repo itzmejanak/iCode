@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneKey
@@ -33,13 +35,41 @@ import dev.icode.mobile.domain.phone.PhoneKey
  */
 @Composable
 internal fun Pear(state: PearState, modifier: Modifier = Modifier, key: PhoneKey? = null, mirrored: Boolean = false, moving: Boolean = true, landings: Int = 0) {
+    val art = pearArt()
+    val flip = animateFloatAsState(if (mirrored) -1f else 1f, tween(FLIP_MILLIS, easing = FastOutSlowInEasing), label = "pear flip")
+    if (art == null) Spacer(modifier) else Drawn(art, state, key?.name, moving, landings, flip::value, modifier)
+}
+
+/**
+ * The assistant beside what it says, [tall] high: small, so without arms and sign, which could not be read, and still,
+ * for a chat shows many.
+ */
+@Composable
+internal fun PearHead(tall: Dp, modifier: Modifier = Modifier) {
+    val art = pearArt()
+    val stage = remember(art) { art?.let { made -> PearStage(made.drawing).apply { stand(PearState.Idle, null, 0L) } } }
+    Spacer(
+        modifier.size(tall * (HEAD_WIDE / HEAD_TALL), tall).drawBehind {
+            if (art == null || stage == null) return@drawBehind
+            drawIntoCanvas {
+                it.nativeCanvas.keep {
+                    scale(size.height / HEAD_TALL, size.height / HEAD_TALL)
+                    translate(-HEAD_LEFT, -HEAD_TOP)
+                    PearPen(this, art, stage, 0L, mirrored = false).draw(arms = false)
+                }
+            }
+        },
+    )
+}
+
+/** The pictures in the accent of now; null until they are made. */
+@Composable
+private fun pearArt(): PearArt? {
     val context = LocalContext.current.applicationContext
     val accent = IcodeColors.Accent.toArgb()
     var art by remember { mutableStateOf(PearArt.ready(accent)) }
     LaunchedEffect(accent) { art = PearArt.of(context, accent) }
-    val flip = animateFloatAsState(if (mirrored) -1f else 1f, tween(FLIP_MILLIS, easing = FastOutSlowInEasing), label = "pear flip")
-    val now = art
-    if (now == null) Spacer(modifier) else Drawn(now, state, key?.name, moving, landings, flip::value, modifier)
+    return art
 }
 
 @Composable
@@ -88,7 +118,7 @@ private class PearPen(private val canvas: Canvas, private val art: PearArt, priv
     private val worn = stage.face(at)
     private val strength = stage.strength(at)
 
-    fun draw() {
+    fun draw(arms: Boolean = true) {
         val whole = stage.body.whole
         val body = stage.body.at(at).faded(strength)
         canvas.keep {
@@ -97,7 +127,7 @@ private class PearPen(private val canvas: Canvas, private val art: PearArt, priv
             piece("feet")
             if (!whole) shift(body, drawing.feetAt)
             shift(PearShift(turn = pose.lean, wide = pose.wide, tall = pose.tall), drawing.feetAt)
-            arms(front = false)
+            if (arms) arms(front = false)
             keep {
                 shift(PearShift(turn = pose.leaf), drawing.leafAt)
                 shift(drawing.leafMove.at(at).faded(strength), drawing.leafAt)
@@ -110,7 +140,7 @@ private class PearPen(private val canvas: Canvas, private val art: PearArt, priv
                 piece("letter")
             }
             face()
-            arms(front = true)
+            if (arms) arms(front = true)
         }
         if (worn.pose.laptop) parts(drawing.laptop, drawing.uprightLaptop)
         worn.pose.sign?.let { parts(drawing.signs.getValue(it), drawing.uprightSigns[it]) }
@@ -207,6 +237,11 @@ private inline fun Canvas.keep(draw: Canvas.() -> Unit) {
 }
 
 private const val BOX = 240f
+/** What of the box [PearHead] shows: the pear without its arms, from the leaf to the feet. */
+private const val HEAD_LEFT = 37f
+private const val HEAD_TOP = 12f
+private const val HEAD_WIDE = 170f
+private const val HEAD_TALL = 224f
 private const val FLIP_MILLIS = 240
 private const val REST_AFTER_MILLIS = 10_000L
 /** Let go, it is still on its way to the edge. */

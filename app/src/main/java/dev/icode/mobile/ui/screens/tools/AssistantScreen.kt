@@ -34,7 +34,6 @@ import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
-import dev.icode.mobile.designsystem.IcodeWatermark
 import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantPlace
@@ -112,7 +111,9 @@ fun AssistantScreen(actions: NavigationActions) {
             gateway.dispatch(CodingAgentIntent.RefreshAgentCatalog(active))
         }
     }
-    val ready = (state.settings.ready || agents.activeAgent != null) && state.opened
+    val needsSetUp = !state.settings.ready && agents.activeAgent == null
+    val ready = !needsSetUp && state.opened
+    val greets = rememberGreeting(state.opened, needsSetUp)
     val title = state.sessions.firstOrNull { it.id == state.session }?.title ?: "New chat"
     val live = snapshot.voice.live
     var liveMinimized by rememberSaveable { mutableStateOf(false) }
@@ -170,11 +171,12 @@ fun AssistantScreen(actions: NavigationActions) {
                 },
             )
             when {
-                !state.settings.ready && agents.activeAgent == null -> AssistantSetUp(Modifier.weight(1f), onSetUp = { actions.navigate(Route.AssistantProviders) }, onAgents = { actions.navigate(Route.CodingAgents) })
+                needsSetUp -> AssistantSetUp(Modifier.weight(1f), onSetUp = { actions.navigate(Route.AssistantProviders) }, onAgents = { actions.navigate(Route.CodingAgents) })
                 // Its chats are shown once the page has opened.
-                !state.opened -> Box(Modifier.weight(1f)) { IcodeWatermark(Modifier.align(Alignment.Center)) }
+                !state.opened -> Box(Modifier.weight(1f))
                 else -> AssistantChatView(
                     state,
+                    greets,
                     Modifier.weight(1f),
                     onSuggestion = { draft = it },
                     onOpen = { row, step ->

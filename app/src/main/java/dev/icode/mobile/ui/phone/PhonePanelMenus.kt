@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -17,12 +16,11 @@ import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.pear.PearHead
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
@@ -184,7 +182,7 @@ private fun AnswerMenu(
             badgeColor = IcodeColors.Green,
             excerpt = entry.text,
             meta = floatingWordCount(entry.text),
-            leading = { IcodeBrandMark(Modifier.size(32.dp).clip(CircleShape)) },
+            leading = { PearHead(32.dp) },
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             MenuActionRow(Icons.Outlined.ContentCopy, "Copy") {

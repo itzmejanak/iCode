@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.EmptyState
-import dev.icode.mobile.designsystem.IcodeBrandMark
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
@@ -41,11 +40,13 @@ import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantProvider
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.AiIconBadge
@@ -183,7 +184,7 @@ fun AssistantProvidersScreen(actions: NavigationActions) {
                         EmptyState(
                             title = "Add a model provider",
                             description = "OpenAI, Anthropic, Gemini, Ollama and more",
-                            mark = { IcodeBrandMark(Modifier.size(IcodeSizes.MarkLg)) },
+                            mark = { Pear(PearState.Hello, Modifier.size(IcodeSizes.PearLg)) },
                             modifier = Modifier.padding(vertical = IcodeSpacing.Space6),
                         )
                         PrimaryButton("Add Provider", { picking = true }, Modifier.fillMaxWidth())
