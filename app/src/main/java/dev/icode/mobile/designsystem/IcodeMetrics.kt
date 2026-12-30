@@ -93,6 +93,8 @@ object IcodeSizes {
     val PearLg = 132.dp
     /** The pear of live voice, over other apps and in the chat. */
     val PearLive = 96.dp
+    /** The same on its whole page, where the words leave room. */
+    val PearStage = 176.dp
     /** The floating panel's line of light over its field while it listens (docs/voice-and-phone-control.md). */
     val ListeningLine = 3.dp
     /** A grid of files (docs/workspaces-and-files.md): each tile at least this wide, its picture this big. */

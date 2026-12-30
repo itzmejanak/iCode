@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -15,14 +14,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,27 +53,34 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
+import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.LiveVoiceIntent
-import dev.icode.mobile.domain.voice.LiveVoicePhase
+import dev.icode.mobile.domain.PearState
+import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.LiveTranscript
+import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceState
 
 /**
- * Option A ("Gemini Horizon"): calm full-stage live voice experience inside iCode's Assistant
- * screen. Features a luminous bottom horizon glow reactive to live audio level, toggleable live
- * captions, tap-anywhere interruption, and 3 thumb-zone controls (Keyboard/Chat, Mute, End).
+ * Live voice as a whole page of iCode's chat (docs/voice-and-phone-control.md): the pear in its light over what is said,
+ * the horizon that glows with the sound, and at the thumb the way back to the chat, Mute and End. A tap anywhere in the
+ * middle interrupts.
  */
 @Composable
-internal fun LiveVoiceStage(live: LiveVoiceState, onMinimize: () -> Unit, modifier: Modifier = Modifier) {
+internal fun LiveVoiceStage(live: LiveVoiceState, overlay: PhoneOverlay, flash: PearState?, onMinimize: () -> Unit, modifier: Modifier = Modifier) {
     val gateway = LocalICodeGateway.current
-    val level by gateway.voiceLevel.collectAsState()
+    val loud = rememberLoudness()
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     val words by gateway.liveTranscript.collectAsState()
     var captionsOn by rememberSaveable { mutableStateOf(true) }
     val accent by animateColorAsState(livePhaseColor(live.phase), tween(320), label = "live-accent")
@@ -80,7 +90,7 @@ internal fun LiveVoiceStage(live: LiveVoiceState, onMinimize: () -> Unit, modifi
     BackHandler(onBack = onMinimize)
 
     Box(modifier.fillMaxSize().background(IcodeColors.Background)) {
-        HorizonGlow(accent, live.phase, level, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(290.dp))
+        HorizonGlow(accent, live.phase, loud, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(290.dp))
 
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
@@ -111,7 +121,7 @@ internal fun LiveVoiceStage(live: LiveVoiceState, onMinimize: () -> Unit, modifi
                     .weight(1f)
                     .fillMaxWidth()
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = source,
                         indication = null,
                         enabled = live.canInterrupt,
                         onClickLabel = "Interrupt",
@@ -120,46 +130,53 @@ internal fun LiveVoiceStage(live: LiveVoiceState, onMinimize: () -> Unit, modifi
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // As large as the words leave it.
+                LivePear(
+                    live, overlay, flash, pressed, reach = 1f,
+                    Modifier.weight(1f, fill = false).heightIn(max = IcodeSizes.PearStage).aspectRatio(1f, matchHeightConstraintsFirst = true)
+                        .semantics { contentDescription = PearState.words(overlay.look, overlay.asking, moment = null) },
+                )
+                Spacer(Modifier.height(22.dp))
                 Text(
                     livePhaseWord(live.phase).uppercase(),
                     style = IcodeType.Caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = accent),
                 )
-                Spacer(Modifier.height(16.dp))
-                val shownText = if (captionsOn || live.phase == LiveVoicePhase.Error) stageCaption(live, words) else ""
+                Spacer(Modifier.height(12.dp))
+                val shownText = if (captionsOn || live.phase == LiveVoicePhase.Error) stageCaption(live, words, flash) else ""
                 val quiet = live.phase == LiveVoicePhase.Muted || live.phase == LiveVoicePhase.Thinking || live.phase == LiveVoicePhase.Connecting
-                LiveAutoScrollCaption(
-                    text = shownText,
-                    style = IcodeType.Title.copy(
-                        fontSize = if (quiet) 18.sp else 22.sp,
-                        lineHeight = if (quiet) 26.sp else 30.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = when {
-                            live.phase == LiveVoicePhase.Error -> IcodeColors.Error
-                            quiet -> IcodeColors.TextSecondary
-                            else -> IcodeColors.TextPrimary
-                        },
-                    ),
-                    maxHeight = 176.dp,
-                )
+                // Room for three lines from the start: a new one does not move the pear.
+                Box(Modifier.heightIn(min = 90.dp), contentAlignment = Alignment.TopCenter) {
+                    LiveAutoScrollCaption(
+                        text = shownText,
+                        style = IcodeType.Title.copy(
+                            fontSize = if (quiet) 18.sp else 22.sp,
+                            lineHeight = if (quiet) 26.sp else 30.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = when {
+                                live.phase == LiveVoicePhase.Error -> IcodeColors.Error
+                                quiet -> IcodeColors.TextSecondary
+                                else -> IcodeColors.TextPrimary
+                            },
+                        ),
+                        maxHeight = 176.dp,
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
-                Text(stageHint(live), style = IcodeType.Caption.copy(color = IcodeColors.TextMuted), textAlign = TextAlign.Center)
+                Text(stageHint(live, flash), style = IcodeType.Caption.copy(color = IcodeColors.TextMuted), textAlign = TextAlign.Center)
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                LiveWaveBars(accent, live.phase, level, count = 5, maxHeight = 36.dp, barWidth = 4.dp, gap = 5.dp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    LiveActionCircle(48.dp, subtleBg, Color.Transparent, IcodeColors.TextPrimary, Icons.Outlined.Keyboard, "Return to chat", onClick = onMinimize)
-                    LiveActionCircle(
-                        size = 60.dp,
-                        fill = if (live.muted) IcodeColors.TextPrimary else IcodeColors.SurfaceElevated,
-                        border = if (live.muted) Color.Transparent else hairline,
-                        tint = if (live.muted) IcodeColors.Background else IcodeColors.TextPrimary,
-                        icon = if (live.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
-                        label = if (live.muted) "Unmute microphone" else "Mute microphone",
-                    ) { gateway.dispatch(LiveVoiceIntent.ToggleMute) }
-                    LiveActionCircle(60.dp, IcodeColors.Error, Color.Transparent, Color.White, Icons.Outlined.Close, "End live voice") {
-                        gateway.dispatch(LiveVoiceIntent.Stop)
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                LiveActionCircle(48.dp, subtleBg, Color.Transparent, IcodeColors.TextPrimary, Icons.Outlined.Keyboard, "Return to chat", onClick = onMinimize)
+                LiveActionCircle(
+                    size = 60.dp,
+                    fill = if (live.muted) IcodeColors.TextPrimary else IcodeColors.SurfaceElevated,
+                    border = if (live.muted) Color.Transparent else hairline,
+                    tint = if (live.muted) IcodeColors.Background else IcodeColors.TextPrimary,
+                    icon = if (live.muted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                    label = if (live.muted) "Unmute microphone" else "Mute microphone",
+                ) { gateway.dispatch(LiveVoiceIntent.ToggleMute) }
+                LiveActionCircle(60.dp, IcodeColors.Error, Color.Transparent, Color.White, Icons.Outlined.Close, "End live voice") {
+                    gateway.dispatch(LiveVoiceIntent.Stop)
                 }
             }
         }
@@ -167,7 +184,7 @@ internal fun LiveVoiceStage(live: LiveVoiceState, onMinimize: () -> Unit, modifi
 }
 
 @Composable
-private fun HorizonGlow(accent: Color, phase: LiveVoicePhase, level: Float, modifier: Modifier) {
+private fun HorizonGlow(accent: Color, phase: LiveVoicePhase, loud: State<Float>, modifier: Modifier) {
     val moving = remember { ValueAnimator.areAnimatorsEnabled() }
     val breath by rememberInfiniteTransition(label = "horizon").animateFloat(
         initialValue = 0.88f,
@@ -175,15 +192,15 @@ private fun HorizonGlow(accent: Color, phase: LiveVoicePhase, level: Float, modi
         animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breath",
     )
-    val energy by animateFloatAsState(level.coerceIn(0f, 1f), tween(90), label = "glow-energy")
-    val alpha = when (phase) {
-        LiveVoicePhase.Muted -> 0.14f
-        LiveVoicePhase.Error -> 0.32f
-        LiveVoicePhase.Speaking -> 0.44f + energy * 0.22f
-        LiveVoicePhase.Listening -> 0.34f + energy * 0.24f
-        else -> 0.28f
-    }
     Canvas(modifier) {
+        val energy = loud.value
+        val alpha = when (phase) {
+            LiveVoicePhase.Muted -> 0.14f
+            LiveVoicePhase.Error -> 0.32f
+            LiveVoicePhase.Speaking -> 0.44f + energy * 0.22f
+            LiveVoicePhase.Listening -> 0.34f + energy * 0.24f
+            else -> 0.28f
+        }
         val scale = (if (moving && phase != LiveVoicePhase.Muted) breath else 1f) + energy * 0.18f
         val radius = size.width * 0.72f * scale
         val center = Offset(size.width / 2f, size.height * 1.08f)
@@ -210,7 +227,7 @@ private fun StageTopCircle(active: Boolean, label: String, onClick: () -> Unit, 
     ) { content() }
 }
 
-private fun stageCaption(live: LiveVoiceState, words: LiveTranscript): String = liveWhisperText(live, words).ifBlank {
+private fun stageCaption(live: LiveVoiceState, words: LiveTranscript, flash: PearState?): String = liveWhisperText(live, words, flash).ifBlank {
     when (live.phase) {
         LiveVoicePhase.Muted -> "Microphone is paused"
         LiveVoicePhase.Listening -> "Listening…"
@@ -218,11 +235,11 @@ private fun stageCaption(live: LiveVoiceState, words: LiveTranscript): String = 
     }
 }
 
-private fun stageHint(live: LiveVoiceState): String = when (live.phase) {
+private fun stageHint(live: LiveVoiceState, flash: PearState?): String = when (live.phase) {
     LiveVoicePhase.Speaking -> if (live.bargeInReady) "Just talk or tap to interrupt" else "Tap anywhere to interrupt"
     LiveVoicePhase.Thinking -> "Tap anywhere to cancel"
     LiveVoicePhase.Muted -> "Tap the mic to resume"
-    LiveVoicePhase.Listening -> "Speak anytime · hands free"
+    LiveVoicePhase.Listening -> if (flash == PearState.Confused) "Say it again" else "Speak anytime · hands free"
     LiveVoicePhase.Error -> "Tap × to close"
     else -> ""
 }

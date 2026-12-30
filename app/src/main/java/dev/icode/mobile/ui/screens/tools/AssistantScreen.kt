@@ -235,7 +235,7 @@ fun AssistantScreen(actions: NavigationActions) {
             }
         }
         if (live.active && !liveMinimized) {
-            LiveVoiceStage(live, onMinimize = { liveMinimized = true })
+            LiveVoiceStage(live, pear.overlay, pear.moments.flash, onMinimize = { liveMinimized = true })
         }
         sheet?.let { open ->
             val close = { sheet = null }
