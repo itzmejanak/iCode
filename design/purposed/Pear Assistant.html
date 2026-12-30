@@ -29,7 +29,6 @@ button[aria-pressed=true] { background:var(--page-ink); color:#fff; } button:foc
 .pear { display:block; width:100%; height:100%; overflow:visible; user-select:none; pointer-events:none; }
 .pear .opt { display:none; } .pear .opt.on { display:inline; }
 .pear .lean { transform-origin:121px 230px; } .pear .leaf { transform-origin:126px 67px; }
-.pear .eyes { transform-origin:121px 127px; } .pear.swap .eyes { transform:scaleY(.06); }
 .pear .limb { opacity:0; } .pear .limb.on { opacity:1; } .pear .shine { transition:opacity .2s; } .pear .plain .shine { opacity:0; }
 .pear.quiet .m-blink { animation:none; } .pear.still * { animation:none!important; }
 /*pear:moves*/.pear .m-breathe,.pear .m-hop,.pear .m-bounce,.pear .m-shake,.pear .m-peek{transform-origin:121px 230px}
@@ -88,7 +87,7 @@ button[aria-pressed=true] { background:var(--page-ink); color:#fff; } button:foc
 @keyframes pear-fall{0%{opacity:0;transform:translateY(-22px) rotate(-6deg)}25%,70%{opacity:1}100%{opacity:0;transform:translateY(26px) rotate(8deg)}}
 @keyframes pear-tear{0%,20%{opacity:0;transform:none}30%{opacity:1}85%{opacity:1;transform:translateY(24px)}100%{opacity:0;transform:translateY(30px)}}
 .pear .turn,.pear .lean,.pear .leaf,.pear .shift{transition:transform 340ms cubic-bezier(0.3,1.4,0.5,1)}
-.pear .eyes{transition:transform 90ms ease-in}
+.pear .eyes{transform-origin:121px 127px;transition:transform 90ms cubic-bezier(0.42,0,1,1)}.pear.swap .eyes{transform:scaleY(0.06)}
 .left .keep{transform:scaleX(-1);transform-origin:121px 0}
 .left .prop{transform:scaleX(-1);transform-origin:122px 0}
 .left [data-sign=ask],.left [data-sign=code],.left [data-sign=check],.left [data-sign=alert],.left [data-sign=sleep],.left [data-sign=swirl]{transform:scaleX(-1);transform-origin:42px 0}

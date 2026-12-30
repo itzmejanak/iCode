@@ -1,6 +1,6 @@
 # The pear replaces the bubble: the plan
 
-Status: **approved on 2026-12-30, with every proposal of section 7. The design is done. Step 1 is built; what the app shows has not changed yet.**
+Status: **approved on 2026-12-30, with every proposal of section 7. The design is done. Steps 1 and 2 are built; what the app shows has not changed yet.**
 
 The look, the moments and the movement are on the design page, [Pear Assistant](../design/purposed/Pear%20Assistant.html). This file says how they get into the app, what goes, and how each step is checked.
 
@@ -115,9 +115,11 @@ Several files stand just under the 300-line limit (`PanelControl` 300, `Assistan
 - **Checked by:** the 13 states and 5 keys are complete, every part named exists, and a changed drawing with an old file fails the check. The pictures on the page stay the same, byte for byte. Put together from the app's file alone, all 13 states are the design's own pictures.
 - **Found on the way:** Gradle did not know that tests read the app's assets, so a changed asset alone ran no test again. Now it does (`app/build.gradle.kts`), for the icons and grammars too.
 
-### Step 2. The sums
+### Step 2. The sums (built)
 - **Does:** `PearPose.kt` and the function in `Oklch.kt`. Nothing uses them yet.
-- **Checked by:** poses at the start, middle and end of a change; each movement at set times; colours equal to those `build.py` gives.
+- **Checked by:** poses at the start, middle and end of a change; each movement at set times; colours equal to those `build.py` gives, for 21 accents it writes to `app/src/test/resources/pear/accents.json`.
+- **Also measured once:** all 19 movements, the swing of a change and the blink against Chrome drawing the design page, 40 times each: the same.
+- **One thing better than the page:** a movement can fade to the pose, so standing still after 10 seconds is no small jump.
 
 ### Step 3. The pear on a phone, beside the app
 - **Does:** `PearArt.kt` and `Pear.kt`, shown on a test page in the debug build only: all states, both directions, light and dark, moving and still.

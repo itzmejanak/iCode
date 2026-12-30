@@ -27,9 +27,14 @@ internal object Oklch {
             c -= CHROMA_STEP
             rgb = linearRgb(lightness, c, hue)
         }
-        val (r, g, b) = rgb.map { (encode(it.coerceIn(0.0, 1.0)) * 255).toFloat().let(Math::round) }
-        return Color(red = r, green = g, blue = b)
+        return srgb(rgb)
     }
+
+    /**
+     * As [color], but a hue sRGB cannot show this strong stays strong and shifts a little instead of
+     * paling: for a drawing, whose gold must not turn beige (docs/pear-assistant-plan.md).
+     */
+    fun vivid(lightness: Double, chroma: Double, hue: Double): Color = srgb(linearRgb(lightness, chroma, hue))
 
     /** The hue, in degrees, of an sRGB colour given as `0xRRGGBB`. */
     fun hue(rgb: Int): Double = lch(rgb)[2]
@@ -117,6 +122,11 @@ internal object Oklch {
             -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
             -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
         )
+    }
+
+    private fun srgb(linear: List<Double>): Color {
+        val (r, g, b) = linear.map { (encode(it.coerceIn(0.0, 1.0)) * 255).toFloat().let(Math::round) }
+        return Color(red = r, green = g, blue = b)
     }
 
     private fun encode(x: Double) = if (x <= 0.0031308) 12.92 * x else 1.055 * x.pow(1 / 2.4) - 0.055

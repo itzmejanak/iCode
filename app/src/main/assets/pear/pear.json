@@ -1,9 +1,9 @@
 {
   "room": [-60, 360],
   "colours": {"amber": "#ffc24b", "green": "#43d9a3", "red": "#ff5449", "face": "#0a1033", "white": "#ffffff", "cheek": "#ff9dbd", "throat": "#4a0a2c", "tongue": "#ff5c8d", "dark": "#101a33", "lit": "#d6eeff", "soft": "#84c4ff", "main": "#2f84fb", "deep": "#0c43d6", "ink": "#0a2272", "rim": "#9beaff"},
-  "places": {"eyes": [[94, 126], [148, 127]], "mouth": [121, 151], "leaf": [126, 67], "feet": [121, 230]},
+  "places": {"eyes": [[94, 126], [148, 127]], "lids": [121, 127], "mouth": [121, 151], "leaf": [126, 67], "feet": [121, 230]},
   "shares": {"l": 0.7, "r": 1.7, "cheek_l": 0.3, "cheek_r": 1.9, "mouth": 1.2, "letter": 1},
-  "change": {"ms": 340, "ease": [0.3, 1.4, 0.5, 1], "face": 90},
+  "change": {"ms": 340, "ease": [0.3, 1.4, 0.5, 1], "face": 90, "shut": 0.06, "lids": [0.42, 0, 1, 1]},
   "upright": {"letter": 121, "laptop": 122, "key": 43, "signs": {"code": 42, "ask": 42, "check": 42, "alert": 42}},
   "eyes": {"open": [{"piece": "eye-open", "look": "look-open"}, {"piece": "eye-open", "look": "look-open"}], "left": [{"piece": "eye-left-l"}, {"piece": "eye-left-l"}], "up": [{"piece": "eye-up-l"}, {"piece": "eye-up-l"}], "down": [{"piece": "eye-down-l"}, {"piece": "eye-down-l"}], "happy": [{"piece": "eye-happy-l"}, {"piece": "eye-happy-l"}], "peek": [{"piece": "eye-peek-l"}, {"piece": "eye-peek-r"}], "squint": [{"piece": "eye-squint-l"}, {"piece": "eye-squint-r"}]},
   "brows": {"up": [{"piece": "brow-up-l"}, {"piece": "brow-up-r"}], "worry": [{"piece": "brow-worry-l"}, {"piece": "brow-worry-r"}]},

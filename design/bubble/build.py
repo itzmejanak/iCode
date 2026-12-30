@@ -12,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 PAGE = HERE.parent / "purposed" / "Pear Assistant.html"
 APP = HERE.parents[1] / "app/src/main/assets/pear/pear.json"
+ACCENTS = HERE.parents[1] / "app/src/test/resources/pear/accents.json"
 
 # ---------------------------------------------------------------- colours
 # The body is the blue of iCode's mark. What is warm in the mark is the accent the user chose: leaf, dot, signs, laptop.
@@ -336,8 +337,9 @@ MOVES = {
 FEET_AT = "121px 230px"
 EASES = {"linear": (0, 0, 1, 1), "ease-in": (.42, 0, 1, 1), "ease-out": (0, 0, .58, 1), "ease-in-out": (.42, 0, .58, 1)}
 WHOLE = ("hop", "bounce", "shake", "peek")
-# From one state to the next: the arms turn for [ms], the face changes behind a blink [face] ms in.
-CHANGE = dict(ms=340, ease=(.3, 1.4, .5, 1), face=90)
+# From one state to the next: the arms turn for [ms]. The eyes shut to [shut] of their height in [face] ms, the face changes, and they open as fast.
+CHANGE = dict(ms=340, ease=(.3, 1.4, .5, 1), face=90, shut=.06, lids=EASES["ease-in"])
+EYES_AT = (121, 127)
 # Docked left the pear is mirrored. These are not: each is turned back round its own middle, so it can be read.
 UPRIGHT = dict(letter=121, laptop=122, sign=42, key=43)
 READ = ("ask", "code", "check", "alert", "sleep", "swirl")
@@ -404,9 +406,10 @@ def paint(svg, colours=COLOURS):
 
 def page_css():
     """What only the live pear has: the way from one pose to the next, and what stays readable when it is mirrored."""
-    ease = "cubic-bezier(" + ",".join(map(str, CHANGE["ease"])) + ")"
+    curve = lambda name: "cubic-bezier(" + ",".join(map(str, CHANGE[name])) + ")"
     back = lambda names, x: ",".join(f".left {n}" for n in names) + f"{{transform:scaleX(-1);transform-origin:{x}px 0}}"
-    return "\n".join([f'.pear .turn,.pear .lean,.pear .leaf,.pear .shift{{transition:transform {CHANGE["ms"]}ms {ease}}}', f'.pear .eyes{{transition:transform {CHANGE["face"]}ms ease-in}}',
+    return "\n".join([f'.pear .turn,.pear .lean,.pear .leaf,.pear .shift{{transition:transform {CHANGE["ms"]}ms {curve("ease")}}}',
+                      f'.pear .eyes{{transform-origin:{EYES_AT[0]}px {EYES_AT[1]}px;transition:transform {CHANGE["face"]}ms {curve("lids")}}}.pear.swap .eyes{{transform:scaleY({CHANGE["shut"]})}}',
                       back([".keep"], UPRIGHT["letter"]), back([".prop"], UPRIGHT["laptop"]), back([f"[data-sign={k}]" for k in READ], UPRIGHT["sign"]), back(["[data-key]"], UPRIGHT["key"])]) + "\n"
 
 
@@ -597,7 +600,7 @@ def app_file():
                     talk=p["mouth_motion"][2:], blink=p["blink"], glance=name in GLANCES, laptop=p["laptop"], arms=[{k: v for k, v in a.items() if v not in ("", False)} for a in arms])
         states[name] = {k: v for k, v in full.items() if v not in ("", False, 0, []) and not (k in ("wide", "tall") and v == 1)}
     data = dict(
-        room=ROOM, colours={**FIXED, **BODY}, places=dict(eyes=((94, 126), (148, 127)), mouth=(121, 151), leaf=(126, 67), feet=(121, 230)), shares=TURN, change=CHANGE,
+        room=ROOM, colours={**FIXED, **BODY}, places=dict(eyes=((94, 126), (148, 127)), lids=EYES_AT, mouth=(121, 151), leaf=(126, 67), feet=(121, 230)), shares=TURN, change=CHANGE,
         upright=dict(letter=UPRIGHT["letter"], laptop=UPRIGHT["laptop"], key=UPRIGHT["key"], signs={k: UPRIGHT["sign"] for k in used("sign") if k in READ}),
         eyes=faces, brows={k: [dict(piece=pieces.add(f"brow-{k}-{s}", f'<path d="{d}" {st(FACE, 4)}/>')) for s, d in zip("lr", BROWS[k])] for k in used("brow")},
         mouths={k: dict(piece=pieces.add(f"mouth-{k}", MOUTHS[k])) for k in used("mouth")}, signs={k: pieces.loose(f"sign-{k}", SIGNS[k]) for k in used("sign")},
@@ -617,10 +620,17 @@ def app_file():
     return "{\n" + ",\n".join(f"  {json.dumps(k)}: {lines(v) if k in ('moves', 'states', 'pieces', 'signs', 'keys') else json.dumps(v)}" for k, v in data.items()) + "\n}\n"
 
 
+# What a user may pick or type: the presets, the themes' and builds' own accents, and the hard ones. The app does ramp() again
+# for whatever is picked; its test holds it to these.
+PICKED = ("#ff6b2c", "#ffb020", "#9bd447", "#43d9a3", "#4fb3ff", "#7c83ff", "#b67cff", "#ff5c8a", "#b4470c", "#b0a99a", "#757167", "#9c85c9", "#6e5aa0",
+          "#000000", "#ffffff", "#808080", "#1a237e", "#ffff00", "#00ff00", "#0000ff", "#ff0000")
+
+
 # ---------------------------------------------------------------- all files
 def files():
     """Every file this draws, by its place."""
-    out = {HERE / "all" / "pear-sheet-animated.svg": sheet(True), HERE / "all" / "pear-sheet-v2.svg": sheet(False), HERE / "all" / "pear-parts-v2.svg": parts(), APP: app_file()}
+    out = {HERE / "all" / "pear-sheet-animated.svg": sheet(True), HERE / "all" / "pear-sheet-v2.svg": sheet(False), HERE / "all" / "pear-parts-v2.svg": parts(), APP: app_file(),
+           ACCENTS: "{\n" + ",\n".join(f"  {json.dumps(a)}: {json.dumps(ramp(a))}" for a in PICKED) + "\n}\n"}
     for name, p in STATES.items():
         inner = draw(name)
         out[HERE / "states" / f"pear-{name}.svg"] = picture(f'Pear, {p["title"]}', (240, 240), defs(inner) + "\n" + inner, css(moves_in(inner)))
