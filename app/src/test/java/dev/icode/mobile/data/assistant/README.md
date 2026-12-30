@@ -258,6 +258,7 @@ iCode can hand the same phone actions to coding agents you connect, such as Open
 | H5 Return to iCode | When the agent's turn ends with iCode in front, press Back. | You return to where you were, with no overlay in the way. | Watch. |
 | H6 A message that waits | While the agent works in one chat, send a message in a second chat. | It is sent by itself when the first is done. | Red flag: it waits for ever. |
 | H7 From Plan to Code | In one chat ask in Plan which MCP servers you have. Switch to Code and ask it to add one. | In Plan it can only look. In Code it can propose the change, and you are asked. | Red flag: in Code it still says that it can only look. |
+| H8 One chat, any agent | Tell agent A a rule of your own, such as "names start with zeta". Duplicate the chat and ask A there for the rule. Then ask agent B in the first chat, and then A again: "What did I ask last?" | Each knows the rule, and A knows what was said to B. | Red flag: an agent that asks what you mean, or a permission card for the chat's own file. |
 
 ---
 
