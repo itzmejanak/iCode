@@ -106,7 +106,12 @@ class BackendCapabilityParityTest {
             ),
         )
 
-        val tools = registry.toolsFor(workspace, "c-1", AssistantStep())
+        val tools = registry.all.flatMap { it.toolsFor(workspace, "c-1", AssistantStep()) }
+        val setup = registry.toolsFor(workspace, "c-1", AssistantStep()).single()
+        assertEquals("icode_setup", setup.name)
+        assertEquals("a field of a tool must not be named as one of its own", emptyList<String>(), tools.flatMap { it.parameters }.map { it.name }.filter { it == SetupTool.AREA || it == SetupTool.ACT })
+        val fields = tools.flatMap { it.parameters }.map { it.name }.toSet()
+        assertEquals(fields, setup.parameters.map { it.name }.toSet() - SetupTool.AREA - SetupTool.ACT)
         assertEquals(tools.size, tools.map { it.name }.toSet().size)
         tools.forEach { tool ->
             assertNotNull("Tool ${tool.name} must be registered in AssistantToolName", AssistantToolName.of(tool.name))

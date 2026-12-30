@@ -6,6 +6,7 @@ import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.tools.textOrNull
 import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.SetupCall
 import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
@@ -40,7 +41,7 @@ internal class ListMcpServersTool(private val workspace: String?, private val se
     override val description = "Lists the MCP servers whose tools chats are offered — the user's own, and this workspace's .mcp.json's: " +
         "each one's id, name, whether it is on and how it is, how it is reached (a command in the Linux runtime, or an " +
         "address), its values (environment variables or headers: whether each is set, never what it is), and its tools " +
-        "with the user's choice for each. save_mcp_server and remove_mcp_server change them."
+        "with the user's choice for each."
     override val parameters = emptyList<AssistantParameter>()
     override val kind = AssistantToolKind.Read
 
@@ -48,7 +49,7 @@ internal class ListMcpServersTool(private val workspace: String?, private val se
 
     override suspend fun run(arguments: JSONObject): String {
         val listed = servers.listed(workspace)
-        if (listed.isEmpty()) return "No MCP server is added. save_mcp_server adds one."
+        if (listed.isEmpty()) return "No MCP server is added. ${SetupCall.McpSave} adds one."
         return listed.joinToString("\n\n") { (server, state) -> said(server, state) }
     }
 
@@ -88,7 +89,7 @@ internal class SaveMcpServerTool(private val workspace: String?, private val ser
     override val description = "Adds MCP servers or changes one, as the MCP pages do; the user is asked first, every time. To add, give " +
         "config — the JSON a server's README gives ({\"mcpServers\": {…}} or one server's) — or the fields: name, then command " +
         "and args for a program in the Linux runtime, or url for a remote server. To change one, give its id " +
-        "(list_mcp_servers) and only what changes. A server from the workspace's .mcp.json keeps the file's name, command " +
+        "(${SetupCall.McpList}) and only what changes. A server from the workspace's .mcp.json keeps the file's name, command " +
         "and address: only enabled, tools and values change there. A value the user gave in the chat is saved and never " +
         "shown again. Its tools are offered from the next turn."
     override val parameters = listOf(
@@ -140,13 +141,13 @@ internal class SaveMcpServerTool(private val workspace: String?, private val ser
 
     override suspend fun run(arguments: JSONObject): String {
         val config = arguments.textOrNull("config")
-        val existing = arguments.textOrNull("id")?.let { id -> existing(arguments) ?: throw AssistantToolException("There is no MCP server $id: list_mcp_servers lists them") }
+        val existing = arguments.textOrNull("id")?.let { id -> existing(arguments) ?: throw AssistantToolException("There is no MCP server $id: ${SetupCall.McpList} lists them") }
         if (config != null) {
             if (existing != null) throw AssistantToolException("A configuration adds servers: to change one, give its id and what changes")
             val imported = servers.import(config, arguments.textOrNull("name") ?: "Server").getOrElse { throw AssistantToolException(it.message ?: "Not added") }
             val added = imported.servers.joinToString { "${it.name} (${it.id}${if (it.enabled) "" else ", off"})" }
             val ignored = imported.ignored.takeIf { it.isNotEmpty() }?.let { "\nNot read: ${it.joinToString()}" }.orEmpty()
-            return "Added $added. Its tools are offered from the next turn; list_mcp_servers says how each is.$ignored"
+            return "Added $added. Its tools are offered from the next turn; ${SetupCall.McpList} says how each is.$ignored"
         }
         val server = try {
             existing?.let { changed(it, arguments) } ?: added(arguments)
@@ -154,7 +155,7 @@ internal class SaveMcpServerTool(private val workspace: String?, private val ser
             throw AssistantToolException(refused.message ?: "Not saved")
         }
         val kept = servers.save(workspace, server).getOrElse { throw AssistantToolException(it.message ?: "Not saved") }
-        val state = if (kept.enabled) "on: list_mcp_servers says how it is, and its tools are offered from the next turn" else "off"
+        val state = if (kept.enabled) "on: ${SetupCall.McpList} says how it is, and its tools are offered from the next turn" else "off"
         return "${if (existing == null) "Added" else "Changed"} ${kept.name} (${kept.id}), $state."
     }
 
@@ -234,7 +235,7 @@ internal class SaveMcpServerTool(private val workspace: String?, private val ser
 /** One of the user's servers forgotten, its values and sign-in with it; asked about each time. */
 internal class RemoveMcpServerTool(private val workspace: String?, private val servers: McpServers) : AssistantTool {
     override val name = AssistantToolName.RemoveMcpServer.id
-    override val description = "Removes one of the user's MCP servers, by its id (list_mcp_servers): its values, its sign-in and its tools' " +
+    override val description = "Removes one of the user's MCP servers, by its id (${SetupCall.McpList}): its values, its sign-in and its tools' " +
         "choices are forgotten. The user is asked first, every time. A server from the workspace's .mcp.json is removed from that file."
     override val parameters = listOf(AssistantParameter("id", "The server's id"))
     override val kind = AssistantToolKind.Change
@@ -245,7 +246,7 @@ internal class RemoveMcpServerTool(private val workspace: String?, private val s
     override fun detail(arguments: JSONObject): String = "MCP: remove “${named(arguments)}” · its values, its sign-in and its tools' choices are forgotten"
 
     override suspend fun run(arguments: JSONObject): String {
-        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the server: its id, from list_mcp_servers")
+        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the server: its id, from ${SetupCall.McpList}")
         val removed = servers.remove(workspace, id).getOrElse { throw AssistantToolException(it.message ?: "Not removed") }
         return "Removed ${removed.name}."
     }

@@ -7,6 +7,7 @@ import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.assistant.tools.textOrNull
 import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.SetupCall
 import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
@@ -39,7 +40,7 @@ internal class ListLanguageServicesTool(private val services: LanguageServices) 
     override val name = AssistantToolName.ListLanguageServices.id
     override val description = "Lists the language servers configured in iCode (Settings › Languages): each one's id, name, command, the " +
         "languages and file patterns it serves, root markers, its state now (Stopped, Starting, Running, Failed) and why, what it said it " +
-        "can do, and its log's last lines. Then the known servers save_language_service can add by preset, with how each installs. " +
+        "can do, and its log's last lines. Then the known servers ${SetupCall.LanguagesSave} can add by preset, with how each installs. " +
         "A server runs for the workspace open in the editor and starts when a file it serves opens."
     override val parameters = emptyList<AssistantParameter>()
     override val kind = AssistantToolKind.Read
@@ -73,7 +74,7 @@ internal class ListLanguageServicesTool(private val services: LanguageServices) 
 internal class SaveLanguageServiceTool(private val services: LanguageServices) : AssistantTool {
     override val name = AssistantToolName.SaveLanguageService.id
     override val description = "Adds a language server or changes one, as Settings › Languages does; the user is asked first, every time. " +
-        "To add one, give preset (list_language_services lists them) or name and command; to change one, its id and only what changes. " +
+        "To add one, give preset (${SetupCall.LanguagesList} lists them) or name and command; to change one, its id and only what changes. " +
         "Install the server first with run_command (a preset's install command). A running server starts again with the change. " +
         "languages are LSP language ids (python, typescriptreact, cpp, shellscript); patterns file-name globs (*.py, *.{ts,tsx}); " +
         "environment NAME=value lines; initialization_options and settings JSON objects."
@@ -105,10 +106,10 @@ internal class SaveLanguageServiceTool(private val services: LanguageServices) :
     }
 
     override suspend fun run(arguments: JSONObject): String {
-        val existing = arguments.textOrNull("id")?.let { id -> existing(arguments) ?: throw AssistantToolException("There is no language server $id: list_language_services lists them") }
+        val existing = arguments.textOrNull("id")?.let { id -> existing(arguments) ?: throw AssistantToolException("There is no language server $id: ${SetupCall.LanguagesList} lists them") }
         val config = existing?.let { changed(it, arguments) } ?: draft(arguments) ?: throw AssistantToolException("Give preset, or name and command, to add one")
         val saved = services.save(config).getOrElse { throw AssistantToolException(LanguageFailure.wordsOf(it)) }
-        return "Saved ${saved.name} (${saved.id}). It starts when a file it serves opens in the editor, or with control_language_service."
+        return "Saved ${saved.name} (${saved.id}). It starts when a file it serves opens in the editor, or with ${SetupCall.LanguagesControl}."
     }
 
     private fun existing(arguments: JSONObject): LanguageServiceConfiguration? = arguments.textOrNull("id")?.let(services::configuration)
@@ -134,7 +135,7 @@ internal class SaveLanguageServiceTool(private val services: LanguageServices) :
 
 internal class RemoveLanguageServiceTool(private val services: LanguageServices) : AssistantTool {
     override val name = AssistantToolName.RemoveLanguageService.id
-    override val description = "Removes a configured language server, by its id (list_language_services), and stops it. It does not " +
+    override val description = "Removes a configured language server, by its id (${SetupCall.LanguagesList}), and stops it. It does not " +
         "uninstall the program. The user is asked first, every time."
     override val parameters = listOf(AssistantParameter("id", "The server's id"))
     override val kind = AssistantToolKind.Change
@@ -145,7 +146,7 @@ internal class RemoveLanguageServiceTool(private val services: LanguageServices)
     override fun detail(arguments: JSONObject): String = "Language server: remove “${named(arguments)}” · its server stops"
 
     override suspend fun run(arguments: JSONObject): String {
-        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the server: its id, from list_language_services")
+        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the server: its id, from ${SetupCall.LanguagesList}")
         val removed = services.remove(id).getOrElse { throw AssistantToolException(LanguageFailure.wordsOf(it)) }
         return "Removed ${removed.name}."
     }
@@ -156,7 +157,7 @@ internal class RemoveLanguageServiceTool(private val services: LanguageServices)
 internal class ControlLanguageServiceTool(private val services: LanguageServices) : AssistantTool {
     override val name = AssistantToolName.ControlLanguageService.id
     override val description = "Starts, stops or restarts a configured language server (by id) in the workspace open in the editor, as " +
-        "its page's buttons do. Starting one held after failing tries again. list_language_services shows its state and log after."
+        "its page's buttons do. Starting one held after failing tries again. ${SetupCall.LanguagesList} shows its state and log after."
     override val parameters = listOf(
         AssistantParameter("id", "The server's id"),
         AssistantParameter("action", "What to do", AssistantParameterType.Choice(listOf("start", "stop", "restart"))),
@@ -167,7 +168,7 @@ internal class ControlLanguageServiceTool(private val services: LanguageServices
         "${arguments.textOrNull("action")?.replaceFirstChar { it.uppercase() } ?: "Control"} the language server ${arguments.textOrNull("id")?.let { services.configuration(it)?.name ?: it }.orEmpty()}"
 
     override suspend fun run(arguments: JSONObject): String {
-        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the server: its id, from list_language_services")
+        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the server: its id, from ${SetupCall.LanguagesList}")
         val result = when (val action = arguments.textOrNull("action")) {
             "start" -> services.start(id)
             "stop" -> services.stop(id)

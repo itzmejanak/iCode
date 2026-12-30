@@ -2,6 +2,7 @@ package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.data.assistant.tools.textOrNull
 import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.SetupCall
 import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.domain.AssistantChoice
 import dev.icode.mobile.domain.AssistantEffort
@@ -40,8 +41,8 @@ internal class ListAssistantProvidersTool(private val providers: AssistantProvid
     override val name = AssistantToolName.ListAssistantProviders.id
     override val description = "Lists the assistant's configured LLM/model providers (Settings › Assistant › Providers): each provider's " +
         "id, name, kind, server address, whether its API key is set (never the key), and its configured models with capabilities, plus " +
-        "the active chat model, commit-message model, mode, reasoning effort, and supported provider kinds. Use list_assistant_models to " +
-        "query a provider's live available models, and save_assistant_provider or remove_assistant_provider to change them."
+        "the active chat model, commit-message model, mode, reasoning effort, and supported provider kinds. ${SetupCall.ModelsAvailable} " +
+        "asks a provider for its models."
     override val parameters = emptyList<AssistantParameter>()
     override val kind = AssistantToolKind.Read
 
@@ -85,7 +86,7 @@ internal class ListAssistantProvidersTool(private val providers: AssistantProvid
 /** Queries live models from a saved provider's server or shows iCode's built-in catalogue for a kind. */
 internal class ListAssistantModelsTool(private val providers: AssistantProviders) : AssistantTool {
     override val name = AssistantToolName.ListAssistantModels.id
-    override val description = "Lists available models from a saved LLM provider's server (give id from list_assistant_providers) or " +
+    override val description = "Lists available models from a saved LLM provider's server (give id from ${SetupCall.ModelsList}) or " +
         "from iCode's built-in catalogue for a provider kind. Optionally filter with query."
     override val parameters = listOf(
         AssistantParameter("id", "A saved provider's id to query its server live", required = false),
@@ -104,7 +105,7 @@ internal class ListAssistantModelsTool(private val providers: AssistantProviders
         val id = arguments.textOrNull("id")
         if (id != null) {
             val saved = providers.list().firstOrNull { it.id == id }
-                ?: throw AssistantToolException("There is no model provider $id: list_assistant_providers lists them")
+                ?: throw AssistantToolException("There is no model provider $id: ${SetupCall.ModelsList} lists them")
             val models = providers.fetchAvailable(saved.id, saved.kind, saved.baseUrl.orEmpty()).getOrElse {
                 throw AssistantToolException(it.message ?: "The provider's models could not be listed")
             }
@@ -136,7 +137,7 @@ internal class SaveAssistantProviderTool(private val providers: AssistantProvide
     override val description = "Adds or changes an LLM/model provider or switches the active chat/commit model, mode, or effort — " +
         "exact same operations as Settings › Assistant › Providers. The user is asked first, every time. To add a provider, give kind, " +
         "models (array of model IDs or objects {id, context_window, max_output, images, reasoning}), and key / base_url where needed. " +
-        "To update one, give id (from list_assistant_providers) and only what changes (or add_models / remove_models). Pass use_model " +
+        "To update one, give id (from ${SetupCall.ModelsList}) and only what changes (or add_models / remove_models). Pass use_model " +
         "to switch the chat model, use_for_commits to set the commit-message model (or \"default\" to follow chat), mode, or effort."
     override val parameters = listOf(
         AssistantParameter("id", "A saved provider's id, to change or select from it; absent to add a new provider", required = false),
@@ -185,7 +186,7 @@ internal class SaveAssistantProviderTool(private val providers: AssistantProvide
 
     override suspend fun run(arguments: JSONObject): String {
         val id = arguments.textOrNull("id")
-        val existing = id?.let { providers.list().firstOrNull { p -> p.id == it } ?: throw AssistantToolException("There is no model provider $it: list_assistant_providers lists them") }
+        val existing = id?.let { providers.list().firstOrNull { p -> p.id == it } ?: throw AssistantToolException("There is no model provider $it: ${SetupCall.ModelsList} lists them") }
         val notes = mutableListOf<String>()
         var targetId = existing?.id
 
@@ -272,7 +273,7 @@ internal class SaveAssistantProviderTool(private val providers: AssistantProvide
 /** Removes a saved LLM provider and forgets its encrypted key; asked about every time. */
 internal class RemoveAssistantProviderTool(private val providers: AssistantProviders) : AssistantTool {
     override val name = AssistantToolName.RemoveAssistantProvider.id
-    override val description = "Removes a saved LLM/model provider by its id (from list_assistant_providers) and forgets its API key. " +
+    override val description = "Removes a saved LLM/model provider by its id (from ${SetupCall.ModelsList}) and forgets its API key. " +
         "Chats are kept; if it served the active model, the choice moves to the first remaining model. The user is asked first, every time."
     override val parameters = listOf(AssistantParameter("id", "The provider's id"))
     override val kind = AssistantToolKind.Change
@@ -282,7 +283,7 @@ internal class RemoveAssistantProviderTool(private val providers: AssistantProvi
     override fun detail(arguments: JSONObject): String = "Model provider: remove “${named(arguments)}” · its API key is forgotten; chats stay"
 
     override suspend fun run(arguments: JSONObject): String {
-        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the provider: its id, from list_assistant_providers")
+        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the provider: its id, from ${SetupCall.ModelsList}")
         val removed = providers.removeProvider(id).getOrElse { throw AssistantToolException(it.message ?: "Not removed") }
         val next = providers.settings().choice
         return "Removed ${removed.name}." + (next?.let { " Active chat model is now ${it.model}." } ?: " No model provider remains configured.")

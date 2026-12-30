@@ -35,9 +35,9 @@ internal interface BackendCapability {
  * to every assistant turn without duplicating wiring across coordinators.
  */
 internal class BackendCapabilities(val all: List<BackendCapability>) {
+    /** The tools of every capability, those that set up iCode behind one ([SetupTool]). */
     fun toolsFor(workspace: AssistantWorkspace, chat: String, step: AssistantStep): List<AssistantTool> =
-        all.filter { !it.workspaceScoped || workspace.workspace != null }
-            .flatMap { it.toolsFor(workspace, chat, step) }
+        SetupTool.joined(all.filter { !it.workspaceScoped || workspace.workspace != null }.flatMap { it.toolsFor(workspace, chat, step) })
 
     operator fun plus(extra: BackendCapability): BackendCapabilities = BackendCapabilities(all + extra)
 

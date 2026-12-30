@@ -168,9 +168,18 @@ internal interface AssistantTool {
      */
     val buildsOn: String? get() = null
 
+    /**
+     * Who does the call with [arguments], for a tool that only hands its calls on: the gate asks about that one, and
+     * the chat says what it did. Null: it does them itself. An [AssistantToolException] for one that nobody does.
+     */
+    fun handsOn(arguments: JSONObject): AssistantHandedOn? = null
+
     /** What the model reads back. A refusal is an [AssistantToolException]. */
     suspend fun run(arguments: JSONObject): String
 }
+
+/** The [tool] that does a call, and the [arguments] it gets. */
+internal class AssistantHandedOn(val tool: AssistantTool, val arguments: JSONObject)
 
 /** A tool that changes a file: by how many lines its last [AssistantTool.run] changed it, or null when it changed none. */
 internal interface AssistantFileChanger {

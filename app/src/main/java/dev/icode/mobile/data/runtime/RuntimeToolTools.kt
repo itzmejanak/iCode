@@ -5,6 +5,7 @@ import dev.icode.mobile.data.assistant.AssistantParameterType
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.SetupCall
 import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
@@ -33,7 +34,7 @@ internal class ListRuntimeToolsTool(private val coordinator: RuntimeToolsCoordin
     override val name = AssistantToolName.ListRuntimeTools.id
     override val description = "Lists iCode's curated Linux runtime tools (Settings › Runtime Environment › Runtime Tools): " +
         "each tool's id, name, installed state, purpose, dependencies, measured download size, and whether installing it " +
-        "requires accepting a licence in UI. Use manage_runtime_tools to install or remove curated tools cleanly through " +
+        "requires accepting a licence in UI. ${SetupCall.RuntimeChange} installs or removes them cleanly through " +
         "iCode's package installer instead of manual package commands."
     override val parameters = emptyList<AssistantParameter>()
     override val kind = AssistantToolKind.Read
@@ -62,7 +63,7 @@ internal class ListRuntimeToolsTool(private val coordinator: RuntimeToolsCoordin
 
 internal class ManageRuntimeToolsTool(private val coordinator: RuntimeToolsCoordinator) : AssistantTool {
     override val name = AssistantToolName.ManageRuntimeTools.id
-    override val description = "Installs or removes iCode's curated Linux runtime tools (by id from list_runtime_tools) " +
+    override val description = "Installs or removes iCode's curated Linux runtime tools (by id from ${SetupCall.RuntimeList}) " +
         "through iCode's single RuntimePackageInstaller lock (including pinned Node.js and uv setups). The user is asked " +
         "first, every time. Tools with third-party licences (Android SDK, CMake, NDK) must have their licence accepted " +
         "in Settings › Runtime Environment › Runtime Tools before installing."
@@ -96,7 +97,7 @@ internal class ManageRuntimeToolsTool(private val coordinator: RuntimeToolsCoord
         val install = ids(arguments, "install")
         val remove = ids(arguments, "remove")
         if (install.isEmpty() && remove.isEmpty()) {
-            throw AssistantToolException("Give install and/or remove tool IDs (list_runtime_tools lists them)")
+            throw AssistantToolException("Give install and/or remove tool IDs (${SetupCall.RuntimeList} lists them)")
         }
         return coordinator.applyTools(install, remove).getOrElse {
             throw AssistantToolException(it.message ?: "Could not update runtime tools")

@@ -167,9 +167,9 @@ Built in step 5.6, beside the old ones. As a model gets them, with their instruc
 
 `phone_done` goes, as "finish" is already part of an act. `snapshot_version` went with 4.5, as each act finds its control on the screen as it is. `phone_capabilities` moves into setup.
 
-**Setup: 18 tools become 1.** Models, speech, MCP servers, language servers, runtime tools and rules become areas of `icode_setup`. Its first call lists an area with its fields, the next one saves. The model already has to list before it changes something, so this adds no call. Each action keeps its own approval.
+**Setup: 18 tools become 1.** Models, speech, MCP servers, language servers, runtime tools and rules are areas of `icode_setup`. Its first call lists an area with its fields, the next one saves. The model already had to list before it changed something, so that takes no call more; adding something new may take one more. Each action keeps its own approval, as the gate asks about the tool behind.
 
-In a workspace that is 38 tools instead of 70. The coding tools stay as they are; they are the next place to look, in their own plan.
+Built in step 5.9. In a workspace that is 38 tools with the new phone tools, and 51 with the old ones still in use, instead of 68. The coding tools stay as they are; they are the next place to look, in their own plan.
 
 **Not chosen: loading tools when needed.** It changes the tool list in the middle of a chat, which costs the cache and which the newest Claude models can refuse.
 

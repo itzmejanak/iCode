@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
+import dev.icode.mobile.data.capabilities.SetupTool
 import dev.icode.mobile.data.runtime.RuntimeLayout
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantAttachmentKind
@@ -254,7 +255,7 @@ internal object AssistantInstructions {
     private fun operatingGuidance(policy: AgentPolicy, phoneTools: Boolean): String = buildString {
         appendLine("## Shared rules & operating guidance")
         appendLine("- Check-in budget: up to ${policy.checkInSteps} tool steps per turn before iCode pauses to ask the user whether to continue. Plan accordingly so long tasks stay clear and verifiable.")
-        appendLine("- Context compaction: automatic at ${policy.autoCompactPercent}% of the context window. Inspect or propose updates to Settings › Assistant › Rules with get_agent_policy / set_agent_policy.")
+        appendLine("- Context compaction: automatic at ${policy.autoCompactPercent}% of the context window. Inspect or propose updates to Settings › Assistant › Rules with ${SetupTool.NAME} (area rules).")
         val handOverAction = if (phoneTools) "use phone_hand_over" else "ask the user"
         appendLine("- Security hand-over (always): ${AgentPolicy.CORE_SECURITY_HAND_OVERS.joinToString(", ")} are always the user's — stop and hand over ($handOverAction) instead of proceeding alone.")
         if (policy.extraHandOvers.isNotEmpty()) {

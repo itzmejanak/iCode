@@ -147,8 +147,9 @@ internal object AgentEventParser {
         val command = explicitCommand?.takeIf { it.isNotBlank() } ?: extractCommand(normInput)
         val backendTool = toolLookup(normTool)
         if (backendTool != null) {
-            val summary = runCatching { backendTool.summary(JSONObject(normInput?.toString() ?: "{}")) }.getOrNull()?.takeIf { it.isNotBlank() } ?: normTool
-            return AssistantCall(id, normTool, normInput?.toString().orEmpty(), summary, backendTool.kind, relFile, command)
+            fun <T> said(what: AssistantTool.(JSONObject) -> T): T? = runCatching { backendTool.what(JSONObject(normInput?.toString() ?: "{}")) }.getOrNull()
+            val summary = said { summary(it) }?.takeIf { it.isNotBlank() } ?: normTool
+            return AssistantCall(id, normTool, normInput?.toString().orEmpty(), summary, said { kindOf(it) } ?: backendTool.kind, relFile, command, said { handsOn(it)?.tool?.name })
         }
         val lowered = normTool.lowercase()
         val isPhone = normTool.startsWith("phone_")

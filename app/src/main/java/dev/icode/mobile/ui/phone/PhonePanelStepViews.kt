@@ -117,7 +117,7 @@ internal fun InlineStepDetailView(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val title = AssistantToolName.canonical(step.call.tool)?.title ?: humanizePhoneText(step.call.tool)
+    val title = AssistantToolName.canonical(step.call.known)?.title ?: humanizePhoneText(step.call.known)
     val workspace = state.workspace
     val relFile = step.call.file?.takeIf { it != "." }
     val fileLocation = if (workspace != null && relFile != null) File(workspace, relFile).path else null

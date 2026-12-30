@@ -8,6 +8,7 @@ import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.assistant.tools.intOr
 import dev.icode.mobile.data.assistant.tools.text
 import dev.icode.mobile.data.assistant.tools.textOrNull
+import dev.icode.mobile.data.capabilities.SetupCall
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.DiagnosticRules
@@ -62,7 +63,7 @@ private class LanguageDiagnosticsTool(services: LanguageServices, workspace: Ass
     override val name = AssistantToolName.LanguageDiagnostics.id
     override val description = "The language servers' problems (errors, warnings) in a file, as of its text now: run it after editing " +
         "to check the edit. It waits for the servers to report on the current text (starting one that serves the file if needed), " +
-        "up to wait_seconds. Empty when no configured server serves the file: list_language_services shows them."
+        "up to wait_seconds. Empty when no configured server serves the file: ${SetupCall.LanguagesList} shows them."
     override val parameters = listOf(
         AssistantParameter("path", "The file"),
         AssistantParameter("wait_seconds", "How long to wait for the servers' report, at most 60", AssistantParameterType.Integer, required = false),

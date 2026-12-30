@@ -99,7 +99,8 @@ internal object EngineHistory {
                     summary = describe { summary(it) } ?: call.name,
                     file = describe { file(it) },
                     command = describe { command(it) },
-                    kind = tool?.kind ?: AssistantToolKind.Read,
+                    kind = describe { kindOf(it) } ?: tool?.kind ?: AssistantToolKind.Read,
+                    doneBy = describe { handsOn(it)?.tool?.name },
                 )
             },
         )

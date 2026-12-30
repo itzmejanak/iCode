@@ -64,6 +64,7 @@ enum class AssistantToolName(val id: String, val title: String, private val one:
     PhoneNotifications("phone_notifications", "Notifications", "checked active notifications", "used notifications %d times"),
     PhoneMedia("phone_media", "Media & files", "queried media or documents", "queried media or documents %d times"),
     PhonePackageOps("phone_package_ops", "Package management", "managed an app package", "managed app packages %d times"),
+    Setup("icode_setup", "iCode's settings", "looked at iCode's settings", "looked at iCode's settings %d times"),
     AskUser("ask_user", "Question", "asked you", "asked you %d times"),
     ;
 
@@ -133,7 +134,7 @@ object AssistantStepRules {
      */
     fun summary(steps: List<AssistantEntry.Step>): String {
         steps.singleOrNull()?.let { return it.call.summary }
-        val counts = steps.groupingBy { it.call.tool }.eachCount()
+        val counts = steps.groupingBy { it.call.known }.eachCount()
         return counts.entries.joinToString(", ") { (tool, count) ->
             AssistantToolName.canonical(tool)?.did(count) ?: if (count == 1) "used $tool" else "used $tool $count times"
         }.replaceFirstChar(Char::uppercaseChar)
@@ -226,7 +227,12 @@ data class AssistantCall(
     val file: String? = null,
     /** The command line it runs, whole, for a call that runs one. */
     val command: String? = null,
-)
+    /** The tool that did it, for one that [tool] only handed on. */
+    val doneBy: String? = null,
+) {
+    /** The tool whose words say what it did. */
+    val known: String get() = doneBy ?: tool
+}
 
 /** A tool's answer, as the model reads it, and for a change to a file, by how many lines it changed it. */
 data class AssistantResult(

@@ -5,6 +5,7 @@ import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.agentPolicyCapability
 import dev.icode.mobile.data.capabilities.BackendCapabilities
+import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.language.LanguageServices
 import dev.icode.mobile.data.language.languageServiceCapability
@@ -64,6 +65,10 @@ internal class AssistantToolbox(
             speechProviderCapability(voice.providers, voice::spokenReplies, voice::setSpokenReplies, voice::fetchChoices),
             runtimeToolsCapability(runtimeTools),
             agentPolicyCapability(policy),
+            // With the old phone tools it is one of them.
+            capability("phone_status", "What phone control can do") { _, _, step ->
+                if (PhoneToolChoice.few) listOf(PhoneInternalTools(phone, step, policy::current).capabilities()) else emptyList()
+            },
         ),
     )
 

@@ -6,6 +6,7 @@ import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.tools.textOrNull
 import dev.icode.mobile.data.capabilities.BackendCapability
+import dev.icode.mobile.data.capabilities.SetupCall
 import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
@@ -59,8 +60,7 @@ internal class ListSpeechProvidersTool(
     override val description = "Lists the speech providers that hear the user's microphone, in the bubble and the chat, and that read the " +
         "answers aloud — Android's own and the ones the user added: each one's id, name, kind, model, language, whether its API key is " +
         "set (never the key), where its audio goes, how it reads aloud (voice, voice model, speed, where the text goes), its last " +
-        "failure, and which one listens and which one speaks now. Pass choices_for with a provider id to fetch its live remote voices/models. " +
-        "save_speech_provider and remove_speech_provider change them."
+        "failure, and which one listens and which one speaks now. Pass choices_for with a provider id to fetch its live remote voices/models."
     override val parameters = listOf(
         AssistantParameter("choices_for", "Optional provider id to fetch live remote voices and voice models from its API", required = false),
     )
@@ -135,7 +135,7 @@ internal class SaveSpeechProviderTool(
     override val description = "Adds a speech provider or changes one, as the Speech Providers page does; the user is asked first, every " +
         "time. To add, give kind, then what it needs: key (an API key the user gave), address for a server of its own, region for Azure, " +
         "model, language. To read aloud: voice, voice_model, speed — only where its kind takes them. To change one, give its id " +
-        "(list_speech_providers) and only what changes; Android's changes only its language. use: listening makes it the one that hears " +
+        "(${SetupCall.SpeechList}) and only what changes; Android's changes only its language. use: listening makes it the one that hears " +
         "the microphone, speaking the one that reads the answers aloud, both both. A key is saved and never shown again; an OpenAI " +
         "provider may instead use the key of the assistant's own OpenAI provider (key_from, its id in the assistant's providers). The " +
         "user can test it, and hear it, on its page."
@@ -193,7 +193,7 @@ internal class SaveSpeechProviderTool(
             setter(spokenMode)
             return "Spoken replies set to ${spokenMode.label}."
         }
-        val existing = arguments.textOrNull("id")?.let { id -> existing(arguments) ?: throw AssistantToolException("There is no speech provider $id: list_speech_providers lists them") }
+        val existing = arguments.textOrNull("id")?.let { id -> existing(arguments) ?: throw AssistantToolException("There is no speech provider $id: ${SetupCall.SpeechList} lists them") }
         val provider = existing?.let { changed(it, arguments) } ?: drafted(arguments) ?: throw AssistantToolException("Give kind, to add one: ${KINDS.joinToString { it.name }}")
         val ways = uses(arguments)
         // A way its kind does not serve is refused before anything is saved.
@@ -258,7 +258,7 @@ internal class SaveSpeechProviderTool(
 /** One of the user's providers forgotten, its key with it; asked about each time. */
 internal class RemoveSpeechProviderTool(private val providers: SpeechProviders) : AssistantTool {
     override val name = AssistantToolName.RemoveSpeechProvider.id
-    override val description = "Removes one of the user's speech providers, by its id (list_speech_providers): its key is forgotten. " +
+    override val description = "Removes one of the user's speech providers, by its id (${SetupCall.SpeechList}): its key is forgotten. " +
         "If it heard the microphone, Android's recognizer does from now on; if it read the answers aloud, Android's voice does. The user " +
         "is asked first, every time. Android's cannot be removed."
     override val parameters = listOf(AssistantParameter("id", "The provider's id"))
@@ -270,7 +270,7 @@ internal class RemoveSpeechProviderTool(private val providers: SpeechProviders) 
     override fun detail(arguments: JSONObject): String = "Speech: remove “${named(arguments)}” · its key is forgotten"
 
     override suspend fun run(arguments: JSONObject): String {
-        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the provider: its id, from list_speech_providers")
+        val id = arguments.textOrNull("id") ?: throw AssistantToolException("Name the provider: its id, from ${SetupCall.SpeechList}")
         val listened = providers.inUse() == id
         val spoke = providers.speaker() == id
         val removed = providers.remove(id).getOrElse { throw AssistantToolException(it.message ?: "Not removed") }

@@ -247,7 +247,7 @@ internal fun humanizeStepsSummary(steps: List<AssistantEntry.Step>): String {
     val clean = steps.filter { it.call.tool != PHONE_DONE_TOOL }
     if (clean.isEmpty()) return ""
     clean.singleOrNull()?.let { return humanizePhoneText(it.call.summary) }
-    val counts = clean.groupingBy { it.call.tool }.eachCount()
+    val counts = clean.groupingBy { it.call.known }.eachCount()
     return counts.entries.joinToString(", ") { (tool, count) ->
         phoneToolPhrase(tool, count)
             ?: AssistantToolName.of(tool)?.did(count)

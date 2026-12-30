@@ -1,6 +1,6 @@
 # Phone control engine: the steps
 
-Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done. Phase 3 built; 3.7 is half done. Phase 4 done.** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
+Status: **Phase 1 done, but not tried with a real Claude key. Phase 2 done. Phase 3 built; 3.7 is half done. Phase 4 done. Phase 5 built; the old phone tools are still the ones in use (5.8).** The why and the design are in [phone-control-engine.md](phone-control-engine.md); W, D, N and C numbers below are its problem numbers. This file is only the work list, and goes away in step 6.3.
 
 ## Every step
 
@@ -289,12 +289,28 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Also:** the panel says "opened a link" for every `phone_open`; it opens apps and Settings too.
 - **Checked by:** a search finds old names only in the list for old chats; a saved chat with them opens and continues.
 
-### 5.9 One setup tool
+### 5.9 One setup tool (built)
 
-- **Does:** the 18 setup tools become `icode_setup`. It only passes a call on to the tool behind it, so each keeps its own code, approval and limits.
-- **Files:** new `data/capabilities/SetupTool.kt`. Changed `BackendCapability.kt`, `AssistantGate.kt`.
+- **Does:** the 18 setup tools become `icode_setup`, asked by `area` and `act`. One table in `SetupTool.kt` says which tool does which. It does nothing itself: it names the tool that does the call (`AssistantTool.handsOn`), and the gate asks about that one. So each keeps its own code, approval and limits.
+- **An area's list** also tells what its other acts take. Of that, only the names and types of the fields are sent with every message.
+- **Plan and Ask** get the lists alone, as before.
+- **The chat's words stay:** it says "listed the MCP servers", not "looked at iCode's settings". A call keeps which tool did it (`AssistantCall.doneBy`); chats saved before open as they did.
+- **`phone_capabilities`** is the area `phone` when the new phone tools are on. With the old ones it stays among them.
+- **Found on the way and fixed:** a coding agent's open session got new tools and lost old ones, but kept one whose fields had changed. From Plan to Code it would not have been offered the acts that change. Now such a tool is given out anew.
+- **Files:** new `data/capabilities/SetupTool.kt`. Changed `BackendCapability.kt`, `AssistantGate.kt`, and more than planned: `AssistantEngine.kt` (`handsOn`); `AssistantSteps.kt`, `AssistantChatCodec.kt`, `EngineHistory.kt`, `AgentEventParser.kt` and four places of the UI that only read the tool's name (who did it); `AgentMcpBridge.kt` (the open session); `AssistantToolbox.kt`, `PhoneInternalTools.kt` (the area `phone`); `AssistantInstructions.kt` and the seven files of the tools whose sentences named an old one.
 - **Needs:** 5.1.
-- **Checked by:** tests: each of the 18 asks exactly as before; 38 tools offered in a workspace instead of 70.
+- **Measured** on the phone, with what the owner has set up there. Characters are the names, descriptions and fields a model gets:
+
+| Chat | Phone tools | Tools before | Now | Characters before | Now |
+| --- | --- | --- | --- | --- | --- |
+| in a workspace | old | 68 | 51 | 45,705 | 34,930 |
+| in a workspace | new | 56 | 38 | 41,259 | 30,161 |
+| in none | old | 52 | 39 | 38,018 | 29,430 |
+| in none | new | 40 | 26 | 33,572 | 24,661 |
+
+- **What it costs:** to change something the model had to list first anyway. To *add* something it did not; now it may take one call more, to learn what the fields mean.
+- **Checked by:** `SetupToolTest`: every tool called directly and through `icode_setup`, in each approval mode, allowed and denied, with the same card, the same record and the same answer. Also what is refused, the lists, Plan mode, a saved chat, and that no text names an old tool. `AgentUnifiedToolsAndQuestionsTest`: the open session. 18 rules broken on purpose, all noticed. On the phone every area's list was read.
+- **Not checked:** no real model has used it yet.
 
 ## Phase 6: finish
 

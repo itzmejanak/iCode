@@ -47,7 +47,8 @@ internal object AssistantChatCodec {
                         JSONObject().put("id", call.id).put("tool", call.tool).put("arguments", call.arguments)
                             .put("summary", call.summary).put("kind", call.kind.name)
                             .apply { call.file?.let { put("file", it) } }
-                            .apply { call.command?.let { put("command", it) } },
+                            .apply { call.command?.let { put("command", it) } }
+                            .apply { call.doneBy?.let { put("doneBy", it) } },
                     )
                 }
             },
@@ -83,6 +84,7 @@ internal object AssistantChatCodec {
                     kind = AssistantToolKind.valueOf(call.getString("kind")),
                     file = call.optString("file").ifEmpty { null },
                     command = call.optString("command").ifEmpty { null },
+                    doneBy = call.optString("doneBy").ifEmpty { null },
                 )
             },
             json.optString("reasoning"),

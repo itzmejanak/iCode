@@ -111,6 +111,8 @@ The user interface and the assistant call the same typed data-layer owners. The 
 | Language services | `LanguageServices` |
 | Phone control | `PhoneControl` |
 
+What the assistant can set up in iCode is one tool, `icode_setup`, asked by area (models, speech, mcp, languages, runtime, rules) and act. `SetupTool` hands each call on to the tool of the owner above, and the approval, the chat's record and the answer are that tool's. An area's `list` also tells what its other acts take. Plan and Ask are offered the lists alone.
+
 `run_command` uses a real PTY-backed terminal tab. The assistant can use its chat's terminal, open a new assistant terminal, or use a user terminal only when that terminal is explicitly named. Shell integration marks identify command start, completion, and exit status. The terminal preserves working directory and exported variables between commands. A timeout sends Ctrl-C rather than destroying the terminal.
 
 Use a managed process, rather than a terminal background job, for servers and watchers that need process status, ports, persistent output, and explicit stop controls.

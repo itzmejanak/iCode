@@ -213,7 +213,7 @@ private fun StepPage(
     var showCommand by remember(step.key) { mutableStateOf(false) }
     LaunchedEffect(typing) { if (!typing) showCommand = false }
     IcodeBottomSheet(
-        title = AssistantToolName.canonical(step.call.tool)?.title ?: step.call.tool,
+        title = AssistantToolName.canonical(step.call.known)?.title ?: step.call.known,
         onClose = onClose,
         modifier = modifier,
         subtitle = step.statusLabel(),

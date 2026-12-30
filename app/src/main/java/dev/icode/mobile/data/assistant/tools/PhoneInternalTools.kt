@@ -90,6 +90,9 @@ internal class PhoneInternalTools(
         }
     }
 
+    /** What phone control can do now, for iCode's settings ([dev.icode.mobile.data.capabilities.SetupTool]). */
+    fun capabilities(): AssistantTool = CapabilitiesTool()
+
     private inner class ForegroundTool : AssistantTool {
         override val name = AssistantToolName.PhoneForeground.id
         override val description =

@@ -52,7 +52,11 @@ internal class AssistantGate(
         }
     }
 
-    private suspend fun runGated(arguments: JSONObject): String {
+    private suspend fun runGated(given: JSONObject): String {
+        // Asked about is the tool that does it, with what that one gets.
+        val handed = this.tool.handsOn(given)
+        val tool = handed?.tool ?: this.tool
+        val arguments = handed?.arguments ?: given
         val needs = PhoneNeeds.of(tool.name, arguments)
         val tiers = needs?.let { policy().phoneTiers }.orEmpty()
         needs?.refusal(tiers)?.let { throw AssistantToolException(it.format()) }

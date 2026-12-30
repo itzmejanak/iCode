@@ -31,8 +31,7 @@ internal class GetAgentPolicyTool(private val policy: AgentPolicyCoordinator) : 
     override val name = AssistantToolName.GetAgentPolicy.id
     override val description =
         "Reads iCode's active shared assistant rules, operating guidance, hand-over boundaries, " +
-            "autonomy budget, and phone batching policy (Settings › Assistant › Rules & Phone Control). " +
-            "Use set_agent_policy to propose updates."
+            "autonomy budget, and phone batching policy (Settings › Assistant › Rules & Phone Control)."
     override val parameters = emptyList<AssistantParameter>()
     override val kind = AssistantToolKind.Read
 

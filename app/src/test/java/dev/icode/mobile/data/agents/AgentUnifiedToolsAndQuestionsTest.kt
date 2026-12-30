@@ -7,6 +7,7 @@ import dev.icode.mobile.data.assistant.AssistantTools
 import dev.icode.mobile.data.assistant.tools.AskUserTool
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.capabilities.BackendCapabilities
+import dev.icode.mobile.data.capabilities.SetupTool
 import dev.icode.mobile.data.capabilities.capability
 import dev.icode.mobile.data.runtime.GuestPaths
 import dev.icode.mobile.data.storage.WorkspacePaths
@@ -140,6 +141,38 @@ class AgentUnifiedToolsAndQuestionsTest {
                             assertEquals(1, askedQuestions.size)
                             assertEquals("Lang", askedQuestions.single().header)
                         }
+                    }
+                } finally {
+                    bridge.stop()
+                }
+            }
+        }
+    }
+
+    @Test fun `an open session gets a tool again when what it takes changed, as from Plan to Code`() = runBlocking {
+        withTimeout(15_000) {
+            val setup = SetupTool.joined(listOf(StubTool("list_mcp_servers"), StubTool("save_mcp_server", AssistantToolKind.Change))).single()
+            val plan = listOf(AssistantTools.offered(AssistantMode.Plan, setup)!!, StubTool("phone_see"))
+            val code = listOf(setup, StubTool("phone_see"))
+            AgentdClient().use { agentdClient ->
+                val bridge = AgentMcpBridge(agentdClient, { plan })
+                try {
+                    val (url, token) = bridge.ensureStarted()
+                    HttpClient(OkHttp).use { http ->
+                        suspend fun post(session: String?, body: String) = http.post(url) {
+                            header(HttpHeaders.Authorization, "Bearer $token")
+                            header(HttpHeaders.Accept, "application/json, text/event-stream")
+                            session?.let { header("mcp-session-id", it) }
+                            contentType(ContentType.Application.Json)
+                            setBody(body)
+                        }
+                        val session = post(null, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}""").headers["mcp-session-id"]!!
+                        suspend fun acts() = post(session, """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").bodyAsText().let { listed -> Regex(""""act":\{[^}]*"enum":\[([^]]*)]""").find(listed)?.groupValues?.get(1) ?: listed }
+                        assertEquals("\"list\"", acts())
+                        bridge.syncTools(code)
+                        assertEquals("\"list\",\"save\"", acts())
+                        bridge.syncTools(plan)
+                        assertEquals("\"list\"", acts())
                     }
                 } finally {
                     bridge.stop()

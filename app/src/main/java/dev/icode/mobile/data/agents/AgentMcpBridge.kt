@@ -164,7 +164,9 @@ internal class AgentMcpBridge(
         val desired = tools.associateBy { it.name }
         liveServers.toList().forEach { srv ->
             runCatching {
-                (srv.tools.keys - desired.keys).forEach { srv.removeTool(it) }
+                // One that takes something else now, as in another mode, is given out anew.
+                srv.tools.values.map { it.tool }.filterNot { held -> desired[held.name]?.let { it.description == held.description && McpSchema.schemaOf(it.parameters) == held.inputSchema } == true }
+                    .forEach { srv.removeTool(it.name) }
                 (desired.keys - srv.tools.keys).forEach { registerTool(srv, desired.getValue(it)) }
             }
         }

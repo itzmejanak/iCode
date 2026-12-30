@@ -84,10 +84,10 @@ class McpServerToolsTest {
 
     @Test
     fun `a server is added from fields, listed as the pages show it, and its value never read back`() {
-        assertEquals("No MCP server is added. save_mcp_server adds one.", run(list, JSONObject()))
+        assertEquals("No MCP server is added. icode_setup (area mcp, act save) adds one.", run(list, JSONObject()))
         val added = run(save, github)
         val id = store.servers().single().id
-        assertEquals("Added GitHub ($id), on: list_mcp_servers says how it is, and its tools are offered from the next turn.", added)
+        assertEquals("Added GitHub ($id), on: icode_setup (area mcp, act list) says how it is, and its tools are offered from the next turn.", added)
         settled(id)
         assertEquals(
             "$id · GitHub · on · Failed: Needs the Linux runtime\nlocal: npx -y @github/mcp\nenv: GITHUB_TOKEN (set)",
@@ -122,7 +122,7 @@ class McpServerToolsTest {
         val config = """{"mcpServers": {"linear": {"url": "https://mcp.linear.app/mcp", "headers": {"Authorization": "Bearer ${'$'}{LINEAR_API_KEY}"}, "timeout": 30}}}"""
         val added = run(save, JSONObject().put("config", config))
         val id = store.servers().single().id
-        assertEquals("Added linear ($id, off). Its tools are offered from the next turn; list_mcp_servers says how each is.\nNot read: timeout", added)
+        assertEquals("Added linear ($id, off). Its tools are offered from the next turn; icode_setup (area mcp, act list) says how each is.\nNot read: timeout", added)
         assertEquals("$id · linear · off: Enter a value for Authorization\nremote: https://mcp.linear.app/mcp\nheaders: Authorization (not set)", run(list, JSONObject()))
         assertEquals("Add MCP servers from a configuration", save.summary(JSONObject().put("config", config)))
     }
@@ -137,7 +137,7 @@ class McpServerToolsTest {
         assertEquals("Give command or url, not both", refusal(save, JSONObject().put("name", "X").put("command", "uvx").put("url", "https://x.test")))
         assertEquals("Give config, or command or url", refusal(save, JSONObject().put("name", "X")))
         assertEquals("GitHub is a local server: remove it and add a remote one", refusal(save, JSONObject().put("id", id).put("url", "https://x.test")))
-        assertEquals("There is no MCP server m-0: list_mcp_servers lists them", refusal(save, JSONObject().put("id", "m-0")))
+        assertEquals("There is no MCP server m-0: icode_setup (area mcp, act list) lists them", refusal(save, JSONObject().put("id", "m-0")))
         assertEquals("A configuration adds servers: to change one, give its id and what changes", refusal(save, JSONObject().put("id", id).put("config", "{}")))
         assertEquals("maybe is not a choice: off, asks_first, runs", refusal(save, JSONObject().put("id", id).put("tools", JSONObject().put("x", "maybe"))))
         assertEquals("This is not JSON an MCP configuration is written in", refusal(save, JSONObject().put("config", "not json")))
@@ -164,7 +164,7 @@ class McpServerToolsTest {
             "tool comes from this workspace's .mcp.json: its name, command and address are the file's",
             refusal(save, JSONObject().put("id", id).put("command", "python")),
         )
-        assertEquals("Changed tool ($id), on: list_mcp_servers says how it is, and its tools are offered from the next turn.", run(save, JSONObject().put("id", id).put("name", "tool").put("tools", JSONObject().put("run", "runs"))))
+        assertEquals("Changed tool ($id), on: icode_setup (area mcp, act list) says how it is, and its tools are offered from the next turn.", run(save, JSONObject().put("id", id).put("name", "tool").put("tools", JSONObject().put("run", "runs"))))
         settled(id)
         val listed = run(list, JSONObject())
         assertTrue(listed, listed.startsWith("$id · tool · on · Not trusted yet: Trust it to start it: it comes from this workspace's .mcp.json\nfrom this workspace's .mcp.json\nlocal: node server.js"))
