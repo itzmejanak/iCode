@@ -128,7 +128,7 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                                             outgoing.tryEmit(buildPromptFrame(request.prompt, request.attachments))
                                         }
                                         "exited" -> if (promptSent && !finished.isCompleted) {
-                                            finished.complete(msg.str("error")?.ifBlank { null })
+                                            finished.complete(msg.str("error")?.ifBlank { null } ?: "Claude stopped before it had answered")
                                         }
                                     }
                                     return@collectSequencedWebSocket
@@ -140,9 +140,11 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                                 "bridge_line" -> msg.obj("data") ?: return@collectSequencedWebSocket
                                 else -> msg
                             }
+                            // A helper agent's: what it runs is told, its words and its context are its own.
+                            val helper = data.str("parent_tool_use_id") != null
                             when (data.str("type")) {
                                 "stream_event" -> {
-                                    val event = data.obj("event") ?: return@collectSequencedWebSocket
+                                    val event = data.obj("event")?.takeUnless { helper } ?: return@collectSequencedWebSocket
                                     if (event.str("type") == "content_block_delta") {
                                         val delta = event.obj("delta") ?: return@collectSequencedWebSocket
                                         when (delta.str("type")) {
@@ -153,12 +155,12 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
                                 }
                                 "assistant" -> {
                                     val message = data.obj("message")
-                                    claudeTokens(message?.obj("usage"))?.let { listener.onUsage(ContextUsageSnapshot(contextTokens = it)) }
+                                    claudeTokens(message?.obj("usage"))?.takeUnless { helper }?.let { listener.onUsage(ContextUsageSnapshot(contextTokens = it)) }
                                     val content = message?.arr("content").orEmpty()
                                     val isSynthetic = message?.str("model") == "<synthetic>"
                                     val joinedText = content.mapNotNull { it.asObj()?.takeIf { b -> b.str("type") == "text" }?.str("text") }.joinToString("\n").trim()
                                     val reasoning = acc.currentReasoning().ifEmpty { content.mapNotNull { it.asObj()?.takeIf { b -> b.str("type") == "thinking" }?.str("thinking") }.joinToString("\n").trim() }
-                                    if (joinedText.isNotEmpty() && (isSynthetic || acc.currentText().isEmpty())) {
+                                    if (joinedText.isNotEmpty() && !helper && (isSynthetic || acc.currentText().isEmpty())) {
                                         acc.finalizeStep(joinedText, reasoning)
                                     }
                                     if (data.bool("isApiErrorMessage") == true && joinedText.isNotEmpty()) {

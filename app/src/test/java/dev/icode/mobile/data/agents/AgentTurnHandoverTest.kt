@@ -11,7 +11,11 @@ import dev.icode.mobile.domain.AgentModeOption
 import dev.icode.mobile.domain.AgentModelOption
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AgentSlashCommand
+import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantMessage
+import dev.icode.mobile.domain.AssistantResult
+import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.AssistantTurn
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ICodeEffect
 import java.io.File
@@ -38,12 +42,14 @@ class AgentTurnHandoverTest {
         val sessions = CopyOnWriteArrayList<String>()
         val prompts = CopyOnWriteArrayList<TurnRequest>()
         private var made = 0
+        var works: (AgentTurnListener) -> Unit = {}
         override suspend fun listModels(endpoint: AgentdEndpoint, cwd: String) = emptyList<AgentModelOption>()
         override suspend fun listModes(endpoint: AgentdEndpoint, cwd: String) = emptyList<AgentModeOption>()
         override suspend fun listSlashCommands(endpoint: AgentdEndpoint, cwd: String, forceRefresh: Boolean) = emptyList<AgentSlashCommand>()
         override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?) = existingId?.takeIf { it in sessions } ?: "${kind.id}-${++made}".also { sessions += it }
         override suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener) {
             prompts += request
+            works(listener)
             listener.onComplete("Answer ${prompts.size} of ${kind.displayName}", "")
         }
         override suspend fun abortTurn(endpoint: AgentdEndpoint, sessionId: String) = Unit
@@ -99,6 +105,37 @@ class AgentTurnHandoverTest {
     }
 
     private fun answeredBy() = chats.of(null, "s1").messages.filterIsInstance<AssistantMessage.User>().map { it.answeredBy }
+
+    @Test fun `a command that has ended is no longer running`() {
+        val seen = mutableListOf<AssistantTurn?>()
+        openCode.works = { listener ->
+            listener.onStep("Run make")
+            listener.onToolCall(AssistantCall("c1", "bash", "{}", "Run make", AssistantToolKind.Command))
+            seen += state.current.assistant.turn
+            listener.onToolResult(AssistantResult("c1", "bash", "done", failed = false))
+            seen += state.current.assistant.turn
+        }
+        say(openCode, "Build it")
+        assertEquals(listOf("Run make" to setOf(AssistantToolKind.Command), "OpenCode is thinking…" to emptySet()), seen.map { turn -> turn?.step to turn?.calls?.values?.map { it.kind }?.toSet() })
+    }
+
+    @Test fun `what an agent waited for is over once it writes, and one cut off has not finished`() {
+        val steps = mutableListOf<String?>()
+        fun note() { steps += state.current.assistant.turn?.step }
+        claude.works = { listener ->
+            listener.onStep("Reconnecting…"); note()
+            listener.onTextDelta("It is"); note()
+            listener.onToolCall(AssistantCall("c1", "Read", "{}", "Read a.kt", AssistantToolKind.Read))
+            listener.onToolCall(AssistantCall("c2", "Bash", "{}", "Run make", AssistantToolKind.Command)); note()
+            listener.onToolResult(AssistantResult("c2", "Bash", "done", failed = false)); note()
+        }
+        say(claude, "Look")
+        assertEquals(listOf<String?>("Reconnecting…", "Claude Code is thinking…", "Run make", "Read a.kt"), steps)
+        assertEquals(false to false, state.current.assistant.ended?.run { stopped to failed })
+        claude.works = { it.onStopped() }
+        say(claude, "Again")
+        assertEquals("its own side ended it", true to false, state.current.assistant.ended?.run { stopped to failed })
+    }
 
     @Test fun `a chat goes on through a switch, a return and a lost session`() {
         val first = say(openCode, "The rule is twelve signs")

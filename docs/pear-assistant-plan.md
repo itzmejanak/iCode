@@ -1,6 +1,6 @@
 # The pear replaces the bubble: the plan
 
-Status: **approved on 2026-12-30, with every proposal of section 7. The design is done. Steps 1 and 2 are built; what the app shows has not changed yet.**
+Status: **approved on 2026-12-30, with every proposal of section 7. The design is done. Steps 1 to 7 are built: the bubble is the pear. Step 8 is begun, 9 and 10 are not.**
 
 The look, the moments and the movement are on the design page, [Pear Assistant](../design/purposed/Pear%20Assistant.html). This file says how they get into the app, what goes, and how each step is checked.
 
@@ -36,14 +36,19 @@ Found by reading, not yet seen on a phone. Each gets a test that fails first, wh
 |---|---|---|
 | `domain/phone/BubbleState.kt` | Which state shows, its words for screen readers, how long it stays | ~100 lines |
 | `designsystem/pear/PearPose.kt` | Poses, the way between two poses, movement as a sum of time, accent shades | ~150 |
-| `designsystem/pear/PearArt.kt` | Reads the file, makes the pictures, off the main thread | ~100 |
-| `designsystem/pear/Pear.kt` | Draws it: `Pear(state, key, mirrored, moving)` | ~150 |
+| `designsystem/pear/PearStage.kt` | What it wears and how it moves at any moment, from one state to the next | ~190 |
+| `designsystem/pear/PearArt.kt` | Reads the file, makes the pictures, off the main thread | ~60 |
+| `designsystem/pear/Pear.kt` | Draws it: `Pear(state, key, mirrored, moving, landings)` | ~200 |
+| `ui/phone/BubbleSpot.kt` | Where it and its words stand: only sums | ~100 |
+| `ui/phone/BubbleDrag.kt` | A drag, and the target that puts it away | ~40 |
 
 | Other way | Why not |
 |---|---|
 | Drawing it again in Compose | A second pear that drifts from the first. It is the way out if AndroidSVG draws a part wrongly; the data stays the same. |
 | Lottie or Rive | A new library, and today's art would have to be made again. |
 | Ready-made picture frames | 13 states × every accent a user can pick. |
+
+**The keys are badges**, as "?", done and error are: one disc, one size, one place, in the accent. What is drawn on it is black or white, whichever reads better, by the app's own rule for text on the accent (`AccentColorRules.onColor`). In all 21 accents tried the contrast is at least 4.5.
 
 **The accent keeps the pear's own sums.** The app's `Oklch.color` would turn the leaf's golden light pale (`#ffc21f` to `#fecc85`). So `Oklch` gets one small function that keeps it strong. An accent close to black or white, which a user can type, is brought to where leaf and signs can be seen. Tested for the 8 presets, the other builds' accents, light theme, black and white.
 
@@ -54,6 +59,18 @@ Found by reading, not yet seen on a phone. Each gets a test that fails first, wh
 The order is the table "What the bubble shows, and when" on the design page: finger, question, microphone, reading aloud, phone, command, thinking, failed, finished, hello, resting, idle. It is one function without Android in it, tested row by row.
 
 It uses only what the app knows already, plus one new fact: `AssistantTurnEnd` says **how** a turn ended (finished, failed, stopped), told by the two places that end turns. That replaces the guesswork behind faults 1 and 2, and `PhonePresence.stopped` goes.
+
+**What each one goes by.** Found with a real chat (Codex, GPT-6-Luna) and by reading how every coding agent and every model provider reports its work:
+
+| State | Shown when |
+|---|---|
+| Speaking | sound is really playing. That a voice is ready is not enough |
+| Working | a command runs, from any agent and under any name it gives its tools. One that is over at once still shows for its moment |
+| Done, Hello | their time counts only while they can be seen: an answer that is read aloud ends first |
+| Error | the turn failed, also when an agent went away without an answer or its model was cut off |
+| nothing | the turn was stopped, by the user or by the agent itself |
+
+Every agent's tool names go through one list (`AssistantToolName`), so a command is a command in the pear, the chat and the panel.
 
 Seven drawn states stay out: Confused, Sleepy, Happy, Excited, Celebrating, Surprised, Sad. Nothing in the bubble would ever show them: when a hearing fails, for example, the panel is open and covers the bubble. They stay in the design only, so the app carries no unused art.
 
@@ -97,7 +114,7 @@ When a question is being read aloud, today's first tap only stops the voice. The
 | Resting | 0 frames drawn in 30 seconds |
 | Working for a minute | not more processor time than today's bubble, which turns a ring all the time |
 | Smoothness | not more late frames than today |
-| First time shown | drawn within 0.1 s, nothing on the main thread |
+| First time shown | drawn within 0.1 s, nothing on the main thread. Measured in step 3, see there |
 | App size | less than 100 KB more |
 | Phone control | the proof jobs take the same time as before |
 
@@ -121,33 +138,38 @@ Several files stand just under the 300-line limit (`PanelControl` 300, `Assistan
 - **Also measured once:** all 19 movements, the swing of a change and the blink against Chrome drawing the design page, 40 times each: the same.
 - **One thing better than the page:** a movement can fade to the pose, so standing still after 10 seconds is no small jump.
 
-### Step 3. The pear on a phone, beside the app
-- **Does:** `PearArt.kt` and `Pear.kt`, shown on a test page in the debug build only: all states, both directions, light and dark, moving and still.
-- **Why here:** whether AndroidSVG draws every part right shows only on a phone. Better now than inside the bubble.
-- **Checked by:** the owner's eye, against the design page. **Needs the phone.**
+### Step 3. The pear on a phone, beside the app (built)
+- **Does:** `PearStage.kt`, `PearArt.kt` and `Pear.kt`, shown on a test page in the debug build only: all states, both directions, light and dark, moving and still. The page went again with step 6.
+- **Checked by:** photos of the page against the design drawn by Chrome: 13 states and 5 keys, both directions, no whole spot differs.
+- **Found on the way:** a clock that rests early cut the end off a sign's pop, so "?", "✓" and "!" stood a hair too large. What has begun is now brought to its end.
+- **Measured (debug build):** pictures for one accent take 0.25 to 0.3 s, once, as the app starts; the bubble asks for them 3.3 s into that start. Later, another accent takes about 85 ms, and the pear keeps the old one until then. So the limit of 0.1 s is missed once for each start of the app. Several cores do not make it faster. To be measured again in the release build.
 
-### Step 4. What it shows
-- **Does:** `BubbleState.kt`, and how a turn ended. Solves 1, 2 and 3; the old bubble already gains from it.
-- **Files:** also `AssistantContract.kt`, `AssistantTurns.kt`, `AgentTurnRunner.kt`, `PanelControl.kt`, `PhonePresence.kt`, `PhoneOverlay.kt`.
+### Step 4. What it shows (built)
+- **Does:** `BubbleState.kt`, and how a turn ended (`AssistantTurnEnd.kt`). Solves 1, 2 and 3.
+- **Also solved:** a coding agent's command that had ended still counted as running; a turn that failed in a chat not shown lost its reason. Now a tap opens that chat, and it says why.
 - **Checked by:** every row of the table and each pair where two are true; quick changes with a made-up clock; the three faults.
 
-### Step 5. Where it stands
-- **Does:** the sums of the place go into a file of their own that can be tested. Solves 5 to 9. Touches beside bubble and words go to the app under them on Android 13 and later; before that, Android offers no way.
-- **Files:** `BubblePlacement.kt`, new `BubbleSpot.kt`, `PhoneOverlays.kt`, `PhoneBubble.kt`.
-- **Checked by:** each edge, both ways up, with and without the three buttons, long words in each corner, a size change. Still today's mark at 52 dp, so any difference is this step's.
+### Step 5. Where it stands (built)
+- **Does:** the sums of the place, in `BubbleSpot.kt`. Solves 5 to 9.
+- **Built simpler than planned:** the bubble's window is only the pear's square, always counted from the top left. The step's words have a window of their own that takes no touch. So nothing depends on Android 13, and a right-to-left language changes nothing.
+- **Checked by:** each edge, both ways up, with and without the three buttons, long words in each corner, a size change.
 
-### Step 6. The change
-- **Does:** `PhoneBubble` draws the pear at 64 dp, with Idle, Pressed, Tucked, Listening, Thinking, Acting with its keys, Speaking and Asking, and the tap of 4.3.
-- **Goes, in the same commit:** the mark in the bubble, `Ring`, `Spinner`, the amber dot, `ActingBubbleIcon` and `actingKeyIcon`, `describe`, the listening and pressed sizes, `IcodeSizes.BubbleRing`, and step 3's test page. `Waveform` moves to `PhonePanelChatRows.kt`, the only other place that uses it.
+### Step 6. The change (built)
+- **Does:** `PhoneBubble` draws the pear at 64 dp, with Idle, Pressed, Tucked, Listening, Thinking, Acting with its keys, Speaking and Asking, and the tap of 4.3. It leans with the finger that drags it, and lands with a hop.
+- **Found on the phone:** half hidden at a side, the bubble stands where a sideways swipe is Android's Back, which took the drag away; the old one had this too. Its own square is now kept out of that gesture, as iCode's floating pills are.
+- **Gone:** the mark in the bubble, `Ring`, `Spinner`, the amber dot, `ActingBubbleIcon` and `actingKeyIcon`, `describe`, the listening and pressed sizes, `IcodeSizes.BubbleRing`, and step 3's test page. `Waveform` is in `PhonePanelChatRows.kt`, the only place that uses it.
 - **Checked by:** nothing left that is unused; `PhoneStatusDeviceTest` brought in line and compiled. It is not run on the owner's phone without a yes, because such a test removes iCode and its data.
 
-### Step 7. The new moments
-- **Does:** Working, Done, Error, Hello. Solves 4. Hello comes only when Phone Control or the bubble is turned on, not after a restart of the phone or an update.
+### Step 7. The new moments (built)
+- **Does:** Working, Done, Error, Hello. Solves 4. Hello comes only when Phone Control or the bubble is turned on, not after a restart of the phone or an update. The first pear greets once.
 - **Checked by:** finished, failed and stopped, each in the shown chat and in another one, with the panel open and closed; Error goes when the panel opens or a new turn starts.
 
 ### Step 8. On the phone
 - **Does:** the list below, and the limits of 4.5 before and after. **Needs the phone and the owner's OK**; no model is needed for the measuring.
 - **List:** three edges, resting and waking; turning the phone; large display size and large text; three buttons and gestures; dark and light app; drag to Hide while it works; panel opening and closing; a phone job from start to Done; a question; voice muted while it works; a screenshot without the pear in it; animations off; TalkBack.
+
+- **Done so far (debug build, Android 14, gestures):** dragged from each edge to the next, resting and waking at the right and at the bottom, over Hide and away again, no second hello after an update. At rest 0 frames in 15 s; while it is dragged about 1 frame in 100 is late.
+- **Still to do:** the rest of the list, and the processor time of a minute's work against the old bubble.
 
 ### Step 9. The same face in the chat
 - **Does:** where the assistant speaks, the pear takes the mark's place: the panel's header, the Done note, the reply's menu, the welcome and the set-up of the chat. The mark stays where it stands for the app: editor, about, providers.
@@ -160,7 +182,7 @@ Several files stand just under the 300-line limit (`PanelControl` 300, `Assistan
 ## 6. What stays open
 
 - **Listening** will rarely be seen: the panel covers the bubble while it listens. It shows in a live voice talk while iCode works on the phone.
-- **Before Android 13** the see-through corners of the pear's square take touches, as those of today's bubble do.
+- The see-through corners of the pear's 64 dp square take touches, as those of the round bubble did.
 - Everything is tried on one phone. Other makers' phones stay unproven, as `roadmap.md` says today.
 
 ## 7. What the owner decided

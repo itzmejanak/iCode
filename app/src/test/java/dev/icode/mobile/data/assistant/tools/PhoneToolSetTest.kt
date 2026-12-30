@@ -12,6 +12,7 @@ import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.data.phone.PhoneGestures
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.*
 import kotlinx.coroutines.runBlocking
@@ -105,6 +106,10 @@ class PhoneToolSetTest {
         "phone_packages" to listOf("query", "package_name", "include_non_launcher", "include_system", "use_shizuku", "force_refresh", "limit").associateWith { "phone_apps $it" },
         "phone_package_ops" to listOf("action", "package_name", "apk_path", "expected_installed", "expected_version_code", "verify").associateWith { "phone_apps $it" },
     )
+
+    @Test fun `the chat has words of its own for each of them`() {
+        tools.keys.forEach { assertTrue(it, AssistantToolName.canonical(it) != null) }
+    }
 
     @Test fun `every field of the old tools has a place in the new ones`() {
         fun fieldsOf(tool: AssistantTool): Set<String> = tool.parameters.flatMap { field ->

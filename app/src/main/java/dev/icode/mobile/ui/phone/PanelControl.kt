@@ -5,8 +5,7 @@ import dev.icode.mobile.data.phone.PhoneService
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantRules
-import dev.icode.mobile.domain.AssistantState
-import dev.icode.mobile.domain.AssistantStepRules
+import dev.icode.mobile.domain.AssistantTurnEnd
 import dev.icode.mobile.domain.BackgroundPlace
 import dev.icode.mobile.domain.ComposerRules
 import dev.icode.mobile.domain.ICodeEffect
@@ -16,9 +15,9 @@ import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
+import dev.icode.mobile.domain.phone.BubbleState
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
-import dev.icode.mobile.domain.phone.PhoneOverlay.Look
 import dev.icode.mobile.domain.voice.VoiceFrom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -33,11 +32,11 @@ internal class PanelControl(
     private val scope: CoroutineScope,
     private val now: () -> ICodeSnapshot?,
     private val overlay: () -> PhoneOverlay,
+    private val away: () -> Boolean,
     private val show: () -> Unit,
 ) {
     private var heardId = 0L
     private var ends: Int? = null
-    private var turnChat: Pair<String?, String>? = null
 
     private val host = PanelHostBridge(service, gateway, presence, scope, show, ::close, ::open)
 
@@ -81,17 +80,23 @@ internal class PanelControl(
         presence.talk = next.voice.live.active
         heard(next)
         turns(next)
-        reconcileRoutes(next.assistant)
+        presence.reconcile(next.assistant)
     }
 
     fun tap() {
         val voice = now()?.voice
+        val asking = overlay().asking
         if (voice?.live?.active == true) {
-            if (voice.live.canInterrupt) return gateway.dispatch(LiveVoiceIntent.Interrupt)
-            return open()
+            if (voice.live.canInterrupt) gateway.dispatch(LiveVoiceIntent.Interrupt)
+            if (!voice.live.canInterrupt || asking) open()
+            return
         }
-        if (overlay().look == Look.Speaking || voice?.playbackActive == true) return gateway.dispatch(VoiceIntent.Silence)
-        open()
+        if (overlay().look == BubbleState.Speaking) {
+            // The bubble shows the question then, not the reading: one tap ends the one and opens the other.
+            gateway.dispatch(VoiceIntent.Silence)
+            if (!asking) return
+        }
+        open(failed = now()?.assistant?.ended?.takeIf { presence.moment == BubbleState.Error })
         if (!presence.looking && !overlay().working && voice?.microphone == true && voice.away) listen(interrupt = false)
     }
 
@@ -125,7 +130,7 @@ internal class PanelControl(
         close()
     }
 
-    fun stop() { presence.stopping(); gateway.dispatch(ICodeIntent.StopAssistant) }
+    fun stop() = gateway.dispatch(ICodeIntent.StopAssistant)
 
     private fun retry() {
         val state = now()?.assistant ?: return
@@ -167,9 +172,17 @@ internal class PanelControl(
         scope.launch { presence.chose(what) }
     }
 
-    private fun open() {
+    private fun open() = open(failed = null)
+
+    /** The panel on the chat shown; on the one whose turn [failed], which says why, though another was. */
+    private fun open(failed: AssistantTurnEnd?) {
         presence.opened(latestVoiceId = now()?.voice?.heard?.id ?: 0L)
-        if (now()?.assistant?.opened != true) gateway.dispatch(ICodeIntent.OpenAssistant(inWorkspace = true))
+        if (failed?.session != null) {
+            gateway.dispatch(ICodeIntent.OpenAssistantPlace(failed.workspace))
+            gateway.dispatch(ICodeIntent.OpenAssistantSession(failed.session))
+        } else if (now()?.assistant?.opened != true) {
+            gateway.dispatch(ICodeIntent.OpenAssistant(inWorkspace = true))
+        }
         show()
     }
 
@@ -266,32 +279,15 @@ internal class PanelControl(
 
     private fun turns(next: ICodeSnapshot) {
         val assistant = next.assistant
-        assistant.turn?.let { turnChat = it.workspace to it.session }
-        val end = assistant.ended?.number
-        if (end != null && end != ends) {
-            ends = end
-            val here = turnChat?.let { it.first == assistant.workspace && it.second == assistant.session } != false
+        val end = assistant.ended
+        if (end != null && end.number != ends) {
+            ends = end.number
+            val here = end.workspace == assistant.workspace && end.session == assistant.session
             val reply = assistant.messages.lastOrNull { it is AssistantMessage.Reply } as? AssistantMessage.Reply
-            presence.ended(failed = here && assistant.failure != null, reply = reply?.text?.takeIf { here })
-            turnChat = null
+            presence.ended(failed = end.failed, reply = reply?.text?.takeIf { here }, stopped = end.stopped, away = away())
         }
-        if (!hasActivePhoneWork(next) && presence.handsOff) { presence.resetHandsOff(); turnChat = null }
-    }
-
-    private fun reconcileRoutes(assistant: AssistantState) {
-        if (!presence.nav.canPop && presence.renamingSessionId == null) return
-        val rows = AssistantStepRules.rows(AssistantRules.entries(assistant))
-        val entryKeys = rows.mapTo(HashSet()) { it.key }
-        val stepKeys = HashSet<String>()
-        rows.forEach { row ->
-            when (row) {
-                is AssistantEntry.Step -> stepKeys += row.key
-                is AssistantEntry.Steps -> row.steps.forEach { stepKeys += it.key }
-                else -> Unit
-            }
-        }
-        val sessionIds = assistant.sessions.mapTo(HashSet()) { it.id }
-        presence.reconcile(entryKeys, stepKeys, sessionIds)
+        if (assistant.turn != null) presence.momentOver()
+        if (!hasActivePhoneWork(next) && presence.handsOff) presence.resetHandsOff()
     }
 
     private companion object {

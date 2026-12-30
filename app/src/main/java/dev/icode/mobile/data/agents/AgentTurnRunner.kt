@@ -194,7 +194,8 @@ internal class AgentTurnRunner(
                 onSeq = { seq -> ledger.updateSeq(kind, workspace, session, seq) },
                 toolLookup = turnTools.associateBy { it.name }::get,
             )
-            page.state { it.copy(turn = it.turn?.copy(step = "${kind.displayName} is thinking…")) }
+            val thinking = "${kind.displayName} is thinking…"
+            page.state { it.copy(turn = it.turn?.copy(step = thinking)) }
             pollJob = scope.launch {
                 while (true) {
                     delay(COMMAND_POLL_MS)
@@ -202,15 +203,19 @@ internal class AgentTurnRunner(
                 }
             }
             val listener = object : AgentTurnListener {
-                override fun onReasoningDelta(full: String) { latestReasoning = full; page.live(workspace, session, latestReasoning, latestText) }
-                override fun onTextDelta(full: String) { latestText = full; page.live(workspace, session, latestReasoning, latestText) }
+                override fun onReasoningDelta(full: String) { latestReasoning = full; page.live(workspace, session, latestReasoning, latestText, thinking) }
+                override fun onTextDelta(full: String) { latestText = full; page.live(workspace, session, latestReasoning, latestText, thinking) }
                 override fun onStep(summary: String) = page.state { it.copy(turn = it.turn?.copy(step = summary)) }
                 override fun onToolCall(call: AssistantCall) {
-                    if (call.kind == AssistantToolKind.Change && call.file != null) page.state { it.copy(turn = it.turn?.copy(changedFiles = true)) }
+                    val changes = call.kind == AssistantToolKind.Change && call.file != null
+                    page.state { it.copy(turn = it.turn?.calling(call)?.copy(changedFiles = it.turn.changedFiles || changes)) }
                     chats.appendToolCall(workspace, session, latestText, latestReasoning, call)
                     latestText = ""; latestReasoning = ""; page.refresh(workspace, session, recorded = true)
                 }
-                override fun onToolResult(result: AssistantResult) { chats.answer(workspace, session, result); page.refresh(workspace, session) }
+                override fun onToolResult(result: AssistantResult) {
+                    chats.answer(workspace, session, result); page.refresh(workspace, session)
+                    page.state { it.copy(turn = it.turn?.answered(result.callId, thinking)?.copy(changedFiles = it.turn.changedFiles || result.changes != null)) }
+                }
                 override fun onApprovalNeeded(action: AgentPendingAction) {
                     val tagged = action.copy(localSessionId = session)
                     attention?.add(tagged) ?: update { it.copy(pendingActions = it.pendingActions.filterNot { a -> a.id == tagged.id } + tagged) }
@@ -263,14 +268,10 @@ internal class AgentTurnRunner(
                     }
                 }
                 override fun onError(message: String) { failure = message }
+                override fun onStopped() { stopped = true }
             }
-            if (mcpBridge != null) {
-                mcpBridge.withActiveTurn(mcpTools, step, onPhoneUsed = { page.state { it.copy(turn = it.turn?.copy(onPhone = true)) } }) {
-                    driver.runTurn(ep, req, listener)
-                }
-            } else {
-                driver.runTurn(ep, req, listener)
-            }
+            if (mcpBridge == null) driver.runTurn(ep, req, listener)
+            else mcpBridge.withActiveTurn(mcpTools, step, onPhoneUsed = { page.state { it.copy(turn = it.turn?.copy(onPhone = true)) } }) { driver.runTurn(ep, req, listener) }
         } catch (_: CancellationException) {
             stopped = true
         } catch (failed: Throwable) {
@@ -286,7 +287,7 @@ internal class AgentTurnRunner(
                 update { it.copy(runningCommands = emptyList()) }
                 page.listed(workspace); page.refresh(workspace, session)
                 val shown = page.current.let { it.opened && it.workspace == workspace && it.session == session }
-                page.state { it.turnEnded().copy(failure = if (shown) failure else it.failure) }
+                page.state { it.turnEnded(failure, stopped).copy(failure = if (shown) failure else it.failure) }
                 page.ended(workspace, session, failure, stopped, began, shown)
             }
             if (stateHolder.current.codingAgents.activeAgent != null) queue.next(session, stopped, mayFollow)?.let { send(it.workspace, it.session, it.text, it.attachments, it.aloud) }

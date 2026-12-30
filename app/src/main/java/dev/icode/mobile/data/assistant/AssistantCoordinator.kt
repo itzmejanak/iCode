@@ -208,7 +208,7 @@ internal class AssistantCoordinator(
         val s = page.current.session?.takeIf { page.current.opened && turns.running == null } ?: return
         val ws = page.current.workspace
         chats.takeBack(ws, s) ?: return
-        page.state { it.copy(failure = null) }
+        page.state { it.withoutFailure() }
         if (chats.of(ws, s).messages.isEmpty()) page.display(ws, null) else page.refresh(ws, s)
         page.listed(ws)
     }
@@ -235,7 +235,7 @@ internal class AssistantCoordinator(
         val session = page.current.session?.takeIf { page.current.opened && turns.running == null } ?: return
         val workspace = page.current.workspace
         if (!chats.deleteMessage(workspace, session, entryKey)) return
-        page.state { it.copy(failure = null) }
+        page.state { it.withoutFailure() }
         if (chats.of(workspace, session).messages.isEmpty()) page.display(workspace, null) else page.refresh(workspace, session)
         page.listed(workspace)
     }

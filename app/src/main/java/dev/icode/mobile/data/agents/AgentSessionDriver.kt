@@ -53,6 +53,8 @@ internal interface AgentTurnListener {
     fun onCompacted() = Unit
     fun onSlashCommandsUpdated(commands: List<AgentSlashCommand>) = Unit
     fun onRunningCommands(commands: List<AgentRunningCommand>)
+    /** Cut off on the agent's own side: what it wrote stays, and it has not finished. */
+    fun onStopped() = Unit
     fun onComplete(finalText: String, reasoning: String)
     fun onError(message: String)
 }

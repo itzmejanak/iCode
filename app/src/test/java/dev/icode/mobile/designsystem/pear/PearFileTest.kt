@@ -48,7 +48,7 @@ class PearFileTest {
 
     @Test fun `every piece holds only what AndroidSVG draws, in the room it is given and in colours the pear has`() {
         val room = pear.getJSONArray("room").let { "${it.getInt(0)} ${it.getInt(0)} ${it.getInt(1)} ${it.getInt(1)}" }
-        val colours = pear.getJSONObject("colours").keys().asSequence().toSet() + setOf("accent", "glow", "burn")
+        val colours = pear.getJSONObject("colours").keys().asSequence().toSet() + setOf("accent", "glow", "burn", "mark")
         val known = setOf("svg", "defs", "linearGradient", "radialGradient", "stop", "clipPath", "g", "path", "ellipse", "circle", "rect")
         pieces.keys().forEach { name ->
             val svg = pieces.getString(name)

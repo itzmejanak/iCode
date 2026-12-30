@@ -68,6 +68,23 @@ class AgentSharedPermissionPolicyTest {
 
     private fun newChats(): AssistantChats = AssistantChats(AssistantChatStore(Files.createTempDirectory("icode-chats-test").toFile()))
 
+    @Test fun `a command handed to a shell is judged by what it does, not by the shell`() {
+        val (appWs, _, paths) = testEnv()
+        val place = AssistantWorkspace(appWs, paths)
+        fun codex(command: String) = AgentPermissionBridge.fromCodex("item/commandExecution/requestApproval", "p", "s1", buildJsonObject { put("command", command) })
+        fun claude(command: String) = AgentPermissionBridge.fromClaude("p", "s1", "Bash", buildJsonObject { put("command", command) })
+        fun judged(request: AgentPermissionRequest, setting: AssistantPermission) = AgentPermissionBroker.evaluate(request, place, setting, false, emptySet(), inWorkspace = true)
+        listOf(codex("/bin/bash -lc 'ls src && make'"), claude("bash -c 'ls src && make'")).forEach { inside ->
+            assertEquals("${inside.agent}", AssistantAsk.Command, (judged(inside, AssistantPermission.AskFirst) as AgentPermissionBroker.Decision.Ask).asks)
+            assertEquals("${inside.agent}", AgentPermissionBroker.Decision.AutoAllow, judged(inside, AssistantPermission.AutoInWorkspace))
+        }
+        listOf(codex("/bin/bash -lc 'cat /etc/passwd'"), claude("bash -c 'cat /etc/passwd'")).forEach { outside ->
+            val ask = judged(outside, AssistantPermission.AutoInWorkspace) as AgentPermissionBroker.Decision.Ask
+            assertEquals("${outside.agent}", AssistantAsk.Outside to listOf("/etc/passwd"), ask.asks to ask.reach?.paths)
+        }
+        assertEquals("the card shows what runs", "ls src && make", codex("/bin/bash -lc 'ls src && make'").summary)
+    }
+
     @Test fun `enforces identical Issue 87 AskFirst and AutoInWorkspace boundaries across all harnesses`() {
         val (appWs, _, paths) = testEnv()
         val place = AssistantWorkspace(appWs, paths)

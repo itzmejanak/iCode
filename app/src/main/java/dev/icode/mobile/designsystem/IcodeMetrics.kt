@@ -86,12 +86,9 @@ object IcodeSizes {
     val TabTile = 40.dp
     /** The × that takes a picture off, in a [Tile]'s corner. */
     val TileRemove = 28.dp
-    /** The assistant's bubble over other apps (docs/voice-and-phone-control.md), and its ring. */
-    val Bubble = 52.dp
-    val BubbleRing = 3.dp
-    /** The bubble's waveform while it listens or speaks: its height at most, and each bar's width. */
-    val Waveform = 22.dp
-    val WaveformBar = 3.dp
+    /** The assistant's bubble over other apps (docs/voice-and-phone-control.md): the pear with room for its sign; and what it is dropped on to be put away. */
+    val Bubble = 64.dp
+    val BubbleTarget = 52.dp
     /** The floating panel's line of light over its field while it listens (docs/voice-and-phone-control.md). */
     val ListeningLine = 3.dp
     /** A grid of files (docs/workspaces-and-files.md): each tile at least this wide, its picture this big. */

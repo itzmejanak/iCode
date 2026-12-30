@@ -23,6 +23,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +87,17 @@ class AssistantGateTest {
         assertEquals("Tapped", first.await())
         assertEquals("Tapped", gate().run(JSONObject()))
         assertEquals(2, ran.size)
+    }
+
+    @Test fun `a call whose fields are misnamed is refused before the user is asked about it`() = runBlocking {
+        val named = object : AssistantTool by actor, AssistantPlaceActor by (actor as AssistantPlaceActor) {
+            override val parameters = listOf(AssistantParameter("act", "What to do"))
+        }
+        val gate = AssistantGate(named, runtime.workspace, chats, page, questions, runtime.root.path, "misnamed", { permission }, { tap }) { _, _ -> }
+        val refusal = withTimeout(5_000) { runCatching { gate.run(JSONObject("""{"action":"tap"}""")) } }.exceptionOrNull()
+        assertTrue("$refusal", refusal is AssistantToolException && "needs “act”" in refusal.message.orEmpty())
+        assertNull(stateHolder.current.assistant.approval)
+        assertTrue(ran.isEmpty())
     }
 
     @Test fun `Deny tells the model it may not act in the app, Auto in workspace asks too, and Full access asks nothing`() = runBlocking {

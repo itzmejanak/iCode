@@ -199,6 +199,7 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                                     if (slash?.kind == AgentSlashKind.Command && slash.name.equals("compact", true) && acc.currentText().isEmpty() && turn?.str("status") != "failed") {
                                         acc.appendText("Conversation compacted.")
                                     }
+                                    if (turn?.str("status") == "interrupted") listener.onStopped()
                                     finished.complete(turn?.obj("error")?.str("message") ?: if (turn?.str("status") == "failed") (lastRpcError.get() ?: "Codex turn failed") else null)
                                 }
                             }

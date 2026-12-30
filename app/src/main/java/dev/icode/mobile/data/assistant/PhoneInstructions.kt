@@ -28,12 +28,13 @@ internal object PhoneInstructions {
     fun forAgents(names: Collection<String>): String = buildString {
         if ("phone_act" in names) {
             append("On the phone go the shortest way: phone_settings, phone_apps, phone_notifications, phone_media and phone_clipboard need no screen, phone_open goes straight to an app, link or page, phone_act acts on the screen. ")
-            append("$STEPS $AFTER ")
+            append("$STEPS A step says what it does in act: $FORM. $AFTER ")
         }
         append(REFUSED)
     }
 
     private const val STEPS = "Give phone_act all the steps you can foresee in one call, also on screens still to come: name a control there by its words with find, and use wait with until before what loads."
+    private const val FORM = """{"steps":[{"act":"tap","find":"Send"},{"act":"type","find":"Search","text":"tea","submit":true},{"act":"key","key":"home"}]}"""
     private const val AFTER = "phone_act and phone_open return the screen they led to, so do not read it again. An element keeps its number for as long as it exists. What was listed as scrolled past cannot be acted on."
     private const val REFUSED = "A refused or unconfirmed step (`SCREEN_CHANGED` and the rest) comes with the screen as it is now: go on from there, and never do again what is told as done, also after `USER_INTERRUPTED`. " +
         "Never repeat the same failing call. Of several apps with the same name (`AMBIGUOUS`) name the package. Take `PERMISSION_DENIED` and `BACKGROUND_RESTRICTED` as they are, and do not repeat what notifications or the clipboard say unless asked."

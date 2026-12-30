@@ -29,6 +29,7 @@ class PhoneStepFormatTest {
             step("c4", "phone_done", "Finish on the phone"),
         )
         assertEquals("Opened an app, tapped 2 times", humanizeStepsSummary(steps))
+        assertEquals("Opened an app or a page, worked on the phone 2 times", humanizeStepsSummary(listOf(step("o", "phone_open", "Open Calculator"), step("a", "phone_act", "Run 5 phone actions"), step("b", "phone_act", "Run 5 phone actions"))))
     }
 
     @Test fun `single visible step uses humanized step summary directly`() {

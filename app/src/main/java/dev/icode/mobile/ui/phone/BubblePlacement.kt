@@ -2,19 +2,21 @@ package dev.icode.mobile.ui.phone
 
 import android.animation.ValueAnimator
 import android.content.SharedPreferences
-import android.graphics.Insets
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import dev.icode.mobile.designsystem.IcodeResting
 import dev.icode.mobile.designsystem.IcodeSizes
+import dev.icode.mobile.domain.phone.BubbleState
 import dev.icode.mobile.domain.phone.PhoneBounds
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -23,38 +25,58 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The edges the bubble docks on. Not the top: the status bar is there, and the target that puts it away. */
-internal enum class BubbleEdge { Bottom, Left, Right }
-
 /**
- * Overlay window placement for the bubble, panel, asking card, and top-anchored Done banner.
+ * Overlay window placement for the bubble and its words, the panel, asking card, and top-anchored Done banner. Where the
+ * bubble stands is [BubbleSpot]'s sums, done again for every screen it finds itself on.
  */
 internal class BubblePlacement(
     private val windows: OverlayWindows,
     private val view: View,
     private val panel: View,
-    private val density: Float,
     private val saved: SharedPreferences,
 ) {
-    private val size = (IcodeSizes.Bubble.value * density).toInt()
-    private val side = (SIDE_MARGIN_DP * density).toInt()
-    private val lift = (BOTTOM_MARGIN_DP * density).toInt()
-
-    var edge by mutableStateOf(BubbleEdge.entries.firstOrNull { it.name == saved.getString(KEY_EDGE, null) } ?: BubbleEdge.Bottom)
+    var spot by mutableStateOf(BubbleSpot(BubbleEdge.entries.firstOrNull { it.name == saved.getString(KEY_EDGE, null) } ?: BubbleEdge.Bottom, saved.getFloat(KEY_ALONG, 0.5f)))
         private set
-    private var along = saved.getFloat(KEY_ALONG, 0.5f)
+    private var ground by mutableStateOf(ground())
+    private val size get() = ground.px(IcodeSizes.Bubble.value)
     var tucked by mutableStateOf(false)
         private set
+
+    /** What it shows at its edge: half behind a side, or looking over the bottom; null where it does not sink. */
+    val resting: BubbleState?
+        get() = if (!tucked || !spot.sinks(ground)) null else if (spot.edge == BubbleEdge.Bottom) BubbleState.Low else BubbleState.Tucked
+
+    /** How far the bubble leans with the finger that drags it, in degrees. */
+    var lean by mutableFloatStateOf(0f)
+        private set
+    var landings by mutableIntStateOf(0)
+        private set
     private var grip: Pair<Float, Float>? = null
+    private var draggedTo = 0f
     var dragging by mutableStateOf(false)
         private set
-    private var resting = false
+
+    /** It has said hello since it was last turned on. */
+    var greeted: Boolean
+        get() = saved.getBoolean(KEY_GREETED, false)
+        set(value) { if (value != greeted) saved.edit { putBoolean(KEY_GREETED, value) } }
+    private var idle = false
     private var touchPassthrough = false
     private var lastSurface = PanelSurface.Closed
     private var tucking: Job? = null
     private var gliding: ValueAnimator? = null
 
-    val params = overlay(FLAGS).apply { title = "iCode bubble" }
+    val params = overlay(FLAGS).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
+        title = "iCode bubble"
+    }
+
+    /** The words' window: a strip as wide as the screen, level with the bubble or over it, that takes no touch. */
+    val wordsParams = overlay(CLOSED or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
+        width = WindowManager.LayoutParams.MATCH_PARENT
+        title = "iCode bubble words"
+    }
 
     /**
      * The panel's window: full-width bottom sheet fitted between the status bar, navigation bar,
@@ -76,9 +98,13 @@ internal class BubblePlacement(
         title = "iCode bubble target"
     }
 
-    init {
-        apply(animate = false)
+    /** The bubble where it belongs on the screen as it is now: before it shows, and when the phone was turned or its display changed. */
+    fun settle() {
+        if (grip == null) apply(animate = false)
     }
+
+    /** The left of the bubble's words, by their width. */
+    fun wordsLeft(width: Int): Int = spot.wordsLeft(ground, size, width)
 
     /** Updates both the bubble and panel overlay windows for [surface]. */
     fun panel(surface: PanelSurface, askingAtTop: Boolean = false, askingNeedsIme: Boolean = false) {
@@ -111,9 +137,8 @@ internal class BubblePlacement(
     fun intersectsBubble(hit: PhoneBounds?): Boolean {
         if (hit == null || hit.empty || !view.isAttachedToWindow) return true
         val loc = IntArray(2).also(view::getLocationOnScreen)
-        val (w, h) = measured()
-        val pad = (24f * density).roundToInt()
-        return !PhoneBounds(loc[0] - pad, loc[1] - pad, loc[0] + w + pad, loc[1] + h + pad).intersect(hit).empty
+        val pad = ground.px(TOUCH_PAD_DP)
+        return !PhoneBounds(loc[0] - pad, loc[1] - pad, loc[0] + size + pad, loc[1] + size + pad).intersect(hit).empty
     }
 
     /** Temporarily lets injected gestures pass straight through the floating bubble window. */
@@ -127,8 +152,8 @@ internal class BubblePlacement(
 
     /** Idle a while, it sinks half behind its edge, as Gemini's overlay recedes; anything new brings it out. */
     fun rest(idle: Boolean, scope: CoroutineScope) {
-        if (idle == resting) return
-        resting = idle
+        if (idle == this.idle) return
+        this.idle = idle
         tucking?.cancel()
         if (!idle) return tuck(false)
         tucking = scope.launch {
@@ -145,27 +170,28 @@ internal class BubblePlacement(
 
     /** The finger at ([x], [y]) on the screen: the window goes where it goes, held where it was taken. */
     fun dragTo(x: Float, y: Float) {
-        if (grip == null) {
+        val (heldX, heldY) = grip ?: run {
             gliding?.cancel()
             tucking?.cancel()
-            resting = false
+            idle = false
             tucked = false
-            val (left, top) = topLeft()
-            grip = (x - left) to (y - top)
+            ground = ground()
             dragging = true
-            params.gravity = Gravity.TOP or Gravity.LEFT
-            targetParams.y = insets().top + (TARGET_MARGIN_DP * density).toInt()
+            draggedTo = x
+            targetParams.y = ground.top + ground.px(TARGET_MARGIN_DP)
+            (x - params.x to y - params.y).also { grip = it }
         }
-        val (heldX, heldY) = grip ?: return
+        lean = ((x - draggedTo) * LEAN_PER_DP / ground.density).coerceIn(-MAX_LEAN, MAX_LEAN)
+        draggedTo = x
         params.x = (x - heldX).roundToInt()
-        params.y = (y - heldY).roundToInt().coerceIn(0, screen().second - size)
+        params.y = (y - heldY).roundToInt().coerceIn(0, ground.height - size)
         update(view, params)
     }
 
-    /** While dragged: whether the bubble is over the target's circle, a bubble's size at its top. */
+    /** While dragged: whether the bubble is over the target's circle. */
     fun overTarget(): Boolean {
-        val (width, _) = screen()
-        return hypot(params.x + size / 2f - width / 2f, params.y + size / 2f - targetParams.y - size / 2f) < size * TARGET_REACH
+        val target = ground.px(IcodeSizes.BubbleTarget.value)
+        return hypot(params.x + size / 2f - ground.width / 2f, params.y + size / 2f - targetParams.y - target / 2f) < target * TARGET_REACH
     }
 
     /** Let go: glides to the nearest edge and saves it, or puts the bubble away over the top target. */
@@ -173,112 +199,70 @@ internal class BubblePlacement(
         if (grip == null) return
         grip = null
         dragging = false
-        resting = false
+        lean = 0f
+        idle = false
         if (!away) {
-            val (width, height) = screen()
-            val (w, h) = measured()
-            edge = listOf(
-                BubbleEdge.Bottom to height - params.y - h,
-                BubbleEdge.Left to params.x,
-                BubbleEdge.Right to width - params.x - w,
-            ).minBy { it.second }.first
-            along = if (edge == BubbleEdge.Bottom) (params.x + w / 2f) / width else (params.y + h / 2f) / height
-            saved.edit { putString(KEY_EDGE, edge.name).putFloat(KEY_ALONG, along) }
+            spot = BubbleSpot.nearest(params.x, params.y, size, ground)
+            landings++
+            saved.edit { putString(KEY_EDGE, spot.edge.name).putFloat(KEY_ALONG, spot.along) }
         }
         apply(animate = !away)
     }
 
-    /**
-     * Docked on [edge], [along] it, clear of system bars; tucked half behind the edge when idle.
-     */
+    /** To its [spot] on the screen as it is now. */
     private fun apply(animate: Boolean = true) {
-        val (width, height) = screen()
-        val insets = insets()
-        val sunk = -size / 2
-        val low = lift + insets.bottom
-        val from = topLeft()
-        if (edge == BubbleEdge.Bottom) {
-            params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            params.x = (centre(width) - width / 2f).toInt()
-            params.y = if (tucked) sunk else low
-        } else {
-            params.gravity = Gravity.BOTTOM or if (edge == BubbleEdge.Left) Gravity.LEFT else Gravity.RIGHT
-            params.x = if (tucked) sunk else side + if (edge == BubbleEdge.Left) insets.left else insets.right
-            val highest = (height - insets.top - side - size).coerceAtLeast(low)
-            params.y = (height - along * height - size / 2f).toInt().coerceIn(low, highest)
-        }
+        ground = ground()
+        val (left, top) = spot.corner(ground, size, resting = tucked)
+        params.width = size
+        params.height = size
+        wordsParams.height = size * 2
+        wordsParams.y = spot.wordsTop(ground, size, wordsParams.height)
         gliding?.cancel()
-        if (!animate || !view.isAttachedToWindow || view.width == 0 || !ValueAnimator.areAnimatorsEnabled()) return update(view, params)
-        val to = topLeft()
-        place(from.first, from.second)
+        if (!animate || !view.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) {
+            params.x = left
+            params.y = top
+            return update(view, params)
+        }
+        val (fromX, fromY) = params.x to params.y
         gliding = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = GLIDE_MILLIS
-            interpolator = DecelerateInterpolator()
+            interpolator = GLIDE
             addUpdateListener { glide ->
                 val t = glide.animatedValue as Float
-                place(from.first + (to.first - from.first) * t, from.second + (to.second - from.second) * t)
+                params.x = (fromX + (left - fromX) * t).roundToInt()
+                params.y = (fromY + (top - fromY) * t).roundToInt()
                 update(view, params)
             }
             start()
         }
     }
 
-    /** The middle the bubble on the bottom edge sits on: the whole of it on screen. */
-    private fun centre(width: Int): Float {
-        val half = size / 2f
-        val lowest = side + half
-        val highest = width - side - half
-        return if (edge == BubbleEdge.Bottom && highest > lowest) (along * width).coerceIn(lowest, highest) else width / 2f
+    /** The screen as it is now: turned, resized, or with other bars than a moment ago. */
+    private fun ground(): BubbleGround {
+        val metrics = windows.manager.currentWindowMetrics
+        val bars = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        val buttons = metrics.windowInsets.getInsets(WindowInsets.Type.tappableElement()).bottom
+        return BubbleGround(metrics.bounds.width(), metrics.bounds.height(), bars.left, bars.top, bars.right, bars.bottom, buttons, view.resources.displayMetrics.density)
     }
-
-    /** The window's top left on the screen, from its params in the gravity they hold, at its size as laid out. */
-    private fun topLeft(): Pair<Float, Float> {
-        val (width, height) = screen()
-        val (w, h) = measured()
-        val top = if (params.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM) height - params.y - h else params.y
-        val left = when (params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK) {
-            Gravity.RIGHT -> width - params.x - w
-            Gravity.CENTER_HORIZONTAL -> width / 2 + params.x - w / 2
-            else -> params.x
-        }
-        return left.toFloat() to top.toFloat()
-    }
-
-    /** The params that put the window's top left at ([left], [top]), in the gravity they hold. */
-    private fun place(left: Float, top: Float) {
-        val (width, height) = screen()
-        val (w, h) = measured()
-        params.y = (if (params.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM) height - top - h else top).roundToInt()
-        params.x = when (params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK) {
-            Gravity.RIGHT -> width - left - w
-            Gravity.CENTER_HORIZONTAL -> left + w / 2f - width / 2f
-            else -> left
-        }.roundToInt()
-    }
-
-    fun screen(): Pair<Int, Int> = windows.manager.currentWindowMetrics.bounds.let { it.width() to it.height() }
-
-    /** The window's size as laid out, or the bubble's before it is. */
-    private fun measured(): Pair<Int, Int> = (view.width.takeIf { it > 0 } ?: size) to (view.height.takeIf { it > 0 } ?: size)
-
-    /** How far the system bars and the cutout reach on each side. */
-    private fun insets(): Insets = windows.manager.currentWindowMetrics.windowInsets
-        .getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
 
     private fun update(window: View, params: WindowManager.LayoutParams) = windows.update(window, params)
 
     private companion object {
-        const val SIDE_MARGIN_DP = 12f
-        const val BOTTOM_MARGIN_DP = 10f
         const val TARGET_MARGIN_DP = 48f
         const val TARGET_REACH = 1.5f
-        const val GLIDE_MILLIS = 220L
+        const val TOUCH_PAD_DP = 24f
+        const val LEAN_PER_DP = 2f
+        const val MAX_LEAN = 16f
+        const val GLIDE_MILLIS = 420L
+        /** A little past its place, and back. */
+        val GLIDE = PathInterpolator(0.22f, 1.18f, 0.36f, 1f)
         const val FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         const val PANEL_FLAGS = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         const val CLOSED = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         const val KEY_EDGE = "edge"
         const val KEY_ALONG = "along"
+        const val KEY_GREETED = "greeted"
 
         fun overlay(flags: Int) = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,

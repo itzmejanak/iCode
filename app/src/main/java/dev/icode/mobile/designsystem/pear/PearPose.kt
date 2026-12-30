@@ -3,6 +3,7 @@ package dev.icode.mobile.designsystem.pear
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import dev.icode.mobile.designsystem.Oklch
 import dev.icode.mobile.domain.AccentColorRules
 import org.json.JSONArray
@@ -145,18 +146,21 @@ internal class PearMove(val ms: Int, private val times: Int, val whole: Boolean,
 }
 
 /**
- * The shades of leaf, letter and signs for the accent the user has: a light one that goes towards yellow, itself,
- * and a deep one, as light does on a leaf. An accent close to black or white, which can be typed, is brought to where
- * they can be seen. The same sums as `ramp()` in design/bubble/build.py, which writes what the test expects.
+ * The shades of leaf, letter and signs for the accent the user has: a light one that goes towards yellow, itself, a
+ * deep one, as light does on a leaf, and what is drawn on it. An accent close to black or white, which can be typed,
+ * is brought to where they can be seen. The same sums as `ramp()` in design/bubble/build.py, which writes what the test
+ * expects.
  */
 internal fun pearAccent(accent: Int): Map<String, Color> {
     val (own, chroma, hue) = Oklch.lch(accent and 0xFFFFFF)
     val lightness = own.coerceIn(0.45, 0.92)
     val turn = if (chroma > 0.04) ((YELLOW - hue + 180).mod(360.0) - 180).coerceIn(-34.0, 34.0) else 0.0
+    val itself = if (lightness == own) Color(AccentColorRules.opaque(accent)) else Oklch.vivid(lightness, chroma, hue)
     return mapOf(
         "glow" to Oklch.vivid((lightness + 0.17).coerceAtMost(0.93), chroma * 0.92, hue + turn),
-        "accent" to if (lightness == own) Color(AccentColorRules.opaque(accent)) else Oklch.vivid(lightness, chroma, hue),
+        "accent" to itself,
         "burn" to Oklch.vivid((lightness - 0.17).coerceAtLeast(0.2), chroma * 0.95, hue - turn * 0.3),
+        "mark" to Color(AccentColorRules.onColor(itself.toArgb())),
     )
 }
 

@@ -185,7 +185,7 @@ class SetupToolTest {
         val old = (SetupCall.entries - SetupCall.PhoneList).map { it.tool.id }
         val named = listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }.walkTopDown().filter { it.extension == "kt" }
             .associate { file -> file.invariantSeparatorsPath.substringAfter("dev/icode/mobile/") to file.readText().let { text -> old.filter { it in text } } }.filterValues { it.isNotEmpty() }
-        assertEquals("the names are kept for old chats and for the words of what was done, nowhere else", mapOf("domain/AssistantSteps.kt" to old.toSet()), named.mapValues { it.value.toSet() })
+        assertEquals("the names are kept for old chats and for the words of what was done, nowhere else", mapOf("domain/AssistantToolName.kt" to old.toSet()), named.mapValues { it.value.toSet() })
     }
 
     @Test fun `a field that two tools take by one name has one type`() {

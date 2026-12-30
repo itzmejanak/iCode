@@ -4,6 +4,7 @@ import dev.icode.mobile.domain.AgentModeOption
 import dev.icode.mobile.domain.AgentModelOption
 import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.AgentSlashKind
+import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ContextUsageSnapshot
 import java.util.concurrent.ConcurrentHashMap
@@ -142,11 +143,14 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                     val result = promptRes.obj("result")
                     val snap = extractUsage(result?.obj("usage")) ?: extractUsage(result?.obj("_meta")?.obj("antigravity")?.obj("turnUsage"))
                     if (snap != null) listener.onUsage(snap)
-                    if (!finished.isCompleted) finished.complete(null)
+                    if (!finished.isCompleted) finished.complete(CUT_OFF[result?.str("stopReason")])
+                    if (result?.str("stopReason") == "cancelled") listener.onStopped()
                 }
                 val err = finished.await()
                 if (err == null && acc.hasOpenTools()) repeat(24) { if (!acc.hasOpenTools()) return@repeat; delay(25) }
-                if (err != null) listener.onError(err) else listener.onComplete(acc.currentText(), acc.currentReasoning())
+                // Cut off or not, what it wrote stays.
+                if (err == null || err in CUT_OFF.values) listener.onComplete(acc.currentText(), acc.currentReasoning())
+                if (err != null) listener.onError(err)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failed: Throwable) {
@@ -174,7 +178,8 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                     ?: "tool"
                 val rawInput = update.obj("rawInput")
                 val explicitCmd = AgentEventParser.extractCommand(rawInput)
-                acc.recordToolCall(id, rawTool, rawInput, explicitCmd)
+                val said = when (update.str("kind")) { "execute" -> AssistantToolKind.Command; "edit", "delete", "move" -> AssistantToolKind.Change; else -> null }
+                acc.recordToolCall(id, rawTool, rawInput, explicitCmd, saidKind = said)
                 if (AgentEventParser.isTerminalToolStatus(update.str("status"))) {
                     acc.recordToolResult(id, rawTool, extractToolOutput(update), AgentEventParser.isFailedToolStatus(update.str("status")))
                 }
@@ -227,6 +232,13 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
         private const val COMMANDS_TIMEOUT_MS = 30_000L
         private const val TURN_TIMEOUT_MS = 600_000L
         private const val LAST_UPDATES_MS = 2_000L
+
+        /** The ends of a turn, by their name on the wire, that leave the answer unfinished. */
+        private val CUT_OFF = mapOf(
+            "refusal" to "Antigravity refused to answer",
+            "max_tokens" to "Antigravity's answer was cut short: it reached its length limit",
+            "max_turn_requests" to "Antigravity stopped: it reached its limit of steps for one message",
+        )
         private val PLAN_COMMAND = AgentSlashCommand("plan", "Plan before changing anything", argumentHint = "[task]", kind = AgentSlashKind.Command)
         private val STOP_COMMAND = AgentSlashCommand("stop", "Stop the running turn", kind = AgentSlashKind.Command)
         private val DECLARED_FALLBACK_COMMANDS = listOf(PLAN_COMMAND, STOP_COMMAND)

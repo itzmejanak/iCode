@@ -54,6 +54,8 @@ import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -90,6 +92,16 @@ class AgentBackendHardeningTest {
             "p-oa" -> AssistantConnection(AssistantProviderKind.OpenAICompatible, "https://api.deepseek.com/v1", "sk-ds-test")
             else -> null
         }
+    }
+
+    @Test fun `a command is told as the user would type it, not with the shell Codex hands it to`() {
+        fun told(command: String) = AgentEventParser.buildToolCall("c1", "commandExecution", buildJsonObject { put("command", command) }, "/workspace").run { summary to this.command }
+        assertEquals("Run sleep 5 && echo hello" to "/bin/bash -lc 'sleep 5 && echo hello'", told("/bin/bash -lc 'sleep 5 && echo hello'"))
+        assertEquals("Run date", told("/usr/bin/zsh -lc date").first)
+        assertEquals("Run echo 'a b'", told("bash -lc \"echo 'a b'\"").first)
+        assertEquals("a script stays what it is", "Run bash build.sh", told("bash build.sh").first)
+        val listed = buildJsonObject { put("cmd", buildJsonArray { add(JsonPrimitive("git")); add(JsonPrimitive("status")) }) }
+        assertEquals("git status", AgentEventParser.extractCommand(listed))
     }
 
     @Test fun `AgentEventParser normalizes paths, line changes, and install progress`() {

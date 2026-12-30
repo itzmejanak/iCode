@@ -235,7 +235,7 @@ class AssistantCoordinatorTest {
         assertEquals(listOf("in app"), chats.sessions(app).map { it.title })
         assertEquals("~", places.last())
         assertTrue(requests.last().instructions, requests.last().instructions.contains("You work in no workspace, from /root, root's home,"))
-        assertEquals(AssistantTurnEnd(null, 2, changedFiles = false), state().ended)
+        assertEquals(AssistantTurnEnd(null, 2, changedFiles = false, session = state().session), state().ended)
         // Inside the workspace again, its own chats.
         coordinator.handle(ICodeIntent.OpenAssistant(inWorkspace = true))
         until { state().workspace == app }
@@ -353,7 +353,7 @@ class AssistantCoordinatorTest {
         assertEquals(AssistantChat(state().messages, 700), AssistantChatStore(chatsFolder).load(app, session))
         assertNull(state().failure)
         // Its end says it changed a file: the dock suggests Source Control (docs/design-and-navigation.md).
-        assertEquals(AssistantTurnEnd(app, 1, changedFiles = true), state().ended)
+        assertEquals(AssistantTurnEnd(app, 1, changedFiles = true, session = state().session), state().ended)
     }
 
     @Test fun `Deny tells the model the change was refused, and nothing runs`() {
@@ -366,7 +366,7 @@ class AssistantCoordinatorTest {
         val result = (state().messages[2] as AssistantMessage.Results).results.single()
         assertTrue(result.failed)
         assertEquals("The user did not allow this change", result.output)
-        assertEquals(AssistantTurnEnd(app, 1, changedFiles = false), state().ended)
+        assertEquals(AssistantTurnEnd(app, 1, changedFiles = false, session = state().session), state().ended)
     }
 
     @Test fun `Allow in the workspace answers this chat's next changes, a new chat asks again, and the mode chosen answers all`() {
@@ -789,6 +789,20 @@ class AssistantCoordinatorTest {
         assertEquals("", requests.single().input!!.text)
         assertEquals("IMG_2.jpg", requests.single().input!!.attachments.single().name)
         assertEquals("IMG_2.jpg", state().sessions.single().title)
+    }
+
+    @Test fun `a new try is over once the model writes`() {
+        val steps = mutableListOf<String?>()
+        script = { _, events ->
+            if (requests.size == 1) throw AssistantTurnException("Busy", dev.icode.mobile.data.assistant.engine.EngineHttpException("OpenAI", 429, "retry after 1s"))
+            steps += state().turn?.step
+            events.writing("", "Hi")
+            steps += state().turn?.step
+            events.replied(AssistantMessage.Reply("Hi."))
+        }
+        coordinator.handle(ICodeIntent.SendAssistantMessage("Hello"))
+        until { state().messages.lastOrNull() is AssistantMessage.Reply && state().turn == null }
+        assertEquals(listOf<String?>("Preparing to retry…", "Thinking…"), steps)
     }
 
     @Test fun `Try Again sends a message that failed before any reply once more, not twice`() {

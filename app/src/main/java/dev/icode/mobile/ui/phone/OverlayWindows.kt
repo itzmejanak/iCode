@@ -1,6 +1,7 @@
 package dev.icode.mobile.ui.phone
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -74,14 +75,20 @@ internal class OverlayWindows(val manager: WindowManager, private val revoked: (
 /**
  * An overlay window's root, telling [touched] each touch before its content has it: where the finger
  * is on the screen (`rawX`, `rawY`), which a window moved under it does not change. Back, which no
- * activity hears for it, goes to [back].
+ * activity hears for it, goes to [back]. [changed] is told when the phone was turned or its display changed.
  */
 internal class OverlayFrame(
     context: Context,
     private val canHandleBack: () -> Boolean = { false },
     private val back: () -> Unit = {},
     private val touched: (MotionEvent) -> Unit = {},
+    private val changed: () -> Unit = {},
 ) : FrameLayout(context) {
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        changed()
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         touched(event)
         return super.dispatchTouchEvent(event)

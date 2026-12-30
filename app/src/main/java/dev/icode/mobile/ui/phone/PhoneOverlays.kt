@@ -35,10 +35,10 @@ import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.WorkspacePreferences
+import dev.icode.mobile.domain.phone.BubbleState
 import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
-import dev.icode.mobile.domain.phone.PhoneOverlay.Look
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalWorkspacePreferences
@@ -50,7 +50,6 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,25 +69,24 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     private var snapshot by mutableStateOf<ICodeSnapshot?>(null)
     private var onScreen = false
     private var preferences by mutableStateOf(WorkspacePreferences(workspaceLocation = null, loaded = false))
-    private var overlay by mutableStateOf(PhoneOverlay(bubble = false, glow = PhoneOverlay.Glow.Off, look = Look.Idle, working = false, asking = false, step = null))
-    private var overTarget by mutableStateOf(false)
+    private var overlay by mutableStateOf(PhoneOverlay(bubble = false, glow = PhoneOverlay.Glow.Off, look = BubbleState.Idle, working = false, asking = false, step = null))
     private var bubbleOut = false
-    private var targetOut = false
+    private var wordsOut = false
     private var lastHandsOffActing = false
 
-    private val control = PanelControl(service, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, show = ::show)
+    private val control = PanelControl(service, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, away = { !onScreen }, show = ::show)
     private val owner = OverlayOwner(onBack = control::back)
-    private var finger = 0f to 0f
     private val bubble = ComposeView(service)
-    private val bubbleWindow = OverlayFrame(service, touched = { finger = it.rawX to it.rawY }).apply { addView(bubble) }
+    private val bubbleWindow = OverlayFrame(service, touched = { drag.finger = it.rawX to it.rawY }, changed = { turned(); bubble.post(::turned) }).apply { addView(bubble) }
     private val panel = ComposeView(service)
     private val panelWindow = OverlayFrame(service, canHandleBack = { presence.open || (presence.handsOff && askingCardNeedsIme(snapshot)) }, back = owner.onBackPressedDispatcher::onBackPressed, touched = ::outside).apply { addView(panel) }
-    private val target = ComposeView(service)
-    private val place = BubblePlacement(windows, bubbleWindow, panelWindow, service.resources.displayMetrics.density, service.getSharedPreferences(PLACE_PREFERENCES, Context.MODE_PRIVATE))
+    private val words = ComposeView(service)
+    private val place = BubblePlacement(windows, bubbleWindow, panelWindow, service.getSharedPreferences(PLACE_PREFERENCES, Context.MODE_PRIVATE))
+    private val drag: BubbleDrag = BubbleDrag(windows, place, ComposeView(service), ::dropped)
 
     init {
         owner.start()
-        listOf(bubbleWindow, panelWindow, target).forEach {
+        listOf(bubbleWindow, panelWindow, words, drag.target).forEach {
             it.setViewTreeLifecycleOwner(owner)
             it.setViewTreeSavedStateRegistryOwner(owner)
             it.setViewTreeOnBackPressedDispatcherOwner(owner)
@@ -97,24 +95,27 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
             Themed {
                 snapshot?.let { snap ->
                     val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(snap))
-                    val stepText = overlay.step?.takeIf { it.isNotBlank() } ?: "Working…"
                     PhoneBubble(
                         BubbleView(
                             overlay = overlay,
                             open = presence.open || surface == PanelSurface.LiveVoice,
+                            moment = presence.moment,
                             tucked = place.tucked,
-                            handsOffStep = stepText.takeIf { surface == PanelSurface.Working },
-                            dockedEdge = place.edge,
+                            resting = place.resting,
+                            looksRight = place.spot.looksRight(),
                             dragging = place.dragging,
+                            lean = place.lean,
+                            landings = place.landings,
                             activeKey = cursor.activeKey,
                         ),
-                        BubbleActions(control::tap, ::drag, ::dropped),
+                        BubbleActions(control::tap, drag::move, drag::end),
                     )
                 }
             }
         }
+        words.setContent { Themed { BubbleWords(overlay.step?.takeIf { it.isNotBlank() } ?: "Working…", place.spot.edge == BubbleEdge.Bottom, place::wordsLeft) } }
         panel.setContent { Themed { snapshot?.let { PanelContent(it) } } }
-        target.setContent { Themed { PhoneBubbleTarget(overlay.working, overTarget) } }
+        drag.target.setContent { Themed { PhoneBubbleTarget(overlay.working, drag.overTarget) } }
         val visible = TerminalSessionManager.get(service).screenVisible
         val appearance = preferencesRepo.values(null)
         scope.launch {
@@ -133,19 +134,13 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
                 if (!onScreen) control.handleBackgroundEffect(effect)
             }
         }
-        // The Done note shows for a moment, then the bubble alone again.
-        scope.launch {
-            snapshotFlow { presence.note }.collectLatest { note ->
-                if (note == null) return@collectLatest
-                delay(NOTE_MILLIS)
-                presence.noted()
-                show()
-            }
-        }
+        scope.launch { presence.passing(free = { overlay.look == BubbleState.Idle && !overlay.asking }, ::show) }
+        scope.launch { snapshotFlow { place.dragging }.collect { words() } }
     }
 
     override fun detach() {
         putAway()
+        place.greeted = false
         owner.stop()
         ICodeProcess.detach()
     }
@@ -156,22 +151,22 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         cursor.hide()
         glow.hide()
         place.drop(away = true)
-        listOf(bubbleWindow, panelWindow, target).forEach(windows::remove)
+        listOf(bubbleWindow, panelWindow, words, drag.target).forEach(windows::remove)
         bubbleOut = false
-        targetOut = false
+        wordsOut = false
         presence.closed()
     }
 
     override suspend fun hideForCapture() = withContext(Dispatchers.Main) {
         cursor.setCaptureHidden(true)
         glow.capture(hidden = true)
-        listOf(bubbleWindow, panelWindow).forEach { it.visibility = View.INVISIBLE }
+        listOf(bubbleWindow, panelWindow, words).forEach { it.visibility = View.INVISIBLE }
         delay(FRAME_MILLIS)
     }
 
     override suspend fun showAfterCapture() = withContext(Dispatchers.Main) {
         glow.capture(hidden = false)
-        listOf(bubbleWindow, panelWindow).forEach { it.visibility = View.VISIBLE }
+        listOf(bubbleWindow, panelWindow, words).forEach { it.visibility = View.VISIBLE }
         cursor.setCaptureHidden(false)
     }
 
@@ -232,35 +227,42 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         if (!windows.usable) return
         val hasCard = hasAskingOverlayCard(now); val askingNeedsIme = askingCardNeedsIme(now)
         val surface = presence.surface(next.asking, next.working, next.liveVoice, hasCard)
+        if (now.phone.bubbleAway) place.greeted = false
         if (!next.bubble) {
+            presence.momentOver()
             place.resetPanelFlags()
-            if (bubbleOut) { presence.closed(); listOf(bubbleWindow, panelWindow).forEach(windows::remove); bubbleOut = false }
+            if (bubbleOut) { presence.closed(); listOf(bubbleWindow, panelWindow).forEach(windows::remove); bubbleOut = false; words() }
             return
         }
         if (!bubbleOut) {
+            place.settle()
             place.panel(surface, presence.askingAtTop, askingNeedsIme)
             bubbleOut = windows.add(bubbleWindow, place.params) && windows.add(panelWindow, place.panelParams)
             if (!bubbleOut) return listOf(bubbleWindow, panelWindow).forEach(windows::remove)
+            if (!place.greeted) { place.greeted = true; presence.greet() }
         }
         place.panel(surface, presence.askingAtTop, askingNeedsIme)
-        place.rest(next.look == Look.Idle && surface == PanelSurface.Closed && !next.asking && !next.liveVoice, scope)
+        place.rest(next.look == BubbleState.Idle && surface == PanelSurface.Closed && !next.asking && !next.liveVoice && presence.moment == null, scope)
+        words()
     }
 
-    private fun drag() {
-        place.dragTo(finger.first, finger.second)
-        overTarget = place.overTarget()
-        if (!targetOut && windows.add(target, place.targetParams)) targetOut = true
+    /** The step's words are out while the turn works on the phone, and not while the bubble is dragged. */
+    private fun words() {
+        val now = snapshot ?: return
+        val wanted = bubbleOut && !place.dragging && presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(now)) == PanelSurface.Working
+        if (wanted == wordsOut) return
+        if (wanted) wordsOut = windows.add(words, place.wordsParams) else { windows.remove(words); wordsOut = false }
     }
 
-    private fun dropped() {
-        if (!place.dragging) return
-        if (targetOut) {
-            windows.remove(target)
-            targetOut = false
-        }
-        place.drop(away = overTarget)
-        if (overTarget) {
-            overTarget = false
+    /** The phone was turned, or its display changed: the bubble and its words where they belong now. Asked twice: the bars may follow a moment later. */
+    private fun turned() {
+        place.settle()
+        if (wordsOut) windows.update(words, place.wordsParams)
+    }
+
+    /** Dropped on the target: put away with the glow, stopping what is under way. */
+    private fun dropped(away: Boolean) {
+        if (away) {
             control.close()
             if (overlay.working) control.stop()
             if (overlay.liveVoice) gateway.dispatch(LiveVoiceIntent.Stop) else gateway.dispatch(VoiceIntent.Silence)
@@ -289,7 +291,6 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     private companion object {
         const val FRAME_MILLIS = 24L
         const val TOUCH_FRAME_MILLIS = 16L
-        const val NOTE_MILLIS = 5_000L
         const val PLACE_PREFERENCES = "phone_bubble"
     }
 }

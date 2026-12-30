@@ -21,6 +21,8 @@ import dev.icode.mobile.domain.AssistantTerminal
 import dev.icode.mobile.domain.AssistantTurn
 import dev.icode.mobile.domain.ContextBudgetRules
 import dev.icode.mobile.domain.LineChanges
+import dev.icode.mobile.domain.answered
+import dev.icode.mobile.domain.calling
 import dev.icode.mobile.domain.notices.AssistantNotices
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -154,7 +156,7 @@ internal class AssistantTurns(
                     page.clearLive()
                     page.listed(workspace)
                     page.refresh(workspace, session)
-                    page.state { it.turnEnded().copy(failure = if (shows(it.opened, it.workspace, it.session)) failure else it.failure) }
+                    page.state { it.turnEnded(failure, stopped).copy(failure = if (shows(it.opened, it.workspace, it.session)) failure else it.failure) }
                     page.ended(workspace, session, failure, stopped, began, shown = page.current.let { shows(it.opened, it.workspace, it.session) })
                 }
             }
@@ -237,9 +239,7 @@ internal class AssistantTurns(
             return Setup(settings, connection, model, AssistantWorkspace(folder, paths, storageAccess))
         }
 
-        override fun writing(reasoning: String, text: String) {
-            page.live(workspace, session, reasoning, text)
-        }
+        override fun writing(reasoning: String, text: String) = page.live(workspace, session, reasoning, text, THINKING)
 
         override fun replied(reply: AssistantMessage.Reply) {
             step.calls = reply.calls
@@ -251,7 +251,7 @@ internal class AssistantTurns(
             synchronized(lock) { calling = call }
             step.current = call
             val acting = call.tool.startsWith(PHONE_TOOLS)
-            page.state { it.copy(turn = it.turn?.copy(step = call.summary, onPhone = it.turn.onPhone || acting)) }
+            page.state { it.copy(turn = it.turn?.calling(call)?.copy(onPhone = it.turn.onPhone || acting)) }
         }
 
         override fun answered(result: AssistantResult) {
@@ -262,8 +262,7 @@ internal class AssistantTurns(
             }
             chats.answer(workspace, session, result.copy(changes = changes, printed = step.takePrinted(result.callId)))
             page.refresh(workspace, session)
-            val changed = changes != null && !result.failed
-            page.state { it.copy(turn = it.turn?.copy(step = THINKING, terminal = null, changedFiles = it.turn.changedFiles || changed)) }
+            page.state { it.copy(turn = it.turn?.answered(result.callId, THINKING)?.copy(changedFiles = it.turn.changedFiles || changes != null && !result.failed)) }
         }
 
         override fun used(tokens: Long) {

@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AssistantCode
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.plainCommand
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -40,7 +41,7 @@ internal object AgentPermissionBridge {
     private val DSH_CHANGES = setOf("write", "edit", "apply_patch", "str_replace_editor")
     private val AGY_READS = setOf("read", "view", "search", "grep", "glob")
     private val AGY_SHELLS = setOf("execute", "shell", "command")
-    private val PATH_KEYS = listOf("file_path", "filePath", "filepath", "notebook_path", "path", "directory", "dir", "cwd", "workdir", "root")
+    private val PATH_KEYS = listOf("file_path", "filePath", "filepath", "notebook_path", "path", "directory", "dir", "cwd", "workdir", "root", "AbsolutePath", "TargetFile", "DirectoryPath", "SearchPath")
 
     fun fromOpenCode(
         id: String,
@@ -178,7 +179,7 @@ internal object AgentPermissionBridge {
     )
 
     private fun extractCodexCommand(el: JsonElement?): String = when (el) {
-        is JsonPrimitive -> el.content
+        is JsonPrimitive -> plainCommand(el.content)
         is kotlinx.serialization.json.JsonArray -> {
             val words = el.mapNotNull { (it as? JsonPrimitive)?.content }
             if (words.size == 3 && (words[1] == "-lc" || words[1] == "-c")) words[2] else words.joinToString(" ")

@@ -44,8 +44,15 @@ def from_oklch(L, C, H):
     return "#" + "".join(f"{round(max(0, min(1, c)) * 255):02x}" for c in out)
 
 
+def on_colour(accent):
+    """Black or white, whichever reads better on it: the app's own rule for text on the accent."""
+    r, g, b = ((c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for c in (int(accent[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    seen = .2126 * r + .7152 * g + .0722 * b + .05
+    return "#000000" if seen / .05 >= 1.05 / seen else "#ffffff"
+
+
 def ramp(accent):
-    """Light, itself, deep: lighter goes towards yellow and deeper away from it, as light does on a leaf.
+    """Light, itself, deep, and what is drawn on it: lighter goes towards yellow and deeper away from it, as light does on a leaf.
 
     An accent close to black or white, which a user may type, is brought to where leaf and signs can be seen."""
     L, C, H = oklch(accent)
@@ -54,7 +61,7 @@ def ramp(accent):
         accent = from_oklch(L, C, H)
     turn = max(-34, min(34, (100 - H + 180) % 360 - 180)) if C > .04 else 0
     return dict(glow=from_oklch(min(.93, L + .17), C * .92, H + turn), accent=accent,
-                burn=from_oklch(max(.2, L - .17), C * .95, H - turn * .3))
+                burn=from_oklch(max(.2, L - .17), C * .95, H - turn * .3), mark=on_colour(accent))
 
 
 COLOURS = {**FIXED, **BODY, **ramp(ACCENT)}
@@ -241,7 +248,7 @@ _tick = lambda *p: ink(f"M{p[0]} {p[1]}L{p[2]} {p[3]}", ACC, 6)
 _bits = [(26, 58, "accent", 20), (52, 34, "green", -30), (18, 104, "amber", 50), (70, 62, "cheek", 10), (200, 86, "accent", -20), (222, 118, "green", 35),
          (212, 52, "amber", 15), (226, 160, "cheek", -40), (14, 152, "soft", 25)]
 # Signs stand on one spot, the upper left: free of the leaf, and on the screen's side when docked right.
-# An open sign says what goes on; a filled one (asking, done, error) wants the user to look.
+# An open sign says what goes on; a badge is one thing: a question, done, an error, a key.
 SIGNS = {
     "wave": _m("m-flash", _tick(21, 114, 12, 110) + _tick(31, 102, 26, 93) + _tick(47, 99, 49, 89), (38, 118)),
     "sound": "".join(_m(f"m-ripple d{i}", _arc(r)) for i, r in enumerate((12, 23, 34))),
@@ -259,13 +266,16 @@ SIGNS = {
     "sleep": _m("m-drift", ink("M50 68H62L50 82H62", ACC, 4.6)) + _m("m-drift d2", ink("M20 36H40L20 58H40", ACC, 6)),
     "party": "".join(_m(f"m-fall d{i % 3}", f'<rect x="{x - 4.5}" y="{y - 3}" width="9" height="6" rx="2" transform="rotate({r} {x} {y})" fill="@{c}@"/>', (x, y)) for i, (x, y, c, r) in enumerate(_bits)),
 }
-# The Android key it presses, for a moment, over the touch point: a thing that goes on, so open like those.
+# The Android key it presses, for a moment, over the touch point: a badge as those of "?", done and error, in the user's accent.
 KEYS = {
-    "back": "M66 58H24M41 40L23 58L41 76", "home": "M21 58L43 39L65 58M29 53V76H57V53", "recents": "M23 50H52V79H23ZM35 50V38H64V67H52",
-    "notifications": "M43 38C33 38 30 46 30 54C30 63 25 65 25 70H61C61 65 56 63 56 54C56 46 53 38 43 38ZM39 79H47",
-    "quick settings": "M22 46H31M43 46H64M22 70H43M55 70H64M43 46A6 6 0 1 1 31 46A6 6 0 1 1 43 46M55 70A6 6 0 1 1 43 70A6 6 0 1 1 55 70",
+    "back": f'<path d="M53 58H32M41 48.5L31.500 58L41 67.5" {st("@mark@", 5.4)}/>',
+    "home": '<path d="M42 46.5L54 57.5H50.500V68H45V62H39V68H33.500V57.5H30Z" fill="@mark@" stroke="@mark@" stroke-width="3" stroke-linejoin="round"/>',
+    "recents": f'<path d="M40 47.5H52.500V60" {st("@mark@", 4.4)}/><rect x="31" y="53" width="16" height="16" rx="3" fill="@mark@"/>',
+    "notifications": '<path d="M42 46C36 46 34.500 50.5 34.500 55C34.500 60 32 61.5 32 64H52C52 61.5 49.500 60 49.500 55C49.500 50.5 48 46 42 46Z" fill="@mark@" stroke="@mark@" stroke-width="3" stroke-linejoin="round"/>'
+                     f'<path d="M40 70.5H44" {st("@mark@", 4)}/>',
+    "quick settings": f'<path d="M30.500 51.5H53.500M30.500 64.5H53.500" {st("@mark@", 4)}/><circle cx="47" cy="51.5" r="5" fill="@mark@"/><circle cx="37" cy="64.5" r="5" fill="@mark@"/>',
 }
-KEYS = {k: _m("m-pop", f'<g transform="translate(43 58) scale(1.15) translate(-43 -58)">{ink(d, ACC, 5.4)}</g>', (43, 58)) for k, d in KEYS.items()}
+KEYS = {k: _m("m-pop", f'<circle cx="42" cy="58" r="22" fill="@accent@" {EDGE}/>{d}', (42, 58)) for k, d in KEYS.items()}
 TEAR = _m("m-tear", '<path d="M78 144C78 144 71 153 71 158C71 166.5 85 166.5 85 158C85 153 78 144 78 144Z" fill="@rim@" stroke="@main@" stroke-width="1.6"/>')
 # The screen's light on the belly, then the hands, then the laptop: they reach the keys behind its lid.
 TYPING = ('<g transform="translate(122 165) scale(1 .3)"><circle r="44" fill="url(#p-glow)"/></g>'
@@ -341,7 +351,7 @@ WHOLE = ("hop", "bounce", "shake", "peek")
 CHANGE = dict(ms=340, ease=(.3, 1.4, .5, 1), face=90, shut=.06, lids=EASES["ease-in"])
 EYES_AT = (121, 127)
 # Docked left the pear is mirrored. These are not: each is turned back round its own middle, so it can be read.
-UPRIGHT = dict(letter=121, laptop=122, sign=42, key=43)
+UPRIGHT = dict(letter=121, laptop=122, sign=42, key=42)
 READ = ("ask", "code", "check", "alert", "sleep", "swirl")
 
 
@@ -457,7 +467,7 @@ def parts():
     cells += [(f"Mouth, {k}", m, 0, 3, 2) for k, m in MOUTHS.items()]
     at = {"wave": (30, 102), "sound": (30, 92), "touch": (22, 110), "party": (121, 100), "code": (43, 60)}
     cells += [(f"Sign, {k}", s, *at.get(k, (43, 59)), .5 if k == "party" else 1.1) for k, s in SIGNS.items()]
-    cells += [(f"Key, {k}", s, 43, 59, 1.1) for k, s in KEYS.items()]
+    cells += [(f"Key, {k}", s, 42, 58, 1.1) for k, s in KEYS.items()]
     cols, cw, ch = 8, 150, 140
     body = "".join(f'<g transform="translate({(i % cols) * cw + cw / 2:.0f} {(i // cols) * ch + 60})"><g transform="scale({k}) translate({-x} {-y})">{s}</g>'
                    f'<text y="68" text-anchor="middle" font-family="Chakra Petch,system-ui,sans-serif" font-weight="600" font-size="12.5" fill="#7d8a9c">{t}</text></g>' for i, (t, s, x, y, k) in enumerate(cells))

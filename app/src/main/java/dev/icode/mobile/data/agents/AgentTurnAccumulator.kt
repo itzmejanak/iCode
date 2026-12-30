@@ -3,6 +3,7 @@ package dev.icode.mobile.data.agents
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantResult
+import dev.icode.mobile.domain.AssistantToolKind
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -78,12 +79,13 @@ internal class AgentTurnAccumulator(
         input: JsonObject?,
         explicitCommand: String? = null,
         reportStep: Boolean = true,
+        saidKind: AssistantToolKind? = null,
     ): AssistantCall? {
         if (!emittedTools.add(id)) {
             if (input != null) rememberToolMeta(id, rawTool, input)
             return null
         }
-        val call = AgentEventParser.buildToolCall(id, rawTool, input, cwd, explicitCommand, toolLookup)
+        val call = AgentEventParser.buildToolCall(id, rawTool, input, cwd, explicitCommand, toolLookup, saidKind)
         toolNames[id] = call.tool
         toolInputs[id] = AgentEventParser.unwrapToolInput(rawTool, input)
         openTools.add(id)

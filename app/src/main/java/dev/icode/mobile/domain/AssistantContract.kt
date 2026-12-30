@@ -205,15 +205,16 @@ data class AssistantTurn(
     val aloud: Boolean = false,
     /** The terminal tab the running call's command runs in: its step shows it live while it runs (docs/assistant-and-mcp.md). */
     val terminal: AssistantTerminal? = null,
+    /** The calls under way, by their ID: what it does now, told by the calls themselves ([calling], [answered]). */
+    val calls: Map<String, AssistantCall> = emptyMap(),
+    /** How many commands it has begun: some are over before anyone could see them run. */
+    val commands: Int = 0,
     /** One of its tools has changed a file: said when it ends ([AssistantTurnEnd]). */
     val changedFiles: Boolean = false,
 )
 
 /** A streamed reply as far as it has come: what the model thought, and its answer so far. */
 data class AssistantLive(val reasoning: String, val text: String)
-
-/** A turn that ended (docs/design-and-navigation.md): its workspace, how many have ended so far, whether its tools changed a file. */
-data class AssistantTurnEnd(val workspace: String?, val number: Int, val changedFiles: Boolean)
 
 /** One chat of a workspace, as its history lists it. */
 data class AssistantSession(val id: String, val title: String, val updatedAt: Long)
@@ -260,10 +261,17 @@ data class AssistantState(
     val running: Boolean get() = turn != null
 
     /** The turn in hand has ended: what it waited on goes with it, and its end is said in [ended]. */
-    fun turnEnded(): AssistantState = copy(
+    fun turnEnded(failure: String? = null, stopped: Boolean = false): AssistantState = copy(
         turn = null, approval = null, pause = null, clarification = null,
-        ended = turn?.let { AssistantTurnEnd(it.workspace, (ended?.number ?: 0) + 1, it.changedFiles) } ?: ended,
+        ended = turn?.let { AssistantTurnEnd(it.workspace, (ended?.number ?: 0) + 1, it.changedFiles, it.session, failure, stopped) } ?: ended,
     )
+
+    /** Why the turn of [session] failed, when it was the last to end and its chat was not the one shown: said as that chat opens. */
+    fun failureOf(workspace: String?, session: String?): String? =
+        ended?.takeIf { turn == null && it.failed && it.workspace == workspace && it.session == session }?.failure
+
+    /** The user did something about the failure: it is not said again. */
+    fun withoutFailure(): AssistantState = copy(failure = null, ended = ended?.copy(failure = null))
 
     /** The turn waits for the user: an approval, a pause, or the model's questions. */
     val asking: Boolean get() = turn != null && (approval != null || pause != null || clarification != null)

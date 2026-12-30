@@ -9,6 +9,7 @@ import dev.icode.mobile.domain.notices.AssistantNotices
 import dev.icode.mobile.domain.notices.Notice
 import dev.icode.mobile.domain.notices.NoticePlace
 import dev.icode.mobile.domain.notices.NoticeRules
+import dev.icode.mobile.domain.writing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -44,7 +45,7 @@ internal class AssistantPage(
             val same = it.opened && it.workspace == workspace && it.session == session
             it.copy(
                 opened = true, workspace = workspace, sessions = sessions, session = session, messages = chat.messages,
-                contextTokens = chat.contextTokens, contextUsageAgent = chat.contextUsageAgent, allowedInWorkspace = allowed, failure = if (same) it.failure else null,
+                contextTokens = chat.contextTokens, contextUsageAgent = chat.contextUsageAgent, allowedInWorkspace = allowed, failure = if (same) it.failure else it.failureOf(workspace, session),
                 tab = if (same) it.tab else null,
             )
         }
@@ -66,8 +67,10 @@ internal class AssistantPage(
     }
 
     /** Publishes streaming reasoning/text off [ICodeSnapshot] so per-token deltas stay fast. */
-    fun live(workspace: String?, session: String, reasoning: String, text: String) {
+    fun live(workspace: String?, session: String, reasoning: String, text: String, thinking: String) {
         stateHolder.setAssistantLive(workspace, session, AssistantLive(reasoning, text))
+        // Only when its words change: the page is not drawn anew for each word it writes.
+        if (current.turn?.let { it.writing(thinking) !== it } == true) state { it.copy(turn = it.turn?.writing(thinking)) }
     }
 
     fun clearLive() = stateHolder.clearAssistantLive()

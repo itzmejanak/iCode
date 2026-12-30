@@ -286,7 +286,8 @@ internal class OpenCodeTurnState(
                 return true
             }
             "session.idle" -> return !awaitingAutoResume
-            "session.execution.succeeded", "session.execution.interrupted" -> return true
+            "session.execution.succeeded" -> return true
+            "session.execution.interrupted" -> { listener.onStopped(); return true }
         }
         return false
     }

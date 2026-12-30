@@ -1,12 +1,15 @@
 package dev.icode.mobile.ui.phone
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -24,7 +27,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.icode.mobile.designsystem.IcodeTheme
 import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.AssistantState
-import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,7 +38,7 @@ import org.junit.runner.RunWith
  * Verifies Issue #54 on the actual device screen: [DoneNote] never clips its "Chat" or "Dismiss"
  * controls even with long summaries and enlarged UI text scale, supports swipe dismissal,
  * [AskingCard] toggles cleanly between bottom and top edges without clipping actions, and
- * [PhoneBubble]'s working pill fits cleanly inside the viewport.
+ * the bubble's working words fits cleanly inside the viewport.
  */
 @RunWith(AndroidJUnit4::class)
 class PhoneStatusDeviceTest {
@@ -169,27 +171,13 @@ class PhoneStatusDeviceTest {
 
     @Test
     fun handsOffStepPillFitsWithinViewportOnSideDock() {
-        val overlay = PhoneOverlay(
-            bubble = true,
-            glow = PhoneOverlay.Glow.On,
-            look = PhoneOverlay.Look.Acting,
-            working = true,
-            asking = false,
-            step = "Waiting for the browser page to finish loading search results",
-        )
+        val step = "Waiting for the browser page to finish loading search results"
         rule.setContent {
             IcodeTheme {
-                Box(Modifier.fillMaxWidth().testTag("root"), contentAlignment = Alignment.CenterEnd) {
-                    PhoneBubble(
-                        view = BubbleView(
-                            overlay = overlay,
-                            open = false,
-                            tucked = false,
-                            handsOffStep = overlay.step,
-                            dockedEdge = BubbleEdge.Right,
-                        ),
-                        actions = BubbleActions({}, {}, {}),
-                    )
+                val density = LocalDensity.current.density
+                BoxWithConstraints(Modifier.fillMaxWidth().height(128.dp).testTag("root")) {
+                    val ground = BubbleGround(constraints.maxWidth, 2400, left = 0, top = 0, right = 0, bottom = 0, buttons = 0, density = density)
+                    BubbleWords(step, dockedBottom = false) { BubbleSpot(BubbleEdge.Right, 0.5f).wordsLeft(ground, ground.px(64f), it) }
                 }
             }
         }

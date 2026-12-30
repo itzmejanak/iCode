@@ -99,6 +99,9 @@ class AgentExecutionPolicyTest {
         }
         val firstPrompt = AgentExecutionPolicy.composePrompt("see screen", emptyList(), isNewSession = true, AgentPolicy(), listOf(stubTool("phone_screen"), stubTool("phone_hand_over")))
         assertTrue("<icode_capabilities>" in firstPrompt && "phone_screen" in firstPrompt && "phone_hand_over" in firstPrompt)
+        assertTrue("an agent may hand its model the names alone", "read a tool's description and its fields before you first use it" in firstPrompt)
+        val withPhone = AgentExecutionPolicy.composePrompt("see screen", emptyList(), isNewSession = true, AgentPolicy(), listOf(stubTool("phone_apps"), stubTool("phone_act")))
+        assertTrue(withPhone, """{"steps":[{"act":"tap","find":"Send"}""" in withPhone)
         val followUp = AgentExecutionPolicy.composePrompt("again", emptyList(), isNewSession = false, AgentPolicy(), listOf(stubTool("phone_screen")))
         assertFalse("<icode_capabilities>" in followUp)
 

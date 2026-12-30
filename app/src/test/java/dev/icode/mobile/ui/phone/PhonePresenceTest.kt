@@ -2,6 +2,7 @@ package dev.icode.mobile.ui.phone
 
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PanelMenuTarget
+import dev.icode.mobile.domain.phone.BubbleState
 import dev.icode.mobile.domain.phone.PhoneFinish
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,7 +84,7 @@ class PhonePresenceTest {
         assertEquals(PanelSurface.Working, presence.surface(asking = false, working = true))
 
         presence.chose(PhoneFinish.App)
-        presence.ended(failed = false, reply = "**Playing lofi beats**\nEnjoy!")
+        presence.ended(failed = false, reply = "**Playing lofi beats**\nEnjoy!", stopped = false, away = true)
         assertEquals(PanelSurface.Done, presence.surface(asking = false, working = false))
         assertEquals("Playing lofi beats", presence.note)
 
@@ -95,17 +96,37 @@ class PhonePresenceTest {
     @Test fun `failure during hands-off work opens the panel while user stop stays quiet`() {
         val failed = PhonePresence()
         failed.cleared()
-        failed.ended(failed = true, reply = null)
+        failed.ended(failed = true, reply = null, stopped = false, away = true)
         assertTrue(failed.open)
         assertEquals(PanelSurface.Open, failed.surface(asking = false, working = false))
 
         val stopped = PhonePresence()
         stopped.cleared()
-        stopped.stopping()
-        stopped.ended(failed = false, reply = "Stopped")
+        stopped.ended(failed = false, reply = "Stopped", stopped = true, away = true)
         assertFalse(stopped.open)
         assertNull(stopped.note)
         assertEquals(PanelSurface.Closed, stopped.surface(asking = false, working = false))
+    }
+
+    @Test fun `what ended while the user was elsewhere is said by the bubble, until they look or something new begins`() {
+        fun ended(failed: Boolean = false, stopped: Boolean = false, away: Boolean = true) = PhonePresence().apply { ended(failed, reply = "Done", stopped, away) }
+        assertEquals(BubbleState.Done, ended().moment)
+        assertEquals(BubbleState.Error, ended(failed = true).moment)
+        assertNull(ended(stopped = true).moment)
+        assertNull("they see it in iCode", ended(away = false).moment)
+        assertNull(ended(failed = true).apply { opened() }.moment)
+        assertNull(ended(failed = true).apply { momentOver() }.moment)
+        val open = PhonePresence().apply { opened(); ended(failed = true, reply = null, stopped = false, away = true) }
+        assertNull("they see it in the panel", open.moment)
+    }
+
+    @Test fun `after phone work the Done note stays as it was, and the bubble says done too`() {
+        val app = PhonePresence().apply { cleared(); chose(PhoneFinish.App); ended(failed = false, reply = "Playing", stopped = false, away = true) }
+        assertEquals("Playing", app.note)
+        assertEquals(BubbleState.Done, app.moment)
+        val failed = PhonePresence().apply { cleared(); ended(failed = true, reply = null, stopped = false, away = true) }
+        assertTrue("its panel opens and says why", failed.open)
+        assertNull(failed.moment)
     }
 
     @Test fun `resetHandsOff clears stuck handsOff and hasAskingCard guards PanelSurface Asking`() {
@@ -162,7 +183,6 @@ class PhonePresenceTest {
             agentWorking = true,
         )
         assertTrue(workingOverlay.working)
-        assertEquals(dev.icode.mobile.domain.phone.PhoneOverlay.Look.Thinking, workingOverlay.look)
         assertTrue(hasActivePhoneWork(workingSnap))
         assertFalse(hasActivePhoneWork(snapshot()))
         val turnSnap = snapshot(

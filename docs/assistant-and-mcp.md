@@ -92,6 +92,8 @@ A coding agent (OpenCode, LarpCode, Codex, Claude Code, DeepSeek Harness, Antigr
 
 So a copied chat, another agent, a return to an earlier one, and a lost session all go on from the same record. This sends what was said with one agent to the provider of the next.
 
+Some agents give their model only the names of iCode's tools, to look up the rest when it needs them (Codex does). A new session therefore says to read a tool's fields before using it. A call that leaves out a field the tool needs and gives one it does not have is refused by `AssistantGate` before the user is asked about it, and the refusal says which fields the tool takes. The same holds for every model provider.
+
 ## Modes
 
 **Status: Done**

@@ -5,7 +5,9 @@ import dev.icode.mobile.data.assistant.tools.PhoneSummaries
 import dev.icode.mobile.domain.AgentInstallJob
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.LineChanges
+import dev.icode.mobile.domain.plainCommand
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,8 +22,7 @@ internal object AgentEventParser {
     private const val MAX_LOG_LINES = 60
     private val PERCENT_RE = Regex("(\\d{1,3}(?:\\.\\d+)?)%")
     private val MB_RATIO_RE = Regex("(\\d+)\\s*/\\s*(\\d+)\\s*MB", RegexOption.IGNORE_CASE)
-    private val COMMAND_TOOLS = setOf("bash", "shell", "commandexecution", "run_command", "exec", "terminal", "pty")
-    private val CHANGE_TOOLS = setOf("edit", "write", "multiedit", "apply_patch", "filechange", "create_file", "delete_file", "patch")
+    private val FILE_KEYS = listOf("file_path", "path", "filePath", "file", "notebook_path", "AbsolutePath", "TargetFile")
     private val FAILED_TOOL_STATUSES = setOf("failed", "error", "declined", "cancelled", "canceled", "rejected", "aborted", "interrupted")
     private val SUCCESS_TOOL_STATUSES = setOf("completed", "done", "succeeded", "success")
 
@@ -31,10 +32,9 @@ internal object AgentEventParser {
     /** Extracts a shell command line from string or argv-array `command` / `cmd` fields. */
     fun extractCommand(input: JsonObject?): String? {
         if (input == null) return null
-        val direct = input.str("command")?.takeIf { it.isNotBlank() } ?: input.str("cmd")?.takeIf { it.isNotBlank() }
-        if (direct != null) return direct
-        return input.arr("command")?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString(" ")?.takeIf { it.isNotBlank() }
-            ?: input.arr("cmd")?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString(" ")?.takeIf { it.isNotBlank() }
+        val keys = listOf("command", "cmd", "CommandLine")
+        val listed = keys.map { key -> input.arr(key)?.mapNotNull { (it as? JsonPrimitive)?.content }?.joinToString(" ") }
+        return (keys.map { input.str(it) } + listed).firstOrNull { !it.isNullOrBlank() }
     }
 
     /** Maps an absolute guest [rawPath] under [cwd] into a workspace-relative path for editor jumps. */
@@ -135,13 +135,12 @@ internal object AgentEventParser {
         cwd: String,
         explicitCommand: String? = null,
         toolLookup: (String) -> AssistantTool? = { null },
+        /** What it does, where the agent says so itself. */
+        saidKind: AssistantToolKind? = null,
     ): AssistantCall {
         val normTool = normalizeToolName(tool, input)
         val normInput = unwrapToolInput(tool, input)
-        val rawPath = normInput?.str("file_path")
-            ?: normInput?.str("path")
-            ?: normInput?.str("filePath")
-            ?: normInput?.str("file")
+        val rawPath = normInput?.let { given -> FILE_KEYS.firstNotNullOfOrNull { given.str(it) } }
             ?: normInput?.arr("changes")?.firstOrNull()?.asObj()?.str("path")
         val relFile = relativeFile(rawPath, cwd)
         val command = explicitCommand?.takeIf { it.isNotBlank() } ?: extractCommand(normInput)
@@ -152,43 +151,35 @@ internal object AgentEventParser {
             return AssistantCall(id, normTool, normInput?.toString().orEmpty(), summary, said { kindOf(it) } ?: backendTool.kind, relFile, command, said { handsOn(it)?.tool?.name })
         }
         val lowered = normTool.lowercase()
+        val known = AssistantToolName.canonical(normTool)
         val isPhone = normTool.startsWith("phone_")
         val isMcpEnvelope = isPhone || tool == "mcpToolCall" || tool.startsWith("mcp__") || (tool == "execute" && normTool != "execute")
         val kind = when {
             isPhone -> AssistantToolKind.Read
-            command != null || lowered in COMMAND_TOOLS || "bash" in lowered || "shell" in lowered || "exec" in lowered -> AssistantToolKind.Command
-            lowered in CHANGE_TOOLS || "edit" in lowered || "write" in lowered || "patch" in lowered || "delete" in lowered -> AssistantToolKind.Change
+            saidKind != null -> saidKind
+            known == AssistantToolName.RunCommand -> AssistantToolKind.Command
+            known == AssistantToolName.EditFile || known == AssistantToolName.WriteFile -> AssistantToolKind.Change
+            known != null -> AssistantToolKind.Read
+            command != null || "bash" in lowered || "shell" in lowered || "exec" in lowered -> AssistantToolKind.Command
+            "edit" in lowered || "replace" in lowered || "write" in lowered || "patch" in lowered || "delete" in lowered -> AssistantToolKind.Change
             else -> AssistantToolKind.Read
         }
         val summary = when {
             isPhone -> humanToolStep(tool, input)
             isMcpEnvelope && relFile == null && command == null -> humanToolStep(tool, input)
-            kind == AssistantToolKind.Command -> command?.lineSequence()?.firstOrNull()?.trim()?.take(64)?.let { "Run $it" } ?: "Run command"
+            kind == AssistantToolKind.Command -> command?.let(::plainCommand)?.lineSequence()?.firstOrNull()?.trim()?.take(64)?.let { "Run $it" } ?: "Run command"
             kind == AssistantToolKind.Change -> {
                 val verb = if ("delete" in lowered) "Delete" else if ("write" in lowered || "create" in lowered) "Write" else "Edit"
-                relFile?.let { "$verb $it" } ?: normTool
+                relFile?.let { "$verb $it" } ?: known?.title ?: normTool
             }
-            else -> relFile?.let { "Read $it" } ?: normTool
+            else -> relFile?.let { "Read $it" } ?: known?.title ?: normTool
         }
-        return AssistantCall(id, normTool, normInput?.toString().orEmpty(), summary, kind, relFile, command)
+        return AssistantCall(id, normTool, normInput?.toString().orEmpty(), summary, kind, relFile, command.takeIf { kind == AssistantToolKind.Command })
     }
 
     /** Computes `+added / -removed` line counts from structured patches, edit args, or unified diffs. */
     fun extractLineChanges(input: JsonObject?, result: String = "", structuredPatch: JsonArray? = null): LineChanges? {
-        structuredPatch?.let { patch ->
-            var added = 0
-            var removed = 0
-            patch.forEach { hunkEl ->
-                hunkEl.asObj()?.arr("lines")?.forEach { lineEl ->
-                    val line = lineEl.toString().trim('"')
-                    when {
-                        line.startsWith("+") && !line.startsWith("+++") -> added++
-                        line.startsWith("-") && !line.startsWith("---") -> removed++
-                    }
-                }
-            }
-            if (added > 0 || removed > 0) return LineChanges(added, removed)
-        }
+        structuredPatch?.flatMap { it.asObj()?.arr("lines").orEmpty() }?.let { lines -> marked(lines.asSequence().map { it.toString().trim('"') }) }?.let { return it }
         val oldText = input?.str("old_string") ?: input?.str("oldText") ?: input?.str("oldString")
         val newText = input?.str("new_string") ?: input?.str("newText") ?: input?.str("newString")
         if (oldText != null || newText != null) {
@@ -198,25 +189,25 @@ internal object AgentEventParser {
             val removed = (oldLines - newLines.toSet()).size.coerceAtLeast(if (oldLines.size > newLines.size) oldLines.size - newLines.size else 0)
             if (added > 0 || removed > 0) return LineChanges(added, removed)
         }
-        val explicitDiff = input?.str("patch") ?: input?.str("diff")
+        val explicitDiff = input?.str("patch") ?: input?.str("patchText") ?: input?.str("diff")
         val diffText = when {
             explicitDiff != null -> explicitDiff
             (result.startsWith("@@ ") || result.contains("\n@@ ")) &&
                 (result.contains("diff --git") || result.contains("--- ") || result.contains("+++ ")) -> result
             else -> null
         }
-        if (diffText != null) {
-            var added = 0
-            var removed = 0
-            diffText.lineSequence().forEach { line ->
-                when {
-                    line.startsWith("+") && !line.startsWith("+++") -> added++
-                    line.startsWith("-") && !line.startsWith("---") -> removed++
-                }
-            }
-            if (added > 0 || removed > 0) return LineChanges(added, removed)
+        return diffText?.let { marked(it.lineSequence()) }
+    }
+
+    /** What a patch's [lines] add and remove, by the mark each starts with; null when nothing. */
+    private fun marked(lines: Sequence<String>): LineChanges? {
+        var added = 0
+        var removed = 0
+        lines.forEach { line ->
+            if (line.startsWith("+") && !line.startsWith("+++")) added++
+            if (line.startsWith("-") && !line.startsWith("---")) removed++
         }
-        return null
+        return LineChanges(added, removed).takeIf { added > 0 || removed > 0 }
     }
 
     /** Parses an install/update/uninstall job JSON object into lines, human phase, and optional `0f..1f` fraction. */

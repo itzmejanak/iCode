@@ -160,6 +160,7 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
                 "approval/decided", "user-question.cancelled" -> (reqKey ?: data.str("id") ?: data.str("requestId"))?.let(listener::onApprovalResolved)
                 "turn/end" -> {
                     val reason = data.obj("reason")
+                    if (reason?.str("kind") == "aborted") listener.onStopped()
                     val err = when (reason?.str("kind")) { "error" -> reason.obj("error")?.str("message") ?: reason.str("message") ?: "DeepSeek Harness error"; "completed", "aborted" -> null; else -> reason?.obj("error")?.str("message") ?: reason?.str("message") ?: data.str("error") }
                     finished.complete(err?.takeIf { it.isNotBlank() })
                 }

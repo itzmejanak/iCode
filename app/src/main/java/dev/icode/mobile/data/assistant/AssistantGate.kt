@@ -57,6 +57,8 @@ internal class AssistantGate(
         val handed = this.tool.handsOn(given)
         val tool = handed?.tool ?: this.tool
         val arguments = handed?.arguments ?: given
+        // The user is not asked about a call that cannot run.
+        AssistantToolForm.misnamed(tool.name, tool.parameters, arguments)?.let { throw AssistantToolException(it) }
         val needs = PhoneNeeds.of(tool.name, arguments)
         val tiers = needs?.let { policy().phoneTiers }.orEmpty()
         needs?.refusal(tiers)?.let { throw AssistantToolException(it.format()) }

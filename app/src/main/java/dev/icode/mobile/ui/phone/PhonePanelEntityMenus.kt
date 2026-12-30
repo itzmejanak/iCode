@@ -55,7 +55,7 @@ internal fun StepMenu(
     val roleLabel = when {
         isFile -> "File step"
         step.call.command != null -> "Command step"
-        else -> AssistantToolName.of(step.call.known)?.title ?: "Step"
+        else -> AssistantToolName.canonical(step.call.known)?.title ?: "Step"
     }
     val badgeColor = if (isFile) IcodeColors.Blue else IcodeColors.Green
 

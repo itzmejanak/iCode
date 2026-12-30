@@ -1,17 +1,19 @@
 package dev.icode.mobile.data.assistant.tools
 
+import dev.icode.mobile.domain.plainCommand
+
 /**
  * The paths a command line names (docs/assistant-and-mcp.md), its words split as its
  * shell splits them: quotes, `\` escapes, a `#` comment, and `;`, `&`, `|`, `(`, `)`, `<`, `>`
  * between words. A word names a path when it starts with `/`, `~`, `./` or `../`, or is `.` or `..`,
- * whole or after its first `=` (`--prefix=/opt`). Where a variable, a substitution or a glob makes the
+ * whole or after its first `=` (`--prefix=/opt`). A command handed whole to a shell is read as its own words. Where a variable, a substitution or a glob makes the
  * rest of a path unknown, the folder named before it stands for it.
  *
  * What it cannot see, by what a command's text is: a path a variable alone names (`$HOME/x`), and
  * what a script or a program reaches by itself.
  */
 internal object CommandPaths {
-    fun of(command: String): List<String> = words(command).mapNotNull(::pathIn).distinct()
+    fun of(command: String): List<String> = words(plainCommand(command)).mapNotNull(::pathIn).distinct()
 
     /** The shell's words in [command], each part it would expand kept as [UNKNOWN]. */
     private fun words(command: String): List<String> {

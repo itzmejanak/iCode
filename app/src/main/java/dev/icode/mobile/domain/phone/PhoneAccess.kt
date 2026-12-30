@@ -32,6 +32,9 @@ data class PhoneAccess(
     val notificationAccess: Boolean = false,
 ) {
     val shizukuReady: Boolean get() = shizuku == ShizukuState.Ready
+
+    /** The user put the bubble away. Not said before the service is known to be on: then nothing is out yet. */
+    val bubbleAway: Boolean get() = service && !bubble
 }
 
 /**
