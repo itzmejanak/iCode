@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/itzmejanak/iCode/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/itzmejanak/iCode/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/itzmejanak/iCode/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/itzmejanak/iCode/compare/v1.2.0...v1.2.1
@@ -22,10 +23,14 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-30
+
 ### Changed
 
 - A chat is kept whole. Until now the oldest messages were deleted past 400 (#95).
 - Share gives the whole chat; a long one goes as a file. Until now it was cut at its end (#95).
+- Settings › Source Control › Commit Message Model opens the same list as the chat, with its search and the coding agents. An agent writes the message in a session of its own, which is deleted afterwards; some versions of Antigravity can only close it.
+- "Same as chat" for commit messages now follows the chat: when a coding agent answers there, it writes the commit messages too. A cheaper model can be chosen in the same list.
 
 ### Fixed
 
@@ -34,6 +39,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - When a coding agent has lost its own session, the chat goes on in a new one and a notice says so. Until now OpenCode, LarpCode and Codex stopped with an error each time, and the others forgot the chat without a word (#95).
 - Antigravity's last words are no longer lost when they arrive just after it says that it is finished.
 - In the floating panel, the warning about pictures names the model that will answer, and Send is sent to the coding agent in use whatever the built-in assistant's model can read (#95).
+- The model lists ask for the coding agents again after their service failed to start, instead of leaving them out until iCode is restarted.
 
 ## [1.4.0] - 2026-12-30
 
