@@ -21,16 +21,32 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- The assistant sees the fields, choices and buttons further down a page, and brings each into view when it needs it, so a long form takes fewer steps (#92).
+- With phone control on, the assistant can read the clipboard while another app is in front. It asks first, as before.
+
 ### Changed
 
+- In a live conversation, noise no longer touches the assistant's work. A sound pauses the voice at most, and only words such as "stop" end the work.
+- The Voice settings are redesigned: Save is in the bottom bar when something changed, a problem is shown under its own field, and a voice model has its own download card.
+- The assistant sets up models, speech, MCP servers, language servers, runtime tools and rules through one tool instead of 18, which makes the tool descriptions sent with each request about a quarter shorter. Every change is still asked about.
 - After a phone action fails, the assistant no longer carries out the ones that were to follow it, and gets the current screen with the refusal instead of having to ask for it (#92, #93).
 - Long phone tasks send Claude, OpenAI, Google and DeepSeek mostly what is new at each step. With Claude, the instructions and tools are also kept between steps.
 - Claude models picked from the provider's own list now come with their real limits, pictures and efforts.
 
 ### Fixed
 
-- Choosing an effort no longer fails on Claude 4.7 and newer.
+- Text and taps on the phone reach the control that was named, or nothing at all (#92).
+- A tap is called done only when the phone shows that it was (#93).
+- A phone action is no longer refused because the screen changed while its control is still there (#93).
+- Pages in Chrome that have finished loading are no longer waited for, which makes phone tasks on web pages much faster.
 - A batch of phone steps that stopped early is no longer reported as done.
+- Opening a link on the phone can no longer skip its question.
+- A message queued for a coding agent in another chat is sent when the agent is free, instead of waiting forever.
+- A coding agent's open chat gets the right tools after a switch from Plan to Code.
+- Undoing a clipboard change no longer brings back an older text.
+- Choosing an effort no longer fails on Claude 4.7 and newer.
 
 ## [1.3.0] - 2026-12-29
 
