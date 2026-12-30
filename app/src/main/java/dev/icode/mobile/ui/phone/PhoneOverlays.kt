@@ -32,10 +32,10 @@ import dev.icode.mobile.designsystem.PaletteKind
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LiveVoiceIntent
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.WorkspacePreferences
-import dev.icode.mobile.domain.phone.BubbleState
 import dev.icode.mobile.domain.phone.PhoneBounds
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
@@ -69,7 +69,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
     private var snapshot by mutableStateOf<ICodeSnapshot?>(null)
     private var onScreen = false
     private var preferences by mutableStateOf(WorkspacePreferences(workspaceLocation = null, loaded = false))
-    private var overlay by mutableStateOf(PhoneOverlay(bubble = false, glow = PhoneOverlay.Glow.Off, look = BubbleState.Idle, working = false, asking = false, step = null))
+    private var overlay by mutableStateOf(PhoneOverlay(bubble = false, glow = PhoneOverlay.Glow.Off, look = PearState.Idle, working = false, asking = false, step = null))
     private var bubbleOut = false
     private var wordsOut = false
     private var lastHandsOffActing = false
@@ -99,7 +99,8 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
                         BubbleView(
                             overlay = overlay,
                             open = presence.open || surface == PanelSurface.LiveVoice,
-                            moment = presence.moment,
+                            flash = presence.moments.flash,
+                            moment = presence.moments.last,
                             tucked = place.tucked,
                             resting = place.resting,
                             looksRight = place.spot.looksRight(),
@@ -134,7 +135,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
                 if (!onScreen) control.handleBackgroundEffect(effect)
             }
         }
-        scope.launch { presence.passing(free = { overlay.look == BubbleState.Idle && !overlay.asking }, ::show) }
+        scope.launch { presence.passing(free = { overlay.look == PearState.Idle && !overlay.asking }, ::show) }
         scope.launch { snapshotFlow { place.dragging }.collect { words() } }
     }
 
@@ -229,7 +230,7 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
         val surface = presence.surface(next.asking, next.working, next.liveVoice, hasCard)
         if (now.phone.bubbleAway) place.greeted = false
         if (!next.bubble) {
-            presence.momentOver()
+            presence.moments.over()
             place.resetPanelFlags()
             if (bubbleOut) { presence.closed(); listOf(bubbleWindow, panelWindow).forEach(windows::remove); bubbleOut = false; words() }
             return
@@ -239,10 +240,10 @@ internal class PhoneOverlays(private val service: PhoneService) : PhoneOverlayHo
             place.panel(surface, presence.askingAtTop, askingNeedsIme)
             bubbleOut = windows.add(bubbleWindow, place.params) && windows.add(panelWindow, place.panelParams)
             if (!bubbleOut) return listOf(bubbleWindow, panelWindow).forEach(windows::remove)
-            if (!place.greeted) { place.greeted = true; presence.greet() }
+            if (!place.greeted) { place.greeted = true; presence.moments.greet() }
         }
         place.panel(surface, presence.askingAtTop, askingNeedsIme)
-        place.rest(next.look == BubbleState.Idle && surface == PanelSurface.Closed && !next.asking && !next.liveVoice && presence.moment == null, scope)
+        place.rest(next.look == PearState.Idle && surface == PanelSurface.Closed && !next.asking && !next.liveVoice && presence.moments.none, scope)
         words()
     }
 

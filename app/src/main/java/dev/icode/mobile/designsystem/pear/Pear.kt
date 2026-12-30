@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.domain.phone.BubbleState
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneKey
 
 /**
@@ -32,7 +32,7 @@ import dev.icode.mobile.domain.phone.PhoneKey
  * it was let go. Moving only draws again: nothing is laid out or composed for a frame.
  */
 @Composable
-internal fun Pear(state: BubbleState, modifier: Modifier = Modifier, key: PhoneKey? = null, mirrored: Boolean = false, moving: Boolean = true, landings: Int = 0) {
+internal fun Pear(state: PearState, modifier: Modifier = Modifier, key: PhoneKey? = null, mirrored: Boolean = false, moving: Boolean = true, landings: Int = 0) {
     val context = LocalContext.current.applicationContext
     val accent = IcodeColors.Accent.toArgb()
     var art by remember { mutableStateOf(PearArt.ready(accent)) }
@@ -43,7 +43,7 @@ internal fun Pear(state: BubbleState, modifier: Modifier = Modifier, key: PhoneK
 }
 
 @Composable
-private fun Drawn(art: PearArt, state: BubbleState, key: String?, moving: Boolean, landings: Int, flip: () -> Float, modifier: Modifier) {
+private fun Drawn(art: PearArt, state: PearState, key: String?, moving: Boolean, landings: Int, flip: () -> Float, modifier: Modifier) {
     val stage = remember(art.drawing) { PearStage(art.drawing) }
     var time by remember { mutableLongStateOf(0L) }
     var landed by remember { mutableIntStateOf(landings) }

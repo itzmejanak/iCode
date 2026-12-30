@@ -52,7 +52,7 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.pear.Pear
-import dev.icode.mobile.domain.phone.BubbleState
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import kotlinx.coroutines.delay
@@ -61,16 +61,17 @@ import kotlinx.coroutines.delay
 internal class BubbleActions(val tap: () -> Unit, val drag: () -> Unit, val dragEnd: () -> Unit)
 
 /**
- * What the bubble shows now: [open] gives way to the panel; [moment] is what just happened. Where it stands says
+ * What the bubble shows now: [open] gives way to the panel; [flash] and [moment] are what just happened. Where it stands says
  * whether it is [tucked] at its edge and [resting] there, which way it looks, how it [lean]s while [dragging], and how
  * often it has been let go ([landings]).
  */
 internal class BubbleView(
     val overlay: PhoneOverlay,
     val open: Boolean,
-    val moment: BubbleState? = null,
+    val flash: PearState? = null,
+    val moment: PearState? = null,
     val tucked: Boolean = false,
-    val resting: BubbleState? = null,
+    val resting: PearState? = null,
     val looksRight: Boolean = false,
     val dragging: Boolean = false,
     val lean: Float = 0f,
@@ -84,7 +85,7 @@ internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
     val overlay = view.overlay
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val state = seen(BubbleState.shown(overlay.look, overlay.asking, finger = pressed && !view.dragging, view.moment, view.resting), overlay.commands)
+    val state = seen(PearState.shown(overlay.look, overlay.asking, finger = pressed && !view.dragging, view.flash, view.moment, view.resting), overlay.commands)
     val fade by animateFloatAsState(
         if (view.tucked) IcodeResting.ALPHA else 1f,
         tween(if (view.tucked) IcodeResting.SETTLE_MILLIS else IcodeResting.WAKE_MILLIS),
@@ -104,7 +105,7 @@ internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
             }
             .then(
                 if (view.open) Modifier.clearAndSetSemantics {}
-                else Modifier.semantics { contentDescription = BubbleState.words(overlay.look, overlay.asking, view.moment) },
+                else Modifier.semantics { contentDescription = PearState.words(overlay.look, overlay.asking, view.moment) },
             )
             // At a side it stands where a swipe is Android's Back, which would take the drag away.
             .systemGestureExclusion()
@@ -112,26 +113,26 @@ internal fun PhoneBubble(view: BubbleView, actions: BubbleActions) {
             .clickable(interactionSource = source, indication = null) { actions.tap() },
     ) {
         Pear(
-            state, Modifier.fillMaxSize(), key = view.activeKey.takeIf { state == BubbleState.Acting },
+            state, Modifier.fillMaxSize(), key = view.activeKey.takeIf { state == PearState.Acting },
             mirrored = view.looksRight, moving = !view.open, landings = view.landings,
         )
     }
 }
 
-/** [wanted], but the state before it stays long enough to be seen ([BubbleState.wait]), and so does each of the [commands]. */
+/** [wanted], but the state before it stays long enough to be seen ([PearState.wait]), and so does each of the [commands]. */
 @Composable
-private fun seen(wanted: BubbleState, commands: Int): BubbleState {
+private fun seen(wanted: PearState, commands: Int): PearState {
     var state by remember { mutableStateOf(wanted) }
     var since by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     var told by remember { mutableIntStateOf(commands) }
     LaunchedEffect(wanted, commands) {
-        suspend fun to(next: BubbleState) {
+        suspend fun to(next: PearState) {
             if (next == state) return
-            delay(BubbleState.wait(state, SystemClock.uptimeMillis() - since, next))
+            delay(PearState.wait(state, SystemClock.uptimeMillis() - since, next))
             state = next
             since = SystemClock.uptimeMillis()
         }
-        if (BubbleState.missed(commands, told, wanted)) to(BubbleState.Working)
+        if (PearState.missed(commands, told, wanted)) to(PearState.Working)
         to(wanted)
         told = commands
     }

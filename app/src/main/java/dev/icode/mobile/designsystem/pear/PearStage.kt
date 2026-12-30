@@ -1,6 +1,6 @@
 package dev.icode.mobile.designsystem.pear
 
-import dev.icode.mobile.domain.phone.BubbleState
+import dev.icode.mobile.domain.PearState
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,7 +15,7 @@ internal class PearDrawing(file: JSONObject) {
     private val places = file.getJSONObject("places")
     private val upright = file.getJSONObject("upright")
     val change = PearChange.of(file.getJSONObject("change"))
-    val poses = file.getJSONObject("states").let { all -> BubbleState.entries.associateWith { PearPose.of(all.getJSONObject(it.name.lowercase())) } }
+    val poses = file.getJSONObject("states").let { all -> PearState.entries.associateWith { PearPose.of(all.getJSONObject(it.name.lowercase())) } }
     val pieces = file.getJSONObject("pieces").map(JSONObject::getString)
     val colours = file.getJSONObject("colours").map(JSONObject::getString)
     /** Left and right: the eye, and what of it looks about. */
@@ -68,7 +68,7 @@ internal class PearFace(val pose: PearPose, val key: String?, val since: Long)
 internal class PearStage(val drawing: PearDrawing) {
     private val change = drawing.change
     private val lasts = maxOf(change.ms, 2 * change.face).toLong()
-    private var from = drawing.poses.getValue(BubbleState.Idle)
+    private var from = drawing.poses.getValue(PearState.Idle)
     private var to = from
     private var changedAt = -lasts
     private var face = PearFace(to, null, changedAt)
@@ -89,7 +89,7 @@ internal class PearStage(val drawing: PearDrawing) {
     }
 
     /** To [state], pressing [key], from wherever it is at [now]. */
-    fun go(state: BubbleState, key: String?, now: Long) {
+    fun go(state: PearState, key: String?, now: Long) {
         val next = drawing.poses.getValue(state)
         if (next === to && key == face.key) return
         from = pose(now)
@@ -101,7 +101,7 @@ internal class PearStage(val drawing: PearDrawing) {
     }
 
     /** To [state] with no way there, for a phone whose animations are off. */
-    fun stand(state: BubbleState, key: String?, now: Long) {
+    fun stand(state: PearState, key: String?, now: Long) {
         go(state, key, now - LONG_AGO)
         from = to
         lastFace = face

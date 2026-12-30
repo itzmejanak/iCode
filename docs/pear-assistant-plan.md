@@ -34,7 +34,7 @@ Found by reading, not yet seen on a phone. Each gets a test that fails first, wh
 
 | New file | What it does | Size |
 |---|---|---|
-| `domain/phone/BubbleState.kt` | Which state shows, its words for screen readers, how long it stays | ~100 lines |
+| `domain/PearState.kt` (was `domain/phone/BubbleState.kt`) | Which state shows, its words for screen readers, how long it stays | ~150 lines |
 | `designsystem/pear/PearPose.kt` | Poses, the way between two poses, movement as a sum of time, accent shades | ~150 |
 | `designsystem/pear/PearStage.kt` | What it wears and how it moves at any moment, from one state to the next | ~190 |
 | `designsystem/pear/PearArt.kt` | Reads the file, makes the pictures, off the main thread | ~60 |
@@ -191,7 +191,7 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
 - [ ] **B. The ground everything stands on**
   - [x] B1 All 22 states in the app's drawing
   - [x] B2 The facts behind the new states
-  - [ ] B3 One rule for every place
+  - [x] B3 One rule for every place
 - [ ] **C. The same face in icons and chat**
   - [ ] C1 The pear icon instead of the sparkle
   - [ ] C2 The pear instead of iCode's mark where the assistant speaks
@@ -245,7 +245,7 @@ Surprised and Confused last a moment and then give way, also when something alre
 
 ## 11. How it is built
 
-**One rule.** `BubbleState` becomes `PearState`: the floating pear, the chat and live voice ask the same function. No place decides by itself.
+**One rule.** `BubbleState` became `PearState`, and `ui/PearMoments.kt` keeps what only just happened (surprised, confused, how a turn ended, hello): the floating pear, the chat and live voice ask the same function. No place decides by itself.
 
 **One bubble, two hosts.** `PhoneOverlays` holds bubble, panel, words, place and drag, and knows only `PhoneService`. It gets a small host instead:
 

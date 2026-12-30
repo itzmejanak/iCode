@@ -1,5 +1,6 @@
 package dev.icode.mobile.designsystem.pear
 
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneKey
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
@@ -17,13 +18,8 @@ class PearFileTest {
     private val pieces = pear.getJSONObject("pieces")
     private val states = pear.getJSONObject("states").let { all -> all.keys().asSequence().associateWith(all::getJSONObject) }
 
-    @Test fun `the states the pear can show are there, and no other`() {
-        val shown = setOf(
-            "idle", "hello", "listening", "thinking", "working", "acting", "speaking", "asking", "done", "error", "tucked", "low", "pressed",
-            "connecting", "muted", "surprised", "confused", "sleepy", "sad", "celebrating", "excited", "happy",
-        )
-        assertEquals(shown, states.keys)
-    }
+    @Test fun `the states the pear can show are there, and no other`() =
+        assertEquals(PearState.entries.map { it.name.lowercase() }.toSet(), states.keys)
 
     @Test fun `each Android key has its sign`() {
         val keys = PhoneKey.entries.filter { it.global }.map { it.name }.toSet()

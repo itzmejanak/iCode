@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantTurn
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.voice.Heard
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.domain.voice.VoiceState
@@ -117,7 +118,7 @@ class PhoneRulesTest {
     @Test fun `the bubble is out unless put away or iCode is in front, and the glow shows while a turn acts on the phone`() {
         val on = PhoneAccess(service = true, bubble = true)
         val idle = AssistantState()
-        assertEquals(PhoneOverlay(bubble = true, glow = PhoneOverlay.Glow.Off, look = BubbleState.Idle, working = false, asking = false, step = null), of(idle, on))
+        assertEquals(PhoneOverlay(bubble = true, glow = PhoneOverlay.Glow.Off, look = PearState.Idle, working = false, asking = false, step = null), of(idle, on))
         assertFalse(of(idle, on, front = true).bubble)
         val acting = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Tap [3]", onPhone = true))
         assertEquals(PhoneOverlay.Glow.On, of(acting, on).glow)
@@ -142,14 +143,14 @@ class PhoneRulesTest {
         val thinking = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Thinking…"))
         val acting = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Tap [3]", onPhone = true))
         val listening = VoiceState(heard = Heard(1, VoiceFrom.Bubble, "turn on", final = false))
-        assertEquals(BubbleState.Idle, of(idle, on).look)
-        assertEquals(BubbleState.Thinking, of(thinking, on).look)
-        assertEquals(BubbleState.Acting, of(acting, on).look)
-        assertEquals(BubbleState.Speaking, of(acting, on, voice = VoiceState(speaking = true)).look)
-        assertEquals(BubbleState.Listening, of(acting, on, voice = listening).look)
+        assertEquals(PearState.Idle, of(idle, on).look)
+        assertEquals(PearState.Thinking, of(thinking, on).look)
+        assertEquals(PearState.Acting, of(acting, on).look)
+        assertEquals(PearState.Speaking, of(acting, on, voice = VoiceState(speaking = true)).look)
+        assertEquals(PearState.Listening, of(acting, on, voice = listening).look)
         // The chat's microphone is not the bubble's; a hearing over is not listening.
-        assertEquals(BubbleState.Idle, of(idle, on, voice = VoiceState(heard = Heard(1, VoiceFrom.Chat, "hi", final = false))).look)
-        assertEquals(BubbleState.Idle, of(idle, on, voice = VoiceState(heard = Heard(1, VoiceFrom.Bubble, "hi", final = true))).look)
+        assertEquals(PearState.Idle, of(idle, on, voice = VoiceState(heard = Heard(1, VoiceFrom.Chat, "hi", final = false))).look)
+        assertEquals(PearState.Idle, of(idle, on, voice = VoiceState(heard = Heard(1, VoiceFrom.Bubble, "hi", final = true))).look)
         assertTrue(of(thinking, on).working)
     }
 }

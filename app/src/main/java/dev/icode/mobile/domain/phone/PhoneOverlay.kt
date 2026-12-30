@@ -2,6 +2,7 @@ package dev.icode.mobile.domain.phone
 
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.McpQuestion
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.voice.VoiceState
 
 /**
@@ -13,15 +14,15 @@ import dev.icode.mobile.domain.voice.VoiceState
 data class PhoneOverlay(
     val bubble: Boolean,
     val glow: Glow,
-    /** What goes on: the bubble shows it, or that a question waits ([BubbleState.shown]). */
-    val look: BubbleState,
+    /** What goes on: the bubble shows it, or that a question waits ([PearState.shown]). */
+    val look: PearState,
     /** A turn runs: Stop is offered, and dragging the bubble away stops it. */
     val working: Boolean,
     /** A question waits for the user: the bubble says so, and the question is on its card. */
     val asking: Boolean,
     /** What the turn is doing now, in its own words. */
     val step: String?,
-    /** How many commands it has begun ([BubbleState.missed]). */
+    /** How many commands it has begun ([PearState.missed]). */
     val commands: Int = 0,
     /** An MCP server asks the user mid-call: answered in iCode, where its form is. */
     val question: McpQuestion? = null,
@@ -44,7 +45,7 @@ data class PhoneOverlay(
                 else -> Glow.On
             }
             return PhoneOverlay(
-                bubble = access.bubble && !iCodeOnScreen, glow = glow, look = BubbleState.of(assistant, voice), working = working, asking = asking, step = turn?.step, commands = turn?.commands ?: 0,
+                bubble = access.bubble && !iCodeOnScreen, glow = glow, look = PearState.of(assistant, voice), working = working, asking = asking, step = turn?.step, commands = turn?.commands ?: 0,
                 question = question, replying = assistant.replying, liveVoice = voice.live.active,
             )
         }

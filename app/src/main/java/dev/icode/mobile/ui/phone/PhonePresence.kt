@@ -6,13 +6,14 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.icode.mobile.domain.AssistantAttachmentKind
+import dev.icode.mobile.domain.AssistantTurnEnd
 import dev.icode.mobile.domain.SystemPermission
-import dev.icode.mobile.domain.phone.BubbleState
 import dev.icode.mobile.domain.phone.FloatingPanelNav
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.FloatingPanelSavedState
 import dev.icode.mobile.domain.phone.PanelMenuTarget
 import dev.icode.mobile.domain.phone.PhoneFinish
+import dev.icode.mobile.ui.PearMoments
 import dev.icode.mobile.ui.screens.tools.DraftFile
 
 /** What the panel's window shows (docs/voice-and-phone-control.md; 15-state Floating Assistant spec). */
@@ -95,9 +96,8 @@ internal class PhonePresence {
 
     private var chosen: PhoneFinish? = null
 
-    /** What just happened, for the bubble to say while nothing goes on: Hello, Done, or Error until the user looks. */
-    var moment by mutableStateOf<BubbleState?>(null)
-        private set
+    /** What just happened, for the bubble to say. */
+    val moments = PearMoments()
 
     val route: FloatingPanelRoute get() = nav.current
 
@@ -116,7 +116,7 @@ internal class PhonePresence {
         open = true
         picking = false
         note = null
-        moment = null
+        moments.over()
         looking = handsOff
         voiceProblemSeenId = latestVoiceId
     }
@@ -238,16 +238,6 @@ internal class PhonePresence {
         chosen = what
     }
 
-    /** The bubble has just been turned on. */
-    fun greet() {
-        moment = BubbleState.Hello
-    }
-
-    /** Seen, or past: a turn began. */
-    fun momentOver() {
-        moment = null
-    }
-
     /** Clears hands-off state immediately when no turn is running (prevents stale focus traps). */
     fun resetHandsOff() {
         handsOff = false
@@ -255,18 +245,18 @@ internal class PhonePresence {
         chosen = null
     }
 
-    /** A turn ended; with the user [away] from iCode, the bubble or the panel says how. One they [stopped] says nothing. */
-    fun ended(failed: Boolean, reply: String?, stopped: Boolean, away: Boolean) {
-        val shows = handsOff && !stopped
+    /** A turn came to its [end]; with the user [away] from iCode, the bubble or the panel says how. One they stopped says nothing. */
+    fun ended(end: AssistantTurnEnd, reply: String?, away: Boolean) {
+        val shows = handsOff && !end.stopped
         val choice = chosen
         handsOff = false
         looking = false
         chosen = null
-        if (shows) when (PhoneFinish.after(choice, reply, failed)) {
+        if (shows) when (PhoneFinish.after(choice, reply, end.failed)) {
             PhoneFinish.App -> note = PhoneFinish.note(reply)
             PhoneFinish.Answer -> opened()
         }
-        moment = (if (failed) BubbleState.Error else BubbleState.Done).takeIf { away && !stopped && !open }
+        moments.ended(end, seen = !away || open)
     }
 
     fun noted() {

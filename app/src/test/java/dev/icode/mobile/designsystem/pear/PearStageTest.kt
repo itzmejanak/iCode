@@ -1,6 +1,6 @@
 package dev.icode.mobile.designsystem.pear
 
-import dev.icode.mobile.domain.phone.BubbleState
+import dev.icode.mobile.domain.PearState
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -16,21 +16,21 @@ class PearStageTest {
     private val start = 50_000L
 
     @Test fun `every state and key the bubble has is drawn`() {
-        assertEquals(BubbleState.entries.toSet(), drawing.poses.keys)
+        assertEquals(PearState.entries.toSet(), drawing.poses.keys)
         assertEquals(5, drawing.keys.size)
     }
 
     @Test fun `the arms turn at once, the face changes behind the blink`() {
-        stage.go(BubbleState.Asking, null, start)
+        stage.go(PearState.Asking, null, start)
         assertEquals("open", stage.face(start).pose.eyes)
         assertNull("not before the eyes are shut", stage.face(start + 89).pose.sign)
         assertEquals("ask", stage.face(start + 90).pose.sign)
-        assertEquals(drawing.poses.getValue(BubbleState.Asking), stage.pose(start + 340))
+        assertEquals(drawing.poses.getValue(PearState.Asking), stage.pose(start + 340))
         assertEquals(1f, stage.lids(start + 340))
     }
 
     @Test fun `at rest nothing is left to move, and it wakes again`() {
-        stage.go(BubbleState.Idle, null, start)
+        stage.go(PearState.Idle, null, start)
         assertTrue(stage.moves(start + 9_000))
         stage.rest(true, start + 10_000)
         assertTrue("it fades out first", stage.moves(start + 10_100))
@@ -43,15 +43,15 @@ class PearStageTest {
 
     @Test fun `a covered pear still ends what it began, its sign's little pop too`() {
         stage.rest(true, start)
-        stage.go(BubbleState.Asking, null, start)
+        stage.go(PearState.Asking, null, start)
         val pop = start + drawing.change.face + drawing.move("pop").lasts
         assertTrue(stage.moves(pop - 1))
         assertFalse(stage.moves(pop))
     }
 
     @Test fun `without animations it is there at once and still`() {
-        stage.stand(BubbleState.Done, null, start)
-        assertEquals(drawing.poses.getValue(BubbleState.Done), stage.pose(start))
+        stage.stand(PearState.Done, null, start)
+        assertEquals(drawing.poses.getValue(PearState.Done), stage.pose(start))
         assertEquals("check", stage.face(start).pose.sign)
         assertEquals(1f, stage.lids(start))
         assertFalse(stage.moves(start))
@@ -59,7 +59,7 @@ class PearStageTest {
     }
 
     @Test fun `let go it hops where it lands, whatever it does`() {
-        stage.go(BubbleState.Thinking, null, start)
+        stage.go(PearState.Thinking, null, start)
         stage.land(start + 300)
         assertEquals(PearShift.None, stage.landing.at(start + 100))
         assertTrue(stage.landing.at(start + 300 + 350).y < -7f)
@@ -68,7 +68,7 @@ class PearStageTest {
     }
 
     @Test fun `no movement jumps from one state to the next`() {
-        BubbleState.entries.forEach { from -> BubbleState.entries.forEach { to ->
+        PearState.entries.forEach { from -> PearState.entries.forEach { to ->
             val stage = PearStage(drawing)
             stage.go(from, null, start)
             val at = start + 5_000L

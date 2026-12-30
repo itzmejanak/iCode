@@ -5,7 +5,6 @@ import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantStepRules
-import dev.icode.mobile.domain.phone.BubbleState
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -28,8 +27,8 @@ internal fun PhonePresence.reconcile(assistant: AssistantState) {
 }
 
 /**
- * The Done note, and the bubble's Hello and Done, each show for a moment, which begins once the bubble is [free] to
- * show it: an answer may be read aloud first. An error stays until the user looks. [show] puts what is left on screen.
+ * The Done note and what the bubble says of its own each show for a moment ([PearMoments]), the end of a turn once the
+ * bubble is [free] to. [show] puts what is left on screen.
  */
 internal suspend fun PhonePresence.passing(free: () -> Boolean, show: () -> Unit): Unit = coroutineScope {
     launch {
@@ -40,15 +39,7 @@ internal suspend fun PhonePresence.passing(free: () -> Boolean, show: () -> Unit
             show()
         }
     }
-    launch {
-        snapshotFlow { moment.takeIf { free() } }.collectLatest { moment ->
-            delay(if (moment == BubbleState.Hello) HELLO_MILLIS else if (moment == BubbleState.Done) DONE_MILLIS else return@collectLatest)
-            momentOver()
-            show()
-        }
-    }
+    launch { moments.passing(free, show) }
 }
 
 private const val DONE_MILLIS = 5_000L
-/** It waves four times. */
-private const val HELLO_MILLIS = 2_800L

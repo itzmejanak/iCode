@@ -16,7 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import dev.icode.mobile.designsystem.IcodeResting
 import dev.icode.mobile.designsystem.IcodeSizes
-import dev.icode.mobile.domain.phone.BubbleState
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneBounds
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -43,8 +43,8 @@ internal class BubblePlacement(
         private set
 
     /** What it shows at its edge: half behind a side, or looking over the bottom; null where it does not sink. */
-    val resting: BubbleState?
-        get() = if (!tucked || !spot.sinks(ground)) null else if (spot.edge == BubbleEdge.Bottom) BubbleState.Low else BubbleState.Tucked
+    val resting: PearState?
+        get() = if (!tucked || !spot.sinks(ground)) null else if (spot.edge == BubbleEdge.Bottom) PearState.Low else PearState.Tucked
 
     /** How far the bubble leans with the finger that drags it, in degrees. */
     var lean by mutableFloatStateOf(0f)

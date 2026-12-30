@@ -13,9 +13,9 @@ import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LiveVoiceIntent
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
-import dev.icode.mobile.domain.phone.BubbleState
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
@@ -80,6 +80,7 @@ internal class PanelControl(
         presence.talk = next.voice.live.active
         heard(next)
         turns(next)
+        presence.moments.news(next)
         presence.reconcile(next.assistant)
     }
 
@@ -91,12 +92,12 @@ internal class PanelControl(
             if (!voice.live.canInterrupt || asking) open()
             return
         }
-        if (overlay().look == BubbleState.Speaking) {
+        if (overlay().look == PearState.Speaking) {
             // The bubble shows the question then, not the reading: one tap ends the one and opens the other.
             gateway.dispatch(VoiceIntent.Silence)
             if (!asking) return
         }
-        open(failed = now()?.assistant?.ended?.takeIf { presence.moment == BubbleState.Error })
+        open(failed = now()?.assistant?.ended?.takeIf { it.failed && presence.moments.last == PearState.of(it) })
         if (!presence.looking && !overlay().working && voice?.microphone == true && voice.away) listen(interrupt = false)
     }
 
@@ -284,9 +285,8 @@ internal class PanelControl(
             ends = end.number
             val here = end.workspace == assistant.workspace && end.session == assistant.session
             val reply = assistant.messages.lastOrNull { it is AssistantMessage.Reply } as? AssistantMessage.Reply
-            presence.ended(failed = end.failed, reply = reply?.text?.takeIf { here }, stopped = end.stopped, away = away())
+            presence.ended(end, reply?.text?.takeIf { here }, away())
         }
-        if (assistant.turn != null) presence.momentOver()
         if (!hasActivePhoneWork(next) && presence.handsOff) presence.resetHandsOff()
     }
 
