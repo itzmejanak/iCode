@@ -241,8 +241,8 @@ fun AssistantScreen(actions: NavigationActions) {
                 val modifier = Modifier.align(Alignment.BottomCenter)
                 when (open) {
                     AssistantSheet.Chats -> AssistantChatsSheet(state, modifier, close)
-                    AssistantSheet.Models -> AssistantModelsSheet(
-                        state, modifier, close,
+                    AssistantSheet.Models -> AssistantModelCommandSheet(
+                        state, agents, modifier, close,
                         onProviders = { actions.navigate(Route.AssistantProviders) },
                         onAgents = { actions.navigate(Route.CodingAgents) },
                         onOpenAgentHub = { kind -> hubAgentId = kind.id; sheet = AssistantSheet.AgentHub },

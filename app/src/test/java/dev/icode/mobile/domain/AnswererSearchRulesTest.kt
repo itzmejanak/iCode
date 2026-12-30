@@ -68,6 +68,27 @@ class AnswererSearchRulesTest {
         assertEquals(listOf("claude-sonnet-4"), builtInOnly.map { it.modelId })
     }
 
+    @Test fun `for commit messages the list marks their model, not the chat's, and says images in one word`() {
+        fun marked(state: AssistantState) = AnswererSearchRules.items(state, agents, AnswererFilter.All, "", ModelPurpose.Commits).filter { it.selected }.map { it.title }
+        assertEquals("nothing chosen: the first row has the tick", emptyList<String>(), marked(assistant))
+        val row = AnswererSearchRules.sameAsChat(assistant, agents)!!
+        assertTrue(row.selected)
+        assertEquals("Now DeepSeek V4.1 Flash Free · OpenCode", row.subtitle)
+
+        val own = assistant.copy(settings = assistant.settings.copy(commitChoice = AssistantChoice("anth", "claude-sonnet-4")))
+        assertEquals(listOf("claude-sonnet-4"), marked(own))
+        assertFalse(AnswererSearchRules.sameAsChat(own, agents)!!.selected)
+        assertEquals("the chat's is as it was", listOf("DeepSeek V4.1 Flash Free"), AnswererSearchRules.items(own, agents, AnswererFilter.All, "").filter { it.selected }.map { it.title })
+        val agent = assistant.copy(settings = assistant.settings.copy(commitChoice = AgentChoice(CodingAgentKind.OpenCode, "icode-apmix/hy4.1-flash-free")))
+        assertEquals(listOf("hy4.1-flash-free"), marked(agent))
+        // What a row chooses is what it shows.
+        val items = AnswererSearchRules.items(assistant, agents, AnswererFilter.All, "")
+        assertEquals(AssistantChoice("anth", "claude-sonnet-4"), items.first { it.source == AnswererFilter.BuiltIn }.choice)
+        assertEquals(AgentChoice(CodingAgentKind.Codex, "gpt-6-luna"), items.first { it.needsAuth }.choice)
+        assertEquals("iCode · Anthropic · 200K · Reasoning · Images", items.first { it.source == AnswererFilter.BuiltIn }.subtitle)
+        assertNull("a chat without a model has no such row", AnswererSearchRules.sameAsChat(AssistantState(), CodingAgentsState()))
+    }
+
     @Test fun `needsAuth is true only when signedIn is false and no synced providers exist`() {
         assertTrue(AnswererSearchRules.needsAuth(CodingAgentStatus(CodingAgentKind.Codex, installed = true, signedIn = false, providerCount = 0)))
         assertFalse(AnswererSearchRules.needsAuth(CodingAgentStatus(CodingAgentKind.Codex, installed = true, signedIn = false, providerCount = 2)))

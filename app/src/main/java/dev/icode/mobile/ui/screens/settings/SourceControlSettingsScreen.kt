@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,35 +22,39 @@ import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeTopBar
-import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.AiIconResolver
-import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.CodingAgentIntent
+import dev.icode.mobile.domain.ModelChoices
+import dev.icode.mobile.domain.ModelInUse
+import dev.icode.mobile.domain.ModelPurpose
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.AiIconBadge
+import dev.icode.mobile.ui.CodingAgentBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
-import dev.icode.mobile.ui.screens.tools.AssistantModelsSheet
+import dev.icode.mobile.ui.screens.tools.AssistantModelCommandSheet
 
 /**
  * Source Control's settings: Git's credentials, and the model that writes commit messages
- * (docs/assistant-and-mcp.md) — the assistant's, unless another is chosen here.
+ * (docs/source-control.md) — the chat's, unless another is chosen here.
  */
 @Composable
 fun SourceControlSettingsScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
     val state = LocalICodeSnapshot.current.assistant
-    val settings = state.settings
+    val agents = LocalICodeSnapshot.current.codingAgents
     var picking by rememberSaveable { mutableStateOf(false) }
-    // The effective model being used for commit messages: explicit choice, or the assistant's.
-    val effectiveChoice = settings.commitChoice ?: settings.choice
-    val commitProvider = effectiveChoice?.let { choice -> settings.providers.firstOrNull { it.id == choice.provider } }
-    // What the row says of the choice: the model, then who hosts it.
-    val label = effectiveChoice?.model ?: "No model yet"
-    val hint = commitProvider?.name ?: "No model yet"
-    val commitIcon = AiIconResolver.resolveModel(effectiveChoice?.model, commitProvider)
+    val writer = ModelChoices.commitWriter(state.settings, agents)
+    // An agent's model has its name only in the agent's own list.
+    val writing = (writer as? ModelInUse.Agent)?.kind
+    LaunchedEffect(writing) {
+        if (writing != null && agents.models[writing].isNullOrEmpty() && writing !in agents.loadingCatalog) {
+            gateway.dispatch(CodingAgentIntent.RefreshAgentCatalog(writing))
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().behindSheet(picking)) {
             IcodeTopBar("Source Control", subtitle = settingsSubtitle(Route.SourceControlSettings), onBack = actions.back)
@@ -67,20 +72,22 @@ fun SourceControlSettingsScreen(actions: NavigationActions) {
                     SettingRow(
                         "Commit Message Model",
                         Modifier.fillMaxWidth(),
-                        subtitle = "$label · $hint",
+                        subtitle = ModelChoices.commitLabel(state.settings, agents) ?: "Choose a model",
                         leading = {
-                            AiIconBadge(
-                                commitIcon,
-                                highlighted = effectiveChoice != null,
-                                fallback = Icons.Outlined.AutoAwesome,
-                            )
+                            if (writer is ModelInUse.Agent) {
+                                CodingAgentBadge(writer.kind, highlighted = true)
+                            } else {
+                                val own = writer as? ModelInUse.Own
+                                AiIconBadge(
+                                    AiIconResolver.resolveModel(own?.model?.id, own?.provider),
+                                    highlighted = own != null,
+                                    fallback = Icons.Outlined.AutoAwesome,
+                                )
+                            }
                         },
                         onClick = { picking = true },
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = IcodeColors.TextSecondary)
-                    }
-                    if (settings.providers.isEmpty()) {
-                        SecondaryButton("Add a Model Provider", { actions.navigate(Route.AssistantProviders) }, Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -88,15 +95,15 @@ fun SourceControlSettingsScreen(actions: NavigationActions) {
         if (picking) {
             val close = { picking = false }
             IcodeSheetOverlay(onClose = close) {
-                AssistantModelsSheet(
+                AssistantModelCommandSheet(
                     state,
+                    agents,
                     Modifier.align(Alignment.BottomCenter),
                     onClose = close,
                     onProviders = { actions.navigate(Route.AssistantProviders) },
-                    title = "Commit Message Model",
-                    chosen = { it == effectiveChoice },
-                    onChoose = { gateway.dispatch(ICodeIntent.ChooseCommitModel(it)) },
-                    showEffort = false,
+                    onAgents = { actions.navigate(Route.CodingAgents) },
+                    onOpenAgentHub = { close(); actions.navigate(Route.CodingAgents) },
+                    purpose = ModelPurpose.Commits,
                 )
             }
         }

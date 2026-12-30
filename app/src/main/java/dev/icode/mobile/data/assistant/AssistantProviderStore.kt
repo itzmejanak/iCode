@@ -4,12 +4,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.icode.mobile.data.io.KeystoreCipher
 import dev.icode.mobile.data.io.commitOrFail
+import dev.icode.mobile.domain.AgentChoice
 import dev.icode.mobile.domain.AssistantChoice
 import dev.icode.mobile.domain.AssistantEffort
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantModelSpec
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantProviderKind
+import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.ModelChoice
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,8 +34,8 @@ internal data class StoredSettings(
     val permission: AssistantPermission = AssistantPermission.AskFirst,
     val effort: AssistantEffort? = null,
     val mode: AssistantMode = AssistantMode.Code,
-    /** The model that writes commit messages, while it is listed; null: the chat's. */
-    val commitChoice: AssistantChoice? = null,
+    /** The model that writes commit messages, a provider's while it is listed; null: the chat's. */
+    val commitChoice: ModelChoice? = null,
 )
 
 /**
@@ -54,8 +57,8 @@ internal interface AssistantProviderStore {
 
     fun choose(choice: AssistantChoice)
 
-    /** The model that writes commit messages; null: the chat's. One no longer listed is not kept. */
-    fun chooseCommitModel(choice: AssistantChoice?)
+    /** The model that writes commit messages; null: the chat's. A provider's that is not listed is not kept. */
+    fun chooseCommitModel(choice: ModelChoice?)
 
     fun chooseEffort(effort: AssistantEffort?)
 
@@ -97,9 +100,10 @@ internal class SharedPreferencesAssistantProviderStore(
                 if (name == "Agent") AssistantMode.Code else AssistantMode.entries.firstOrNull { it.name == name }
             } ?: AssistantMode.Code,
             // A model taken out of its provider, or a provider removed, leaves the chat's model to write them.
-            commitChoice = preferences.getString(KEY_COMMIT_PROVIDER, null)?.let { provider ->
-                preferences.getString(KEY_COMMIT_MODEL, null)?.let { AssistantChoice(provider, it) }
-            }?.takeIf { listed(providers, it) },
+            commitChoice = preferences.getString(KEY_COMMIT_AGENT, null)?.let(CodingAgentKind::of)?.let { AgentChoice(it, preferences.getString(KEY_COMMIT_MODEL, null)) }
+                ?: preferences.getString(KEY_COMMIT_PROVIDER, null)?.let { provider ->
+                    preferences.getString(KEY_COMMIT_MODEL, null)?.let { AssistantChoice(provider, it) }
+                }?.takeIf { listed(providers, it) },
         )
     }
 
@@ -143,16 +147,13 @@ internal class SharedPreferencesAssistantProviderStore(
         preferences.commitOrFail("Unable to save the assistant's model") { putChoice(choice) }
     }
 
-    override fun chooseCommitModel(choice: AssistantChoice?) = synchronized(lock) {
-        if (choice != null && !listed(providers(), choice)) return@synchronized
+    override fun chooseCommitModel(choice: ModelChoice?) = synchronized(lock) {
+        if (choice is AssistantChoice && !listed(providers(), choice)) return@synchronized
+        // A null removes the key: one choice leaves nothing of the one before.
         preferences.commitOrFail("Unable to save the commit messages' model") {
-            if (choice == null) {
-                remove(KEY_COMMIT_PROVIDER)
-                remove(KEY_COMMIT_MODEL)
-            } else {
-                putString(KEY_COMMIT_PROVIDER, choice.provider)
-                putString(KEY_COMMIT_MODEL, choice.model)
-            }
+            putString(KEY_COMMIT_PROVIDER, (choice as? AssistantChoice)?.provider)
+            putString(KEY_COMMIT_AGENT, (choice as? AgentChoice)?.agent?.id)
+            putString(KEY_COMMIT_MODEL, when (choice) { is AssistantChoice -> choice.model; is AgentChoice -> choice.model; null -> null })
         }
     }
 
@@ -262,6 +263,7 @@ internal class SharedPreferencesAssistantProviderStore(
         const val KEY_CHOICE_PROVIDER = "choice.provider"
         const val KEY_CHOICE_MODEL = "choice.model"
         const val KEY_COMMIT_PROVIDER = "commit.provider"
+        const val KEY_COMMIT_AGENT = "commit.agent"
         const val KEY_COMMIT_MODEL = "commit.model"
         const val KEY_PERMISSION = "permission"
         const val KEY_EFFORT = "effort"

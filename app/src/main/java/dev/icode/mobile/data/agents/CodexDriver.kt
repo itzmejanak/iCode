@@ -264,7 +264,7 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                     }
                 }
                 val policy = AgentExecutionPolicy.codexApprovalPolicy(request.mode, request.permission, slash?.name)
-                val sandbox = AgentExecutionPolicy.codexSandboxPolicy(if (isPlan) "plan" else request.mode, request.permission)
+                val sandbox = AgentExecutionPolicy.codexSandboxPolicy(if (isPlan || request.noTools) "plan" else request.mode, request.permission)
                 suspend fun startTurn(approvalPolicy: String) = rpc(endpoint, "turn/start", buildJsonObject {
                     put("threadId", sessionId); put("input", input); put("summary", "detailed")
                     if (!request.modelId.isNullOrBlank()) put("model", request.modelId)

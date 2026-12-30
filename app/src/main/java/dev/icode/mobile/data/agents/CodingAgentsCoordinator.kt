@@ -60,6 +60,7 @@ internal class CodingAgentsCoordinator(
     private val pollJobs = ConcurrentHashMap<CodingAgentKind, Job>()
     @Volatile private var lastForegroundRefreshAt = 0L
     private val runner: AgentTurnRunner
+    val single: AgentSingleAnswer
     private val catalog = AgentCatalogLoader(drivers, ledger, { stateHolder.current.codingAgents }, ::update)
     private val authCoord = AgentAuthCoordinator(
         auth, catalog, scope, ::ensureReady, { (host.state.value as? AgentdState.Running)?.endpoint },
@@ -74,6 +75,7 @@ internal class CodingAgentsCoordinator(
             onSlashCommandsUpdated = { k, c, wsKey, cmds -> catalog.updateSlashCommands(k, c, wsKey, cmds) { page.current.workspace.orEmpty() } },
             storageAccess = storageAccess,
         )
+        single = AgentSingleAnswer(client, drivers, paths, ::ensureReady, ::isInstalled, { runner.isRunning }, attention)
         val s = ledger.snapshot()
         val initialStatuses = CodingAgentKind.entries.associateWith { CodingAgentStatus(it, mcpEnabled = !ledger.isMcpDisabled(it)) }
         update { it.copy(activeAgent = s.activeAgent, selectedModel = s.selectedModel, selectedMode = s.selectedMode, selectedEffort = s.selectedEffort, queued = s.queued, statuses = initialStatuses) }
@@ -81,7 +83,6 @@ internal class CodingAgentsCoordinator(
         if (s.activeAgent != null || !s.choiceMade) scope.launch { runCatching { refreshAll() }.onFailure { if (it is CancellationException) throw it } }
     }
 
-    val isExternalSelected: Boolean get() = stateHolder.current.codingAgents.activeAgent != null
     fun compact(workspace: String?, session: String): Boolean = runner.compact(workspace, session)
 
     fun onForeground() {
@@ -229,8 +230,8 @@ internal class CodingAgentsCoordinator(
 
     private suspend fun refreshAll(existing: AgentdEndpoint? = null) {
         update { it.copy(checking = true, hostError = null) }
-        val ep = existing ?: ensureReady()
-        val statuses = management.fetchAllStatuses(ep)
+        val (ep, statuses) = runCatching { (existing ?: ensureReady()).let { it to management.fetchAllStatuses(it) } }
+            .onFailure { update { state -> state.copy(checking = false) } }.getOrThrow()
         val merged = statuses.mapValues { (k, fresh) ->
             val prev = stateHolder.current.codingAgents.statusOf(k)
             fresh.copy(
@@ -239,21 +240,20 @@ internal class CodingAgentsCoordinator(
                 providerCount = if (fresh.providerCount == 0 && k == CodingAgentKind.DeepSeekHarness) prev.providerCount else fresh.providerCount,
             )
         }
-        update { it.copy(hostRunning = true, checking = false, statuses = merged) }
+        update { it.copy(hostRunning = true, checking = false, checked = true, statuses = merged) }
         attention.sync(ep)
         val active = stateHolder.current.codingAgents.activeAgent
         if (active != null && statuses[active]?.installed == true) {
-            val wsKey = wsKeyNow()
-            scope.launch { runCatching { catalog.load(ep, active, guestDirOf(page.current.workspace), false, workspaceKey = wsKey) }.onFailure { if (it is CancellationException) throw it } }
+            scope.launch { runCatching { catalog.load(ep, active, cwdNow(), false, workspaceKey = wsKeyNow()) }.onFailure { if (it is CancellationException) throw it } }
         }
         maybeAutoActivate()
     }
 
     private suspend fun maybeProbeStatus(ep: AgentdEndpoint, kind: CodingAgentKind) {
-        if (stateHolder.current.codingAgents.statusOf(kind).signedIn == null) {
-            refreshOne(ep, kind, probeAccount = kind.capabilities.probeAccountOnOpen)
-        }
+        if (stateHolder.current.codingAgents.statusOf(kind).signedIn == null) refreshOne(ep, kind, probeAccount = kind.capabilities.probeAccountOnOpen)
     }
+    private suspend fun isInstalled(ep: AgentdEndpoint, kind: CodingAgentKind): Boolean =
+        stateHolder.current.codingAgents.statusOf(kind).installed || run { refreshOne(ep, kind); stateHolder.current.codingAgents.statusOf(kind).installed }
     private suspend fun refreshOne(ep: AgentdEndpoint, kind: CodingAgentKind, probeAccount: Boolean = false) {
         val prev = stateHolder.current.codingAgents.statusOf(kind)
         val enabled = !ledger.isMcpDisabled(kind)

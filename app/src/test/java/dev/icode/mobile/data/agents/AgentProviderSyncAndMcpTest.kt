@@ -12,6 +12,7 @@ import dev.icode.mobile.domain.AssistantModelSpec
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.ModelChoice
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.cio.CIO
@@ -42,7 +43,7 @@ class AgentProviderSyncAndMcpTest {
         override fun saveProvider(id: String, kind: AssistantProviderKind, name: String, baseUrl: String?, key: String?, models: List<AssistantModelSpec>): String = id
         override fun removeProvider(id: String) = Unit
         override fun choose(choice: AssistantChoice) = Unit
-        override fun chooseCommitModel(choice: AssistantChoice?) = Unit
+        override fun chooseCommitModel(choice: ModelChoice?) = Unit
         override fun chooseEffort(effort: AssistantEffort?) = Unit
         override fun chooseMode(mode: AssistantMode) = Unit
         override fun setPermission(permission: AssistantPermission) = Unit

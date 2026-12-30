@@ -9,18 +9,14 @@ import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.CodingAgentsState
+import dev.icode.mobile.domain.ModelChoices
 import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.CodingAgentIcon
 import dev.icode.mobile.ui.LocalICodeGateway
 
 /** Short composer chip label showing the active coding agent's selected model or built-in model. */
-internal fun composerAnswererLabel(state: AssistantState, agents: CodingAgentsState): String {
-    val active = agents.activeAgent ?: return modelLabel(state).ifEmpty { "Choose model" }
-    val selectedId = agents.selectedModel[active]
-    val modelName = agents.models[active]?.firstOrNull { it.id == selectedId }?.name
-        ?: selectedId?.substringAfterLast('/')
-    return modelName?.takeIf { it.isNotBlank() } ?: active.displayName
-}
+internal fun composerAnswererLabel(state: AssistantState, agents: CodingAgentsState): String =
+    ModelChoices.chat(state.settings, agents)?.name ?: "Choose model"
 
 /** Leading icon inside the composer answerer chip. */
 @Composable

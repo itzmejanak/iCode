@@ -31,6 +31,7 @@ import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.CodingAgentsState
+import dev.icode.mobile.domain.ModelChoices
 import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.AnswererModelIndex
 import dev.icode.mobile.ui.CodingAgentIcon
@@ -45,12 +46,7 @@ internal fun FloatingHeaderModelPill(
     onClick: () -> Unit,
 ) {
     val active = agents.activeAgent
-    val selectedModelName = active?.let { kind ->
-        val id = agents.selectedModel[kind]
-        agents.models[kind]?.firstOrNull { it.id == id }?.name ?: id?.substringAfterLast('/')
-    }
-    val label = if (active != null) selectedModelName?.takeIf { it.isNotBlank() } ?: active.displayName
-    else state.settings.model?.id ?: "Choose model"
+    val label = ModelChoices.chat(state.settings, agents)?.name ?: "Choose model"
     Row(
         modifier = modifier
             .widthIn(max = 220.dp)

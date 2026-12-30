@@ -36,7 +36,7 @@ That protection does not cover workspace files, chat history, report drafts, ord
 
 ### AI providers
 
-The configured model provider receives the instructions and context required for an assistant or AI commit-message request. Depending on the request, this can include prompts, prior chat context, selected workspace files, text/image/PDF attachments, screenshots, tool calls and arguments, and tool results such as command, Git, build, language-server, or MCP output. Provider model-list and connection tests also contact the configured endpoint.
+The configured model provider receives the instructions and context required for an assistant or AI commit-message request. Depending on the request, this can include prompts, prior chat context, selected workspace files, text/image/PDF attachments, screenshots, tool calls and arguments, and tool results such as command, Git, build, language-server, or MCP output. Provider model-list and connection tests also contact the configured endpoint. If the model chosen for commit messages belongs to an installed coding agent, that agent and its provider receive the staged changes when you ask for a message.
 
 You select the provider or custom endpoint and supply its credentials. The provider's logging, training, and retention rules apply.
 

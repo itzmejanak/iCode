@@ -4,6 +4,7 @@ import dev.icode.mobile.data.assistant.tools.textOrNull
 import dev.icode.mobile.data.capabilities.BackendCapability
 import dev.icode.mobile.data.capabilities.SetupCall
 import dev.icode.mobile.data.capabilities.capability
+import dev.icode.mobile.domain.AgentChoice
 import dev.icode.mobile.domain.AssistantChoice
 import dev.icode.mobile.domain.AssistantEffort
 import dev.icode.mobile.domain.AssistantMode
@@ -13,6 +14,7 @@ import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
+import dev.icode.mobile.domain.ModelChoice
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,19 +53,17 @@ internal class ListAssistantProvidersTool(private val providers: AssistantProvid
     override suspend fun run(arguments: JSONObject): String {
         val settings = providers.settings()
         val header = buildString {
-            append("active chat model: ")
-            append(settings.choice?.let { "${it.model} (provider ${it.provider})" } ?: "none")
-            append("\ncommit-message model: ")
-            append(settings.commitChoice?.let { "${it.model} (provider ${it.provider})" } ?: "follows chat model")
+            append("active chat model: ").append(settings.choice?.let { "${it.model} (provider ${it.provider})" } ?: "none")
+            append("\ncommit-message model: ").append(commitModel(settings.commitChoice))
             append("\nmode: ${settings.mode.name} · effort: ${settings.effort?.name ?: "Auto"} · permission: ${settings.permission.name}")
         }
-        val body = if (settings.providers.isEmpty()) {
-            "No model providers are configured yet. Supported kinds: ${AssistantProviderKind.entries.joinToString { it.name }}."
-        } else {
-            settings.providers.joinToString("\n\n") { provider -> formatProvider(provider, settings.choice, settings.commitChoice) }
-        }
-        return "$header\n\n$body"
+        if (settings.providers.isEmpty()) return "$header\n\nNo model providers are configured yet. Supported kinds: ${AssistantProviderKind.entries.joinToString { it.name }}."
+        return settings.providers.joinToString("\n\n", prefix = "$header\n\n") { formatProvider(it, settings.choice, settings.commitChoice as? AssistantChoice) }
     }
+
+    private fun commitModel(choice: ModelChoice?): String =
+        if (choice is AgentChoice) "${choice.model ?: "default"} (coding agent ${choice.agent.displayName})"
+        else (choice as? AssistantChoice)?.let { "${it.model} (provider ${it.provider})" } ?: "follows chat model"
 
     private fun formatProvider(provider: AssistantProvider, active: AssistantChoice?, commit: AssistantChoice?): String = buildString {
         append(provider.id).append(" · ").append(provider.name).append(" · ").append(provider.kind.name)

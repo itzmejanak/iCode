@@ -29,6 +29,7 @@ import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.DownloadKind
 import dev.icode.mobile.domain.DownloadStatus
 import dev.icode.mobile.domain.DownloadsRules
+import dev.icode.mobile.domain.ModelChoice
 import dev.icode.mobile.domain.paletteReadySnapshot
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -80,7 +81,7 @@ class AgentBackendHardeningTest {
         override fun saveProvider(id: String, kind: AssistantProviderKind, name: String, baseUrl: String?, key: String?, models: List<AssistantModelSpec>) = id
         override fun removeProvider(id: String) = Unit
         override fun choose(choice: AssistantChoice) = Unit
-        override fun chooseCommitModel(choice: AssistantChoice?) = Unit
+        override fun chooseCommitModel(choice: ModelChoice?) = Unit
         override fun chooseEffort(effort: AssistantEffort?) = Unit
         override fun chooseMode(mode: AssistantMode) = Unit
         override fun setPermission(permission: AssistantPermission) = Unit

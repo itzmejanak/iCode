@@ -92,7 +92,7 @@ data class AssistantProvider(
 )
 
 /** The chat's model: one of a provider's. */
-data class AssistantChoice(val provider: String, val model: String)
+data class AssistantChoice(val provider: String, val model: String) : ModelChoice
 
 /** What the user set for the assistant; never a key. */
 data class AssistantSettings(
@@ -104,20 +104,11 @@ data class AssistantSettings(
     /** Null: the provider's default ("Auto"). */
     val effort: AssistantEffort? = null,
     val mode: AssistantMode = AssistantMode.Code,
-    /** The model that writes commit messages (Settings › Source Control); null: the chat's. */
-    val commitChoice: AssistantChoice? = null,
+    /** The model chosen for commit messages (Settings › Source Control); null: the chat's. What writes them: [ModelChoices]. */
+    val commitChoice: ModelChoice? = null,
 ) {
     val provider: AssistantProvider? get() = providers.firstOrNull { it.id == choice?.provider }
     val model: AssistantModel? get() = provider?.models?.firstOrNull { it.id == choice?.model }
-
-    /** What writes commit messages: [commitChoice] while its provider lists its model, else the chat's model. */
-    val commitWriter: Pair<AssistantProvider, AssistantModel>?
-        get() = chosen(commitChoice) ?: chosen(choice)
-
-    private fun chosen(choice: AssistantChoice?): Pair<AssistantProvider, AssistantModel>? {
-        val provider = providers.firstOrNull { it.id == choice?.provider } ?: return null
-        return provider.models.firstOrNull { it.id == choice?.model }?.let { provider to it }
-    }
 
     /** A model is chosen: the chat can be used. */
     val ready: Boolean get() = model != null

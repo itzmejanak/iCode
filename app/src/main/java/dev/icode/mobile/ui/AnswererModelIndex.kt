@@ -58,8 +58,9 @@ import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ModelPurpose
 
-/** Shared searchable model index used by both in-app `Switch Model` sheet and floating chat panel. */
+/** The one searchable list of models: for the chat, on its page and in the floating panel, and for commit messages. */
 @Composable
 internal fun AnswererModelIndex(
     state: AssistantState,
@@ -71,6 +72,7 @@ internal fun AnswererModelIndex(
     onOpenAgentHub: ((CodingAgentKind) -> Unit)? = null,
     modifier: Modifier = Modifier,
     listModifier: Modifier = Modifier,
+    purpose: ModelPurpose = ModelPurpose.Chat,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filterKey by rememberSaveable { mutableStateOf(FILTER_ALL) }
@@ -78,7 +80,7 @@ internal fun AnswererModelIndex(
     val filter = remember(filterKey, installed) { decodeFilter(filterKey, installed) }
 
     LaunchedEffect(Unit) {
-        if (agents.statuses.isEmpty() && !agents.checking) dispatch(CodingAgentIntent.RefreshAgents)
+        if (!agents.checked && !agents.checking) dispatch(CodingAgentIntent.RefreshAgents)
     }
     LaunchedEffect(installed) {
         installed.forEach { kind ->
@@ -88,7 +90,8 @@ internal fun AnswererModelIndex(
         }
     }
 
-    val items = remember(state, agents, filter, query) { AnswererSearchRules.items(state, agents, filter, query) }
+    val items = remember(state, agents, filter, query, purpose) { AnswererSearchRules.items(state, agents, filter, query, purpose) }
+    val sameAsChat = if (purpose == ModelPurpose.Commits && query.isBlank()) AnswererSearchRules.sameAsChat(state, agents) else null
     val loadingAgents = remember(agents.loadingCatalog, filter, installed) {
         when (filter) {
             AnswererFilter.BuiltIn -> emptyList()
@@ -140,6 +143,9 @@ internal fun AnswererModelIndex(
             Modifier.weight(1f, fill = false).fillMaxWidth().then(listModifier),
             verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
         ) {
+            sameAsChat?.let { row ->
+                item(key = row.key) { CommandModelRow(row) { dispatch(ICodeIntent.ChooseCommitModel(null)); onChosen() } }
+            }
             if (items.isEmpty() && loadingAgents.isEmpty()) {
                 item(key = "empty") {
                     EmptyResults(
@@ -151,18 +157,16 @@ internal fun AnswererModelIndex(
             }
             items(items, key = { it.key }) { item ->
                 CommandModelRow(item) {
-                    when (val source = item.source) {
-                        AnswererFilter.BuiltIn -> {
-                            if (agents.activeAgent != null) dispatch(CodingAgentIntent.ChooseAgent(null))
-                            dispatch(ICodeIntent.ChooseAssistantModel(item.providerId, item.modelId))
-                            onChosen()
-                        }
-                        is AnswererFilter.Agent -> {
-                            dispatch(CodingAgentIntent.ChooseAgentAndModel(source.kind, item.modelId))
-                            if (item.needsAuth && onOpenAgentHub != null) onOpenAgentHub(source.kind) else onChosen()
-                        }
-                        AnswererFilter.All -> Unit
+                    val agent = (item.source as? AnswererFilter.Agent)?.kind
+                    if (purpose == ModelPurpose.Commits) {
+                        dispatch(ICodeIntent.ChooseCommitModel(item.choice))
+                    } else if (agent != null) {
+                        dispatch(CodingAgentIntent.ChooseAgentAndModel(agent, item.modelId))
+                    } else {
+                        if (agents.activeAgent != null) dispatch(CodingAgentIntent.ChooseAgent(null))
+                        dispatch(ICodeIntent.ChooseAssistantModel(item.providerId, item.modelId))
                     }
+                    if (agent != null && item.needsAuth && onOpenAgentHub != null) onOpenAgentHub(agent) else onChosen()
                 }
             }
         }

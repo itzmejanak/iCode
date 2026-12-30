@@ -203,7 +203,7 @@ iCode supports bounded text attachments, images, and PDFs from the workspace or 
 
 **Status: Done**
 
-The Source Control page can ask the selected commit-message model to draft a message from staged change statistics, a bounded staged diff, and recent commit subjects. This request uses the same assistant engine but no tools. The user can review and edit the result before committing. If no separate commit-message model is configured, iCode uses the current chat model. The staged diff and related context go to that provider as described in the [privacy policy](../PRIVACY.md).
+The Source Control page can ask the selected commit-message model to draft a message from staged change statistics, a bounded staged diff, and recent commit subjects. A provider's model is asked through the same assistant engine without tools; a coding agent's model is asked in a private session that is deleted afterwards ([details](source-control.md#ai-commit-messages)). The user can review and edit the result before committing. If no separate commit-message model is configured, iCode uses the current chat model, a coding agent's included. The staged diff and related context go to that provider as described in the [privacy policy](../PRIVACY.md).
 
 ## MCP
 

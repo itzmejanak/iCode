@@ -3,10 +3,10 @@ package dev.icode.mobile.data.assistant
 import android.content.Context
 import android.os.Environment
 import dev.icode.mobile.data.agents.AgentSessionLedger
+import dev.icode.mobile.data.agents.CodingAgentsCoordinator
 import dev.icode.mobile.data.assistant.engine.NativeAssistantEngine
 import dev.icode.mobile.data.assistant.mcp.McpServers
 import dev.icode.mobile.data.assistant.mcp.mcpServerCapability
-import dev.icode.mobile.data.agents.CodingAgentsCoordinator
 import dev.icode.mobile.data.assistant.tools.AssistantToolbox
 import dev.icode.mobile.data.assistant.tools.AssistantWorkspace
 import dev.icode.mobile.data.capabilities.BackendCapabilities
@@ -27,6 +27,7 @@ import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
+import dev.icode.mobile.domain.ModelChoices
 import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.notices.AssistantNotices
 import dev.icode.mobile.domain.notices.NoticePlace
@@ -66,7 +67,10 @@ internal class AssistantCoordinator(
     private val settings: AssistantProviders = AssistantProviders(stateHolder, scope, engine, providers, page),
     private val sharedTools: AssistantTools = AssistantTools.of(tools, mcp, phoneSnapshot, capabilities(settings)),
 ) {
-    private val commitMessages = AssistantCommitMessages(scope, engine, providers, settings::settings, page, git)
+    private val commitMessages = AssistantCommitMessages(
+        scope, engine, providers, { ModelChoices.commitWriter(settings.settings(), stateHolder.current.codingAgents) },
+        { kind, model, prompt -> checkNotNull(codingAgents).single.ask(kind, model, prompt) }, page, git,
+    )
     private val turns = AssistantTurns(
         page, scope, engine, providers, settings::settings, chats, sharedTools, describe, paths,
         attachments { location -> stateHolder.current.openDocuments.firstOrNull { it.location == location }?.text },

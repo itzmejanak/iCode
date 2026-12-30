@@ -240,8 +240,6 @@ internal fun permissionLine(permission: AssistantPermission, workspace: String?,
     return if (note != null) "$base\n$note" else base
 }
 
-internal fun modelLabel(state: AssistantState): String = state.settings.model?.id.orEmpty()
-
 internal const val AUTO = "Auto"
 private const val PENDING_LISTEN = "listen"
 private const val PENDING_LIVE = "live"

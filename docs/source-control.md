@@ -112,15 +112,17 @@ It does not stage files automatically. Configured hooks and signing run because 
 
 ### AI commit messages
 
-The sparkle action is available when changes are staged. It uses the model chosen under **Settings › Source Control › Commit Message Model**, falling back to the configured assistant model. iCode reads from the currently selected repository:
+The sparkle action is available when changes are staged. It uses the model chosen under **Settings › Source Control › Commit Message Model**: any provider's model, or any installed coding agent's. **Same as chat**, the first row there, uses whatever the chat uses; so does a chosen model that is no longer available. `domain/ModelChoices.kt` decides this in one place for the settings row, the picker, and the writer. iCode reads from the currently selected repository:
 
 - `git diff --cached --numstat --find-renames`, bounded to 8,000 characters;
 - `git diff --cached --find-renames --no-color --no-ext-diff`, bounded to 24,000 characters using its head and tail;
 - up to ten non-merge commit subjects for repository style.
 
-That material is sent to the selected model provider in one request without tools. A second tap cancels the previous request, and only the latest result may update the screen. The generated message is placed in the multiline field for review and editing; it is never committed automatically. A missing model, empty staged diff, Git failure, provider failure, or empty model answer leaves the user's existing field unchanged and reports why.
+That material is sent to the selected model provider in one request without tools. A coding agent gets it as one message in a session of its own, in an empty folder, which is deleted afterwards (`data/agents/AgentSingleAnswer.kt`). A diff can contain text written to steer a model, so an agent must not be able to act on it: OpenCode and LarpCode are given no tools at all, and are not asked if that rule is not accepted; every other agent is refused whatever it asks for, and is not asked while an agent works in a chat. An agent adds instructions of its own to the request, so it uses more tokens than a direct provider. An Antigravity version that cannot delete a session keeps it, closed.
 
-Diffs, generated messages, and model answers are not written to iCode logs. The selected provider still receives the staged material, so the user must choose a provider appropriate for the repository's confidentiality requirements.
+A second tap cancels the previous request, and only the latest result may update the screen. The generated message is placed in the multiline field for review and editing; it is never committed automatically. A missing model, empty staged diff, Git failure, provider failure, or empty model answer leaves the user's existing field unchanged and reports why.
+
+Diffs, generated messages, and model answers are not written to iCode logs. The selected provider, and the coding agent if one is chosen, still receives the staged material, so the user must choose a provider appropriate for the repository's confidentiality requirements.
 
 ## Remotes and transfers
 
@@ -255,7 +257,7 @@ Any program running in the user's guest can invoke the shared GPG agent and caus
 | HTTPS, SSH, and GPG | `app/src/main/java/dev/icode/mobile/data/git/GitAuthenticator.kt`, `GitAuthCoordinator.kt`, `GitCredentialStore.kt`, `GitCredentialFile.kt` |
 | GPG prompt bridge | `app/src/main/java/dev/icode/mobile/data/runtime/GpgBridge.kt`, `GuestGpg.kt` |
 | History paging and parsing | `app/src/main/java/dev/icode/mobile/data/git/GitHistoryCoordinator.kt`, `GitHistoryParser.kt` |
-| AI commit-message generation | `app/src/main/java/dev/icode/mobile/data/assistant/AssistantCommitMessages.kt` |
+| AI commit-message generation | `app/src/main/java/dev/icode/mobile/data/assistant/AssistantCommitMessages.kt`; `data/agents/AgentSingleAnswer.kt`; `domain/ModelChoices.kt` |
 | Domain rules and public state | `app/src/main/java/dev/icode/mobile/domain/GitContract.kt`, `GitActionRules.kt`, `GitRemoteRules.kt` |
 | Regression coverage | `app/src/test/java/dev/icode/mobile/data/git/`, `app/src/test/java/dev/icode/mobile/domain/` |
 

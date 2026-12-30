@@ -36,6 +36,7 @@ import dev.icode.mobile.domain.OpenDocument
 import dev.icode.mobile.domain.TextEncoding
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ModelChoices
 import dev.icode.mobile.domain.Said
 import dev.icode.mobile.domain.said
 import dev.icode.mobile.domain.notices.NoticeTone
@@ -820,7 +821,7 @@ class AssistantCoordinatorTest {
     @Test fun `commit messages are written by the model chosen for them, and nothing staged is said`() {
         coordinator.handle(ICodeIntent.ChooseCommitModel(AssistantChoice(openAI, "o3")))
         until { state().settings.commitChoice != null }
-        assertEquals("o3", state().settings.commitWriter?.second?.id)
+        assertEquals("o3 · iCode", ModelChoices.commitLabel(state().settings, stateHolder.current.codingAgents))
         coordinator.handle(ICodeIntent.WriteCommitMessage)
         until { state().commitMessage?.message != null }
         assertEquals("o3", answers.single().first)

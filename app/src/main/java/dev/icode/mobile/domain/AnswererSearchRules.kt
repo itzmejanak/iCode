@@ -21,7 +21,9 @@ data class AnswererModelItem(
     val agentModel: AgentModelOption? = null,
     val selected: Boolean = false,
     val needsAuth: Boolean = false,
-)
+) {
+    val choice: ModelChoice get() = (source as? AnswererFilter.Agent)?.let { AgentChoice(it.kind, modelId) } ?: AssistantChoice(providerId, modelId)
+}
 
 /**
  * Pure filtering, ranking, and formatting rules for Variant C (Search-First Command Sheet)
@@ -36,21 +38,24 @@ object AnswererSearchRules {
     fun needsAuth(status: CodingAgentStatus): Boolean =
         status.signedIn == false && status.providerCount == 0
 
-    /** Builds ranked model items across iCode Built-in and every installed coding agent. */
+    /** Ranked model rows across iCode Built-in and every installed coding agent, the one chosen for [purpose] first. */
     fun items(
         assistant: AssistantState,
         agents: CodingAgentsState,
         filter: AnswererFilter,
         query: String,
+        purpose: ModelPurpose = ModelPurpose.Chat,
     ): List<AnswererModelItem> {
         val tokens = query.trim().lowercase(Locale.ROOT).split(WHITESPACE).filter { it.isNotEmpty() }
-        val activeAgent = agents.activeAgent
+        val chosen = ModelChoices.chosen(purpose, assistant.settings, agents)
+        // With nothing chosen for it, the chat's models come first.
+        val near = chosen ?: ModelChoices.ofChat(assistant.settings, agents)
         val installed = installedAgents(agents)
         val candidates = buildList {
             if (filter == AnswererFilter.All || filter == AnswererFilter.BuiltIn) {
                 assistant.settings.providers.forEach { provider ->
                     provider.models.forEach { model ->
-                        val selected = activeAgent == null && assistant.settings.choice == AssistantChoice(provider.id, model.id)
+                        val selected = chosen == AssistantChoice(provider.id, model.id)
                         val hay = "${model.id} ${provider.name} ${provider.id} icode built-in".lowercase(Locale.ROOT)
                         if (tokens.all { it in hay }) {
                             add(
@@ -65,7 +70,7 @@ object AnswererSearchRules {
                                         provider = provider,
                                         selected = selected,
                                     ),
-                                    score = rank(selected, activeSource = activeAgent == null, isBuiltIn = true, model.id, model.id, tokens),
+                                    score = rank(selected, activeSource = near !is AgentChoice, isBuiltIn = true, model.id, model.id, tokens),
                                 ),
                             )
                         }
@@ -77,7 +82,7 @@ object AnswererSearchRules {
                 val authNeeded = needsAuth(agents.statusOf(kind))
                 val agentModels = agents.models[kind].orEmpty()
                 agentModels.forEach { model ->
-                    val selected = activeAgent == kind && agents.selectedModel[kind] == model.id
+                    val selected = chosen == AgentChoice(kind, model.id)
                     val hay = "${model.name} ${model.id} ${model.provider} ${kind.displayName} ${kind.id}".lowercase(Locale.ROOT)
                     if (tokens.all { it in hay }) {
                         add(
@@ -93,7 +98,7 @@ object AnswererSearchRules {
                                     selected = selected,
                                     needsAuth = authNeeded,
                                 ),
-                                score = rank(selected, activeSource = activeAgent == kind, isBuiltIn = false, model.name, model.id, tokens),
+                                score = rank(selected, activeSource = (near as? AgentChoice)?.agent == kind, isBuiltIn = false, model.name, model.id, tokens),
                             ),
                         )
                     }
@@ -101,6 +106,22 @@ object AnswererSearchRules {
             }
         }
         return candidates.sortedWith(compareBy({ it.score }, { it.item.title.lowercase(Locale.ROOT) })).map { it.item }
+    }
+
+    /** The commit messages' first row: the chat's model writes them, whichever it is. Null while the chat has none. */
+    fun sameAsChat(assistant: AssistantState, agents: CodingAgentsState): AnswererModelItem? {
+        val chat = ModelChoices.chat(assistant.settings, agents) ?: return null
+        val own = chat as? ModelInUse.Own
+        return AnswererModelItem(
+            key = "same-as-chat",
+            source = (chat as? ModelInUse.Agent)?.let { AnswererFilter.Agent(it.kind) } ?: AnswererFilter.BuiltIn,
+            title = "Same as chat",
+            subtitle = "Now ${ModelChoices.label(chat)}",
+            modelId = own?.model?.id ?: (chat as? ModelInUse.Agent)?.model.orEmpty(),
+            providerId = own?.provider?.id.orEmpty(),
+            provider = own?.provider,
+            selected = ModelChoices.ofCommits(assistant.settings, agents) == null,
+        )
     }
 
     /** Cycles an external agent's wire variant: Auto ("") -> each level -> back to Auto (""). */
@@ -137,7 +158,7 @@ object AnswererSearchRules {
         if (providerName.isNotBlank()) add(providerName)
         formatContextWindow(model.contextWindow)?.let(::add)
         if (model.reasons) add("Reasoning")
-        if (model.images) add("Vision")
+        if (model.images) add("Images")
         if (model.documents) add("PDFs")
     }.joinToString(" · ")
 

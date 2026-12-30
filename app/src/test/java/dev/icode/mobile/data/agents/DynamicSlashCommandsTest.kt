@@ -266,6 +266,11 @@ class DynamicSlashCommandsTest {
                     assertEquals("ok-plan", pL.finalText)
                     assertTrue(rpcBodies.any { "turn/start" in it && "readOnly" in it && "Create a step-by-step plan" in it })
 
+                    mode = "text"
+                    rpcBodies.clear()
+                    driver.runTurn(ep, TurnRequest("thr-1", "/ws/x", "Describe this", noTools = true), RecordingListener())
+                    assertTrue("an answer in text alone can write nothing", rpcBodies.any { "turn/start" in it && "readOnly" in it && "Describe this" in it })
+
                     mode = "skill"
                     val sL = RecordingListener()
                     driver.runTurn(ep, TurnRequest("thr-1", "/ws/x", "/audit check auth", slashCommand = skill, slashArgs = "check auth"), sL)

@@ -182,6 +182,19 @@
   .tiny-note { font-size: 11px; color: var(--text-secondary); line-height: 1.4; }
   .mono { font-family: "IBM Plex Mono", monospace; }
   .summary-strip { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: rgba(var(--green-rgb), 0.10); border: 1px solid rgba(var(--green-rgb), 0.35); border-radius: 6px; font-size: 12px; color: var(--green); font-weight: 600; }
+  /* Part 4 · one picker everywhere */
+  .p4-badge { position: relative; width: 34px; height: 34px; border-radius: 6px; background: var(--surface-elevated); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font: 800 13px "IBM Plex Mono", monospace; color: var(--text-primary); }
+  .p4-badge i { position: absolute; top: -6px; right: -6px; width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 11px/17px system-ui, sans-serif; text-align: center; }
+  .row.selected .p4-badge { color: var(--accent); }
+  .p4-list { display: flex; flex-direction: column; gap: 4px; }
+  .p4-screen { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .p4-set { display: flex; align-items: center; gap: 12px; padding: 13px 12px; border-radius: 6px; background: var(--surface); cursor: pointer; }
+  .p4-set b { font: 600 14px system-ui, sans-serif; display: block; }
+  .p4-set span.s { font: 400 11.5px system-ui, sans-serif; color: var(--text-secondary); display: block; margin-top: 2px; }
+  .p4-panel { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface-elevated); border-radius: 24px 24px 0 0; padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; max-height: 84%; }
+  .p4-panel .search { background: var(--surface); }
+  .p4-head { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; text-align: center; }
+  .p4-scroll { overflow-y: auto; min-height: 0; }
 </style>
 </head>
 <body data-theme="dark">
@@ -198,11 +211,85 @@
         <button class="pill-btn" onclick="setTheme('light', this)">Light</button>
       </div>
       <div class="swatches" aria-label="Accent">
+        <button class="swatch" style="background:#9CD547" onclick="setAccent('#9CD547','156,213,71',this)"></button>
         <button class="swatch active" style="background:#FF6B2C" onclick="setAccent('#FF6B2C','255,107,44',this)"></button>
         <button class="swatch" style="background:#43D9A3" onclick="setAccent('#43D9A3','67,217,163',this)"></button>
         <button class="swatch" style="background:#6AA9FF" onclick="setAccent('#6AA9FF','106,169,255',this)"></button>
         <button class="swatch" style="background:#FFC24B" onclick="setAccent('#FFC24B','255,194,75',this)"></button>
       </div>
+    </div>
+  </div>
+
+  <!-- ════════════ PART 4: ONE PICKER EVERYWHERE ════════════ -->
+  <div class="section-bar">
+    <h2>Part 4 · One Model Picker Everywhere (Commit Message Model)</h2>
+    <span>proposed 30 Dec 2026 · tap the tabs and the rows</span>
+  </div>
+  <div class="pill-group" id="p4-tabs" style="margin-bottom:16px">
+    <button class="pill-btn active" onclick="p4State('agent', this)">Only LarpCode (your phone now)</button>
+    <button class="pill-btn" onclick="p4State('both', this)">Provider + LarpCode</button>
+    <button class="pill-btn" onclick="p4State('none', this)">Nothing set up</button>
+  </div>
+  <div class="grid">
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>4A · Now</h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:41</span><span>100%</span></div>
+        <div class="topbar"><h4>← Source Control</h4></div>
+        <div class="p4-screen">
+          <div class="p4-set"><div class="p4-badge">⑂</div><div class="row-main"><b>Git Credentials</b><span class="s">Commit identity, token and SSH key</span></div><span class="chev">›</span></div>
+          <div class="p4-set"><div class="p4-badge">✦</div><div class="row-main"><b>Commit Message Model</b><span class="s" id="p4-old-sub"></span></div><span class="chev">›</span></div>
+          <button class="btn" id="p4-old-add">Add a Model Provider</button>
+        </div>
+        <div class="sheet" style="border-radius:14px 14px 0 0">
+          <div class="handle"></div>
+          <div class="sheet-head"><div class="sheet-title-wrap"><div class="sheet-title">Commit Message Model</div></div><button class="x-btn">×</button></div>
+          <div class="sheet-body" id="p4-old-body"></div>
+          <div class="sheet-foot"><button class="btn">Manage Providers</button></div>
+        </div>
+      </div></div>
+      <p class="frame-note">A picker of its own: no agents, no search, other rows, and no way back to the chat's model once one is chosen.</p>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>4B · Settings › Source Control <span class="rec-tag">Proposed</span></h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:41</span><span>100%</span></div>
+        <div class="topbar"><h4>← Source Control</h4></div>
+        <div class="p4-screen">
+          <div class="p4-set"><div class="p4-badge">⑂</div><div class="row-main"><b>Git Credentials</b><span class="s">Commit identity, token and SSH key</span></div><span class="chev">›</span></div>
+          <div class="p4-set"><div id="p4-row-badge"></div><div class="row-main"><b>Commit Message Model</b><span class="s" id="p4-row-sub"></span></div><span class="chev">›</span></div>
+        </div>
+      </div></div>
+      <p class="frame-note">The row says which model really writes, once. The extra button goes: the picker offers it when nothing is set up.</p>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>4C · Its picker <span class="rec-tag">Proposed</span></h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:41</span><span>100%</span></div>
+        <div class="chat-bg"></div>
+        <div class="scrim"><div class="sheet" style="height:92%">
+          <div class="handle"></div>
+          <div class="sheet-head"><div class="sheet-title-wrap"><div class="sheet-title">Commit Message Model</div><div class="sheet-sub" id="p4-commit-sub"></div></div><button class="x-btn">×</button></div>
+          <div class="sheet-body" id="p4-commit"></div>
+        </div></div>
+      </div></div>
+      <p class="frame-note">The same search, filters and rows as Switch Model. One row more, always first: <strong>Same as chat</strong>.</p>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame-meta"><h3>4D · Switch Model, page and panel</h3></div>
+      <div class="phone"><div class="screen">
+        <div class="status-bar"><span>12:41</span><span>100%</span></div>
+        <div class="chat-bg"></div>
+        <div class="p4-panel" style="height:84%">
+          <div class="handle"></div>
+          <div class="p4-head"><button class="x-btn">‹</button><div><div class="sheet-title">Switch Model</div><div class="sheet-sub" id="p4-chat-sub"></div></div><span></span></div>
+          <div id="p4-chat" style="display:contents"></div>
+        </div>
+      </div></div>
+      <p class="frame-note">Unchanged: the chat page and the floating panel share this list already. Now all three do.</p>
     </div>
   </div>
 
@@ -810,6 +897,53 @@ function ocFilter(q) {
 }
 ocFilter('');
 vaRender();
+/* Part 4: one list, drawn by one function for all three pickers, as in the app. */
+const P4_LARP = [['Muse Ember 1.1 Free','OpenCode · 1M · Reasoning · Images'],['Big Pickle','OpenCode · 200K · Reasoning'],['DeepSeek V4.1 Flash 1214 Free','OpenCode · 200K · Reasoning · Images'],['Flint 1.1 Free','OpenCode · 262K · Reasoning'],['Hy4.1 flash Free','OpenCode · 1M · Reasoning · Images'],['Iceman Free','OpenCode · 262K'],['Kilo Free','256K']]
+  .map(([name, sub]) => ({ name, from: 'LarpCode', sub: 'LarpCode · ' + sub, badge: '<div class="p4-badge">L<i>∞</i></div>' }));
+const P4_OWN = [['claude-sonnet-5-6','Anthropic · 1M · Reasoning · Images · PDFs'],['claude-haiku-5-5','Anthropic · 1M · Reasoning · Images · PDFs']]
+  .map(([name, sub]) => ({ name, from: 'iCode', sub: 'iCode · ' + sub, badge: '<div class="p4-badge">✳</div>' }));
+const P4 = { state: 'agent', chat: 'Muse Ember 1.1 Free', commit: null, filter: { commit: 'All', chat: 'All' }, query: { commit: '', chat: '' } };
+const p4Models = () => ({ agent: P4_LARP, both: [...P4_LARP.slice(0, 1), ...P4_OWN, ...P4_LARP.slice(1)], none: [] })[P4.state];
+const p4Find = name => p4Models().find(m => m.name === name);
+const P4_TICK = '<span class="check">✓</span>';
+function p4Row(where, m, title, sub, on, key) {
+  return `<div class="row ${on ? 'selected' : ''}" onclick="p4Pick('${where}', ${key ? `'${key}'` : 'null'})">${m.badge}<div class="row-main"><div class="row-title">${title}</div><div class="row-sub">${sub}</div></div>${on ? P4_TICK : ''}</div>`;
+}
+function p4Rows(where) {
+  const q = P4.query[where].toLowerCase(), f = P4.filter[where], chat = p4Find(P4.chat), commit = where === 'commit';
+  const chosen = commit ? P4.commit : P4.chat;
+  const list = p4Models().filter(m => (f === 'All' || m.from === f) && (m.name + ' ' + m.sub).toLowerCase().includes(q)).sort((a, b) => (b.name === chosen) - (a.name === chosen));
+  const same = commit && chat && !q ? p4Row(where, chat, 'Same as chat', 'Now ' + chat.name + ' · ' + chat.from, !P4.commit, '') : '';
+  const rows = list.map(m => p4Row(where, m, m.name, m.sub, m.name === chosen, m.name)).join('');
+  const empty = !p4Models().length ? '<div class="tiny-note">No models available yet. Add a provider or install a coding agent.</div><div class="btn-row"><button class="btn">Providers</button><button class="btn">Agents</button></div>'
+    : `<div class="tiny-note">${q ? 'No model matches “' + q.replace(/[<&]/g, '') + '”.' : 'No built-in models yet. Add a provider to get started.'}</div>`;
+  return same + (rows || empty);
+}
+function p4Picker(where) {
+  const names = ['All', 'iCode', ...(P4.state === 'none' ? [] : ['LarpCode'])];
+  document.getElementById('p4-' + where).innerHTML = `<div class="search"><span>⌕</span><input placeholder="Search any model or agent…" oninput="P4.query.${where}=this.value;document.getElementById('p4-${where}-rows').innerHTML=p4Rows('${where}')"></div>`
+    + `<div class="rail" style="flex-shrink:0">${names.map(n => `<button class="rail-pill ${P4.filter[where] === n ? 'active' : ''}" onclick="P4.filter.${where}='${n}';p4Draw()">${n}</button>`).join('')}<button class="rail-pill" style="color:var(--text-muted)">+ Agents</button></div>`
+    + `<div class="p4-list p4-scroll" id="p4-${where}-rows">${p4Rows(where)}</div>`;
+}
+function p4Pick(where, name) { if (where === 'commit') P4.commit = name || null; else P4.chat = name; p4Draw(); }
+function p4State(state, btn) {
+  Object.assign(P4, { state, chat: 'Muse Ember 1.1 Free', commit: null, filter: { commit: 'All', chat: 'All' }, query: { commit: '', chat: '' } });
+  btn.parentElement.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+  p4Draw();
+}
+function p4Draw() {
+  const chat = p4Find(P4.chat), writes = p4Find(P4.commit) || chat, own = P4.state === 'both', $ = id => document.getElementById(id);
+  const says = !writes ? 'Choose a model' : (P4.commit ? '' : 'Same as chat · ') + writes.name + ' · ' + writes.from;
+  $('p4-row-sub').textContent = says;
+  $('p4-commit-sub').textContent = writes ? says : 'Writes the message from your staged changes';
+  $('p4-row-badge').innerHTML = writes ? writes.badge : '<div class="p4-badge">✦</div>';
+  $('p4-chat-sub').textContent = !chat ? 'iCode Built-in' : chat.from === 'LarpCode' ? 'LarpCode · Build · Max' : 'iCode Built-in · Code';
+  $('p4-old-sub').textContent = own ? 'claude-sonnet-5-6 · Anthropic' : 'No model yet · No model yet';
+  $('p4-old-add').classList.toggle('hidden', own);
+  $('p4-old-body').innerHTML = own ? '<div class="lbl">✳ Anthropic</div>' + P4_OWN.map((m, i) => `<div class="row ${i ? '' : 'selected'}"><span>✳</span><div class="row-main"><div class="row-title" style="font-size:14px">${m.name}</div><div class="row-sub">1m context · reasons · images · PDFs</div></div>${i ? '' : P4_TICK}</div>`).join('') : '<div class="tiny-note">No models yet: add one to a provider</div>';
+  p4Picker('commit'); p4Picker('chat');
+}
+p4Draw();
 </script>
 </body>
 </html>

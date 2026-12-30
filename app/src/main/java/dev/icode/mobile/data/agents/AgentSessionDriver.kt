@@ -33,6 +33,8 @@ internal data class TurnRequest(
     val workspaceGuestPath: String? = null,
     val onSeq: (Long) -> Unit = {},
     val toolLookup: (String) -> AssistantTool? = { null },
+    /** An answer in text alone ([AgentSingleAnswer]). */
+    val noTools: Boolean = false,
 )
 
 /** Streaming callbacks emitted by any native coding-agent driver during a turn. */

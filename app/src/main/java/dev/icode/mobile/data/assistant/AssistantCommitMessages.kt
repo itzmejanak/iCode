@@ -4,8 +4,9 @@ import dev.icode.mobile.data.assistant.tools.bounded
 import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.domain.AssistantCommitMessage
-import dev.icode.mobile.domain.AssistantSettings
+import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CommitMessageRules
+import dev.icode.mobile.domain.ModelInUse
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,14 +16,16 @@ import kotlinx.coroutines.launch
 /**
  * Commit messages written by the model from the staged changes (docs/assistant-and-mcp.md):
  * read from the repository Git works in for the workspace, as Commit reads it, and written by the
- * model Settings › Source Control names, else the chat's. Each is its own job; nothing of a diff or
- * a message reaches the log.
+ * model Settings › Source Control names, else the chat's ([ModelChoices]): a provider's, or a coding
+ * agent's. Each is its own job; nothing of a diff or a message reaches the log.
  */
 internal class AssistantCommitMessages(
     private val scope: CoroutineScope,
     private val engine: AssistantEngine,
     private val providers: AssistantProviderStore,
-    private val settings: () -> AssistantSettings,
+    private val writer: () -> ModelInUse?,
+    /** A coding agent's answer, outside every chat. */
+    private val agent: suspend (CodingAgentKind, model: String?, prompt: String) -> String,
     private val page: AssistantPage,
     /** Git, for a workspace, in the repository it works in. */
     private val git: suspend (workspace: String, arguments: List<String>) -> CliGitService.CommandResult,
@@ -57,8 +60,7 @@ internal class AssistantCommitMessages(
     fun taken() = page.state { it.copy(commitMessage = it.commitMessage?.takeIf { message -> message.writing }) }
 
     private suspend fun written(workspace: String): String {
-        val (provider, model) = settings().commitWriter ?: throw AssistantTurnException(NOT_SET_UP)
-        val connection = providers.connection(provider.id) ?: throw AssistantTurnException(NOT_SET_UP)
+        val writer = writer() ?: throw AssistantTurnException(NOT_SET_UP)
         val files = read(workspace, listOf("diff", "--cached", "--numstat", "--find-renames"))
         if (files.isBlank()) throw AssistantTurnException("Nothing is staged: stage the changes to describe first")
         val diff = read(workspace, listOf("diff", "--cached", "--find-renames", "--no-color", "--no-ext-diff"))
@@ -66,7 +68,14 @@ internal class AssistantCommitMessages(
         val log = git(workspace, listOf("log", "-n", SUBJECTS.toString(), "--no-merges", "--format=%s"))
         val subjects = if (log.succeeded) log.stdout.lines().filter { it.isNotBlank() } else emptyList()
         val request = CommitMessageRules.request(subjects, bounded(files, MAX_FILES), bounded(diff, MAX_DIFF))
-        return CommitMessageRules.cleaned(engine.answer(connection, model, CommitMessageRules.INSTRUCTIONS, request))
+        val answer = when (writer) {
+            is ModelInUse.Own -> {
+                val connection = providers.connection(writer.provider.id) ?: throw AssistantTurnException(NOT_SET_UP)
+                engine.answer(connection, writer.model, CommitMessageRules.INSTRUCTIONS, request)
+            }
+            is ModelInUse.Agent -> agent(writer.kind, writer.model, CommitMessageRules.forAgent(request))
+        }
+        return CommitMessageRules.cleaned(answer)
             .ifEmpty { throw AssistantTurnException("The model sent an empty answer — try again") }
     }
 
@@ -78,7 +87,7 @@ internal class AssistantCommitMessages(
 
     private companion object {
         const val TAG = "AssistantCommitMessages"
-        const val NOT_SET_UP = "Set up the assistant first: add a provider and a model in Settings › Assistant"
+        const val NOT_SET_UP = "Choose a model first, in Settings › Source Control › Commit Message Model"
         const val SUBJECTS = 10
         /** Lines added and removed per file: whole for all but the largest change. */
         const val MAX_FILES = 8_000

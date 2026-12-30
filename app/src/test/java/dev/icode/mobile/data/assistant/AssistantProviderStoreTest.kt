@@ -1,9 +1,11 @@
 package dev.icode.mobile.data.assistant
 
+import dev.icode.mobile.domain.AgentChoice
 import dev.icode.mobile.domain.AssistantChoice
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantModelSpec
 import dev.icode.mobile.domain.AssistantProviderKind
+import dev.icode.mobile.domain.CodingAgentKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -80,6 +82,21 @@ class AssistantProviderStoreTest {
         assertNull(store.settings().commitChoice)
         // The chat's choice is its own.
         assertEquals(AssistantChoice(openAI, "gpt-5"), store.settings().choice)
+    }
+
+    @Test fun `a coding agent's model is kept for commit messages, and one choice leaves nothing of the one before`() {
+        val openAI = store.saveProvider("", AssistantProviderKind.OpenAI, "OpenAI", null, "sk", listOf(AssistantModelSpec("gpt-5")))
+        store.chooseCommitModel(AssistantChoice(openAI, "gpt-5"))
+        store.chooseCommitModel(AgentChoice(CodingAgentKind.LarpCode, "opencode/big-pickle"))
+        assertEquals(AgentChoice(CodingAgentKind.LarpCode, "opencode/big-pickle"), store.settings().commitChoice)
+        // An agent's needs no provider: the last one removed changes nothing of it.
+        store.removeProvider(openAI)
+        assertEquals(AgentChoice(CodingAgentKind.LarpCode, "opencode/big-pickle"), store.settings().commitChoice)
+        val anthropic = store.saveProvider("", AssistantProviderKind.Anthropic, "Anthropic", null, "sk", listOf(AssistantModelSpec("claude-haiku-5-5")))
+        store.chooseCommitModel(AssistantChoice(anthropic, "claude-haiku-5-5"))
+        assertEquals(AssistantChoice(anthropic, "claude-haiku-5-5"), store.settings().commitChoice)
+        store.chooseCommitModel(null)
+        assertNull(store.settings().commitChoice)
     }
 
     @Test fun `a key this device can no longer decrypt reads as missing, and is removed`() {

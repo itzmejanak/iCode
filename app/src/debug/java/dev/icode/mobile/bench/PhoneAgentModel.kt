@@ -4,11 +4,11 @@ import dev.icode.mobile.data.agents.AgentExecutionPolicy
 import dev.icode.mobile.data.agents.AgentMcpBridge
 import dev.icode.mobile.data.agents.AgentPermissionBridge
 import dev.icode.mobile.data.agents.AgentPermissionRequest
+import dev.icode.mobile.data.agents.AgentSessionDelete
 import dev.icode.mobile.data.agents.AgentSessionDriver
 import dev.icode.mobile.data.agents.AgentTurnListener
 import dev.icode.mobile.data.agents.AgentdClient
 import dev.icode.mobile.data.agents.AgentdEndpoint
-import dev.icode.mobile.data.agents.AgentdHttpException
 import dev.icode.mobile.data.agents.AgentdManagement
 import dev.icode.mobile.data.agents.TurnRequest
 import dev.icode.mobile.data.agents.arr
@@ -36,7 +36,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -87,7 +86,7 @@ internal class PhoneAgentModel(
             withContext(NonCancellable) {
                 val gone = chat?.let { session ->
                     if (!over) runCatching { driver.abortTurn(ep, session) }
-                    delete(ep, "$api/x/session/$session")
+                    AgentSessionDelete(client, ep, againMillis).delete(driver.kind, session)
                 }
                 bridge.stop()
                 folder.deleteRecursively()
@@ -97,17 +96,6 @@ internal class PhoneAgentModel(
                 check(gone != false) { "A chat of the test is left in $name" }
             }
         }
-    }
-
-    /** True once the chat at [path] is gone: one that has only just had its last word can still be there after a first go. */
-    private suspend fun delete(ep: AgentdEndpoint, path: String): Boolean {
-        repeat(DELETES) { before ->
-            if (before > 0) delay(againMillis)
-            runCatching { client.deleteJson(ep, path) }
-            val look = runCatching { client.getJson(ep, path) }.exceptionOrNull()
-            if ((look as? AgentdHttpException)?.statusCode == 404) return true
-        }
-        return false
     }
 
     private suspend fun link(ep: AgentdEndpoint) = client.getJson(ep, "$api/mcp").obj("servers").obj(AgentMcpBridge.SERVER_NAME)
@@ -205,7 +193,6 @@ internal class PhoneAgentModel(
     companion object {
         const val NEW_ADDRESS = "Its network changes the address: the free model's limit is reached, or it has only just started"
         private val GOES_AROUND = Regex("rotat|resetting session|resum", RegexOption.IGNORE_CASE)
-        private const val DELETES = 6
         private const val OVER = "The job is over"
         private const val ONLY_PHONE = "Only the phone tools are for this job"
     }

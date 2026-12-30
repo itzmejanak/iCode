@@ -109,6 +109,11 @@ internal object AgentExecutionPolicy {
         }
     }
 
+    /** A session without tools: a turn whose rule is not accepted must not run. */
+    fun openCodeNoTools(): JsonArray = buildJsonArray {
+        add(buildJsonObject { put("action", "*"); put("resource", "*"); put("effect", "deny") })
+    }
+
     fun agyMode(
         mode: String?,
         permission: AssistantPermission,

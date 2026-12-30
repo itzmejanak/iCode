@@ -250,6 +250,8 @@ data class CodingAgentsState(
     val hostRunning: Boolean = false,
     val hostError: String? = null,
     val checking: Boolean = false,
+    /** The agents were asked whether they are installed: until then [statuses] says none is. */
+    val checked: Boolean = false,
     val statuses: Map<CodingAgentKind, CodingAgentStatus> = emptyMap(),
     /** Null means iCode's built-in assistant answers; otherwise the chosen external agent. */
     val activeAgent: CodingAgentKind? = null,

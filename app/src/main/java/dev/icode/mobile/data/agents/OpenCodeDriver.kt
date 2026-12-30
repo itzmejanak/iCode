@@ -105,8 +105,8 @@ internal class OpenCodeDriver(
             OpenCodeWire.modelRefJson(request.modelId, request.effort)?.let { ref -> runCatching { client.postJson(endpoint, "$api/x/session/$sessionId/model", buildJsonObject { put("model", ref) }) } }
         }
         if (!request.mode.isNullOrBlank()) runCatching { client.postJson(endpoint, "$api/x/session/$sessionId/agent", buildJsonObject { put("agent", request.mode) }) }
-        val rules = AgentExecutionPolicy.openCodeSessionPermissions(request.mode, request.permission, request.slashCommand?.name)
-        runCatching { client.patchJson(endpoint, "$api/x/session/$sessionId", buildJsonObject { put("permissions", rules) }) }
+        val rules = if (request.noTools) AgentExecutionPolicy.openCodeNoTools() else AgentExecutionPolicy.openCodeSessionPermissions(request.mode, request.permission, request.slashCommand?.name)
+        runCatching { client.patchJson(endpoint, "$api/x/session/$sessionId", buildJsonObject { put("permissions", rules) }) }.onFailure { if (request.noTools) throw it }
         if (AgentExecutionPolicy.isPlanMode(request.mode, request.slashCommand?.name) || request.permission != AssistantPermission.FullAccess) clearSavedPermissions(endpoint)
         val state = OpenCodeTurnState(sessionId, request.cwd, listener, request.toolLookup, kind, onEgressUpdated)
         var lastExitIp = if (kind == CodingAgentKind.LarpCode) LarpCodeAutoRetry.currentExitIp(client, endpoint) else null
