@@ -260,7 +260,7 @@ internal class OpenCodeTurnState(
                 val failed = type == "session.tool.failed"
                 val out = if (failed) payload.obj("error")?.str("message") ?: payload.str("error") ?: OpenCodeWire.contentText(payload.arr("content")).ifBlank { payload.str("output").orEmpty() }
                 else OpenCodeWire.contentText(payload.arr("content")).ifBlank { payload.str("output").orEmpty() }
-                acc.recordToolResult(id, name, out, failed, payload.arr("structuredPatch"))
+                acc.recordToolResult(id, name, out, failed, payload.arr("structuredPatch"), status = payload.str("status"))
             }
             "permission.asked", "permission.updated" -> payload.str("id")?.let { listener.onPermissionRequest(AgentPermissionBridge.fromOpenCode(it, kind, sessionId, payload, toolLookup)) }
             "form.created" -> {

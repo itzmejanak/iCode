@@ -181,7 +181,7 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                 val said = when (update.str("kind")) { "execute" -> AssistantToolKind.Command; "edit", "delete", "move" -> AssistantToolKind.Change; else -> null }
                 acc.recordToolCall(id, rawTool, rawInput, explicitCmd, saidKind = said)
                 if (AgentEventParser.isTerminalToolStatus(update.str("status"))) {
-                    acc.recordToolResult(id, rawTool, extractToolOutput(update), AgentEventParser.isFailedToolStatus(update.str("status")))
+                    acc.recordToolResult(id, rawTool, extractToolOutput(update), AgentEventParser.isFailedToolStatus(update.str("status")), status = update.str("status"))
                 }
             }
             "tool_call_update" -> {
@@ -190,7 +190,7 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                 update.obj("rawInput")?.let { acc.rememberToolMeta(id, fallback, it) }
                 val status = update.str("status") ?: return
                 if (!AgentEventParser.isTerminalToolStatus(status)) return
-                acc.recordToolResult(id, fallback, extractToolOutput(update), AgentEventParser.isFailedToolStatus(status))
+                acc.recordToolResult(id, fallback, extractToolOutput(update), AgentEventParser.isFailedToolStatus(status), status = status)
             }
             "usage_update", "turn_usage" -> extractUsage(update)?.let(listener::onUsage)
             "available_commands_update" -> {

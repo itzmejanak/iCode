@@ -463,8 +463,25 @@ class AssistantCoordinatorTest {
         assertNull(state().approval)
         assertNull("a stop is not a failure", state().failure)
         val results = (state().messages[2] as AssistantMessage.Results).results.single()
-        assertEquals(AssistantRules.STOPPED, results.output)
+        assertEquals("it still waited to be allowed", AssistantRules.STOPPED, results.output)
+        assertTrue(results.stopped)
         assertTrue(ran.isEmpty())
+    }
+
+    @Test fun `of the calls a Stop leaves open, the one under way was cut short and the next never ran`() {
+        val next = edit.copy(id = "c2")
+        script = { _, events ->
+            events.replied(AssistantMessage.Reply("Both.", listOf(edit, next)))
+            events.calling(edit)
+            awaitCancellation()
+        }
+        coordinator.handle(ICodeIntent.SendAssistantMessage("Rename x"))
+        until { state().turn?.calls?.keys == setOf("c1") }
+        coordinator.handle(ICodeIntent.StopAssistant)
+        until { state().turn == null }
+        val results = (state().messages[2] as AssistantMessage.Results).results
+        assertEquals(listOf(AssistantRules.CUT_SHORT, AssistantRules.STOPPED), results.map { it.output })
+        assertTrue(results.all { it.stopped })
     }
 
     @Test fun `while it waits to try again the turn says so, and no longer once it tries`() {

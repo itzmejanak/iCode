@@ -24,9 +24,12 @@ internal object AgentEventParser {
     private val MB_RATIO_RE = Regex("(\\d+)\\s*/\\s*(\\d+)\\s*MB", RegexOption.IGNORE_CASE)
     private val FILE_KEYS = listOf("file_path", "path", "filePath", "file", "notebook_path", "AbsolutePath", "TargetFile")
     private val FAILED_TOOL_STATUSES = setOf("failed", "error", "declined", "cancelled", "canceled", "rejected", "aborted", "interrupted")
+    private val STOPPED_TOOL_STATUSES = setOf("cancelled", "canceled", "aborted", "interrupted")
     private val SUCCESS_TOOL_STATUSES = setOf("completed", "done", "succeeded", "success")
 
     fun isFailedToolStatus(status: String?): Boolean = status?.lowercase() in FAILED_TOOL_STATUSES
+    /** Among the failed ones, those a stop cut short. */
+    fun isStoppedToolStatus(status: String?): Boolean = status?.lowercase() in STOPPED_TOOL_STATUSES
     fun isTerminalToolStatus(status: String?): Boolean { val s = status?.lowercase() ?: return false; return s in SUCCESS_TOOL_STATUSES || s in FAILED_TOOL_STATUSES }
 
     /** Extracts a shell command line from string or argv-array `command` / `cmd` fields. */

@@ -46,7 +46,7 @@ class AgentHandoverTest {
         chats.append(null, session, AssistantMessage.User(text))
         val opened = agent?.let { handover.open(it, AgentdEndpoint(1, "tok"), "/root", null, session) }
         if (reply != null) chats.append(null, session, AssistantMessage.Reply(reply))
-        chats.close(null, session, answeredBy = opened?.takeIf { !command || it.unseen == null }?.remoteId)
+        chats.close(null, session, began = null, answeredBy = opened?.takeIf { !command || it.unseen == null }?.remoteId)
         opened
     }
 

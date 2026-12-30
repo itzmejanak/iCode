@@ -37,6 +37,10 @@ fun AssistantTurn.calling(call: AssistantCall): AssistantTurn =
 fun AssistantTurn.answered(callId: String, thinking: String): AssistantTurn =
     copy(calls = calls - callId, terminal = terminal?.takeIf { it.callId != callId }).let { it.at(it.does(thinking)) }
 
+/** The turn stopped while [call] still waited to be allowed: it never began. An agent asks under an ID of its own, so there its command tells. */
+fun AssistantTurn.unallowed(call: AssistantCall): AssistantTurn =
+    copy(calls = calls.filterValues { it.id != call.id && (it.command == null || it.command != call.summary) })
+
 /** The turn as the model writes: with nothing running it is [thinking], whatever it waited for before, such as a new try. */
 fun AssistantTurn.writing(thinking: String): AssistantTurn = if (!waiting && (calls.isNotEmpty() || step == thinking)) this else at(does(thinking))
 

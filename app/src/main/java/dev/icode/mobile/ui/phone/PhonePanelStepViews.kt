@@ -19,14 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Difference
@@ -47,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
-import dev.icode.mobile.designsystem.IcodeSpinner
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LocalCodeTextScale
 import dev.icode.mobile.designsystem.scaledBy
@@ -168,7 +164,7 @@ internal fun InlineStepDetailView(
                     val hint = when (step.status) {
                         AssistantStepStatus.Running -> "Running…"
                         AssistantStepStatus.Queued, AssistantStepStatus.Asking -> "Not run yet"
-                        AssistantStepStatus.Done, AssistantStepStatus.Failed -> "No output"
+                        AssistantStepStatus.Done, AssistantStepStatus.Failed, AssistantStepStatus.Stopped -> "No output"
                     }
                     Text(hint, style = floatingText(13f * scale, color = IcodeColors.TextMuted), modifier = Modifier.padding(vertical = 4.dp))
                 }
@@ -208,7 +204,7 @@ private fun FloatingStepRailRow(step: AssistantEntry.Step, before: Boolean, afte
     ) {
         Column(Modifier.fillMaxHeight().width(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             RailSegment(before)
-            StepStatusBadge(step.status)
+            StepStatusMark(step.status)
             RailSegment(after)
         }
         Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -231,20 +227,6 @@ private fun FloatingStepRailRow(step: AssistantEntry.Step, before: Boolean, afte
 @Composable
 private fun ColumnScope.RailSegment(shown: Boolean) {
     Box(Modifier.weight(1f).width(1.5.dp).then(if (shown) Modifier.background(IcodeColors.Outline) else Modifier))
-}
-
-@Composable
-private fun StepStatusBadge(status: AssistantStepStatus) {
-    when (status) {
-        AssistantStepStatus.Running, AssistantStepStatus.Asking -> Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-            IcodeSpinner(Modifier.size(12.dp), size = null, color = IcodeColors.Accent, strokeWidth = 2.dp)
-        }
-        AssistantStepStatus.Failed -> Icon(Icons.Outlined.Close, null, tint = IcodeColors.Error, modifier = Modifier.size(15.dp))
-        AssistantStepStatus.Queued -> Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(IcodeColors.TextMuted))
-        }
-        AssistantStepStatus.Done -> Icon(Icons.Outlined.Check, null, tint = IcodeColors.Green, modifier = Modifier.size(15.dp))
-    }
 }
 
 @Composable

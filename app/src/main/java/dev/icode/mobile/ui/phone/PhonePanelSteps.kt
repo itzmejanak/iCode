@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,7 +75,7 @@ internal fun FloatingStepRow(
         AssistantStepStatus.Failed -> IcodeColors.Error
         AssistantStepStatus.Running, AssistantStepStatus.Asking -> IcodeColors.TextPrimary
         AssistantStepStatus.Queued -> IcodeColors.TextMuted
-        AssistantStepStatus.Done -> IcodeColors.TextSecondary
+        AssistantStepStatus.Done, AssistantStepStatus.Stopped -> IcodeColors.TextSecondary
     }
     Row(
         modifier = Modifier
@@ -91,16 +92,7 @@ internal fun FloatingStepRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        when (step.status) {
-            AssistantStepStatus.Running, AssistantStepStatus.Asking -> Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-                IcodeSpinner(Modifier.size(12.dp), size = null, color = IcodeColors.Accent, strokeWidth = 2.dp)
-            }
-            AssistantStepStatus.Failed -> Icon(Icons.Outlined.Close, null, tint = IcodeColors.Error, modifier = Modifier.size(16.dp))
-            AssistantStepStatus.Queued -> Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(IcodeColors.TextMuted))
-            }
-            AssistantStepStatus.Done -> Icon(Icons.Outlined.Check, null, tint = IcodeColors.Green, modifier = Modifier.size(16.dp))
-        }
+        StepStatusMark(step.status)
         val textScale = LocalCodeTextScale.current
         Text(
             text = label,
@@ -112,6 +104,20 @@ internal fun FloatingStepRow(
         changes?.let { FloatingLineChanges(it) }
         if (onTap != null) {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = IcodeColors.TextMuted, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+/** How a step or a run of them went, 16 dp: one the user stopped is grey, for nothing went wrong. */
+@Composable
+internal fun StepStatusMark(status: AssistantStepStatus) {
+    Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+        when (status) {
+            AssistantStepStatus.Running, AssistantStepStatus.Asking -> IcodeSpinner(Modifier.size(12.dp), size = null, color = IcodeColors.Accent, strokeWidth = 2.dp)
+            AssistantStepStatus.Queued -> Box(Modifier.size(6.dp).clip(CircleShape).background(IcodeColors.TextMuted))
+            AssistantStepStatus.Failed -> Icon(Icons.Outlined.Close, null, tint = IcodeColors.Error)
+            AssistantStepStatus.Stopped -> Icon(Icons.Outlined.StopCircle, null, tint = IcodeColors.TextSecondary)
+            AssistantStepStatus.Done -> Icon(Icons.Outlined.Check, null, tint = IcodeColors.Green)
         }
     }
 }
@@ -178,8 +184,6 @@ internal fun CollapsibleStepsPill(
     if (summary.isEmpty()) return
     val status = remember(steps) { AssistantStepRules.status(steps) }
     val changes = remember(steps) { AssistantStepRules.changes(steps) }
-    val failed = status == AssistantStepStatus.Failed
-    val running = status == AssistantStepStatus.Running || status == AssistantStepStatus.Asking
 
     Row(
         modifier = Modifier
@@ -191,11 +195,7 @@ internal fun CollapsibleStepsPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        when {
-            running -> IcodeSpinner(Modifier.size(12.dp), size = null, color = IcodeColors.Accent, strokeWidth = 2.dp)
-            failed -> Icon(Icons.Outlined.Close, null, tint = IcodeColors.Error, modifier = Modifier.size(14.dp))
-            else -> Icon(Icons.Outlined.Check, null, tint = IcodeColors.Green, modifier = Modifier.size(14.dp))
-        }
+        StepStatusMark(status)
         Text(
             text = summary,
             style = floatingText(13f, FontWeight.Medium, color = IcodeColors.TextSecondary),

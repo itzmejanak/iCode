@@ -23,6 +23,14 @@ class AssistantTurnTest {
         assertEquals(turn.calling(command), both.writing("Thinking…"))
     }
 
+    @Test fun `one stopped while it waits to be allowed never began, also where an agent asks under another ID`() {
+        val other = AssistantCall("c2", "bash", "{}", "Run ls", AssistantToolKind.Command, command = "ls")
+        val both = turn.calling(command).calling(other)
+        assertEquals(setOf("c2"), both.unallowed(command).calls.keys)
+        assertEquals(setOf("c1"), both.unallowed(AssistantCall("ask-7", "Bash", "ls", "ls", AssistantToolKind.Command)).calls.keys)
+        assertEquals("nothing is guessed", both, both.unallowed(AssistantCall("ask-8", "Bash", "make", "make", AssistantToolKind.Command)))
+    }
+
     @Test fun `nothing is drawn anew for each word it writes`() = assertSame(turn, turn.writing("Thinking…"))
 
     @Test fun `its end says how long it took, and whether there was no internet`() {

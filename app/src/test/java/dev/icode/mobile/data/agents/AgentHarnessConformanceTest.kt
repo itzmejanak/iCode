@@ -549,7 +549,7 @@ class AgentHarnessConformanceTest {
                     assertEquals(dev.icode.mobile.domain.LineChanges(1, 0), agySteps[0].changes)
                     assertEquals("done-u1", agySteps[0].output)
                     assertEquals(dev.icode.mobile.domain.AssistantStepStatus.Done, agySteps[0].status)
-                    assertEquals(dev.icode.mobile.domain.AssistantStepStatus.Failed, agySteps[1].status)
+                    assertEquals(dev.icode.mobile.domain.AssistantStepStatus.Stopped, agySteps[1].status)
                 }
             } finally {
                 server.stop(100, 500)

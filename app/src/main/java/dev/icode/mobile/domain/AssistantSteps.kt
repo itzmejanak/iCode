@@ -1,5 +1,7 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.phone.PhoneErrorCode
+
 /** What a step's sheet says of its status. */
 val AssistantStepStatus.word: String get() = when (this) {
     AssistantStepStatus.Asking -> "Waiting for your answer"
@@ -7,14 +9,14 @@ val AssistantStepStatus.word: String get() = when (this) {
     AssistantStepStatus.Queued -> "Next"
     AssistantStepStatus.Done -> "Completed"
     AssistantStepStatus.Failed -> "Failed"
+    AssistantStepStatus.Stopped -> "Stopped"
 }
 
-/** User-facing status label distinguishing interrupted/unanswered steps from real tool errors. */
-fun AssistantEntry.Step.statusLabel(): String = when {
-    status == AssistantStepStatus.Failed && output?.startsWith("[USER_INTERRUPTED]") == true -> "Interrupted"
-    status == AssistantStepStatus.Failed && output == AssistantRules.STOPPED -> "Stopped"
-    else -> status.word
-}
+/** What is said of a step's status; of one the user took the phone from, that it was interrupted. */
+fun AssistantEntry.Step.statusLabel(): String = if (status == AssistantStepStatus.Stopped && interrupted(output)) "Interrupted" else status.word
+
+/** The user took the phone while a call acted on it. */
+private fun interrupted(output: String?): Boolean = output?.startsWith("[${PhoneErrorCode.USER_INTERRUPTED.wire}]") == true
 
 /** How a run of steps is drawn and said (docs/assistant-and-mcp.md). */
 object AssistantStepRules {
@@ -49,16 +51,10 @@ object AssistantStepRules {
         }.replaceFirstChar(Char::uppercaseChar)
     }
 
-    /** A run's status label, distinguishing "Interrupted" and "Stopped" from tool errors. */
+    /** What is said of a run: what its steps of that status all say of themselves, else the status's own word. */
     fun statusLabel(steps: List<AssistantEntry.Step>): String {
-        val st = status(steps)
-        if (st != AssistantStepStatus.Failed) return st.word
-        val failed = steps.filter { it.status == AssistantStepStatus.Failed }
-        return when {
-            failed.isNotEmpty() && failed.all { it.output?.startsWith("[USER_INTERRUPTED]") == true } -> "Interrupted"
-            failed.isNotEmpty() && failed.all { it.output == AssistantRules.STOPPED } -> "Stopped"
-            else -> st.word
-        }
+        val status = status(steps)
+        return steps.filter { it.status == status }.map { it.statusLabel() }.distinct().singleOrNull() ?: status.word
     }
 
     /** Appends or updates a tool [call], grouping parallel calls with no prose between them in one [AssistantMessage.Reply]. */
@@ -98,7 +94,7 @@ object AssistantStepRules {
     private fun upsertResult(list: List<AssistantResult>, result: AssistantResult): List<AssistantResult> =
         if (list.any { it.callId == result.callId }) list.map { if (it.callId == result.callId) result else it } else list + result
 
-    /** A run's status, what matters first: a question waiting, then one running, one next, one failed; else done. */
+    /** A run's status, what matters first: a question waiting, then one running, one next, one failed, one stopped; else done. */
     fun status(steps: List<AssistantEntry.Step>): AssistantStepStatus = STATUS_ORDER.first { status ->
         status == AssistantStepStatus.Done || steps.any { it.status == status }
     }
@@ -115,6 +111,7 @@ object AssistantStepRules {
         AssistantStepStatus.Running,
         AssistantStepStatus.Queued,
         AssistantStepStatus.Failed,
+        AssistantStepStatus.Stopped,
         AssistantStepStatus.Done,
     )
 }
@@ -152,7 +149,17 @@ data class AssistantResult(
     val changes: LineChanges? = null,
     /** What a command printed, as printed — colours and all, bounded: its step replays it as a terminal (docs/assistant-and-mcp.md). */
     val printed: String? = null,
-)
+    /** A stop cut it short: for the model it [failed], but it is no error of its own. */
+    val stopped: Boolean = false,
+) {
+    /** How its step went. A chat saved before [stopped] was kept says it only in [output]. */
+    val status: AssistantStepStatus
+        get() = when {
+            stopped || output == AssistantRules.STOPPED || interrupted(output) -> AssistantStepStatus.Stopped
+            failed -> AssistantStepStatus.Failed
+            else -> AssistantStepStatus.Done
+        }
+}
 
 /** Text a change writes, under [label]: what write_file writes, what edit_file replaces and with what. */
 data class AssistantCode(val label: String, val text: String)

@@ -282,7 +282,7 @@ internal class AgentTurnRunner(
                 pollJob?.cancel()
                 questionJobs.keys.toList().forEach { id -> questionJobs.remove(id)?.cancel(); attention?.releaseQuestion(id) }
                 questions?.clear(); assistantTools?.done()
-                chats.close(workspace, session, answeredBy); page.clearLive()
+                chats.close(workspace, session, page.current.turn?.calls?.keys, answeredBy); page.clearLive()
                 synchronized(runnerLock) { activeJob = null; activeTurn = null }
                 attention?.clearForChat(kind, activeRemoteId)
                 update { it.copy(runningCommands = emptyList()) }

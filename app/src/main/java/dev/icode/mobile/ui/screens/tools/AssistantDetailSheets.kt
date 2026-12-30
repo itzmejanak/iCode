@@ -266,7 +266,7 @@ private fun StepPage(
                 when (step.status) {
                     AssistantStepStatus.Running -> "Running…"
                     AssistantStepStatus.Queued, AssistantStepStatus.Asking -> "Not run yet"
-                    AssistantStepStatus.Done, AssistantStepStatus.Failed -> "No output"
+                    AssistantStepStatus.Done, AssistantStepStatus.Failed, AssistantStepStatus.Stopped -> "No output"
                 },
             )
         }

@@ -71,7 +71,9 @@ class AssistantChatStoreTest {
         store.save("/w/app", "s1", AssistantChat(chat.messages.take(2)), now = 1)
         val loaded = store.load("/w/app", "s1").messages
         assertEquals(AssistantRules.closed(chat.messages.take(2)), loaded)
-        assertEquals(AssistantRules.STOPPED, (loaded[2] as AssistantMessage.Results).results.single().output)
+        assertEquals("whether it had begun is not known", AssistantRules.CUT_SHORT, (loaded[2] as AssistantMessage.Results).results.single().output)
+        store.save("/w/app", "s2", AssistantChat(loaded), now = 2)
+        assertEquals("and stays one that was stopped", loaded, store.load("/w/app", "s2").messages)
     }
 
     @Test fun `it keeps every message, each output bounded`() {

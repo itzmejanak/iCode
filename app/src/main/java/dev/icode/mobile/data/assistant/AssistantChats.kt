@@ -142,9 +142,9 @@ internal class AssistantChats(
         )
     }
 
-    /** Every call answered — what a turn leaves, flushed synchronously to disk. [answeredBy]: the agent's session that took it. */
-    fun close(workspace: String?, session: String, answeredBy: String? = null) =
-        change(workspace, session, sync = true) { it.copy(messages = ChatHandover.answered(AssistantRules.closed(it.messages), answeredBy)) }
+    /** Every call answered — what a turn leaves, flushed synchronously to disk. [began]: the calls then under way; [answeredBy]: the agent's session that took it. */
+    fun close(workspace: String?, session: String, began: Set<String>?, answeredBy: String? = null) =
+        change(workspace, session, sync = true) { it.copy(messages = ChatHandover.answered(AssistantRules.closed(it.messages, began), answeredBy)) }
 
     fun delete(workspace: String?, session: String) {
         val key = Key(workspace, session)

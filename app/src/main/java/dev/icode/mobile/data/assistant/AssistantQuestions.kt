@@ -12,6 +12,8 @@ import dev.icode.mobile.domain.AssistantReply
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.at
+import dev.icode.mobile.domain.unallowed
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -29,12 +31,17 @@ internal class AssistantQuestions(private val page: AssistantPage) {
 
     /** [call] waits for the user's answer; [detail], [code] and [reach] are what its card and page show. */
     suspend fun approve(call: AssistantCall, detail: String, code: List<AssistantCode>, reach: AssistantReach?, always: Boolean = false): AssistantAnswer =
-        wait(
-            hold = { approval = it },
-            show = { it.copy(approval = AssistantApproval(call, detail, code, reach, always)) },
-            hide = { it.copy(approval = null) },
-            then = call.summary,
-        )
+        try {
+            wait(
+                hold = { approval = it },
+                show = { it.copy(approval = AssistantApproval(call, detail, code, reach, always)) },
+                hide = { it.copy(approval = null) },
+                then = call.summary,
+            )
+        } catch (stopped: CancellationException) {
+            page.state { it.copy(turn = it.turn?.unallowed(call)) }
+            throw stopped
+        }
 
     /** The turn waits between steps until the user goes on; then its step reads [then]. */
     suspend fun pause(question: AssistantPause, then: String): Unit =

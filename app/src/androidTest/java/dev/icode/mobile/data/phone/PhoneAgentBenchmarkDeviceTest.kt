@@ -332,7 +332,7 @@ class PhoneAgentBenchmarkDeviceTest {
                 chats.answer(null, sid, AssistantResult(cid, "phone_tap", "Tapped\n\n$bigScreenText", failed = false))
             }
         }
-        val (flushMs, _) = measureMs { chats.close(null, sid) }
+        val (flushMs, _) = measureMs { chats.close(null, sid, began = null) }
         val storedBytes = benchDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         benchDir.deleteRecursively()
 

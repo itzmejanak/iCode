@@ -155,7 +155,7 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
                         ?: msg?.str("content").orEmpty()
                     val failed = AgentEventParser.isFailedToolStatus(data.str("status")) || data.bool("isError") == true || data.bool("is_error") == true ||
                         msg?.bool("isError") == true || msg?.bool("is_error") == true || data.obj("error") != null || !data.str("error").isNullOrBlank()
-                    acc.recordToolResult(id, name, out, failed)
+                    acc.recordToolResult(id, name, out, failed, status = data.str("status"))
                 }
                 "approval/request" -> (reqKey ?: data.str("id"))?.let { listener.onPermissionRequest(AgentPermissionBridge.fromDsh(it, sessionId, data, request.toolLookup)) }
                 "approval/decided", "user-question.cancelled" -> (reqKey ?: data.str("id") ?: data.str("requestId"))?.let(listener::onApprovalResolved)

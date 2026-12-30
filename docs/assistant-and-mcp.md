@@ -64,6 +64,8 @@ Local chat files are **app-private, but their contents are not separately encryp
 
 A chat is kept whole, however long it is; only a stored tool result is bounded, to 48,000 characters. Its own file, `<chat>.json`, holds the newest 200 to 400 messages and is written whole at every save. Older ones are in `<chat>.files/older-<n>.jsonl`, one a line, which is only added to (`AssistantOlderMessages`). The chat's file names that one and says how many bytes of it count, and is written last, so a save cut off in between leaves the chat as it was. Changing an old message, by deleting a turn, writes the older ones anew.
 
+A step that was stopped is neither done nor failed: both chats show it grey, with a stop sign. Its result says "Stopped before it ran" only where the call never began, such as one still waiting to be allowed; else "Stopped before it finished", for what it did until then stays. The model reads both as a call that gave no answer.
+
 **Share** gives the whole chat as text, or as a `.md` file when it is longer than 100,000 characters.
 
 ### What the model receives

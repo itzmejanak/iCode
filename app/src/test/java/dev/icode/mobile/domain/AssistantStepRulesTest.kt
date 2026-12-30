@@ -44,6 +44,8 @@ class AssistantStepRulesTest {
         fun of(vararg statuses: AssistantStepStatus) = AssistantStepRules.status(statuses.mapIndexed { i, s -> step("$i", status = s) })
         assertEquals(AssistantStepStatus.Done, of(AssistantStepStatus.Done, AssistantStepStatus.Done))
         assertEquals(AssistantStepStatus.Failed, of(AssistantStepStatus.Done, AssistantStepStatus.Failed))
+        assertEquals(AssistantStepStatus.Failed, of(AssistantStepStatus.Stopped, AssistantStepStatus.Failed))
+        assertEquals(AssistantStepStatus.Stopped, of(AssistantStepStatus.Done, AssistantStepStatus.Stopped))
         assertEquals(AssistantStepStatus.Running, of(AssistantStepStatus.Failed, AssistantStepStatus.Running, AssistantStepStatus.Queued))
         assertEquals(AssistantStepStatus.Asking, of(AssistantStepStatus.Running, AssistantStepStatus.Asking))
     }
@@ -106,7 +108,7 @@ class AssistantStepRulesTest {
         assertEquals(listOf("first", "second"), dupSteps.map { it.output })
     }
 
-    @Test fun `canonical aliases summarize cleanly and statusLabel distinguishes Stopped from Failed`() {
+    @Test fun `canonical aliases summarize cleanly and a stopped step is told from a failed one`() {
         val shell = AssistantEntry.Step("s1", AssistantCall("s1", "shell", "{}", "Run ls", AssistantToolKind.Command), AssistantStepStatus.Done)
         val reads = (1..3).map { i ->
             AssistantEntry.Step("r$i", AssistantCall("r$i", "read", "{}", "Read f$i", AssistantToolKind.Read), AssistantStepStatus.Done)
@@ -115,12 +117,16 @@ class AssistantStepRulesTest {
         assertNull(AssistantToolName.of("shell"))
         assertEquals(AssistantToolName.RunCommand, AssistantToolName.canonical("shell"))
 
-        val stoppedStep = shell.copy(status = AssistantStepStatus.Failed, output = AssistantRules.STOPPED)
+        val stoppedStep = shell.copy(status = AssistantStepStatus.Stopped, output = AssistantRules.CUT_SHORT)
+        val interruptedStep = shell.copy(status = AssistantStepStatus.Stopped, output = "[USER_INTERRUPTED] Stopped by user (Internal)")
         val realFailedStep = shell.copy(status = AssistantStepStatus.Failed, output = "exit status 1")
         assertEquals("Stopped", stoppedStep.statusLabel())
         assertEquals("Failed", realFailedStep.statusLabel())
         assertEquals("Stopped", AssistantStepRules.statusLabel(listOf(reads[0], stoppedStep)))
-        assertEquals("Failed", AssistantStepRules.statusLabel(listOf(stoppedStep, realFailedStep)))
+        assertEquals("a real failure is what matters", "Failed", AssistantStepRules.statusLabel(listOf(stoppedStep, realFailedStep)))
+        assertEquals("Interrupted", interruptedStep.statusLabel())
+        assertEquals("Interrupted", AssistantStepRules.statusLabel(listOf(reads[0], interruptedStep)))
+        assertEquals("Stopped", AssistantStepRules.statusLabel(listOf(stoppedStep, interruptedStep)))
         assertEquals("Completed", AssistantStepRules.statusLabel(reads))
     }
 }

@@ -166,7 +166,7 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
                                     } else if (type == "contextCompaction") {
                                         listener.onCompacted(); if (acc.currentText().isEmpty()) acc.appendText("Conversation compacted.")
                                     } else if (type !in NON_TOOL_ITEMS) {
-                                        acc.recordToolResult(id, type, AgentEventParser.extractMcpToolOutput(item), AgentEventParser.isMcpToolFailed(item), fallbackInput = item, explicitCommand = AgentEventParser.extractCommand(item))
+                                        acc.recordToolResult(id, type, AgentEventParser.extractMcpToolOutput(item), AgentEventParser.isMcpToolFailed(item), fallbackInput = item, explicitCommand = AgentEventParser.extractCommand(item), status = item.str("status"))
                                     }
                                 }
                                 "thread/compacted" -> {

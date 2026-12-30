@@ -26,8 +26,24 @@ class AssistantRulesTest {
         assertEquals(4, closed.size)
         val results = (closed[2] as AssistantMessage.Results).results
         assertEquals(listOf("1", "2"), results.map { it.callId })
-        assertEquals(AssistantRules.STOPPED, results[1].output)
-        assertTrue(results[1].failed)
+        assertEquals("whether it had begun is not known", AssistantRules.CUT_SHORT, results[1].output)
+        assertTrue("the model got no answer", results[1].failed)
+        assertEquals(AssistantStepStatus.Stopped, results[1].status)
+    }
+
+    @Test fun `where it is known which calls had begun, only one that had not says it never ran`() {
+        val answered = AssistantRules.closed(listOf(asked, reply), began = setOf("1")).last() as AssistantMessage.Results
+        assertEquals(listOf(AssistantRules.CUT_SHORT, AssistantRules.STOPPED), answered.results.map { it.output })
+        assertTrue(answered.results.all { it.stopped })
+    }
+
+    @Test fun `a result says how its step went, one from before a stop was marked too`() {
+        fun status(output: String, failed: Boolean = true, stopped: Boolean = false) = AssistantResult("1", "bash", output, failed, stopped = stopped).status
+        assertEquals(AssistantStepStatus.Done, status("ok", failed = false))
+        assertEquals(AssistantStepStatus.Failed, status("exit status 1"))
+        assertEquals(AssistantStepStatus.Stopped, status("half of it", stopped = true))
+        assertEquals(AssistantStepStatus.Stopped, status("Stopped before it ran"))
+        assertEquals(AssistantStepStatus.Stopped, status("[USER_INTERRUPTED] Stopped by user (Internal)"))
     }
 
     @Test fun `a reply whose calls have no results at all gets them after it`() {
@@ -46,9 +62,9 @@ class AssistantRulesTest {
             again,
         )
         val closed = AssistantRules.closed(chat)
-        assertEquals(AssistantRules.STOPPED, (closed[4] as AssistantMessage.Results).results.single().output)
+        assertEquals(AssistantRules.CUT_SHORT, (closed[4] as AssistantMessage.Results).results.single().output)
         val steps = AssistantRules.entries(AssistantState(messages = closed)).filterIsInstance<AssistantEntry.Step>()
-        assertEquals(listOf("first", AssistantRules.STOPPED), steps.map { it.output })
+        assertEquals(listOf("first", AssistantRules.CUT_SHORT), steps.map { it.output })
     }
 
     @Test fun `results that answer no reply are dropped`() {
@@ -68,15 +84,15 @@ class AssistantRulesTest {
         assertEquals(AssistantStepStatus.Asking, (AssistantRules.entries(asking)[2] as AssistantEntry.Step).status)
 
         val done = AssistantRules.entries(running.copy(messages = AssistantRules.closed(listOf(asked, reply)), turn = null))
-        assertEquals(AssistantStepStatus.Failed, (done[2] as AssistantEntry.Step).status)
-        assertEquals(AssistantRules.STOPPED, (done[2] as AssistantEntry.Step).output)
+        assertEquals(AssistantStepStatus.Stopped, (done[2] as AssistantEntry.Step).status)
+        assertEquals(AssistantRules.CUT_SHORT, (done[2] as AssistantEntry.Step).output)
     }
 
     @Test fun `another chat's turn does not run this chat's steps`() {
         val otherChat = AssistantState(workspace = "/w/app", session = "s1", messages = listOf(asked, reply), turn = AssistantTurn("/w/app", "app", "s2", "…"))
-        assertEquals(AssistantStepStatus.Failed, (AssistantRules.entries(otherChat)[2] as AssistantEntry.Step).status)
+        assertEquals(AssistantStepStatus.Stopped, (AssistantRules.entries(otherChat)[2] as AssistantEntry.Step).status)
         val otherWorkspace = otherChat.copy(turn = AssistantTurn("/w/other", "other", "s1", "…"))
-        assertEquals(AssistantStepStatus.Failed, (AssistantRules.entries(otherWorkspace)[2] as AssistantEntry.Step).status)
+        assertEquals(AssistantStepStatus.Stopped, (AssistantRules.entries(otherWorkspace)[2] as AssistantEntry.Step).status)
     }
 
     @Test fun `files sent with a message show by their paths, and a compaction as its own row`() {

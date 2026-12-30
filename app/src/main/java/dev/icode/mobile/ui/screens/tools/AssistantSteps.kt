@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -196,6 +197,7 @@ internal fun statusIcon(status: AssistantStepStatus): Pair<ImageVector, Color> =
     AssistantStepStatus.Asking -> Icons.AutoMirrored.Outlined.HelpOutline to IcodeColors.Amber
     AssistantStepStatus.Done -> Icons.Outlined.Check to IcodeColors.Green
     AssistantStepStatus.Failed -> Icons.Outlined.ErrorOutline to IcodeColors.Error
+    AssistantStepStatus.Stopped -> Icons.Outlined.StopCircle to IcodeColors.TextSecondary
 }
 
 /** "+12 −3": what a change added, in green, and removed, in red. */

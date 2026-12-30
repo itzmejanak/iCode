@@ -35,14 +35,17 @@ sealed interface AssistantEntry {
     data class Steps(override val key: String, val steps: List<Step>) : AssistantEntry
 }
 
-enum class AssistantStepStatus { Asking, Running, Queued, Done, Failed }
+enum class AssistantStepStatus { Asking, Running, Queued, Done, Failed, Stopped }
 
 /** What a turn sends of a chat: the summary of what was compacted, and the messages after it. */
 data class AssistantHistory(val summary: String?, val messages: List<AssistantMessage>)
 
 object AssistantRules {
-    /** What a call left unanswered by a stop, a failure or an ended process is told. */
+    /** What a call that never began is told when its turn ends: by a stop, a failure or an ended process. */
     const val STOPPED = "Stopped before it ran"
+
+    /** The same for one that had begun, or may have: what it did until then stays. */
+    const val CUT_SHORT = "Stopped before it finished"
 
     /** A chat is compacted before a turn once its last request filled this share of the window. */
     const val COMPACT_AT = 0.8f
@@ -76,14 +79,14 @@ object AssistantRules {
                     message.calls.forEachIndexed { position, call ->
                         val result = results[call.id]
                         val status = when {
-                            result != null -> if (result.failed) AssistantStepStatus.Failed else AssistantStepStatus.Done
+                            result != null -> result.status
                             state.approval?.call?.id == call.id || state.clarification?.call?.id == call.id -> AssistantStepStatus.Asking
-                            !state.runningHere -> AssistantStepStatus.Failed
+                            !state.runningHere -> AssistantStepStatus.Stopped
                             firstOpen -> AssistantStepStatus.Running
                             else -> AssistantStepStatus.Queued
                         }
                         if (result == null) firstOpen = false
-                        add(AssistantEntry.Step("m${index}c$position", call, status, result?.output ?: STOPPED.takeIf { !state.runningHere }, result?.changes, result?.printed))
+                        add(AssistantEntry.Step("m${index}c$position", call, status, result?.output ?: CUT_SHORT.takeIf { !state.runningHere }, result?.changes, result?.printed))
                     }
                 }
                 is AssistantMessage.Results -> Unit
@@ -98,17 +101,18 @@ object AssistantRules {
     }
 
     /**
-     * [messages] with every call answered, in its order: one left open is told it was [STOPPED]. A
+     * [messages] with every call answered, in its order: one left open is told it was [CUT_SHORT], or [STOPPED] where
+     * it is known which ones had [began] and it is not among them. A
      * provider refuses a conversation with a call and no result, so this is what a chat is saved and
      * resumed as. Results go right after their reply; any elsewhere answer nothing and are dropped.
      */
-    fun closed(messages: List<AssistantMessage>): List<AssistantMessage> = buildList {
+    fun closed(messages: List<AssistantMessage>, began: Set<String>? = null): List<AssistantMessage> = buildList {
         messages.forEachIndexed { index, message ->
             if (message is AssistantMessage.Results) return@forEachIndexed
             add(message)
             if (message is AssistantMessage.Reply && message.calls.isNotEmpty()) {
                 val given = resultsOf(messages, index).associateBy { it.callId }
-                add(AssistantMessage.Results(message.calls.map { given[it.id] ?: AssistantResult(it.id, it.tool, STOPPED, failed = true) }))
+                add(AssistantMessage.Results(message.calls.map { given[it.id] ?: AssistantResult(it.id, it.tool, if (began == null || it.id in began) CUT_SHORT else STOPPED, failed = true, stopped = true) }))
             }
         }
     }

@@ -39,7 +39,6 @@ import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.AgentCheckpointSummary
 import dev.icode.mobile.domain.AgentPendingAction
 import dev.icode.mobile.domain.AssistantEntry
-import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantStepStatus
 import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.CodingAgentsState
@@ -87,13 +86,14 @@ internal fun resolvedStepOutput(step: AssistantEntry.Step, agents: CodingAgentsS
 internal fun ExternalStepDetailAction(step: AssistantEntry.Step, agents: CodingAgentsState, sessionId: String?) {
     val active = agents.activeAgent ?: return
     if (!active.capabilities.supportsToolDetail || sessionId == null) return
-    if (step.status != AssistantStepStatus.Done && step.status != AssistantStepStatus.Failed) return
+    val stopped = step.status == AssistantStepStatus.Stopped
+    if (step.status != AssistantStepStatus.Done && step.status != AssistantStepStatus.Failed && !stopped) return
     if (step.call.id in agents.toolDetails) {
         if (agents.toolDetails[step.call.id].isNullOrBlank()) Hint("No additional output available")
         return
     }
     val out = step.output
-    val looksTruncated = out.isNullOrBlank() || out == AssistantRules.STOPPED || "more ⋯" in out || out.endsWith("…") || out.length >= FULL_DETAIL_THRESHOLD
+    val looksTruncated = out.isNullOrBlank() || stopped || "more ⋯" in out || out.endsWith("…") || out.length >= FULL_DETAIL_THRESHOLD
     if (!looksTruncated) return
     val gateway = LocalICodeGateway.current
     SecondaryButton("Load full output", { gateway.dispatch(CodingAgentIntent.FetchToolDetail(active, sessionId, step.call.id)) }, compact = true)

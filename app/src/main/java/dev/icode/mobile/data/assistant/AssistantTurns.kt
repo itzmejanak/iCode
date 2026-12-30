@@ -145,7 +145,7 @@ internal class AssistantTurns(
                 failure = "The assistant stopped: ${unexpected.message ?: unexpected.javaClass.simpleName}"
             } finally {
                 withContext(NonCancellable) {
-                    chats.close(workspace, session)
+                    chats.close(workspace, session, page.current.turn?.calls?.keys)
                     synchronized(lock) {
                         job = null
                         place = null

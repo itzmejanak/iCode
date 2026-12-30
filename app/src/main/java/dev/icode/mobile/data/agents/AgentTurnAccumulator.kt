@@ -104,6 +104,8 @@ internal class AgentTurnAccumulator(
         structuredPatch: JsonArray? = null,
         fallbackInput: JsonObject? = null,
         explicitCommand: String? = null,
+        /** The agent's own word for how it ended. */
+        status: String? = null,
     ) {
         if (fallbackInput != null) rememberToolMeta(id, fallbackTool, fallbackInput)
         if (id !in emittedTools) {
@@ -113,7 +115,7 @@ internal class AgentTurnAccumulator(
         openTools.remove(id)
         val tool = toolNames[id] ?: AgentEventParser.normalizeToolName(fallbackTool, fallbackInput)
         val changes = if (failed) null else AgentEventParser.extractLineChanges(toolInputs[id], output, structuredPatch)
-        listener.onToolResult(AssistantResult(id, tool, output, failed = failed, changes = changes))
+        listener.onToolResult(AssistantResult(id, tool, output, failed = failed, changes = changes, stopped = failed && AgentEventParser.isStoppedToolStatus(status)))
         if (stepFinalized) {
             clearStepBuffers()
             stepFinalized = false

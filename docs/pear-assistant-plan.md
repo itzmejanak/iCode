@@ -188,14 +188,14 @@ The design is on the same page, [Pear Assistant](../design/purposed/Pear%20Assis
 One step at a time, top to bottom. A phase ends with the whole check, a fresh build on the phone, and the owner's look; then one local commit for each step.
 
 - [x] **A. Plan and design**
-- [ ] **B. The ground everything stands on**
+- [x] **B. The ground everything stands on**
   - [x] B1 All 22 states in the app's drawing
   - [x] B2 The facts behind the new states
   - [x] B3 One rule for every place
 - [ ] **C. The same face in icons and chat**
   - [x] C1 The pear icon instead of the sparkle
   - [x] C2 The pear instead of iCode's mark where the assistant speaks
-  - [ ] C3 The grey sign for a stopped step
+  - [x] C3 The grey sign for a stopped step
 - [ ] **D. Always there inside iCode**
   - [ ] D1 One bubble, two hosts (nothing to see yet)
   - [ ] D2 The pear inside iCode, and its one switch
@@ -277,7 +277,7 @@ Exactly one host at a time. When Phone Control is switched, the pear moves over 
 ### Phase C
 - **C1** `IcodeIcons.Assistant` in five places, a plain model icon for models without a logo. **Checked by:** no `AutoAwesome` left in the app.
 - **C2** The small pear beside a reply, on the Done note and in the reply's menu; Happy, Hello and Excited on the empty chat and the set-up pages. iCode's mark stays where it means the app: editor, About, notifications, app icon. **Checked by:** each place in light and dark, and at 200 % text.
-- **C3** One question, `AssistantStepRules.stopped(step)`, asked by both chats and the run's line. "Stopped before it ran" only for a step that really never began. **Checked by:** stopped by the user, stopped by the agent, failed, and a run with both.
+- **C3** A status of its own, `AssistantStepStatus.Stopped`, so that every screen has to handle it; both chats and the run's line show it with the same grey sign. "Stopped before it ran" only for a step that really never began, else "Stopped before it finished". **Checked by:** stopped by the user, stopped by the agent, failed, and a run with both.
 
 ### Phase D
 - **D1** The host. **Checked by:** nothing changes with Phone Control on; all bubble tests stay as they are.
