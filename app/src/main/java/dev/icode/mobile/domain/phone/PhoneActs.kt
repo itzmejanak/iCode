@@ -18,7 +18,11 @@ sealed interface PhoneAct {
     data class Progress(val fraction: Float) : PhoneAct
 }
 
-enum class PhoneDirection { Up, Down, Left, Right }
+enum class PhoneDirection {
+    Up, Down, Left, Right;
+
+    val back: PhoneDirection get() = when (this) { Up -> Down; Down -> Up; Left -> Right; Right -> Left }
+}
 
 /** Scroll/swipe reach & velocity: [Small] for precise 1-2 tick wheel/picker nudges, [Large] for fast traversal. */
 enum class PhoneScrollDistance(val word: String) {

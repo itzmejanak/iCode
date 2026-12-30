@@ -269,9 +269,11 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **What it says so far:** over the four jobs done with both sets, each was right in all 20 things. The new tools took 9 calls for 29 and a third of the tokens (172,652 for 517,017), and about half the time in the three jobs whose times can be compared (48 s for 93 s).
 - **What it does not say yet:** each job was done once with each set, by one model at its highest effort. "people" was cut off by the token limit of the second round (456,266 used, 450,000 allowed) while the model was still at it, and was not done with the old tools.
 - **The time of the first job** says nothing: the provider refused it with "Free usage limit reached" (429), and LarpCode changed its address and went on, which the runner did not stop then. It does since. One start after that ended within 4 s for one of the two reasons above, which one is not known. The second round had no retry.
-- **What it found in the new tools:**
-  1. A `choose` step with neither `element` nor `find` is refused. The model wrote one, and needed a call more. With a list open, the option alone could be enough.
-  2. In a long list the model scrolled past Person 20 and had to go back. A `scroll` that goes on until given words are on the screen would spare that.
+- **What it found in the new tools, both fixed since:**
+  1. A `choose` step with neither `element` nor `find` was refused. The model wrote one, and needed a call more. Now the option alone is enough: it is looked for in the list that the tap before opened, else in what is in front. With no list open it is refused within about a second and says how to open one. An option that is on already is not tapped again. Two that say the same are told by number, never guessed.
+  2. In a long list the model scrolled past Person 20 and had to go back. Now `scroll` takes `until`: it goes on until those words are in view and stops there, to the end and then back, for 12 s at most.
+  - **Files:** `PhoneBatch.kt`, `PhoneEngine.kt`, `PhoneFinder.kt`, `PhoneActs.kt`, `PhoneActSteps.kt`, `PhoneSummaries.kt`; `PhoneProofReceiver.kt` can run one set of tools alone (`--es only few`).
+  - **Checked by:** `PhoneEngineTest`, `PhoneToolSetTest`; 20 rules broken on purpose, all noticed. On the phone without a model: Person 20 from the top in 0.8 s, Person 3 from Person 20 with the wrong direction given in 4.2 s, a name that is not in the list told after 3.2 s; "Nepal" by a tap and the option alone in 1.1 s, "Norway" by the option alone in a list opened by an earlier call in 0.4 s.
 - **For the next round:** a model with a key of its own. The shared free one is at its limit too soon, and its times say little.
 - **Decides:** fewer calls, no more mistakes, not slower. If the small model does worse, `phone_act` is split into small tools and measured again.
 - **Not measured by it:** the acts by picture, and the tools that leave the screen.

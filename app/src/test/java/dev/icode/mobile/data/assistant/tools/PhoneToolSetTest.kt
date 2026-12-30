@@ -128,23 +128,25 @@ class PhoneToolSetTest {
             listOf(
                 PhoneStep.Tap(3), PhoneStep.Tap(PhoneAim.Words("Next"), hold = true), PhoneStep.Tap(3, doubleTap = true), PhoneStep.TapAt(20, 40),
                 PhoneStep.Type(1, "Ann"), PhoneStep.Type(PhoneAim.Words("Name"), " B", replace = false, submit = true), PhoneStep.TypeHere("ls", submit = true),
-                PhoneStep.Choose(PhoneAim.Words("Country"), "Norway"), PhoneStep.Slide(PhoneAim.Number(1), 40),
+                PhoneStep.Choose(PhoneAim.Words("Country"), "Norway"), PhoneStep.Pick("Norway"), PhoneStep.Slide(PhoneAim.Number(1), 40),
             ),
             acted(
                 """{"act":"tap","element":3}""", """{"act":"tap","find":"Next","hold":true}""", """{"act":" Tap ","element":3,"double_tap":true}""", """{"act":"tap","x":10,"y":20}""",
                 """{"act":"type","element":1,"text":"Ann"}""", """{"act":"type","find":"Name","text":" B","replace":false,"submit":true}""", """{"act":"type","text":"ls","submit":true}""",
-                """{"act":"choose","find":"Country","option":"Norway"}""", """{"act":"slide","element":1,"percent":40}""",
+                """{"act":"choose","find":"Country","option":"Norway"}""", """{"act":"choose","option":" Norway "}""", """{"act":"slide","element":1,"percent":40}""",
             ),
         )
         assertEquals(
             listOf(
                 PhoneStep.Scroll(PhoneDirection.Down), PhoneStep.Scroll(PhoneDirection.Up, 1, PhoneScrollDistance.Small, 2, capture = true), PhoneStep.Scroll(PhoneDirection.Up, null, PhoneScrollDistance.Large, 1, capture = false),
+                PhoneStep.ScrollTo("Person 20", PhoneDirection.Down), PhoneStep.ScrollTo("Top", PhoneDirection.Up, 1),
                 PhoneStep.Key(PhoneKey.Back), PhoneStep.Wait(1), PhoneStep.Wait(5), PhoneStep.Until("Sent", 10), PhoneStep.Until("Sent"),
                 PhoneStep.Copy(PhoneAim.Number(3), "town"), PhoneStep.Paste(PhoneAim.Number(1), "town", replace = false),
                 PhoneStep.Open(LaunchRequest(packageName = "com.chat")), PhoneStep.Open(LaunchRequest(settings = "Wi-Fi")),
             ),
             acted(
                 """{"act":"scroll","direction":"down"}""", """{"act":"scroll","element":1,"direction":"up","distance":"small","count":2}""", """{"act":"scroll","direction":"up","distance":"large","capture_along":false}""",
+                """{"act":"scroll","until":"Person 20"}""", """{"act":"scroll","element":1,"direction":"up","until":" Top "}""",
                 """{"act":"key","key":"back"}""", """{"act":"wait"}""", """{"act":"wait","seconds":5}""", """{"act":"wait","until":"Sent","seconds":10}""", """{"act":"wait","until":"Sent"}""",
                 """{"act":"copy","element":3,"name":"town"}""", """{"act":"paste","element":1,"name":"town","replace":false}""",
                 """{"act":"open","app":"Chat"}""", """{"act":"open","settings":"Wi-Fi"}""",
@@ -168,6 +170,8 @@ class PhoneToolSetTest {
             """{"act":"slide","element":1,"percent":101}""" to "steps[0] (slide) percent is 0 to 100",
             """{"act":"slide","element":1}""" to "steps[0] (slide) percent is 0 to 100",
             """{"act":"choose","element":1}""" to "steps[0] (choose) needs option",
+            """{"act":"scroll"}""" to "steps[0] (scroll) needs direction",
+            """{"act":"scroll","until":"Ann","direction":"north"}""" to "steps[0] (scroll) goes up, down, left or right",
             """{"act":"wait","seconds":6}""" to "steps[0] (wait) seconds is 1 to 5",
             """{"act":"copy","element":1}""" to "steps[0] (copy) needs name",
             """{"act":"open","app":"Chat","check":"handlers"}""" to "steps[0] (open) only opens: check with phone_open",
@@ -310,6 +314,8 @@ class PhoneToolSetTest {
         assertEquals("Tap “Next”", words("phone_act", """{"steps":[{"act":"tap","find":"Next"}]}"""))
         assertEquals("Set [1] “Name” to 40%", words("phone_act", """{"steps":[{"act":"slide","element":1,"percent":40}]}"""))
         assertEquals("Choose “Norway” in “Country”", words("phone_act", """{"steps":[{"act":"choose","find":"Country","option":"Norway"}]}"""))
+        assertEquals("Choose “Norway” in a list", words("phone_act", """{"steps":[{"act":"choose","option":"Norway"}]}"""))
+        assertEquals("Scroll the screen to “Person 20”", words("phone_act", """{"steps":[{"act":"scroll","until":"Person 20"}]}"""))
         assertEquals("Run 2 phone actions", words("phone_act", """{"steps":[{"act":"tap","element":1},{"act":"wait"}]}"""))
         assertEquals("Open Chat", words("phone_open", """{"app":"Chat"}"""))
         assertEquals("Open https://a.b/c", words("phone_open", """{"link":"https://me:pw@a.b/c?token=1"}"""))

@@ -22,7 +22,7 @@ internal object PhoneActSteps {
         add(
             of(
                 "act",
-                "tap · type (text; without element or find: into the field that has the focus) · choose (option, in the list a drop-down opens) · slide (percent, a slider) · scroll (direction; the screen, or the list or picker given) · " +
+                "tap · type (text; without element or find: into the field that has the focus) · choose (option, in the list that element opens, or that is open) · slide (percent, a slider) · scroll (until its words show, or direction; the screen, or the list or picker given) · " +
                     "key · open (app, link or settings) · wait (until or seconds) · copy (keeps all the element says as name) · paste (types what copy kept as name)" + if (vision) " · drag, pinch (points of the picture)" else "",
                 AssistantParameterType.Choice(ACTS + if (vision) BY_PICTURE else emptyList()),
                 required = true,
@@ -37,13 +37,13 @@ internal object PhoneActSteps {
         add(of("double_tap", "tap: twice", AssistantParameterType.Boolean))
         add(of("option", "choose: the option as the list says it; it is scrolled to"))
         add(of("percent", "slide: 0 to 100", AssistantParameterType.Integer))
-        add(of("direction", "scroll", AssistantParameterType.Choice(PhoneDirection.entries.map { it.name.lowercase() })))
+        add(of("direction", "scroll (default down with until)", AssistantParameterType.Choice(PhoneDirection.entries.map { it.name.lowercase() })))
         add(of("distance", "scroll: small moves a picker by one or two, large goes far (default medium)", AssistantParameterType.Choice(PhoneScrollDistance.entries.map { it.word })))
         add(of("count", "scroll: 1 to 5 times", AssistantParameterType.Integer))
         add(of("capture_along", "scroll: also list what goes by (default with count or large)", AssistantParameterType.Boolean))
         add(of("key", PhoneKey.entries.joinToString { it.word }))
         addAll(PhoneOpening.parameters.map { it.copy(description = "open: ${it.description.replaceFirstChar(Char::lowercase)}") })
-        add(of("until", "wait: words that are to appear"))
+        add(of("until", "wait: words that are to appear. scroll: goes on until they show, to the end and back, and stops there"))
         add(of("seconds", "wait: at most this long with until (1 to 10, default 5), else this long (1 to 5)", AssistantParameterType.Integer))
         add(of("name", "copy, paste: the name the text is kept by, for this whole task and in every app"))
         if (vision) {
@@ -78,7 +78,7 @@ internal object PhoneActSteps {
                 val text = if (has("text")) given.optString("text") else refuse("needs text")
                 aimOrNull()?.let { PhoneStep.Type(it, text, on("replace"), given.flag("submit")) } ?: PhoneStep.TypeHere(text, on("replace"), given.flag("submit"))
             }
-            "choose" -> PhoneStep.Choose(aim(), words("option"))
+            "choose" -> words("option").let { option -> aimOrNull()?.let { PhoneStep.Choose(it, option) } ?: PhoneStep.Pick(option) }
             "slide" -> PhoneStep.Slide(aim(), whole("percent", 0..100))
             "scroll" -> scroll()
             "key" -> words("key").let { word -> PhoneStep.Key(PhoneKey.entries.firstOrNull { it.word.equals(word.replace('_', ' '), ignoreCase = true) } ?: refuse("has no key “$word”: ${PhoneKey.entries.joinToString { it.word }}")) }
@@ -92,12 +92,15 @@ internal object PhoneActSteps {
         }
 
         private fun scroll(): PhoneStep {
-            val word = words("direction")
+            val until = given.textOrNull("until")?.trim()
+            val word = if (until != null && !has("direction")) PhoneDirection.Down.name else words("direction")
             val direction = PhoneDirection.entries.firstOrNull { it.name.equals(word, ignoreCase = true) } ?: refuse("goes up, down, left or right")
             val distance = PhoneBatchTools.parseDistance(given)
             val count = PhoneBatchTools.parseCount(given)
             if (has("find")) refuse("takes the number of the list, or none for the screen")
-            return PhoneStep.Scroll(direction, if (has("element")) number() else null, distance, count, capture = if (has("capture_along")) given.flag("capture_along") else count > 1 || distance == PhoneScrollDistance.Large)
+            val list = if (has("element")) number() else null
+            if (until != null) return PhoneStep.ScrollTo(until, direction, list)
+            return PhoneStep.Scroll(direction, list, distance, count, capture = if (has("capture_along")) given.flag("capture_along") else count > 1 || distance == PhoneScrollDistance.Large)
         }
 
         private fun drag(): PhoneStep {

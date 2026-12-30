@@ -66,6 +66,7 @@ class PhoneEngine(private val clock: () -> Long) {
                     if (step.presses) kept.beforeTap()?.let { throw PhoneException(it) }
                     val number = if (step is PhoneStep.OnControl) finder.control(step, first = index == 0) else step.element
                     val name = number?.let(phone::name)
+                    if (number != null && opens(steps, index)) finder.opening(number)
                     fun named(said: String) = if (name == null) said else "$name: $said"
                     val done = try {
                         done(step, number, phone, finder, carry, again = index > 0, between = next != null)
@@ -99,6 +100,8 @@ class PhoneEngine(private val clock: () -> Long) {
     private suspend fun done(step: PhoneStep, number: Int?, phone: Phone, finder: PhoneFinder, carry: PhoneCarry, again: Boolean, between: Boolean): Done {
         val act = when (step) {
             is PhoneStep.Until -> return Done(finder.until(step))
+            is PhoneStep.ScrollTo -> return Done(finder.scroll(step))
+            is PhoneStep.Pick -> return Done(finder.pick(step.option, first = !again, between))
             is PhoneStep.Choose -> return Done(finder.choose(checkNotNull(number), step.option, again, between))
             is PhoneStep.Tap -> phone.act(checkNotNull(number), PhoneAct.Tap(step.hold, step.doubleTap), again)
             is PhoneStep.Type -> phone.act(checkNotNull(number), PhoneAct.Type(step.text, step.replace, step.submit), again)
@@ -130,11 +133,15 @@ class PhoneEngine(private val clock: () -> Long) {
 
     /** A point is one of the picture the model saw: where the screen has moved since, something else is there. */
     private fun checkPoints(steps: List<PhoneStep>) {
-        val moved = steps.indexOfFirst { it.leaves || it is PhoneStep.Scroll }
+        val moved = steps.indexOfFirst { it.leaves || it is PhoneStep.Scroll || it is PhoneStep.ScrollTo }
         if (moved >= 0 && steps.drop(moved).any { it is PhoneStep.OnPoint }) {
             throw PhoneException("Step ${moved + 1} moves the screen, so a point of the picture after it would be another place: look again first, in a call of its own")
         }
     }
+
+    /** Whether the step at [index] taps what opens the list that the next one picks from. */
+    private fun opens(steps: List<PhoneStep>, index: Int): Boolean =
+        steps[index] is PhoneStep.Tap && steps.drop(index + 1).firstOrNull { it !is PhoneStep.Wait && it !is PhoneStep.Until } is PhoneStep.Pick
 
     private val PhoneStep.presses: Boolean get() = this is PhoneStep.Tap || this is PhoneStep.TapAt
 

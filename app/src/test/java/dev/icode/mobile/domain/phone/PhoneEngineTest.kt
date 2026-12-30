@@ -143,7 +143,7 @@ class PhoneEngineTest {
 
     @Test
     fun `a point is not touched once the screen has moved away under it`() = runBlocking {
-        listOf(PhoneStep.Scroll(PhoneDirection.Down), PhoneStep.Key(PhoneKey.Back), PhoneStep.Open(LaunchRequest(label = "Chess"))).forEach { moves ->
+        listOf(PhoneStep.Scroll(PhoneDirection.Down), PhoneStep.ScrollTo("Anna", PhoneDirection.Down), PhoneStep.Key(PhoneKey.Back), PhoneStep.Open(LaunchRequest(label = "Chess"))).forEach { moves ->
             val refused = runCatching { run(tap(1), moves, PhoneStep.TapAt(5, 6)) }.exceptionOrNull()
             assertTrue("$moves: $refused", refused is PhoneException && refused.message!!.startsWith("Step 2 moves the screen"))
         }
@@ -267,7 +267,7 @@ class PhoneEngineTest {
         phone.dropDown(List(200) { "Land $it" }, size = 4)
         val scrolls = phone.onAct
         phone.onAct = { act -> if (act.startsWith("scroll")) now += 500L; scrolls(act) }
-        assertEquals("step 1: “Peru” did not come up in 12 s of scrolling through the list", run(PhoneStep.Choose(PhoneAim.Number(1), "Peru")).report.stoppedReason)
+        assertEquals("step 1: “Peru” did not come up in 12 s of scrolling", run(PhoneStep.Choose(PhoneAim.Number(1), "Peru")).report.stoppedReason)
     }
 
     @Test
@@ -317,6 +317,131 @@ class PhoneEngineTest {
         val run = PhoneEngine { now }.run(listOf(PhoneStep.Choose(PhoneAim.Number(1), "Photo")), phone) { app -> "$app was not asked about".takeIf { app != "com.chat" } }
         assertEquals("step 1: com.files was not asked about", run.report.stoppedReason)
         assertEquals(listOf("act tap 1"), phone.log.filter { it.startsWith("act") })
+    }
+
+    @Test
+    fun `an option alone is one of the list that the tap before opened`() = runBlocking {
+        val lands = List(20) { "Land $it" }
+        phone.dropDown(lands, size = 4)
+        val run = run(tap(1), PhoneStep.Pick("Land 17"), type(8))
+        assertEquals(listOf("[1] c1: did tap 1", "chose “Land 17”", "[8] c8: did type 8"), run.report.steps)
+        phone.dropDown(lands, size = 4)
+        assertEquals("also with a wait between them", "chose “Land 9”", run(tap(1), PhoneStep.Wait(1), PhoneStep.Pick("Land 9")).report.steps.last())
+        phone.dropDown(lands, size = 4)
+        assertEquals("and with words that are waited for", "chose “Land 9”", run(tap(1), PhoneStep.Until("Land 2"), PhoneStep.Pick("Land 9")).report.steps.last())
+        phone.dropDown(listOf("Small", "Large"), size = 4, takes = false)
+        assertEquals("step 2: “Large” was tapped, but it still says “Small · Size”", run(tap(1), PhoneStep.Pick("Large"), type(8)).report.stoppedReason)
+        phone.dropDown(listOf("Small", "Medium"), size = 4)
+        assertEquals("step 2: The list has no “Large”: Small, Medium", run(tap(1), PhoneStep.Pick("Large")).report.stoppedReason)
+        val size = element(1, "dropdown", "Small · Size")
+        phone.shows(size, button(2, "Large"))
+        phone.onAct = { act -> if (act == "tap 1") phone.shows(size, button(2, "Large"), button(100, "Large")) else phone.shows(element(1, "dropdown", "Large · Size")) }
+        phone.log.clear()
+        assertEquals("not what was there before", 2, run(tap(1), PhoneStep.Pick("Large")).report.completed)
+        assertEquals(listOf("act tap 1", "act tap 100"), phone.log.filter { it.startsWith("act") })
+    }
+
+    @Test
+    fun `an option alone is else what is in front, and nothing is guessed`() = runBlocking {
+        suspend fun pick(option: String, vararg shown: PhoneElement): PhoneBatchReport { phone.log.clear(); phone.shows(*shown); return run(PhoneStep.Pick(option)).report }
+        fun touched() = phone.log.filter { it.startsWith("act") }
+        assertEquals(listOf("tapped “Nepal”"), pick("nepal", button(100, "India"), button(101, "Nepal")).steps)
+        assertEquals(listOf("act tap 101"), touched())
+        val none = "step 1: No list with “Nepal” is open: tap the control that opens it in the step before, or name that control with element or find"
+        assertEquals(none, pick("Nepal", button(1, "Country"), button(2, "Save")).stoppedReason)
+        assertEquals("a drop-down's name is no option", "step 1: No list with “Country” is open: tap the control that opens it in the step before, or name that control with element or find", pick("Country", element(1, "dropdown", "India · Country")).stoppedReason)
+        assertEquals("step 1: 2 controls say “Nepal”: [1] Nepal, [2] Nepal. Give the number of the one that is meant", pick("Nepal", button(1, "Nepal"), button(2, "Nepal")).stoppedReason)
+        assertEquals(listOf("“Nepal” was chosen already"), pick("Nepal", element(1, "dropdown", "Nepal · Country")).steps)
+        assertEquals("the open list may be of the other one", none, pick("Nepal", element(1, "dropdown", "Nepal · Billing"), element(2, "dropdown", "India · Shipping")).stoppedReason)
+        val page = element(9, "web page", "", PhoneAbility.Scroll)
+        assertEquals("a page is not gone through for it", none, pick("Nepal", page, button(1, "Country")).stoppedReason)
+        assertEquals("a second tap would take it away", listOf("“Nepal” was chosen already"), pick("Nepal", element(1, "checkbox", "Nepal").copy(states = listOf("checked"))).steps)
+        assertEquals("none of these touched anything", emptyList<String>(), touched())
+        phone.people(12, size = 5)
+        assertEquals(listOf("tapped “Person 9”"), run(PhoneStep.Pick("Person 9")).report.steps)
+        phone.people(12, size = 5)
+        assertEquals("step 1: The list has no “Anna”: Person 0, Person 1, Person 2, Person 3, Person 4, Person 5, Person 6, Person 7, Person 8, Person 9, Person 10, Person 11", run(PhoneStep.Pick("Anna")).report.stoppedReason)
+        phone.onAct = {}
+        phone.shows(field(1, "Search"), button(3, "Cancel"))
+        phone.onChange = { if (now >= 2_000L) phone.shows(field(1, "Search"), button(3, "Cancel"), button(2, "Nepal")) }
+        now = 0
+        assertEquals("the step before brings it", 2, run(type(1), PhoneStep.Pick("Nepal")).report.completed)
+        phone.onChange = {}
+        phone.log.clear()
+        phone.shows(button(1, "Photo").copy(app = "com.files"))
+        val asked = PhoneEngine { now }.run(listOf(PhoneStep.Pick("Photo")), phone) { app -> "$app was not asked about".takeIf { app != "com.chat" } }
+        assertEquals("step 1: com.files was not asked about", asked.report.stoppedReason)
+        assertEquals(emptyList<String>(), touched())
+    }
+
+    @Test
+    fun `it is scrolled until the words are in view, and no further`() = runBlocking {
+        phone.people(40, size = 5)
+        val run = run(tap(103), PhoneStep.ScrollTo("Person 20", PhoneDirection.Down), tap(120))
+        assertEquals("“Person 20” is there: [120] Person 20", run.report.steps[1])
+        assertEquals(3, run.report.completed)
+        assertEquals(4, phone.log.count { it == "act scroll Down" })
+        phone.log.clear()
+        assertEquals("[50] c50: “person 21” is there: [121] Person 21", run(PhoneStep.ScrollTo("person 21", PhoneDirection.Up, element = 50)).report.steps.single())
+        assertEquals("it was in view already", 0, phone.log.count { it.startsWith("act") })
+        phone.loads()
+        phone.onChange = { if (now >= 2_000L) phone.shows(button(1, "Anna")) }
+        now = 0
+        assertEquals("a page that loads is not scrolled yet", 1, run(PhoneStep.ScrollTo("Anna", PhoneDirection.Down)).report.completed)
+        assertEquals(0, phone.log.count { it.startsWith("act") })
+    }
+
+    @Test
+    fun `what a scroll went past is found on the way back`() = runBlocking {
+        phone.people(40, size = 5, step = 9)
+        assertEquals(1, run(PhoneStep.ScrollTo("Person 7", PhoneDirection.Down)).report.completed)
+        assertTrue("act scroll Up" in phone.log)
+        phone.people(40, size = 5, from = 30)
+        assertEquals("the way was wrong", 1, run(PhoneStep.ScrollTo("Person 2", PhoneDirection.Down)).report.completed)
+    }
+
+    @Test
+    fun `words that are not in it are told, and so is a list too long to go through`() = runBlocking {
+        phone.people(12, size = 5)
+        assertEquals("step 1: “Person 20” is not in it: it was scrolled to the end and back", run(PhoneStep.ScrollTo("Person 20", PhoneDirection.Down), tap(1)).report.stoppedReason)
+        phone.people(9_999, size = 5)
+        val scrolls = phone.onAct
+        phone.onAct = { act -> now += 500L; scrolls(act) }
+        now = 0
+        assertEquals("step 1: “Anna” did not come up in 12 s of scrolling", run(PhoneStep.ScrollTo("Anna", PhoneDirection.Down)).report.stoppedReason)
+        phone.onAct = { throw PhoneException("Android refused that action") }
+        assertEquals("a screen that was never scrolled was not gone through", "step 1: Android refused that action", run(PhoneStep.ScrollTo("Anna", PhoneDirection.Down)).report.stoppedReason)
+    }
+
+    @Test
+    fun `the list that is scrolled is the one given, else the largest, else whatever is under the finger`() = runBlocking {
+        fun list(number: Int, height: Int) = element(number, "list", "", PhoneAbility.Scroll).let { it.copy(bounds = it.bounds.copy(bottom = it.bounds.top + height)) }
+        val scrolled = mutableListOf<Int>()
+        phone.onScroll = { number -> scrolled += number; phone.shows(button(1, "Anna")) }
+        phone.shows(list(7, 100), list(8, 900), list(9, 200))
+        run(PhoneStep.ScrollTo("Anna", PhoneDirection.Down))
+        phone.shows(list(7, 100), list(8, 900), list(9, 200))
+        run(PhoneStep.ScrollTo("Anna", PhoneDirection.Down, element = 9))
+        assertEquals(listOf(8, 9), scrolled)
+        scrolled.clear()
+        phone.shows(list(7, 100), button(2, "Bob"))
+        phone.onAct = { if (it == "scroll") phone.shows(button(1, "Anna")) }
+        run(PhoneStep.ScrollTo("Anna", PhoneDirection.Right))
+        assertEquals("sideways it is not the list that goes up and down", emptyList<Int>(), scrolled)
+        phone.shows(button(2, "Bob"))
+        phone.onAct = { if (it == "scroll") phone.shows(button(1, "Anna")) }
+        assertEquals(1, run(PhoneStep.ScrollTo("Anna", PhoneDirection.Down)).report.completed)
+    }
+
+    @Test
+    fun `it does not scroll on in what came in front`() = runBlocking {
+        phone.people(40, size = 5)
+        phone.onAct = { phone.shows(element(50, "list", "", PhoneAbility.Scroll).copy(app = "com.other"), button(1, "Person 20").copy(app = "com.other"), app = "com.other") }
+        val asked = PhoneEngine { now }.run(listOf(PhoneStep.ScrollTo("Person 20", PhoneDirection.Down)), phone) { app -> "$app was not asked about" }
+        assertEquals("step 1: com.chat was not asked about", asked.report.stoppedReason)
+        assertEquals(0, phone.log.count { it.startsWith("act") })
+        assertEquals("step 1: Something else came in front while it was scrolled", run(PhoneStep.ScrollTo("Person 20", PhoneDirection.Down)).report.stoppedReason)
+        assertEquals(1, phone.log.count { it.startsWith("act") })
     }
 
     @Test
@@ -377,7 +502,20 @@ class PhoneEngineTest {
         /** What is on the screen after the next change. */
         private var coming: PhoneScreen? = null
 
-        fun shows(vararg elements: PhoneElement, then: List<PhoneElement>? = null) { screen = screenOf(*elements); coming = then?.let { screenOf(*it.toTypedArray()) } }
+        var onScroll: (Int) -> Unit = {}
+
+        /** A list of [count] people, of which [size] show; a scroll goes [step] further. */
+        fun people(count: Int, size: Int, from: Int = 0, step: Int = size) {
+            var at = from
+            fun shown() = shows(element(50, "list", "", PhoneAbility.Scroll), *List(count) { it }.drop(at).take(size).map { button(100 + it, "Person $it") }.toTypedArray())
+            shown()
+            onAct = { act ->
+                if (act == "scroll Down") { at = minOf(at + step, count - size); shown() }
+                if (act == "scroll Up") { at = maxOf(at - size, 0); shown() }
+            }
+        }
+
+        fun shows(vararg elements: PhoneElement, then: List<PhoneElement>? = null, app: String = "com.chat") { screen = screenOf(*elements).copy(app = app); coming = then?.let { screenOf(*it.toTypedArray()) } }
 
         fun loads() { screen = screenOf().copy(loading = true) }
 
@@ -404,7 +542,7 @@ class PhoneEngineTest {
             when (act) {
                 is PhoneAct.Tap -> "tap $number"
                 is PhoneAct.Type -> "type $number".also { typed += act.text }
-                is PhoneAct.Scroll -> "scroll ${act.direction}"
+                is PhoneAct.Scroll -> "scroll ${act.direction}".also { onScroll(number) }
                 is PhoneAct.Progress -> "slide $number to ${(act.fraction * 100).toInt()}"
             },
         )

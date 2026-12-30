@@ -42,8 +42,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * (1 without), or `--ez stop true`. `--es tools few` or `old` chooses the phone tools, for these runs and for
  * every turn of the assistant until iCode is closed ([PhoneToolChoice]). `--es model name` says which model the
  * user's chats go to; `--es model ask` has it do the `jobs` with both sets of tools and spends its tokens, `--ei
- * tokens 300000` at most, `--es first few` with those before the old ones ([PhoneModelRunner]). The answers go to the log as `PhoneProof` and, run by run, to
- * `files/phone-proof/<when>.jsonl`.
+ * tokens 300000` at most, `--es first few` with those before the old ones, `--es only few` or `old` with one set alone
+ * ([PhoneModelRunner]). The answers go to the log as `PhoneProof` and, run by run, to `files/phone-proof/<when>.jsonl`.
  */
 class PhoneProofReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -62,7 +62,7 @@ class PhoneProofReceiver : BroadcastReceiver() {
                     "ask" -> {
                         val jobs = ProofOrder.of(intent.getStringExtra("jobs"), way = "batch", runs = intent.getIntExtra("runs", 1)).map { it.job }
                         check(gateway.snapshot.value.assistant.turn == null) { "iCode is answering a chat" }
-                        asks(app, model(app, gateway), jobs, ProofBudget(intent.getIntExtra("tokens", TOKENS).toLong()), fewFirst = intent.getStringExtra("first") == "few")
+                        asks(app, model(app, gateway), jobs, ProofBudget(intent.getIntExtra("tokens", TOKENS).toLong()), sets(intent.getStringExtra("only"), fewFirst = intent.getStringExtra("first") == "few"))
                     }
                     else -> "model is name or ask"
                 }
@@ -102,8 +102,15 @@ class PhoneProofReceiver : BroadcastReceiver() {
         return ProofModel.of(engine, checkNotNull(store.connection(provider.id)) { NO_MODEL }, model, AssistantRules.effortFor(settings.effort, model), AssistantWorkspace(null, layout.paths))
     }
 
-    /** Has [asked] do each of [jobs] with the old tools and with the few, in turns; spends its tokens. */
-    private fun asks(app: Context, asked: ProofModel, jobs: List<ProofJob>, budget: ProofBudget, fewFirst: Boolean): String {
+    /** The sets of tools a job is done with, in this order: true for the few. */
+    private fun sets(only: String?, fewFirst: Boolean): List<Boolean> = when (only) {
+        null -> listOf(fewFirst, !fewFirst)
+        "few", "old" -> listOf(only == "few")
+        else -> throw IllegalArgumentException("only is few or old")
+    }
+
+    /** Has [asked] do each of [jobs] with each of [sets], in turns; spends its tokens. */
+    private fun asks(app: Context, asked: ProofModel, jobs: List<ProofJob>, budget: ProofBudget, sets: List<Boolean>): String {
         val file = File(app.filesDir, "phone-proof").apply { mkdirs() }.resolve("${System.currentTimeMillis()}-model.jsonl")
         // Kept past the last screen: a coding agent runs in it.
         ICodeProcess.attach(app)
@@ -113,7 +120,7 @@ class PhoneProofReceiver : BroadcastReceiver() {
                     val runner = PhoneModelRunner(bench.phone, PhoneProofScreen.reports, bench.show, asked, budget, clock = SystemClock::elapsedRealtime)
                     jobs.forEachIndexed { index, job ->
                         // Each goes first as often as the other: what the provider still has of the one before helps both alike.
-                        listOf(fewFirst, !fewFirst).let { if (index % 2 == 0) it else it.reversed() }.forEach { few ->
+                        (if (index % 2 == 0) sets else sets.reversed()).forEach { few ->
                             if (budget.left <= 0) throw ProofStopped(PhoneModelRunner.SPENT)
                             val result = runner.run(job, ++runs, few)
                             bench.file.appendText("${result.json()}\n")
@@ -127,7 +134,7 @@ class PhoneProofReceiver : BroadcastReceiver() {
                 ICodeProcess.detach()
             }
         }
-        return "Started ${jobs.size * 2} jobs with $asked: ${file.path}"
+        return "Started ${jobs.size * sets.size} jobs with $asked: ${file.path}"
     }
 
     /** What the work has while it lasts: iCode's phone control, the pages, and where its answers go. */

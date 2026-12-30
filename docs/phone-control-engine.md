@@ -112,7 +112,7 @@ Every phone act, one or many, from the assistant or a coding agent, goes through
 | `PhoneWords`, `PhoneFinder` | A control by its words ("Search", a field's question), an option of a list, words that are to appear. Exactly one match, or refused before touching. |
 | `PhoneReports` | The presses the phone reports while an act runs, and whose they were. The loop goes on when the proof arrives, with a limit when it does not. |
 | `PhoneNumbers`, `PhoneRow` | The number a control keeps for as long as it exists, and what tells it from others that look the same: the words in its row. |
-| `PhoneStep` | What is wanted: tap, type, choose, scroll, key, open, wait, until. |
+| `PhoneStep` | What is wanted: tap, type, choose, an option alone, scroll, scroll to words, key, open, wait, until. |
 | `PhoneEngine` | The loop, without Android in it, so it is tested without a phone. |
 | `PhoneCarry` | The texts *copy* kept, by name, for as long as the turn lasts. |
 | `PhoneElementActs`, `PhoneScreenActs` | How each act is done, on a control or without one. Another way is tried only when the first provably did nothing. |
@@ -157,7 +157,7 @@ What the research says:
 | Tool | Takes over |
 |---|---|
 | `phone_see` | `phone_screen`, `phone_look`, `phone_foreground`, `phone_wait`. Can wait until something appears, or give one control's full text. |
-| `phone_act` | `phone_tap`, `phone_type`, `phone_fill`, `phone_actions`, `phone_scroll`, `phone_drag`, `phone_pinch`, `phone_key`. New steps: open, choose, copy, paste, wait until. |
+| `phone_act` | `phone_tap`, `phone_type`, `phone_fill`, `phone_actions`, `phone_scroll`, `phone_drag`, `phone_pinch`, `phone_key`. New steps: open, choose, copy, paste, wait until, scroll until. |
 | `phone_open` | `phone_open_app`, `phone_open`, `phone_launch` |
 | `phone_apps` | `phone_packages`, `phone_package_ops` |
 | `phone_clipboard` | Itself, for the phone's clipboard only |

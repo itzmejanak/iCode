@@ -45,6 +45,9 @@ sealed interface PhoneStep {
     /** [option] picked in the list that the control opens. */
     data class Choose(override val aim: PhoneAim, val option: String) : OnControl
 
+    /** [option] picked in the list that the tap before opened, or else in what is in front. */
+    data class Pick(val option: String) : PhoneStep
+
     /** All the control says, kept under [name] ([PhoneCarry]). */
     data class Copy(override val aim: PhoneAim, val name: String) : OnControl
 
@@ -70,6 +73,9 @@ sealed interface PhoneStep {
 
     /** Goes on once [words] are on the screen, and not without them. */
     data class Until(val words: String, val seconds: Int = 5) : PhoneStep
+
+    /** Scrolls until [words] are on the screen, on to the end and then back. In the list [element], or else the one that fills most of the screen. */
+    data class ScrollTo(val words: String, val direction: PhoneDirection, override val element: Int? = null) : PhoneStep
 
     data class Scroll(
         val direction: PhoneDirection,
