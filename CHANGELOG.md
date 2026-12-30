@@ -22,6 +22,10 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Text the assistant types goes over what is selected in a field, as when a person types, instead of beside it (#94).
+
 ## [1.4.0] - 2026-12-30
 
 ### Added

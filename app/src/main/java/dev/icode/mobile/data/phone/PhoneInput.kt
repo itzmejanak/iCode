@@ -15,6 +15,7 @@ import dev.icode.mobile.domain.phone.PhoneException
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhonePoint
 import dev.icode.mobile.domain.phone.PhoneTyping
+import dev.icode.mobile.domain.phone.PhoneTyping.Into
 import dev.icode.mobile.domain.phone.PhoneTyping.Outcome
 import dev.icode.mobile.domain.phone.PhoneTyping.Way
 import dev.icode.mobile.domain.phone.ShizukuState
@@ -57,13 +58,16 @@ internal class PhoneInput(
         }
         node.refresh()
         val before = heldBy(node)
-        val outcome = write(service, node, before, text, act.replace, inWeb, at, pkg)
+        // Only what was selected before iCode touches the field: some select all they hold once they get the focus.
+        val into = if (node.isFocused) PhoneTyping.into(act.replace, node.textSelectionStart, node.textSelectionEnd) else PhoneTyping.into(act.replace, -1, -1)
+        val outcome = write(service, node, before, text, into, inWeb, at, pkg)
         if (node.isPassword) return@withKeyboardSuppressed Typed("Typed (password field — masked)" + if (act.submit) submit(service, node, at, pkg) else "")
         val held = heldBy(node)
-        val said = if (outcome == Outcome.Changed) "Typed; the field now reads “${held.take(MAX_TOLD)}”" else "Typed"
+        val typed = if (into is Into.Selection) "Typed over what was selected" else "Typed"
+        val said = if (outcome == Outcome.Changed) "$typed; the field now reads “${held.take(MAX_TOLD)}”" else typed
         // Taken and still not shown: what it showed before is not what it holds.
-        val late = outcome == Outcome.Arrived && !PhoneTyping.cut(before) && PhoneTyping.outcome(held, before, text, act.replace) != Outcome.Arrived
-        if (act.submit) Typed(said + submit(service, node, at, pkg)) else Typed(said, Written(node, if (late) PhoneTyping.expected(before, text, act.replace) else held))
+        val late = outcome == Outcome.Arrived && !PhoneTyping.cut(before) && PhoneTyping.outcome(held, before, text, into) != Outcome.Arrived
+        if (act.submit) Typed(said + submit(service, node, at, pkg)) else Typed(said, Written(node, if (late) PhoneTyping.expected(before, text, into) else held))
     }
 
     /** Types into whichever input or terminal currently holds focus. */
@@ -84,57 +88,57 @@ internal class PhoneInput(
     }
 
     /** Writes [text] and gives what came of it; throws when nothing could be written. */
-    private suspend fun write(service: PhoneService, node: AccessibilityNodeInfo, before: String, text: String, replace: Boolean, inWeb: Boolean, at: PhonePoint?, pkg: String?): Outcome {
+    private suspend fun write(service: PhoneService, node: AccessibilityNodeInfo, before: String, text: String, into: Into, inWeb: Boolean, at: PhonePoint?, pkg: String?): Outcome {
         val takesText = node.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
         val keyboard = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val way = PhoneTyping.way(takesText, inWeb, input = node.inputType != InputType.TYPE_NULL && !node.isMultiLine, keyboard)
         // A text the field took, but does not show yet, must not be written a second time.
         var was = before
-        fun came(held: String?) = held != null && PhoneTyping.outcome(held, was, text, replace) == Outcome.Arrived
+        fun came(held: String?) = held != null && PhoneTyping.outcome(held, was, text, into) == Outcome.Arrived
         if (way == Way.Direct) {
-            val set = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, PhoneTyping.expected(before, text, replace)) }
+            val set = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, PhoneTyping.expected(before, text, into)) }
             if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, set)) {
                 if (node.isPassword) return Outcome.Arrived
-                awaited(node, before, text, replace).let { if (it != Outcome.Nothing) return it }
+                awaited(node, before, text, into).let { if (it != Outcome.Nothing) return it }
             }
         }
         if (keyboard) {
             repeat(TRIES) {
                 val session = connect(service, node, at, pkg) ?: return@repeat
                 if (PhoneTyping.cut(before)) was = PhoneImeBridge.held(service, pkg) ?: before
-                if (!node.isPassword && came(PhoneImeBridge.held(service, pkg))) return taken(node, was, text, replace)
-                if (!PhoneImeBridge.write(service, session, pkg, text, replace)) return@repeat
+                if (!node.isPassword && came(PhoneImeBridge.held(service, pkg))) return taken(node, was, text, into)
+                if (!PhoneImeBridge.write(service, session, pkg, text, into)) return@repeat
                 if (node.isPassword) return Outcome.Arrived
                 val sent = SystemClock.uptimeMillis()
-                var outcome = awaited(node, was, text, replace)
+                var outcome = awaited(node, was, text, into)
                 var held: String? = null
                 // A page that is busy with the text answers nobody. One that shows a part of it alone does not show whether it came.
                 while (outcome == Outcome.Nothing || (outcome == Outcome.Changed && PhoneTyping.cut(heldBy(node)))) {
                     held = PhoneImeBridge.held(service, pkg)
                     if (held != null || SystemClock.uptimeMillis() - sent >= BUSY_MILLIS) break
-                    outcome = awaited(node, was, text, replace)
+                    outcome = awaited(node, was, text, into)
                 }
-                if (came(held)) return taken(node, was, text, replace)
+                if (came(held)) return taken(node, was, text, into)
                 if (outcome != Outcome.Nothing) return outcome
                 throw PhoneException("The keyboard sent the text, but this field does not show it: look at the screen before you try again")
             }
-        } else if (focus(node, at, service) && paste(service, node, text, replace, before)) {
-            awaited(node, before, text, replace).let { if (it != Outcome.Nothing || node.isPassword) return it }
+        } else if (focus(node, at, service) && paste(service, node, text, into, before)) {
+            awaited(node, before, text, into).let { if (it != Outcome.Nothing || node.isPassword) return it }
         }
         if (PhoneTerminalTyping.isAsciiLines(text) && shizuku.state() == ShizukuState.Ready && focus(node, at, service)) {
             if (!node.isPassword && node.refresh() && came(heldBy(node))) return Outcome.Arrived
-            if (replace && (node.isPassword || before.isNotEmpty())) clearByShizuku(node)
+            if (into == Into.All && (node.isPassword || before.isNotEmpty())) clearByShizuku(node)
             if (PhoneTerminalTyping.sendLinesViaShizuku(shizuku, text)) {
-                awaited(node, before, text, replace).let { if (it != Outcome.Nothing || node.isPassword) return it }
+                awaited(node, before, text, into).let { if (it != Outcome.Nothing || node.isPassword) return it }
             }
         }
         throw PhoneException("Nothing was typed: this field took neither the text nor the keyboard. Tap it first, or hand this step to the user with phone_hand_over")
     }
 
     /** The field has the text, and a long one takes a while to show: until then nobody can tell whether it keeps it. */
-    private suspend fun taken(node: AccessibilityNodeInfo, before: String, text: String, replace: Boolean): Outcome {
+    private suspend fun taken(node: AccessibilityNodeInfo, before: String, text: String, into: Into): Outcome {
         val began = SystemClock.uptimeMillis()
-        while (!PhoneTyping.kept(PhoneTyping.expected(before, text, replace), heldBy(node)) && SystemClock.uptimeMillis() - began < LATE_MILLIS) {
+        while (!PhoneTyping.kept(PhoneTyping.expected(before, text, into), heldBy(node)) && SystemClock.uptimeMillis() - began < LATE_MILLIS) {
             delay(POLL_MILLIS)
             if (!node.refresh()) break
         }
@@ -148,10 +152,10 @@ internal class PhoneInput(
     }
 
     /** What [node] holds once the text is there, or once it is clear that it will not come. */
-    private suspend fun awaited(node: AccessibilityNodeInfo, before: String, text: String, replace: Boolean): Outcome {
+    private suspend fun awaited(node: AccessibilityNodeInfo, before: String, text: String, into: Into): Outcome {
         val began = SystemClock.uptimeMillis()
         while (true) {
-            val outcome = if (node.refresh()) PhoneTyping.outcome(heldBy(node), before, text, replace) else Outcome.Nothing
+            val outcome = if (node.refresh()) PhoneTyping.outcome(heldBy(node), before, text, into) else Outcome.Nothing
             if (outcome == Outcome.Arrived || SystemClock.uptimeMillis() - began >= ARRIVE_MILLIS) return outcome
             delay(POLL_MILLIS)
         }
@@ -210,9 +214,9 @@ internal class PhoneInput(
         return "Pressed ${key.word}"
     }
 
-    private fun paste(service: PhoneService, node: AccessibilityNodeInfo, text: String, replace: Boolean, before: String): Boolean {
+    private fun paste(service: PhoneService, node: AccessibilityNodeInfo, text: String, into: Into, before: String): Boolean {
         val manager = service.getSystemService(ClipboardManager::class.java) ?: return false
-        if (replace && before.isNotEmpty()) selectNodeText(node)
+        if (into == Into.All && before.isNotEmpty()) selectNodeText(node)
         return runCatching {
             manager.setPrimaryClip(ClipData.newPlainText("iCode", text))
             node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
@@ -243,10 +247,17 @@ internal class PhoneInput(
         return shizuku.input("keyevent ${KeyEvent.KEYCODE_ENTER}")
     }
 
+    /** A field that shows the beginning of its text alone ([PhoneTyping.cut]) is selected whole by its keys, not by what it shows. */
     private suspend fun selectAll(service: PhoneService, node: AccessibilityNodeInfo?, expectedPackage: String?): Boolean =
-        (node != null && selectNodeText(node)) ||
+        (node != null && !PhoneTyping.cut(heldBy(node)) && selectNodeText(node).also { if (it) selectedSoon(node) }) ||
             PhoneImeBridge.sendKey(service, KeyEvent.KEYCODE_A, expectedPackage, KeyEvent.META_CTRL_ON) ||
             shizuku.input("keycombination KEYCODE_CTRL_LEFT KEYCODE_A")
+
+    /** A page selects some time after it was asked to: what is typed next must find the selection there (#94). */
+    private suspend fun selectedSoon(node: AccessibilityNodeInfo) {
+        val began = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - began < ARRIVE_MILLIS && node.refresh() && node.textSelectionStart == node.textSelectionEnd) delay(POLL_MILLIS)
+    }
 
     private fun selectNodeText(node: AccessibilityNodeInfo): Boolean {
         val length = heldBy(node).length

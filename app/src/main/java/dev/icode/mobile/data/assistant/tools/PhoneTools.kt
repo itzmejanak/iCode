@@ -49,7 +49,7 @@ internal class PhoneTools(
         val typeParams = buildList {
             add(text("text", "The text")); add(int("element", "The field's number (omit for focused field)", required = false))
             if (includeVision) { add(int("x", "Optional picture x to tap before typing", required = false)); add(int("y", "Optional picture y to tap before typing", required = false)) }
-            add(flag("replace", "Replace existing text (default true)")); add(flag("submit", "Then press the keyboard's action or Enter")); add(PhoneBatchTools.finishParam)
+            add(flag("replace", "Replace existing text (default true); false types over what is selected, or else after the text")); add(flag("submit", "Then press the keyboard's action or Enter")); add(PhoneBatchTools.finishParam)
         }
         add(Act("phone_type", "Types text into a field or terminal by its number or into whichever input is already focused; submit presses the keyboard's action or Enter.", typeParams) { a -> type(a) })
         add(Act("phone_fill", "Fills visible form fields locally (active capacity: up to ${batchCapacity.maxFields}; optional tap_after), aborting immediately on any unexpected dialog or refusal, then returns the settled screen.", PhoneBatchTools.fillParams(batchCapacity)) { a -> PhoneBatchTools.runFill(phone, a) })

@@ -150,7 +150,7 @@ The assistant has a finite set of phone tools:
 - open an installed app;
 - open supported web, telephone, SMS, email, map, store, or Settings links;
 - tap or long-press a numbered element or screenshot coordinate;
-- replace or append text in a numbered field and optionally submit it;
+- type text in a numbered field and optionally submit it: in place of what it holds, or, when asked to keep that, over what is selected there, or else after it;
 - scroll a numbered element or the screen;
 - press Back, Home, Recents, Notifications, or Quick Settings;
 - hand a step to the user and wait for Done; and

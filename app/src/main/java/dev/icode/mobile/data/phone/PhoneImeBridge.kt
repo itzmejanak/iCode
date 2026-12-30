@@ -94,21 +94,22 @@ internal object PhoneImeBridge {
                 // A field that had the focus already is connected once nothing changes any more.
                 val fresh = if (since != null) session > since else session == first && waited >= QUIET_MILLIS
                 val field = node.text?.toString()?.takeUnless { node.isPassword }
-                if (PhoneTyping.connected(focused = true, fresh, field, text(connection)?.first) && service.imeSessionId == session) return session
+                if (PhoneTyping.connected(focused = true, fresh, field, text(connection)?.text) && service.imeSessionId == session) return session
             }
             if (waited >= timeoutMillis) return null
             delay(OWN_POLL_MILLIS)
         }
     }
 
-    /** Puts [text] in place of all the field of [session] holds, or after it. False when the connection is another one by now. */
-    suspend fun write(service: PhoneService, session: Long, expectedPackage: String?, text: String, replace: Boolean): Boolean {
+    /** Puts [text] [into] what the field of [session] holds. False when the connection is another one by now. */
+    suspend fun write(service: PhoneService, session: Long, expectedPackage: String?, text: String, into: PhoneTyping.Into): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         val connection = readActiveConnection(service, expectedPackage) ?: return false
-        val end = text(connection)?.second
+        val range = text(connection)?.let { PhoneTyping.range(into, it.end, it.selected) }
         return withContext(Dispatchers.Main.immediate) {
             if (service.imeSessionId != session || activeConnectionOnMain(service, expectedPackage, allowNullInputType = false) == null) return@withContext false
-            if (end != null) connection.setSelection(if (replace) 0 else end, end) else if (replace) connection.performContextMenuAction(android.R.id.selectAll)
+            if (range != null) connection.setSelection(range.first, range.last)
+            else if (into == PhoneTyping.Into.All) connection.performContextMenuAction(android.R.id.selectAll)
             connection.commitText(text.replace("\r\n", "\n").replace('\r', '\n'), 1, null)
             true
         }
@@ -117,14 +118,19 @@ internal object PhoneImeBridge {
     /** What the connected field holds, for one whose view does not show it. */
     suspend fun held(service: PhoneService, expectedPackage: String?): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-        return readActiveConnection(service, expectedPackage)?.let { text(it)?.first }
+        return readActiveConnection(service, expectedPackage)?.let { text(it)?.text }
     }
 
-    /** The text of the connected field and where it ends. It asks the app, so never on the main thread. */
+    /** What a connected field holds: its [text], where that ends, and what is selected. */
+    private class Held(val text: String, val end: Int, val selected: IntRange?)
+
+    /** It asks the app, so never on the main thread. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private suspend fun text(connection: AccessibilityInputConnection): Pair<String, Int>? = withContext(Dispatchers.IO) {
+    private suspend fun text(connection: AccessibilityInputConnection): Held? = withContext(Dispatchers.IO) {
         runCatching { connection.getSurroundingText(MAX_HELD, MAX_HELD, 0) }.getOrNull()?.let { around ->
-            around.text.toString() to around.offset.coerceAtLeast(0) + around.text.length
+            val from = around.offset.coerceAtLeast(0)
+            val (start, end) = minOf(around.selectionStart, around.selectionEnd) to maxOf(around.selectionStart, around.selectionEnd)
+            Held(around.text.toString(), from + around.text.length, if (start < 0) null else from + start..from + end)
         }
     }
 

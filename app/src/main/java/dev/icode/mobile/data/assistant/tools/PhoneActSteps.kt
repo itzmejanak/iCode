@@ -31,7 +31,7 @@ internal object PhoneActSteps {
         add(of("element", "The control's number", AssistantParameterType.Integer))
         add(of("find", "Instead of element, for a control you have not seen yet because an earlier step brings it: what it says, exactly. It is waited for"))
         add(of("text", "type: the text"))
-        add(of("replace", "type, paste: in place of what the field holds (default true), or after it", AssistantParameterType.Boolean))
+        add(of("replace", "type, paste: in place of what the field holds (default true); false: over what is selected, or else after it", AssistantParameterType.Boolean))
         add(of("submit", "type, paste: then the keyboard's own button, or Enter", AssistantParameterType.Boolean))
         add(of("hold", "tap: a long press", AssistantParameterType.Boolean))
         add(of("double_tap", "tap: twice", AssistantParameterType.Boolean))

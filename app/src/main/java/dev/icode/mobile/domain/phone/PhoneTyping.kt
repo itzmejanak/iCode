@@ -40,12 +40,48 @@ object PhoneTyping {
         return fresh || (field != null && held.isNotEmpty())
     }
 
-    fun expected(before: String, text: String, replace: Boolean): String = if (replace) text else before + text
+    /** What of a field's text a new one takes the place of. */
+    sealed interface Into {
+        /** All of it. */
+        data object All : Into
 
-    fun outcome(after: String, before: String, text: String, replace: Boolean): Outcome = when {
-        same(after, expected(before, text, replace)) -> Outcome.Arrived
+        /** Nothing: it comes after what is there. */
+        data object End : Into
+
+        /** What was selected before iCode came, from [from] up to [to]: as when a person types over it (#94). */
+        data class Selection(val from: Int, val to: Int) : Into
+    }
+
+    /** Where a text goes that is to [replace] all, or not, in a field whose selection is [start] to [end]; -1 where there is none. */
+    fun into(replace: Boolean, start: Int, end: Int): Into = when {
+        replace -> Into.All
+        start < 0 || end < 0 || start == end -> Into.End
+        else -> Into.Selection(minOf(start, end), maxOf(start, end))
+    }
+
+    /** What stays before and after the text put [into] a field that holds [before]. */
+    private fun around(before: String, into: Into): Pair<String, String> = when (into) {
+        Into.All -> "" to ""
+        Into.End -> before to ""
+        is Into.Selection -> before.take(into.from) to before.drop(into.to)
+    }
+
+    /**
+     * The part of a text of [length] that the keyboard selects first. [live] is what is selected there now, which
+     * counts places as that field does: a rich editor may count them otherwise than its view.
+     */
+    fun range(into: Into, length: Int, live: IntRange?): IntRange = when (into) {
+        Into.All -> 0..length
+        Into.End -> length..length
+        is Into.Selection -> live?.takeIf { it.first < it.last } ?: (into.from.coerceIn(0, length)..into.to.coerceIn(0, length))
+    }
+
+    fun expected(before: String, text: String, into: Into): String = around(before, into).let { (head, tail) -> head + text + tail }
+
+    fun outcome(after: String, before: String, text: String, into: Into): Outcome = when {
+        same(after, expected(before, text, into)) -> Outcome.Arrived
         after == before -> Outcome.Nothing
-        !replace && appended(lines(after), lines(before), lines(text).trim()) -> Outcome.Arrived
+        into != Into.All && between(lines(after), around(before, into), lines(text).trim()) -> Outcome.Arrived
         else -> Outcome.Changed
     }
 
@@ -65,13 +101,14 @@ object PhoneTyping {
     /** Whether [shown] may be the beginning of a longer text: Chrome shows the first 10,000 bytes and no more. */
     fun cut(shown: String): Boolean = shown.length in SHOWN / 4..SHOWN && shown.toByteArray().size in SHOWN - 3..SHOWN
 
-    /** After what was there comes [text], with nothing but spaces and signs beside it. */
-    private fun appended(after: String, before: String, text: String): Boolean {
+    /** Between what stays [around] it comes [text], with nothing but spaces and signs beside it. */
+    private fun between(after: String, around: Pair<String, String>, text: String): Boolean {
+        val (head, tail) = lines(around.first) to lines(around.second)
+        if (after.length < head.length + text.length + tail.length || !after.endsWith(tail)) return false
         if (text.isEmpty()) return true
-        if (after.length < before.length + text.length) return false
-        val tail = after.substring(before.length)
-        val at = tail.indexOf(text)
-        return at >= 0 && tail.substring(0, at).none(Char::isLetterOrDigit) && tail.substring(at + text.length).none(Char::isLetterOrDigit)
+        val here = after.substring(head.length, after.length - tail.length)
+        val at = here.indexOf(text)
+        return at >= 0 && here.substring(0, at).none(Char::isLetterOrDigit) && here.substring(at + text.length).none(Char::isLetterOrDigit)
     }
 
     private fun lines(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n').replace('\u00a0', ' ')

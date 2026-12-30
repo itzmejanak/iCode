@@ -1,5 +1,6 @@
 package dev.icode.mobile.domain.phone
 
+import dev.icode.mobile.domain.phone.PhoneTyping.Into
 import dev.icode.mobile.domain.phone.PhoneTyping.Outcome
 import dev.icode.mobile.domain.phone.PhoneTyping.Way
 import org.junit.Assert.assertEquals
@@ -36,25 +37,57 @@ class PhoneTypingTest {
 
     @Test
     fun `a text replaced has arrived when the field holds it and nothing else`() {
-        assertEquals(Outcome.Arrived, PhoneTyping.outcome("hello world", "", "hello world", replace = true))
-        assertEquals(Outcome.Arrived, PhoneTyping.outcome("line1\nline2\n", "old", "line1\r\nline2", replace = true))
-        assertEquals(Outcome.Arrived, PhoneTyping.outcome("hello", "hello", "hello", replace = true))
-        assertEquals(Outcome.Arrived, PhoneTyping.outcome("", "hello", "", replace = true))
-        assertEquals("the old text holds the new one", Outcome.Nothing, PhoneTyping.outcome("hello world", "hello world", "hello", replace = true))
-        assertEquals(Outcome.Nothing, PhoneTyping.outcome("", "", "hello", replace = true))
-        assertEquals("written twice", Outcome.Changed, PhoneTyping.outcome("hellohello", "", "hello", replace = true))
-        assertEquals("the field's own form of it", Outcome.Changed, PhoneTyping.outcome("(555) 01", "", "55501", replace = true))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("hello world", "", "hello world", Into.All))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("line1\nline2\n", "old", "line1\r\nline2", Into.All))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("hello", "hello", "hello", Into.All))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("", "hello", "", Into.All))
+        assertEquals("the old text holds the new one", Outcome.Nothing, PhoneTyping.outcome("hello world", "hello world", "hello", Into.All))
+        assertEquals(Outcome.Nothing, PhoneTyping.outcome("", "", "hello", Into.All))
+        assertEquals("written twice", Outcome.Changed, PhoneTyping.outcome("hellohello", "", "hello", Into.All))
+        assertEquals("the field's own form of it", Outcome.Changed, PhoneTyping.outcome("(555) 01", "", "55501", Into.All))
     }
 
     @Test
     fun `a text added has arrived when it comes after what was there`() {
-        assertEquals(Outcome.Arrived, PhoneTyping.outcome("abcXYZ", "abc", "XYZ", replace = false))
-        assertEquals(Outcome.Arrived, PhoneTyping.outcome("abcabc", "abc", "abc", replace = false))
-        assertEquals(Outcome.Arrived, PhoneTyping.outcome("123-456", "123", "456", replace = false))
-        assertEquals(Outcome.Arrived, PhoneTyping.outcome("hello world.", "hello", "world", replace = false))
-        assertEquals(Outcome.Nothing, PhoneTyping.outcome("abc", "abc", "XYZ", replace = false))
-        assertEquals(Outcome.Changed, PhoneTyping.outcome("abc WRONG XYZ", "abc", "XYZ", replace = false))
-        assertEquals("before it", Outcome.Changed, PhoneTyping.outcome("fixedBug: ", "Bug: ", "fixed", replace = false))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("abcXYZ", "abc", "XYZ", Into.End))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("abcabc", "abc", "abc", Into.End))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("123-456", "123", "456", Into.End))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("hello world.", "hello", "world", Into.End))
+        assertEquals(Outcome.Nothing, PhoneTyping.outcome("abc", "abc", "XYZ", Into.End))
+        assertEquals(Outcome.Changed, PhoneTyping.outcome("abc WRONG XYZ", "abc", "XYZ", Into.End))
+        assertEquals("before it", Outcome.Changed, PhoneTyping.outcome("fixedBug: ", "Bug: ", "fixed", Into.End))
+    }
+
+    @Test
+    fun `a text goes over what was selected, as when a person types (#94)`() {
+        val old = "1) Refactored API tests 2) Wrote docs"
+        val all = PhoneTyping.into(replace = false, start = 0, end = old.length)
+        assertEquals("1) Tests", PhoneTyping.expected(old, "1) Tests", all))
+        assertEquals("twice in it", Outcome.Changed, PhoneTyping.outcome("${old}1) Tests", old, "1) Tests", all))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("1) Tests", old, "1) Tests", all))
+        assertEquals(Outcome.Nothing, PhoneTyping.outcome(old, old, "1) Tests", all))
+        val word = PhoneTyping.into(replace = false, start = 9, end = 4)
+        assertEquals("either way round", Into.Selection(4, 9), word)
+        assertEquals("the slow fox", PhoneTyping.expected("the quick fox", "slow", word))
+        assertEquals(Outcome.Arrived, PhoneTyping.outcome("the slow fox", "the quick fox", "slow", word))
+        assertEquals("what stays after it is gone", Outcome.Changed, PhoneTyping.outcome("the slow", "the quick fox", "slow", word))
+        assertEquals("a selection past what a browser shows", "new", PhoneTyping.expected(old, "new", PhoneTyping.into(false, 0, 99_999)))
+    }
+
+    @Test
+    fun `without a selection it comes after what is there, and replace takes everything`() {
+        assertEquals(Into.End, PhoneTyping.into(replace = false, start = -1, end = -1))
+        assertEquals("a cursor selects nothing", Into.End, PhoneTyping.into(replace = false, start = 3, end = 3))
+        assertEquals(Into.All, PhoneTyping.into(replace = true, start = 1, end = 2))
+    }
+
+    @Test
+    fun `the keyboard selects what the text takes the place of`() {
+        assertEquals(0..10, PhoneTyping.range(Into.All, length = 10, live = null))
+        assertEquals(10..10, PhoneTyping.range(Into.End, length = 10, live = 2..5))
+        assertEquals("as the field itself counts", 3..6, PhoneTyping.range(Into.Selection(2, 5), length = 10, live = 3..6))
+        assertEquals("not selected there any more", 2..5, PhoneTyping.range(Into.Selection(2, 5), length = 10, live = 7..7))
+        assertEquals(2..10, PhoneTyping.range(Into.Selection(2, 50), length = 10, live = null))
     }
 
     @Test
