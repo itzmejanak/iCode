@@ -175,7 +175,12 @@ func (m *Manager) handleRPC(w http.ResponseWriter, r *http.Request) {
 	if len(res) == 0 {
 		res = json.RawMessage("null")
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "result": res})
+	// The updates before this answer go out on the WebSocket, in order: "seq" is the last of them, so a client knows
+	// when it has them all.
+	m.evMu.Lock()
+	last := m.nextSeq - 1
+	m.evMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "result": res, "seq": last})
 }
 
 func (m *Manager) handleReply(w http.ResponseWriter, r *http.Request, key string) {

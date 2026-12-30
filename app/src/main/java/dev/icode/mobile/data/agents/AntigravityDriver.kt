@@ -11,6 +11,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
@@ -78,6 +81,7 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
         val acc = AgentTurnAccumulator(request.cwd, listener, request.toolLookup)
         val wsReady = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<String?>()
+        val handled = MutableStateFlow(-1L)
 
         coroutineScope {
             val wsJob = launch {
@@ -88,10 +92,12 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                         isDone = { finished.isCompleted },
                         onSeq = request.onSeq,
                         onConnected = { wsReady.complete(Unit) },
+                        onHandled = { handled.value = it },
                         onText = { frame ->
                             val msg = runCatching { AgentdJson.parseObject(frame) }.getOrNull() ?: return@collectSequencedWebSocket
                             val (payload, reqKey) = when (msg.str("type")) {
                                 "bridge_state" -> {
+                                    msg.obj("state")?.long("next_seq")?.let { next -> handled.update { maxOf(it, next - 1) } }
                                     if (msg.str("event") == "exited" && !finished.isCompleted) {
                                         finished.complete(msg.str("error")?.ifBlank { null } ?: "Antigravity stopped unexpectedly")
                                     }
@@ -128,6 +134,8 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
                 withTimeoutOrNull(WS_CONNECT_TIMEOUT_MS) { wsReady.await() }
                 configureSession(endpoint, sessionId, request)
                 val promptRes = rpc(endpoint, "session/prompt", buildPromptParams(sessionId, request), timeoutMs = TURN_TIMEOUT_MS)
+                // Its updates come on the other connection: the answer names the last one before it.
+                promptRes.long("seq")?.let { last -> withTimeoutOrNull(LAST_UPDATES_MS) { handled.first { it >= last } } }
                 if (promptRes.bool("success") == false) {
                     if (!finished.isCompleted) finished.complete(promptRes.str("error") ?: "Antigravity turn failed")
                 } else {
@@ -218,6 +226,7 @@ internal class AntigravityDriver(private val client: AgentdClient) : AgentSessio
         private const val WS_CONNECT_TIMEOUT_MS = 4_000L
         private const val COMMANDS_TIMEOUT_MS = 30_000L
         private const val TURN_TIMEOUT_MS = 600_000L
+        private const val LAST_UPDATES_MS = 2_000L
         private val PLAN_COMMAND = AgentSlashCommand("plan", "Plan before changing anything", argumentHint = "[task]", kind = AgentSlashKind.Command)
         private val STOP_COMMAND = AgentSlashCommand("stop", "Stop the running turn", kind = AgentSlashKind.Command)
         private val DECLARED_FALLBACK_COMMANDS = listOf(PLAN_COMMAND, STOP_COMMAND)

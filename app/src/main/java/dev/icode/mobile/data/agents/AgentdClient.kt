@@ -176,6 +176,7 @@ internal class AgentdClient(
         onSeq: (Long) -> Unit = {},
         onConnected: () -> Unit = {},
         outgoing: Flow<String>? = null,
+        onHandled: (Long) -> Unit = {},
         onText: suspend (String) -> Unit,
     ) {
         var lastSeq = -1L
@@ -203,6 +204,7 @@ internal class AgentdClient(
                             onSeq(seq)
                         }
                         onText(frame)
+                        seq?.let(onHandled)
                     },
                 )
             } catch (cancelled: CancellationException) {

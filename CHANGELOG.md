@@ -32,6 +32,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - Text the assistant types goes over what is selected in a field, as when a person types, instead of beside it (#94).
 - A chat goes on with any coding agent. A copied chat, another agent, and one you come back to are told what was said without them (#95).
 - When a coding agent has lost its own session, the chat goes on in a new one and a notice says so. Until now OpenCode, LarpCode and Codex stopped with an error each time, and the others forgot the chat without a word (#95).
+- Antigravity's last words are no longer lost when they arrive just after it says that it is finished.
 - In the floating panel, the warning about pictures names the model that will answer, and Send is sent to the coding agent in use whatever the built-in assistant's model can read (#95).
 
 ## [1.4.0] - 2026-12-30

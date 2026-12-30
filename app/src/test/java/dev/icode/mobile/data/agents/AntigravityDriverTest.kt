@@ -24,6 +24,7 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -239,5 +240,42 @@ class AntigravityDriverTest {
         val openaiConn = AssistantConnection(AssistantProviderKind.OpenAI, "https://api.openai.com/v1", "sk-key")
         assertNotNull(AgentProviderSyncPayloads.unsupportedReason(CodingAgentKind.Antigravity, openai, openaiConn))
         assertNull(AgentProviderSyncPayloads.bodyFor(CodingAgentKind.Antigravity, openai, openaiConn, "icode-p2"))
+    }
+
+    /** The answer and the updates before it come on two connections, in any order. */
+    @Test fun `the last words count although they come after the answer, and nothing is waited for without cause`() = runBlocking {
+        for (late in listOf(true, false)) {
+            val answered = CompletableDeferred<Unit>()
+            val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+                install(WebSockets)
+                routing {
+                    post("/api/agy/rpc") {
+                        if ("session/prompt" in call.receiveText()) answered.complete(Unit)
+                        call.respondText("""{"success":true,"seq":7,"result":{"stopReason":"end_turn"}}""", ContentType.Application.Json)
+                    }
+                    webSocket("/api/agy/ws") {
+                        send(Frame.Text("""{"type":"bridge_state","event":"attached","state":{"running":true,"next_seq":${if (late) 7 else 8},"pending":[]}}"""))
+                        if (late) {
+                            answered.await()
+                            delay(80)
+                            send(Frame.Text("""{"type":"bridge_line","seq":7,"data":{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"the last words"}}}}}"""))
+                        }
+                        delay(3_000)
+                    }
+                }
+            }.start(wait = false)
+            try {
+                val ep = AgentdEndpoint(server.engine.resolvedConnectors().first().port, "tok")
+                val said = CompletableDeferred<String>()
+                val listener = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AgentTurnListener::class.java)) { _, method, given ->
+                    if (method.name == "onComplete" || method.name == "onError") said.complete(given[0] as String)
+                    null
+                } as AgentTurnListener
+                val began = System.nanoTime()
+                AgentdClient().use { AntigravityDriver(it).runTurn(ep, TurnRequest("s", "/w", "hi"), listener) }
+                assertEquals(if (late) "the last words" else "", said.await())
+                assertTrue("a turn that had no updates ends at once", late || System.nanoTime() - began < 1_500_000_000L)
+            } finally { server.stop(10, 50) }
+        }
     }
 }

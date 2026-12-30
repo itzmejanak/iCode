@@ -389,7 +389,7 @@ class DynamicSlashCommandsTest {
                     post("/api/agy/rpc") {
                         val body = call.receiveText()
                         if ("session/prompt" in body) promptBody = body
-                        call.respondText("""{"success":true,"result":{"stopReason":"end_turn"}}""", ContentType.Application.Json)
+                        call.respondText("""{"success":true,"seq":1,"result":{"stopReason":"end_turn"}}""", ContentType.Application.Json)
                     }
                     webSocket("/api/agy/ws") {
                         send(Frame.Text("""{"type":"bridge_line","seq":1,"data":{"method":"session/update","params":{"sessionId":"s-1","update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"plan","description":"Plan"},{"name":"fresh-cmd","description":"Added dynamically"}]}}}}"""))

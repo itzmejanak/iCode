@@ -284,6 +284,13 @@ func TestAcpRpcWebSocketAndAttentionApproveSession(t *testing.T) {
 	if resultObj2["chosen"] != "opt-reject" {
 		t.Fatalf("expected opt-reject, got %v", promptRes2)
 	}
+	// The answer says which update was the last before it: a client gets those on another connection.
+	m.evMu.Lock()
+	last := m.nextSeq - 1
+	m.evMu.Unlock()
+	if last < 0 || promptRes2["seq"] != float64(last) {
+		t.Fatalf("expected seq %d with the answer, got %v", last, promptRes2)
+	}
 
 	// Verify WebSocket replay from seq=0
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/agy/ws?since=0"
