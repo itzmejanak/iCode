@@ -241,7 +241,7 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Checked by:** `PhoneToolSetTest` (every field of the old tools has a place in the new ones or a reason why not), `PhoneArchitectureIntegrationTest`, `PhoneNeedsTest`, `AssistantGateTest`, `PhoneEngineTest`; 29 rules broken on purpose, all 29 noticed. On the phone, on the proof pages: 76 of 76 steps right with either set, with 78 calls in 38.9 s (new) and 38.1 s (old). These jobs give both the same steps, so they show no saving. What only the new ones can do, each in one call: a drop-down, a box, a slider and a button on a page nobody had read in 2.3 s; a form over two screens in 2.7 s.
 - **Not checked:** what a model does with them. That is 5.7. Pinch and opening a link in a named app were not tried on the phone; for the link only which app it would go to was.
 
-### 5.7 Old against new, on the phone (two rounds with one model done; a small model is still to come)
+### 5.7 Old against new, on the phone (three rounds with one model done; a small model is still to come)
 
 - **Does:** the same jobs with the old and the new tools, by the same models, one of them small.
 - **How:** the model the user's chats go to in iCode debug is asked in plain words to fill in a test screen, once with each set of tools, and the page itself says what became of it. Counted for each: requests, calls, refusals, tokens, time, how long the first answer took, and how much of it was iCode's.
@@ -252,7 +252,7 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Limits:** 30 requests and 4 minutes a job; 300,000 tokens a round unless told otherwise, counted at the end of each request, so the last one can go a little over. At a free model's limit LarpCode goes on by itself from another internet address; the round stops there. It can stop for the same reason when LarpCode's network has only just started.
 - **Needs:** 5.6, a model set up in iCode debug, and the owner's OK for each round: it spends that model's tokens.
 - **Checked:** `PhoneProofRunnerTest` and `PhoneAgentModelTest` with a pretend model and a pretend agent; 29 rules broken on purpose, all noticed. On the phone: no chat of the test is left in LarpCode, and its link and choices are as they were.
-- **Two rounds,** 30 December 2026, LarpCode with `opencode/muse-ember-1.1-free`, effort max, each job once with each set:
+- **Three rounds,** 30 December 2026, LarpCode with `opencode/muse-ember-1.1-free`, effort max, each job once with each set, the third with the new tools alone:
 
 | Job | Tools | Right | Requests | Calls | Refused | Tokens | Time | First answer after | iCode's part |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -265,6 +265,8 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 | form (texts, a switch, a drop-down) | old | 6 of 6 | 11 | 10 | 0 | 175,013 | 35.8 s | 3.3 s | 5.2 s |
 | form | new | 6 of 6 | 3 | 2 | 0 | 40,589 | 16.5 s | 3.9 s | 2.3 s |
 | people (a long list, a button each) | new | 2 of 3, cut off | 3 | 3 | 0 | 39,348 | cut off | 2.8 s | 1.8 s |
+| choices, after the two fixes below | new | 4 of 4 | 3 | 2 | 0 | 38,782 | 14.3 s | 3.8 s | 3.5 s |
+| people, after the two fixes below | new | 3 of 3 | 4 | 3 | 0 | 52,019 | 13.1 s | 3.1 s | 1.7 s |
 
 - **What it says so far:** over the four jobs done with both sets, each was right in all 20 things. The new tools took 9 calls for 29 and a third of the tokens (172,652 for 517,017), and about half the time in the three jobs whose times can be compared (48 s for 93 s).
 - **What it does not say yet:** each job was done once with each set, by one model at its highest effort. "people" was cut off by the token limit of the second round (456,266 used, 450,000 allowed) while the model was still at it, and was not done with the old tools.
@@ -274,6 +276,7 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
   2. In a long list the model scrolled past Person 20 and had to go back. Now `scroll` takes `until`: it goes on until those words are in view and stops there, to the end and then back, for 12 s at most.
   - **Files:** `PhoneBatch.kt`, `PhoneEngine.kt`, `PhoneFinder.kt`, `PhoneActs.kt`, `PhoneActSteps.kt`, `PhoneSummaries.kt`; `PhoneProofReceiver.kt` can run one set of tools alone (`--es only few`).
   - **Checked by:** `PhoneEngineTest`, `PhoneToolSetTest`; 20 rules broken on purpose, all noticed. On the phone without a model: Person 20 from the top in 0.8 s, Person 3 from Person 20 with the wrong direction given in 4.2 s, a name that is not in the list told after 3.2 s; "Nepal" by a tap and the option alone in 1.1 s, "Norway" by the option alone in a list opened by an earlier call in 0.4 s.
+- **The third round,** after the fixes, used 90,801 of the 150,000 tokens allowed, with no refusal and no retry. In "choices" the model named the control in each `choose`, so the option alone was not needed there. In "people" it reached Person 20 without going back; the record keeps the number of steps, not what they said, so it does not show whether `until` did that.
 - **For the next round:** a model with a key of its own. The shared free one is at its limit too soon, and its times say little.
 - **Decides:** fewer calls, no more mistakes, not slower. If the small model does worse, `phone_act` is split into small tools and measured again.
 - **Not measured by it:** the acts by picture, and the tools that leave the screen.
