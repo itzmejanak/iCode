@@ -72,6 +72,7 @@ internal interface AgentSessionDriver {
     suspend fun listModes(endpoint: AgentdEndpoint, cwd: String): List<AgentModeOption> =
         emptyList()
 
+    /** [existingId] while the agent still has that session, else a new one; [AgentHandover] tells by it what the agent has seen. */
     suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String
 
     suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener)

@@ -89,7 +89,7 @@ internal class OpenCodeDriver(
     }
 
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String {
-        if (!existingId.isNullOrBlank() && existingId.startsWith("ses_")) return existingId
+        if (existingId?.startsWith("ses_") == true && !AgentSessionLookup(client, endpoint).goneFromOpenCode(api, existingId)) return existingId
         val sessionId = OpenCodeWire.newId("ses", descending = true)
         val body = buildJsonObject {
             put("id", sessionId)

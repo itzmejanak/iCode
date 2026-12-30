@@ -36,7 +36,7 @@ internal object AssistantChatCodec {
                     )
                 }
             },
-        )
+        ).apply { message.answeredBy?.let { put("answeredBy", it) } }
         is AssistantMessage.Reply -> JSONObject().put("role", "reply").put("text", message.text).apply {
             if (message.reasoning.isNotBlank()) put("reasoning", message.reasoning)
         }.put(
@@ -72,6 +72,7 @@ internal object AssistantChatCodec {
         "user" -> AssistantMessage.User(
             json.getString("text"),
             json.optJSONArray("attachments")?.objects().orEmpty().map { attachment(workspaceFolder, it) },
+            json.optString("answeredBy").ifEmpty { null },
         )
         "reply" -> AssistantMessage.Reply(
             json.getString("text"),

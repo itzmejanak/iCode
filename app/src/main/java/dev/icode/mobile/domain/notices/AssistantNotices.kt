@@ -38,6 +38,12 @@ object AssistantNotices {
         detail = "It goes on with the screen's text, and is set to read no images from now on.",
     )
 
+    /** [agent] no longer had its own copy of [chat], and goes on from iCode's (docs/chat-memory.md). */
+    fun agentStartedAgain(agent: String, chat: NoticePlace) = Notice(
+        NoticeTone.HeadsUp, NoticeSource.Assistant, "$agent began a new session", chat,
+        detail = "Its own one for this chat was gone. It goes on from what iCode kept of the chat.",
+    )
+
     /** A turn that failed in a chat not shown: why, in its words, and the chat to open. */
     fun stopped(failure: String, chat: NoticePlace) = Notice(
         NoticeTone.Problem, NoticeSource.Assistant, "The assistant stopped", chat,

@@ -81,6 +81,17 @@ This full retained model context goes to the provider selected for the chat. Too
 
 After compaction, the model receives the saved summary in place of the earlier messages, plus the messages after the compaction marker. The chat page can still show retained earlier entries even though the summary replaces them in later model requests.
 
+### What a coding agent receives
+
+A coding agent (OpenCode, LarpCode, Codex, Claude Code, DeepSeek Harness, Antigravity) keeps a session of its own, so it is sent the new message alone. iCode's chat stays the record, and that session a copy that can be lost ([design](chat-memory.md)):
+
+- Each user message in the chat says which agent session answered it (`AssistantMessage.User.answeredBy`), once something did.
+- Before a message, the agent is asked whether its session still exists (`AgentSessionLookup`). When it says no, it gets a new one, and a notice says so. Any other trouble is left to the turn, which reports it.
+- What came after the last message this session answered is put before the new one: the newest 24,000 characters, outputs cut short and thoughts left out, with the last compaction's summary in front (`ChatHandover`). The whole chat, as Share gives it, is written to `/root/.icode/chats/<chat>.md`, which the agent may read without asking. It goes when the chat or its workspace is deleted.
+- A command (`/review`) is sent alone. What the agent has not seen then comes with the next message.
+
+So a copied chat, another agent, a return to an earlier one, and a lost session all go on from the same record. This sends what was said with one agent to the provider of the next.
+
 ## Modes
 
 **Status: Done**

@@ -6,6 +6,8 @@ import dev.icode.mobile.data.runtime.GuestPaths
 import dev.icode.mobile.data.runtime.RuntimeLayout
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.*
+import dev.icode.mobile.domain.notices.AssistantNotices
+import dev.icode.mobile.domain.notices.NoticePlace
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
@@ -44,6 +46,7 @@ internal class AgentTurnRunner(
     private var activeJob: Job? = null
     private var activeTurn: ActiveTurn? = null
     private val queue = AgentQueue(ledger, update)
+    val handover = AgentHandover(chats, ledger, paths)
 
     /** Which of the queued messages may be sent once the turn in hand is over. */
     @Volatile private var mayFollow: (AgentQueuedMessage) -> Boolean = { true }
@@ -122,7 +125,7 @@ internal class AgentTurnRunner(
         val cwd = workspace?.let { paths.guestOf(it) } ?: RuntimeLayout.GUEST_HOME
         var failure: String? = null
         var stopped = false
-        var activeRemoteId = ""; var latestText = ""; var latestReasoning = ""; var pollJob: Job? = null
+        var activeRemoteId = ""; var answeredBy: String? = null; var latestText = ""; var latestReasoning = ""; var pollJob: Job? = null
         val questionJobs = ConcurrentHashMap<String, Job>()
 
         try {
@@ -168,20 +171,22 @@ internal class AgentTurnRunner(
                 update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(mcpConnected = false, mcpEnabled = false))) }
             }
 
-            val existing = ledger.sessionOf(kind, workspace, session)
-            val remoteId = driver.ensureSession(ep, cwd, existing?.remoteSessionId)
+            val opened = handover.open(driver, ep, cwd, workspace, session)
+            val remoteId = opened.remoteId
             activeRemoteId = remoteId
-            ledger.saveSession(kind, workspace, session, remoteId, existing?.lastSeq ?: 0L)
+            if (opened.lost) page.tell(AssistantNotices.agentStartedAgain(kind.displayName, NoticePlace(workspaceName, workspace)))
             synchronized(runnerLock) { activeTurn = ActiveTurn(kind, workspace, session, remoteId) }
 
             val superpowers = if (mcpEnabled) AgentMcpBridge.filterSuperpowerTools(turnTools) else emptyList()
-            val promptText = AgentExecutionPolicy.composePrompt(input, resolved, existing == null, policy(), superpowers, slash)
+            val promptText = AgentExecutionPolicy.composePrompt(input, resolved, opened.isNew, policy(), superpowers, slash, opened.unseen)
+            // A command goes alone: what the agent has not seen then comes with the next message.
+            answeredBy = remoteId.takeIf { slash == null || opened.unseen == null }
             val effectivePerm = AssistantPermissions.effective(permissionSetting(), chats.allowedInWorkspace(workspace, session), workspace != null)
-            val allowedReadPaths = resolved.mapNotNull { it.file?.let(paths::guestOf) }.toSet()
+            val allowedReadPaths = resolved.mapNotNull { it.file?.let(paths::guestOf) }.toSet() + handover.fileOf(session)
             val approvalMutex = Mutex()
             val req = TurnRequest(
                 sessionId = remoteId, cwd = cwd, prompt = promptText, modelId = state.selectedModel[kind],
-                mode = state.selectedMode[kind], effort = state.selectedEffort[kind], lastSeq = existing?.lastSeq ?: 0L,
+                mode = state.selectedMode[kind], effort = state.selectedEffort[kind], lastSeq = opened.lastSeq,
                 attachments = resolved.filter { it.kind == AssistantAttachmentKind.Image },
                 textAttachments = resolved.filter { it.kind == AssistantAttachmentKind.Text },
                 slashCommand = slash?.command, slashArgs = slash?.args.orEmpty(),
@@ -275,7 +280,7 @@ internal class AgentTurnRunner(
                 pollJob?.cancel()
                 questionJobs.keys.toList().forEach { id -> questionJobs.remove(id)?.cancel(); attention?.releaseQuestion(id) }
                 questions?.clear(); assistantTools?.done()
-                chats.close(workspace, session); page.clearLive()
+                chats.close(workspace, session, answeredBy); page.clearLive()
                 synchronized(runnerLock) { activeJob = null; activeTurn = null }
                 attention?.clearForChat(kind, activeRemoteId)
                 update { it.copy(runningCommands = emptyList()) }

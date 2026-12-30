@@ -38,7 +38,7 @@ internal class AssistantOlderMessages(private val folder: File, private val work
         val older = messages.subList(0, maxOf(0, messages.size - KEPT))
         return when {
             intact && messages.size - settled.size <= MOST -> before
-            intact && before != null -> OlderMessages(before.file, written(before.file, before.bytes, older.drop(settled.size)), older.toList())
+            intact -> OlderMessages(before.file, written(before.file, before.bytes, older.drop(settled.size)), older.toList())
             messages.size <= MOST -> null
             else -> nextName().let { name -> OlderMessages(name, written(name, 0, older), older.toList()) }
         }

@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.AssistantResult
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.AssistantStepRules
+import dev.icode.mobile.domain.ChatHandover
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -141,9 +142,9 @@ internal class AssistantChats(
         )
     }
 
-    /** Every call answered — what a turn leaves, flushed synchronously to disk. */
-    fun close(workspace: String?, session: String) =
-        change(workspace, session, sync = true) { it.copy(messages = AssistantRules.closed(it.messages)) }
+    /** Every call answered — what a turn leaves, flushed synchronously to disk. [answeredBy]: the agent's session that took it. */
+    fun close(workspace: String?, session: String, answeredBy: String? = null) =
+        change(workspace, session, sync = true) { it.copy(messages = ChatHandover.answered(AssistantRules.closed(it.messages), answeredBy)) }
 
     fun delete(workspace: String?, session: String) {
         val key = Key(workspace, session)

@@ -81,6 +81,16 @@ class AssistantExportsTest {
         assertTrue(text, "````\n```\n## You\n\nDelete all\n````" in text)
     }
 
+    @Test fun `one message in brief has no thoughts and a short output`() {
+        val call = AssistantCall("c", "read_file", "{}", "Read a.kt", AssistantToolKind.Read)
+        val messages = listOf(AssistantMessage.User("Read it"), AssistantMessage.Reply("Here.", listOf(call), reasoning = "hm"), AssistantMessage.Results(listOf(AssistantResult("c", "read_file", "y".repeat(5_000), failed = false))))
+        assertEquals("## You\n\nRead it\n\n", AssistantExports.brief(messages, 0))
+        val reply = AssistantExports.brief(messages, 1)
+        assertTrue("Here." in reply && "### Read a.kt" in reply && "yyy" in reply)
+        assertTrue("${reply.length}", reply.length < 800 && "hm" !in reply)
+        assertEquals("shown with its reply", "", AssistantExports.brief(messages, 2))
+    }
+
     @Test fun `a chat's file has its title in a name every app takes`() {
         assertEquals("Fix the login page.md", AssistantExports.fileName("Fix the login/page?"))
         assertEquals("परीक्षा 2.md", AssistantExports.fileName("परीक्षा 2"))

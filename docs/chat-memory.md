@@ -22,7 +22,7 @@ Four things follow:
 
 1. **The chat is whole.** Every message is kept. The newest are in the chat's own file, as before; older ones move to a second file that is only added to, so a save costs the same however long the chat is.
 2. **There is one export**, whole, for the user (Share) and for an agent (the handover).
-3. **iCode knows what each agent has seen** of a chat. Before a message it sends what is missing, and nothing twice.
+3. **The chat says who answered each message**, down to the agent's session. So iCode knows what each agent has seen, and before a message it sends what is missing, and nothing twice.
 4. **An agent says whether its session still exists**, before each turn. A lost one is replaced, and the user is told.
 
 ## The handover
@@ -47,9 +47,10 @@ The agent gets it as a record of what was said, not as orders. It opens the file
 
 ## What it does not promise
 
-- An agent gets the record, not the thoughts another model had.
+- What is sent has no thoughts of another model. The file has those the chat shows.
 - A model can fail to open the file. The part word for word is there for that.
 - The first message after a handover costs its size in tokens.
+- In a chat from before this, the first message to its agent brings the record once, though the agent may know it.
 - A new chat starts empty. That is what New is for.
 
 ## Steps
@@ -57,5 +58,5 @@ The agent gets it as a record of what was said, not as orders. It opens the file
 | Step | What | Status |
 |---|---|---|
 | 1 | Whole chats, whole export | Done |
-| 2 | Handover for all six agents, with one test each of them must pass | Not Started |
+| 2 | Handover for all six agents, with one test each of them must pass | Done in code and tests; to be tried with a real agent on a phone |
 | 3 | Backup and Restore: one file with the saved chats, their files and the rules, never a key or a sign-in | Not Started; an HTML design comes first |

@@ -123,8 +123,8 @@ internal class CodingAgentsCoordinator(
     fun stopActiveTurn() = runner.stop()
     suspend fun stopIn(workspace: String) = runner.stopIn(workspace)
     fun workspaceMoved(from: String, to: String) = ledger.workspaceMoved(from, to)
-    fun workspaceForgotten(location: String) = ledger.workspaceForgotten(location)
-    fun sessionDeleted(workspace: String?, session: String) = ledger.deleteSession(workspace, session)
+    fun workspaceForgotten(location: String) = runner.handover.workspaceForgotten(location)
+    fun sessionDeleted(workspace: String?, session: String) = runner.handover.chatDeleted(workspace, session)
 
     private suspend fun apply(intent: CodingAgentIntent) {
         when (intent) {

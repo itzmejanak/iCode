@@ -150,9 +150,9 @@ data class AssistantAttachment(
     val inWorkspace: Boolean = false,
 )
 
-/** The conversation as the model sees it; the page is drawn from it ([AssistantRules.entries]). */
+/** The conversation as the model sees it; the page is drawn from it ([AssistantRules.entries]). [User.answeredBy] is the coding agent's own session that answered (docs/chat-memory.md). */
 sealed interface AssistantMessage {
-    data class User(val text: String, val attachments: List<AssistantAttachment> = emptyList()) : AssistantMessage
+    data class User(val text: String, val attachments: List<AssistantAttachment> = emptyList(), val answeredBy: String? = null) : AssistantMessage
 
     /**
      * What the model said, and the tools it asked for. [reasoning] is what it thought first, where

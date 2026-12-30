@@ -97,7 +97,7 @@ internal class ClaudeDriver(private val client: AgentdClient) : AgentSessionDriv
     }
 
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String =
-        existingId?.takeIf { UUID_RE.matches(it) } ?: UUID.randomUUID().toString()
+        existingId?.takeIf { UUID_RE.matches(it) && !AgentSessionLookup(client, endpoint).goneFromClaude(it) } ?: UUID.randomUUID().toString()
 
     override suspend fun runTurn(endpoint: AgentdEndpoint, request: TurnRequest, listener: AgentTurnListener) {
         val sessionId = request.sessionId

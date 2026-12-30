@@ -61,7 +61,7 @@ internal class DshDriver(private val client: AgentdClient) : AgentSessionDriver 
     }
 
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String {
-        val sessionId = existingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val sessionId = existingId?.takeIf { it.isNotBlank() && !AgentSessionLookup(client, endpoint).goneFromDsh(it) } ?: UUID.randomUUID().toString()
         runCatching {
             client.postJson(endpoint, "/api/dsh/rpc", buildJsonObject {
                 put("method", "session/working-directory/set")

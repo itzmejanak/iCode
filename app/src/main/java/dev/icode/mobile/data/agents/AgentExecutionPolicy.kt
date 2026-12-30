@@ -119,7 +119,7 @@ internal object AgentExecutionPolicy {
         else -> "default"
     }
 
-    /** Builds the outgoing prompt with rules, enabled MCP capabilities (new sessions), and text files. */
+    /** Builds the outgoing prompt with rules, enabled MCP capabilities (new sessions), what the agent has not seen of the chat ([ChatHandover]), and text files. A command goes alone. */
     fun composePrompt(
         input: String,
         attachments: List<AssistantAttachment>,
@@ -127,6 +127,7 @@ internal object AgentExecutionPolicy {
         policy: AgentPolicy,
         superpowerTools: List<AssistantTool> = emptyList(),
         slash: SlashInvocation.Agent? = null,
+        unseen: String? = null,
     ): String {
         val textFiles = attachments.filter { it.kind == AssistantAttachmentKind.Text && it.text.isNotEmpty() }
         if (slash != null) {
@@ -160,6 +161,7 @@ internal object AgentExecutionPolicy {
                 }
                 appendLine("</icode_capabilities>").appendLine()
             }
+            unseen?.let { appendLine(it.trimEnd()).appendLine() }
             textFiles.forEach { file ->
                 appendLine("<attached_file path=\"${file.name}\">").appendLine(file.text).appendLine("</attached_file>").appendLine()
             }

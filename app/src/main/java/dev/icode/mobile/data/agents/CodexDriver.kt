@@ -78,7 +78,7 @@ internal class CodexDriver(private val client: AgentdClient) : AgentSessionDrive
     }
 
     override suspend fun ensureSession(endpoint: AgentdEndpoint, cwd: String, existingId: String?): String {
-        if (!existingId.isNullOrBlank()) return existingId
+        if (!existingId.isNullOrBlank() && !AgentSessionLookup(client, endpoint).goneFromCodex(existingId)) return existingId
         val res = rpc(endpoint, "thread/start", buildJsonObject { put("cwd", cwd) })
         return res.obj("result")?.obj("thread")?.str("id")
             ?: res.obj("result")?.str("threadId")
