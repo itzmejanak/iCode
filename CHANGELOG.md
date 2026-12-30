@@ -44,6 +44,8 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - The floating assistant stays on the screen when the phone is turned, keeps off Android's three buttons, and its words no longer take touches meant for the app under them.
 - Dragging the floating assistant from a side edge is no longer taken for Android's Back.
 - A tool call with wrong field names is refused with the right ones before you are asked about it.
+- A job on the phone starts at once: iCode no longer waits for its own chat page as if it were loading, nor reads every installed app to find one by its name. "Open the Clock, then press Home" took 12.7 seconds and takes 2.2.
+- After the Home key the assistant sees the home screen, no longer the app that was just leaving.
 
 ## [1.4.1] - 2026-12-30
 

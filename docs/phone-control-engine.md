@@ -294,6 +294,18 @@ They made it right in more cases, not faster: the same 16 runs still take 35 to 
 - **Tab outside a field** takes 98 ms instead of 2.3 s, and does not need Shizuku any more. Other keys without a field still do: the first one takes some 2 s, as Shizuku's helper starts then.
 - **On GitHub's public issue list** texts landed in the right field, one by one and as a batch. The first one took 1.2 to 1.8 s, while the page was still loading; the next some 100 ms.
 
+### What the pear's test on the phone changed
+
+Found on 31 December 2026 with one job from iCode's own chat, "open the Clock, then press Home", in one call of two steps on the debug build. **It took 12.7 s and takes 2.2 s now.** Four waits served nothing, and one report was wrong:
+
+| # | Cause | Now |
+|---|---|---|
+| D10 | **iCode's own chat counted as still loading**: its ring of the context used is a bar that stands still. 3.5 s before the first step. | iCode's own page is never waited for. In another app a bar that stands still is waited for 0.7 s; one that moves, a wheel, and a web page's bar as before. |
+| D11 | An app was looked for by its name among all installed ones, each asked for its label and its store: some 1.5 s, again every 30 s. | Only the launcher's list is searched, and only what matches is looked up. |
+| D12 | The first call looked at the screen even when its first step opens an app over it: 2.9 s in a chat. | Such a call looks at nothing first. |
+| D13 | To confirm that the app is in front, Shizuku's helper was started for the name of its page: 2.1 s. | Android's own word is enough. *Check foreground app* still asks for the page. |
+| D14 | **After Home the report showed the app that was just leaving.** It was read before the launcher had come. | Home, Recents, Notifications and Quick Settings wait for the other window, 1 s at most. |
+
 ## 9. Risks
 
 - **One look-alike at a time.** Where only one "Like" is on the screen and the next post brings another, iCode cannot tell the two apart and keeps the number. It matters only for a batch that scrolls in between.

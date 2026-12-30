@@ -8,8 +8,8 @@ import dev.icode.mobile.domain.phone.PhoneStepOutcome
 
 /**
  * An act that was done: what was [said] of it, when it began and how long its effect may take; [written] for
- * a text that can be read again. A tap has a [watch] for its report, waited for up to [answerMillis], and
- * [before]: the screen it was done on.
+ * a text that can be read again. A tap has a [watch] for its report, waited for up to [answerMillis], as is
+ * the window that a key leads to, and [before]: the screen it was done on.
  */
 internal class PhoneDone(
     val said: String,
@@ -60,5 +60,8 @@ internal class PhoneDone(
 
         /** A page that zooms on a double tap makes a click of a touch some 330 ms after it. */
         const val TOUCH_ANSWER_MILLIS = 450L
+
+        /** An app that leaves for Home is still the one in front for some 300 ms, longer on a slow phone. */
+        const val WINDOW_ANSWER_MILLIS = 1_000L
     }
 }

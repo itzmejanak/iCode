@@ -203,8 +203,7 @@ internal class PhoneIntentLauncher(
     }
 
     private suspend fun lookupCandidates(label: String): List<PackageEntry> {
-        val initial = catalog.query(PackageCatalogQuery(query = label, includeNonLauncher = false, includeSystem = true, limit = 200)).entries
-        PhoneLaunchRules.matchLabelCandidates(label, initial).takeIf { it.isNotEmpty() }?.let { return it }
+        catalog.findByLabel(label).takeIf { it.isNotEmpty() }?.let { return it }
         val refreshed = catalog.query(PackageCatalogQuery(query = label, includeNonLauncher = false, includeSystem = true, forceRefresh = true, limit = 200)).entries
         return PhoneLaunchRules.matchLabelCandidates(label, refreshed)
     }
@@ -272,7 +271,7 @@ internal class PhoneIntentLauncher(
         var last: ForegroundSnapshot? = null
         while (SystemClock.uptimeMillis() < deadline) {
             currentCoroutineContext().ensureActive()
-            last = runCatching { observer.foreground() }.getOrNull()
+            last = runCatching { observer.foreground(named = false) }.getOrNull()
             if (last?.packageName == expectedPkg) return last
             val svc = PhoneService.current.value
             val seen = svc?.lastEvent ?: 0L

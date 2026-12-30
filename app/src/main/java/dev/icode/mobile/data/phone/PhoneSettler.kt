@@ -28,18 +28,18 @@ internal object PhoneSettler {
 
     /**
      * Until what an act at [since] set off is on the screen; just until the screen rests when [since] is 0.
-     * With a [watch], calm counts only from the press it reports, or from a window that opened. None is
-     * awaited for longer than [answerMillis].
+     * With [answerMillis], calm counts only from its answer, awaited for that long at most: the press a [watch]
+     * reports, or a window that opened.
      */
     suspend fun settle(since: Long, profile: Profile = Profile.Action, watch: PhoneReports.Watch? = null, answerMillis: Long = 0L): Long {
         val start = SystemClock.uptimeMillis()
-        val limits = PhoneProving.Limits(profile.startWindowMillis, profile.quietMillis, profile.capMillis, if (watch == null) 0L else answerMillis)
+        val limits = PhoneProving.Limits(profile.startWindowMillis, profile.quietMillis, profile.capMillis, answerMillis)
         while (true) {
             val service = PhoneService.current.value ?: return SystemClock.uptimeMillis()
             val heard = watch?.heard?.value ?: 0
             val pressed = watch?.reports()?.firstOrNull()?.at
             val last = service.lastEvent
-            val answered = if (watch == null) null else pressed ?: service.lastWindowChange.takeIf { it > since }
+            val answered = if (watch == null && answerMillis == 0L) null else pressed ?: service.lastWindowChange.takeIf { it > since }
             val left = PhoneProving.left(SystemClock.uptimeMillis(), start, since, last, answered, limits)
             if (left <= 0L) return SystemClock.uptimeMillis()
             // The next change or press is looked at when it comes, not when the time is up.
@@ -50,10 +50,14 @@ internal object PhoneSettler {
         }
     }
 
-    /** Waits for a loading browser screen to finish up to [LOAD_CAP_MILLIS], and up to [EMPTY_CAP_MILLIS] for a window when one has gone and the next is not there yet. */
+    /**
+     * Waits for a loading page to finish up to [LOAD_CAP_MILLIS], but for an app's [bar] that stands still, as one of
+     * the storage used does, only [BAR_STANDS_MILLIS]: a web page's stands while its server is slow. And up to
+     * [EMPTY_CAP_MILLIS] for a window when one has gone and the next is not there yet.
+     */
     suspend fun waitWhileLoading(
         readScreen: suspend () -> PhoneTree.Read,
-        isStillLoading: (() -> Boolean)? = null,
+        bar: () -> PhoneTree.LoadingBar?,
     ): PhoneTree.Read {
         val start = SystemClock.uptimeMillis()
         var current = readScreen()
@@ -62,6 +66,8 @@ internal object PhoneSettler {
             current = readScreen()
         }
         if (!current.screen.loading) return current
+        var progress: Float? = null
+        var movedAt = SystemClock.uptimeMillis()
         while (SystemClock.uptimeMillis() - start < LOAD_CAP_MILLIS) {
             val service = PhoneService.current.value
             val seen = service?.lastEvent ?: 0L
@@ -70,7 +76,14 @@ internal object PhoneSettler {
             } else {
                 delay(LOAD_POLL_MILLIS)
             }
-            if (isStillLoading != null && isStillLoading()) continue
+            val loads = bar()
+            if (loads != null) {
+                val now = SystemClock.uptimeMillis()
+                if (loads.progress == null || loads.progress != progress) movedAt = now
+                progress = loads.progress
+                if (!current.screen.web && now - movedAt >= BAR_STANDS_MILLIS) break
+                continue
+            }
             current = readScreen()
             if (!current.screen.loading) return current
         }
@@ -92,6 +105,7 @@ internal object PhoneSettler {
     const val LATE_ANIM_MILLIS = 300L
     const val LOAD_POLL_MILLIS = 220L
     const val LOAD_CAP_MILLIS = 3_500L
+    const val BAR_STANDS_MILLIS = 700L
     const val EMPTY_CAP_MILLIS = 700L
     const val EMPTY_POLL_MILLIS = 40L
 }

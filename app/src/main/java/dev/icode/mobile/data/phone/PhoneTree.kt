@@ -26,6 +26,9 @@ internal object PhoneTree {
 
     class Dialog(val path: List<Int>, val node: AccessibilityNodeInfo)
 
+    /** No screen yet: enough for an act that opens an app. */
+    val UNREAD = Read(PhoneScreen(id = 0, app = "", title = null, elements = emptyList(), keyboard = false), emptyMap(), at = 0L, front = -1, dialog = null)
+
     fun read(service: AccessibilityService, id: Int, ownPackage: String = service.packageName): Read {
         val phoneSvc = service as? PhoneService
         var attempt = 0
@@ -43,9 +46,12 @@ internal object PhoneTree {
     internal fun shouldRetryRead(wBefore: Long, wAfter: Long, vBefore: Long, vAfter: Long, attempt: Int): Boolean =
         attempt < MAX_READ_RETRIES && (wAfter != wBefore || vAfter != vBefore)
 
-    /** Lightweight active-window loading probe avoiding full multi-window serialization (#90). */
-    fun hasVisibleLoadingIndicator(service: AccessibilityService): Boolean {
-        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return false
+    /** What shows that a page loads: how far it is, null for a wheel that only turns. */
+    class LoadingBar(val progress: Float?)
+
+    /** The one in the active window, found without reading every window whole (#90); null when there is none. */
+    fun loadingBar(service: AccessibilityService): LoadingBar? {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return null
         return scanLoading(root, depth = 0, remaining = intArrayOf(MAX_LOADING_SCAN_NODES))
     }
 
@@ -208,8 +214,8 @@ internal object PhoneTree {
 
     private fun shown(node: AccessibilityNodeInfo, bounds: Rect) = node.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0
 
-    private fun scanLoading(node: AccessibilityNodeInfo?, depth: Int, remaining: IntArray): Boolean {
-        if (node == null || depth > MAX_LOADING_SCAN_DEPTH || remaining[0] <= 0) return false
+    private fun scanLoading(node: AccessibilityNodeInfo?, depth: Int, remaining: IntArray): LoadingBar? {
+        if (node == null || depth > MAX_LOADING_SCAN_DEPTH || remaining[0] <= 0) return null
         remaining[0]--
         val bounds = Rect().also(node::getBoundsInScreen)
         val cls = node.className?.toString().orEmpty()
@@ -218,12 +224,12 @@ internal object PhoneTree {
             ?: node.extras?.getCharSequence(EXTRA_CHROME_ROLE)?.toString()
         val range = node.rangeInfo
         val progress = range?.takeIf { it.max > it.min }?.let { ((it.current - it.min) / (it.max - it.min)).coerceIn(0f, 1f) }
-        if (shown(node, bounds) && PhoneWeb.loads(cls, vid, role, progress, node.childCount, childLoads = false)) return true
+        if (shown(node, bounds) && PhoneWeb.loads(cls, vid, role, progress, node.childCount, childLoads = false)) return LoadingBar(progress)
         for (i in 0 until node.childCount) {
-            if (remaining[0] <= 0) return false
-            if (scanLoading(node.getChild(i), depth + 1, remaining)) return true
+            if (remaining[0] <= 0) return null
+            scanLoading(node.getChild(i), depth + 1, remaining)?.let { return it }
         }
-        return false
+        return null
     }
 
     /**

@@ -32,7 +32,7 @@ internal class AndroidPhoneControl(
     private val input = PhoneInput(gestures, shizuku)
     private val targets = PhoneTargets(own)
     private val onElement = PhoneElementActs(targets, gestures, nodeActions, input, stage)
-    private val onScreen = PhoneScreenActs(own, targets, gestures, nodeActions, input, stage)
+    private val onScreen = PhoneScreenActs(own, targets, gestures, nodeActions, input, stage, launcher::isHomePackage)
     private val batch = PhoneActionBatch(targets, onElement, onScreen, ::look, ::launch, ::sweep, batchCapacity, audit)
     private val lock = Mutex()
     @Volatile private var lastRead: PhoneTree.Read? = null
@@ -76,8 +76,8 @@ internal class AndroidPhoneControl(
         act(acting(), lastRead).prove(between = false, ::look).let { lastSettledAt = it.at; seen = it.seen; proof = it.proof; it.said }
     }
 
-    private suspend fun batched(run: suspend (PhoneService, PhoneTree.Read) -> Pair<PhoneBatchReport, Long>): PhoneBatchReport = lock.withLock {
-        val service = acting(); val read = lastRead ?: throw PhoneException(UNREAD)
+    private suspend fun batched(first: PhoneStep? = null, run: suspend (PhoneService, PhoneTree.Read) -> Pair<PhoneBatchReport, Long>): PhoneBatchReport = lock.withLock {
+        val service = acting(); val read = lastRead ?: PhoneTree.UNREAD.takeIf { first is PhoneStep.Open } ?: throw PhoneException(UNREAD)
         service.withKeyboardSuppressed { run(service, read) }.let { (report, settledAt) -> lastSettledAt = settledAt; report }
     }
 
@@ -91,7 +91,7 @@ internal class AndroidPhoneControl(
         if (settle && !recentlySettled) PhoneSettler.settle(since = 0L, profile = PhoneSettler.Profile.Quick)
         val read = PhoneSettler.waitWhileLoading(
             readScreen = ::look,
-            isStillLoading = { PhoneTree.hasVisibleLoadingIndicator(service()) },
+            bar = { PhoneTree.loadingBar(service()) },
         )
         lastRead = read; recordApp(read.screen.app); return read.screen
     }
@@ -114,7 +114,7 @@ internal class AndroidPhoneControl(
 
     override suspend fun fill(fields: List<PhoneFieldEntry>, tapAfter: Int?): PhoneBatchReport = batched { service, read -> batch.fillFields(service, read, fields, tapAfter) }
 
-    override suspend fun runSteps(steps: List<PhoneStep>, carry: PhoneCarry, refusal: (app: String) -> String?): PhoneBatchReport = batched { service, read -> batch.runSequence(service, read, steps, carry, refusal) }
+    override suspend fun runSteps(steps: List<PhoneStep>, carry: PhoneCarry, refusal: (app: String) -> String?): PhoneBatchReport = batched(steps.firstOrNull()) { service, read -> batch.runSequence(service, read, steps, carry, refusal) }
 
     override suspend fun act(number: Int, act: PhoneAct): String = proven { service, read -> onElement.act(service, read ?: throw PhoneException(UNREAD), number, act, again = false) }
 

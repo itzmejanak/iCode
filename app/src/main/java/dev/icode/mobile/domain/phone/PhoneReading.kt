@@ -74,7 +74,8 @@ object PhoneReading {
             keyboard = windows.any { it.kind == PhoneWindow.Kind.Keyboard },
             more = (elements.size - MAX_ELEMENTS).coerceAtLeast(0),
             web = hasWeb,
-            loading = loading,
+            // Nothing is done in iCode's own page, so there is nothing to wait for in it.
+            loading = loading && front?.app != ownPackage,
             displayWidth = display?.width ?: 0,
             displayHeight = display?.height ?: 0,
             snapshotVersion = snapshotVersion,

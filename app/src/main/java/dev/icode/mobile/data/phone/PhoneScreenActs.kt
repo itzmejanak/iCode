@@ -27,6 +27,7 @@ internal class PhoneScreenActs(
     private val nodeActions: PhoneNodeActions,
     private val input: PhoneInput,
     private val stage: PhoneActionStage,
+    private val isHome: (app: String) -> Boolean,
 ) {
     /** A point the model saw at ([x], [y]). Where a control was, the finger follows it, and its report is waited for. */
     suspend fun tap(service: PhoneService, read: PhoneTree.Read?, x: Int, y: Int, hold: Boolean, doubleTap: Boolean): PhoneDone {
@@ -110,7 +111,10 @@ internal class PhoneScreenActs(
         if (key.global) {
             stage.onSystemKey(key)
             if (!service.performGlobalAction(action(key))) throw PhoneException("Android refused ${key.word}")
-            return PhoneDone("Pressed ${key.word}", began, if (key == PhoneKey.Back) going(now.screen) else PhoneSettler.Profile.Action)
+            if (key == PhoneKey.Back) return PhoneDone("Pressed ${key.word}", began, going(now.screen))
+            // The others lead to another window: until it is there, the old one would be read as what they led to.
+            val there = key == PhoneKey.Home && isHome(now.screen.app)
+            return PhoneDone("Pressed ${key.word}", began, PhoneSettler.Profile.Action, answerMillis = if (there) 0L else PhoneDone.WINDOW_ANSWER_MILLIS)
         }
         val goes = now.screen.web && (key == PhoneKey.Enter || key == PhoneKey.Refresh)
         // With no field being typed in there is nothing to send a key to, but the focus can be moved without one. In a terminal Tab completes a command.

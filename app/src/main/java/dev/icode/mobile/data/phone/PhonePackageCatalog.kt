@@ -14,6 +14,7 @@ import dev.icode.mobile.domain.phone.PackageCatalogQuery
 import dev.icode.mobile.domain.phone.PackageCatalogResult
 import dev.icode.mobile.domain.phone.PackageEntry
 import dev.icode.mobile.domain.phone.PackageVisibilitySource
+import dev.icode.mobile.domain.phone.PhoneLaunchRules
 import dev.icode.mobile.domain.phone.PhonePackageQueryRules
 import dev.icode.mobile.domain.phone.ShizukuState
 import java.util.concurrent.atomic.AtomicBoolean
@@ -94,32 +95,17 @@ internal class PhonePackageCatalog(
         PhonePackageQueryRules.filterAndRank(merged, request, source, version.get())
     }
 
-    suspend fun findByPackage(packageName: String, forceRefresh: Boolean = false): PackageEntry? {
-        val trimmed = packageName.trim()
-        if (trimmed.isEmpty()) return null
-        return query(
-            PackageCatalogQuery(
-                packageName = trimmed,
-                includeNonLauncher = true,
-                includeSystem = true,
-                forceRefresh = forceRefresh,
-                limit = 1,
-            ),
-        ).entries.firstOrNull()
+    /** One package, looked up by itself: reading all that are installed takes seconds. */
+    suspend fun findByPackage(packageName: String, forceRefresh: Boolean = false): PackageEntry? = withContext(Dispatchers.IO) {
+        packageName.trim().takeIf { it.isNotEmpty() }?.let { directPackageEntry(it, launcherActivities(forceRefresh)) }
     }
 
-    suspend fun findByLabel(label: String, forceRefresh: Boolean = false): List<PackageEntry> {
-        val target = label.trim()
-        if (target.isEmpty()) return emptyList()
-        return query(
-            PackageCatalogQuery(
-                query = target,
-                includeNonLauncher = false,
-                includeSystem = true,
-                forceRefresh = forceRefresh,
-                limit = PackageCatalogQuery.MAX_LIMIT,
-            ),
-        ).entries.filter { it.label.equals(target, ignoreCase = true) }
+    /** The apps called [label], as the launcher names them; only what matches is looked up. Empty when it lists none. */
+    suspend fun findByLabel(label: String): List<PackageEntry> = withContext(Dispatchers.IO) {
+        val listed = launcher.apps().map { PackageEntry(it.packageName, it.label, launcherActivity = it.activity) }
+        PhoneLaunchRules.matchLabelCandidates(label, listed).map { found ->
+            directPackageEntry(found.packageName, mapOf(found.packageName to found.launcherActivity.orEmpty()))?.copy(label = found.label) ?: found
+        }
     }
 
     private suspend fun snapshot(

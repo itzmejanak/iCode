@@ -57,6 +57,15 @@ class PhoneReportTest {
     }
 
     @Test
+    fun `a key that leads to another window is not over while the old one still moves`() {
+        val limits = PhoneProving.Limits(start = 160, quiet = 110, cap = 1_100, answer = 1_000)
+        assertEquals("the app that leaves changes, no window yet", 800L, PhoneProving.left(1_200, 1_000, 990, 1_050, null, limits))
+        assertEquals("the window came at 300", 110L, PhoneProving.left(1_300, 1_000, 990, 1_300, 1_300, limits))
+        assertEquals(0L, PhoneProving.left(1_410, 1_000, 990, 1_300, 1_300, limits))
+        assertEquals("none ever came", 0L, PhoneProving.left(2_000, 1_000, 990, 1_050, null, limits))
+    }
+
+    @Test
     fun `without a report to wait for it is as it was`() {
         val limits = PhoneProving.Limits(start = 160, quiet = 110, cap = 1_100)
         assertEquals(160L, PhoneProving.left(1_000, 1_000, 990, 980, null, limits))

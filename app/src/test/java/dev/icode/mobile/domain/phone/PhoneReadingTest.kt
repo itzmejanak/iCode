@@ -136,6 +136,13 @@ class PhoneReadingTest {
         assertTrue(screen.elements.all { it.inWeb })
     }
 
+    @Test fun `iCode's own page is never waited for, whatever bar it shows`() {
+        val page = node("android.view.View", children = listOf(node("android.widget.ProgressBar") { copy(loading = true, bounds = PhoneBounds(700, 2300, 748, 2348)) })) { copy(bounds = PhoneBounds(0, 0, 1080, 2436)) }
+        fun loads(app: String) = PhoneReading.screen(1, listOf(app(page, "Page", app)), PhoneBounds(0, 0, 1080, 2436), ownPackage = "dev.icode.mobile").loading
+        assertFalse("the ring of the context used", loads("dev.icode.mobile"))
+        assertTrue(loads("com.android.chrome"))
+    }
+
     @Test fun `nested scrollable containers clip overflowing children, and loading state plus app popups surface`() {
         val innerScroll = node("android.view.View", children = listOf(
             node("android.widget.TextView", "Visible Line") { copy(bounds = PhoneBounds(75, 1850, 1005, 1920)) },

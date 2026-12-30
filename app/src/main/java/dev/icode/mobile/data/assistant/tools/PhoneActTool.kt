@@ -13,6 +13,7 @@ import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.PhoneCarry
 import dev.icode.mobile.domain.phone.PhoneException
+import dev.icode.mobile.domain.phone.PhoneStep
 import kotlinx.coroutines.currentCoroutineContext
 import org.json.JSONObject
 
@@ -64,8 +65,8 @@ internal class PhoneActTool(
         val given = steps(arguments)
         return acting.run(name, arguments, summary(arguments), changes = given.any { it.optString("act").trim().lowercase() !in STILL }) {
             val steps = given.mapIndexed { index, step -> PhoneActSteps.step(index, step, vision, screens::point, phone) }
-            // A number stands for what the model has read, words do not.
-            if (phone.latest == null && steps.all { it.element == null }) phone.screen()
+            // A number stands for what the model has read, words do not; and what an app is opened over is not looked at.
+            if (phone.latest == null && steps.first() !is PhoneStep.Open && steps.all { it.element == null }) phone.screen()
             val allowed = currentCoroutineContext()[AssistantAllowed]
             val report = phone.runSteps(steps, carry) { app ->
                 val place = app(app)

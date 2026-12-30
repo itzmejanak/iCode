@@ -21,7 +21,8 @@ internal class PhoneSnapshotObserver(
     private val launcher: PhoneLauncher,
     private val shizuku: ShizukuShell,
 ) {
-    suspend fun foreground(): ForegroundSnapshot {
+    /** [named]: its activity too, from Shizuku when Android did not tell it; starting Shizuku's helper takes some 2 s. */
+    suspend fun foreground(named: Boolean = true): ForegroundSnapshot {
         val locked = runCatching { context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true }.getOrDefault(false)
         val svc = PhoneService.current.value
         if (svc != null) {
@@ -36,7 +37,7 @@ internal class PhoneSnapshotObserver(
                 ?: svc.foregroundPackage
             var activity = if (svc.foregroundPackage == activePkg) svc.foregroundActivity else null
             var source = "accessibility"
-            if (activity == null && shizuku.state() == ShizukuState.Ready) {
+            if (named && activity == null && shizuku.state() == ShizukuState.Ready) {
                 val parsed = queryShizukuActivity()
                 if (parsed != null && (activePkg.isEmpty() || parsed.first == activePkg)) {
                     activity = parsed.second
