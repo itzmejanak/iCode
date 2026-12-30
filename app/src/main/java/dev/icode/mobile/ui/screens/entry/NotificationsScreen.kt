@@ -30,7 +30,6 @@ import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSelect
 import dev.icode.mobile.designsystem.IcodeSelectVariant
-import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextButton
 import dev.icode.mobile.designsystem.IcodeTopBar
@@ -92,7 +91,7 @@ fun NotificationsScreen(actions: NavigationActions) {
             ) {
                 EmptyState(
                     title = "No notifications",
-                    description = "What iCode tells you stays here: problems, what to do first, and what was done, with where.",
+                    description = "What iCode tells you stays here.",
                     icon = Icons.Outlined.NotificationsNone,
                 )
             }

@@ -23,6 +23,8 @@
 #                bell, the Notifications page and Android's shade (docs/engineering-rules.md)
 #   dialog       a Compose or Android dialog anywhere: iCode asks and confirms in sheets
 #                (IcodeConfirmSheet, IcodeModalSheet; owner's request, 2026-11-04)
+#   long-text    a text of more than 100 letters on a screen, its parts joined and a value counted
+#                as eight: it says one short thing, and the docs explain (design/purposed/Text That Fits.html)
 #   pear         not a count: assets/pear/pear.json and the design page are what
 #                design/bubble/build.py draws (needs python3)
 
@@ -125,6 +127,24 @@ while read -r file; do
         emit "ui-lines" "${file#"$repo_root/"}" "$lines"
     fi
 done < <(find "$ui_root" -type f -name '*.kt' 2>/dev/null | sort)
+
+# 6. Texts too long for the place they stand in. Settings' search words and the icons' paths are never read on a screen.
+while read -r file count; do
+    [[ -z "$file" ]] && continue
+    emit "long-text" "$file" "$count"
+done < <(python3 -B - "$repo_root" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1]); app = root / 'app/src/main/java/dev/icode/mobile'
+literal = r'"((?:[^"\\\n]|\\.)*)"'
+for folder in ('ui', 'designsystem', 'domain/notices'):
+    for file in sorted((app / folder).rglob('*.kt')):
+        if file.name in ('SettingsCatalog.kt', 'IcodeIcons.kt'): continue
+        code = re.sub(r'^\s*(//|\*|/\*).*$', '', file.read_text(), flags=re.M)
+        texts = (''.join(re.findall(literal, m[0])) for m in re.finditer(literal + r'(?:\s*\+\s*' + literal + ')*', code))
+        long = [t for t in texts if ' ' in t and len(re.sub(r'\$\{[^}]*\}|\$\w+', 'x' * 8, t)) > 100]
+        if long: print(file.relative_to(root), len(long))
+PY
+)
 
 if [[ "${1:-}" == "--update" ]]; then
     {

@@ -221,7 +221,7 @@ private fun AccountStatusCard(
                     if (!usingProviders) Text("Required to chat", style = IcodeType.Caption)
                 }
                 Text(
-                    if (usingProviders) "Synced iCode providers are active. Sign in directly if you also want your subscription models."
+                    if (usingProviders) "Your iCode providers are in use. Sign in to use your subscription too."
                     else if (caps.supportsProviderSync) "Connect your ${kind.displayName} account or share an existing iCode provider key."
                     else "Connect your ${kind.displayName} account to start chatting.",
                     style = IcodeType.Caption,

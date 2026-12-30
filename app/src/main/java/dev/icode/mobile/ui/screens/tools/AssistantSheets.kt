@@ -105,7 +105,7 @@ internal fun AssistantChatsSheet(state: AssistantState, modifier: Modifier, onCl
     deleting?.let { session ->
         IcodeConfirmSheet(
             title = "Delete this chat?",
-            message = "“${session.title}” is deleted from this phone. Every change the assistant made stays in the files.",
+            message = session.deletion,
             confirmLabel = "Delete",
             onConfirm = {
                 gateway.dispatch(ICodeIntent.DeleteAssistantSession(session.id))

@@ -148,6 +148,8 @@ Production screens must not select sample content, fabricate success, or change 
 
 The owning feature assembles user-facing notice text in `app/src/main/java/dev/icode/mobile/domain/notices/`. `data/notices/NoticeStore.kt` may reconstruct persisted notices. Screens and coordinators do not construct `Notice` text at the display site.
 
+A text fits the place it stands in: a menu's row is one line of up to 40 letters, a hint or an empty page one or two short sentences, a question what goes and what stays. What is true of a whole menu is said once, under it; the docs explain the rest (`design/purposed/Text That Fits.html`).
+
 User-facing results flow through the notice model, `ui/NoticeHost.kt`, the Notifications page, and Android notification channels as appropriate. Do not use Android toasts.
 
 Confirmation and modal interaction use `designsystem/IcodeConfirmSheet`, `IcodeModalSheet`, and the app-wide `designsystem/IcodeSheetHost.kt`. Do not use Compose dialogs, Android `AlertDialog`, AppCompat dialogs, or `DialogFragment`.
@@ -184,6 +186,7 @@ Run both scripts in normal verification mode. The tables below describe what the
 | `capture-fork` | Reports `actions.captureMode` under `ui/screens/`. |
 | `orphan-route` | Parses entries from `navigation/Route.kt` and reports a route with no reference outside `Route.kt` and files ending in `ScreenHost.kt`. Any other reference counts as an edge. |
 | `ui-lines` | Reports each `*.kt` anywhere under `ui/` with more than 300 lines. |
+| `long-text` | Reports a text of more than 100 letters under `ui/`, `designsystem/` and `domain/notices/`, its parts joined and each value counted as eight letters. Settings' search words and the icons' paths are left out. |
 | `pear` | Not a count, and not in the allowlist: fails when `app/src/main/assets/pear/pear.json` or the design's pictures are not what `design/bubble/build.py` draws. Needs `python3`. |
 
 The UI script's shared matcher excludes `IcodeColors.kt` and `designsystem/palettes/` from `raw-color`, `dp-literal`, `sp-literal`, `toast`, `dialog`, and `capture-fork` scans. This implementation detail does not relax the repository-wide prohibition on toasts and dialogs.

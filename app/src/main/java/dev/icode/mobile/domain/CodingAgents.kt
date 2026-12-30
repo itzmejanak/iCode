@@ -18,6 +18,8 @@ enum class AgentAuthStyle {
 /** How completely iCode's shared permission policy intercepts this coding agent's actions. */
 enum class AgentPermissionEnforcement {
     Enforced,
+
+    /** Its changes and iCode's tools follow the policy; it may read outside the workspace, as with ls or cat, without asking. */
     BestEffortMutations,
 }
 
@@ -38,7 +40,6 @@ data class AgentCapabilities(
     val supportsCompaction: Boolean = true,
     val startTimeoutMs: Long? = null,
     val permissionEnforcement: AgentPermissionEnforcement = AgentPermissionEnforcement.Enforced,
-    val permissionBoundaryNote: String? = null,
 )
 
 /**
@@ -107,7 +108,6 @@ enum class CodingAgentKind(
             supportsProviderSync = true,
             probeAccountOnOpen = true,
             permissionEnforcement = AgentPermissionEnforcement.BestEffortMutations,
-            permissionBoundaryNote = "Codex runs without a kernel sandbox in PRoot and may run read-only shell commands like ls or cat outside the workspace without asking; edits, mutating commands, and iCode tools follow iCode's policy.",
         ),
     ),
     Claude(
@@ -158,9 +158,12 @@ enum class CodingAgentKind(
             probeAccountOnOpen = false,
             supportsCompaction = false,
             permissionEnforcement = AgentPermissionEnforcement.BestEffortMutations,
-            permissionBoundaryNote = "Antigravity's CLI may read files outside the workspace without asking; edits, commands, and iCode tools follow iCode's policy.",
         ),
     );
+
+    /** What iCode's access choices do not stop it from doing, said once under them; null when they hold for all it does. */
+    val accessNote: String?
+        get() = "$displayName may read files outside unasked.".takeIf { capabilities.permissionEnforcement == AgentPermissionEnforcement.BestEffortMutations }
 
     companion object {
         private val byId = entries.associateBy { it.id }
@@ -285,8 +288,13 @@ data class CodingAgentsState(
 
     /** The model chosen for [kind]; null while its list is not known. */
     fun modelOf(kind: CodingAgentKind): AgentModelOption? = models[kind]?.firstOrNull { it.id == selectedModel[kind] }
+    /** What [kind]'s own mode, chosen now, means in iCode's. */
+    fun modeOf(kind: CodingAgentKind): AssistantMode = if (isAgentPlan(selectedMode[kind])) AssistantMode.Plan else AssistantMode.Code
     fun statusOf(kind: CodingAgentKind): CodingAgentStatus = statuses[kind] ?: CodingAgentStatus(kind)
     fun credentialsOf(kind: CodingAgentKind): List<OpenCodeCredential> = integrationCredentials[kind].orEmpty()
     fun integrationsOf(kind: CodingAgentKind): List<OpenCodeIntegration> = integrations[kind].orEmpty()
     fun isLoadingIntegrations(kind: CodingAgentKind): Boolean = kind in loadingIntegrations
 }
+
+/** Every agent calls its planning mode, and its command for it, so. */
+fun isAgentPlan(name: String?): Boolean = name.equals("plan", ignoreCase = true)

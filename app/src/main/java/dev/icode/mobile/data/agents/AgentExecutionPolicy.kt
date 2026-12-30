@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.AssistantAttachment
 import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.SlashInvocation
+import dev.icode.mobile.domain.isAgentPlan
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -23,7 +24,7 @@ import kotlinx.serialization.json.put
  */
 internal object AgentExecutionPolicy {
     fun isPlanMode(mode: String?, slashName: String? = null): Boolean =
-        mode.equals("plan", ignoreCase = true) || slashName.equals("plan", ignoreCase = true)
+        isAgentPlan(mode) || isAgentPlan(slashName)
 
     /**
      * PRoot cannot create user namespaces (`bwrap`), so non-plan Codex turns run with

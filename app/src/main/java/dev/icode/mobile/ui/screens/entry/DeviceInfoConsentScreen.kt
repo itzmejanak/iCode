@@ -75,7 +75,7 @@ fun DeviceInfoConsentScreen(actions: NavigationActions) {
             }
             PageHeading(
                 title = "Anonymous device info",
-                description = "Helps prioritize Android versions and devices. Optional — iCode works the same either way.",
+                description = "Helps us choose which phones to support. Optional.",
             )
             Column(Modifier.fillMaxWidth()) {
                 privacyRows.forEach { row ->

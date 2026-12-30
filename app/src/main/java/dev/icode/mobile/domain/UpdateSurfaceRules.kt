@@ -32,7 +32,7 @@ object UpdateSurfaceRules {
             badgeLabel = if (update.required) "REQUIRED" else update.versionName,
             title = if (update.required) "Update required (${update.versionName})" else "iCode ${update.versionName} is available",
             detail = if (update.required) {
-                "This build is below the minimum supported version. Keep working and update whenever you are ready."
+                "This version is no longer supported. Update when you're ready."
             } else {
                 "Download in the background and install whenever you are ready."
             },

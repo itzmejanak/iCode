@@ -55,8 +55,7 @@ fun ExternalChangeSheet(
     ) {
         MonoLine(change.path, style = IcodeType.MonoSmall, color = IcodeColors.TextSecondary)
         Text(
-            "It was changed outside iCode ${RelativeTime.since(change.diskChangedAt)}, while you have unsaved edits here. " +
-                "Reload takes the disk version; Cancel keeps your edits, and saving asks again.",
+            "Changed outside iCode ${RelativeTime.since(change.diskChangedAt)}. Reload drops your unsaved edits; Cancel keeps them.",
             style = IcodeType.Body,
         )
         SecondaryButton("Compare versions", onCompare, Modifier.fillMaxWidth(), enabled = working == null)

@@ -176,14 +176,12 @@ internal fun AssistantSetUp(modifier: Modifier, onSetUp: () -> Unit, onAgents: (
     IcodePageColumn(modifier) {
         EmptyState(
             title = "Set up the assistant",
-            description = "It reads and changes this workspace's files and runs commands in its runtime, " +
-                "asking before each change. It needs a model provider: OpenAI, Anthropic, Google, OpenRouter, " +
-                "Ollama, or any OpenAI-compatible server.",
+            description = "It works on your files and runs commands. Connect a model provider to start.",
             mark = { Pear(PearState.Hello, Modifier.size(IcodeSizes.PearLg)) },
         )
         IcodeSection {
             Text(
-                "What it reads — files, search results, command output — is sent to the provider you choose.",
+                "What it reads is sent to the provider you choose.",
                 style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary),
             )
             PrimaryButton("Set Up Assistant", onSetUp, Modifier.fillMaxWidth())

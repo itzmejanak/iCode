@@ -143,11 +143,11 @@ internal fun allowInMeaning(approval: AssistantApproval, workspace: String?): St
     val reach = approval.reach
     return when {
         approval.always -> null
-        reach == null -> workspace?.let { "Allow in $it: this chat's changes and commands in $it stop asking, until iCode closes." }
-        reach.place?.kind == AssistantElsewhere.Kind.App -> "Allow in ${reach.place.name}: this chat acts in ${reach.place.name} without asking, until iCode closes."
-        reach.place?.kind == AssistantElsewhere.Kind.Server -> "Allow in ${reach.place.name}: this chat uses ${reach.place.name}'s tools without asking, until iCode closes."
-        reach.place?.kind == AssistantElsewhere.Kind.Terminal -> "Allow in ${reach.place.name}: this chat runs, reads and types in your ${reach.place.name} without asking, until iCode closes."
+        reach == null -> workspace?.let { "Allow in $it: this chat may change files and run commands there until iCode closes." }
+        reach.place?.kind == AssistantElsewhere.Kind.App -> "Allow in ${reach.place.name}: this chat may act there until iCode closes."
+        reach.place?.kind == AssistantElsewhere.Kind.Server -> "Allow in ${reach.place.name}: this chat may use its tools until iCode closes."
+        reach.place?.kind == AssistantElsewhere.Kind.Terminal -> "Allow in ${reach.place.name}: this chat may run, read and type there until iCode closes."
         reach.roots.isEmpty() -> null
-        else -> "Allow in Chat: this chat may reach ${reach.roots.joinToString()} without asking, until iCode closes."
+        else -> "Allow in Chat: this chat may reach ${reach.roots.joinToString()} until iCode closes."
     }
 }

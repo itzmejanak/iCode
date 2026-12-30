@@ -34,11 +34,9 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.AssistantMode
-import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
-import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.ComposerRules
 import dev.icode.mobile.domain.ICodeEffect
@@ -226,18 +224,6 @@ private fun ComposerInputField(
             cursorBrush = SolidColor(IcodeColors.Accent),
         )
     }
-}
-
-internal fun permissionLine(permission: AssistantPermission, workspace: String?, activeAgent: CodingAgentKind? = null): String {
-    val base = when {
-        workspace == null && permission == AssistantPermission.FullAccess -> "Changes and commands run without asking"
-        workspace == null -> "Changes and commands wait for Allow: there is no workspace to run in without asking"
-        permission == AssistantPermission.AskFirst -> "Changes, commands and anything outside $workspace wait for Allow"
-        permission == AssistantPermission.AutoInWorkspace -> "Runs in $workspace without asking; anything outside it waits for Allow"
-        else -> "Changes, commands and anything outside $workspace run without asking"
-    }
-    val note = if (permission != AssistantPermission.FullAccess) activeAgent?.capabilities?.permissionBoundaryNote else null
-    return if (note != null) "$base\n$note" else base
 }
 
 internal const val AUTO = "Auto"

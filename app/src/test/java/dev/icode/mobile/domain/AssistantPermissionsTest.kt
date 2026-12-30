@@ -82,4 +82,10 @@ class AssistantPermissionsTest {
         assertEquals(AutoInWorkspace, state.permission)
         assertEquals(AskFirst, state.copy(allowedInWorkspace = false).permission)
     }
+
+    @Test fun `each access and mode says what it means in a menu's one line`() {
+        val said = AssistantPermission.entries.flatMap { listOf(it.meaning(true), it.meaning(false)) } + AssistantMode.entries.map { it.description }
+        assertEquals(emptyList<String>(), said.filter { it.length > 40 })
+        assertEquals("No workspace here, so it asks first", AssistantPermission.AutoInWorkspace.meaning(inWorkspace = false))
+    }
 }

@@ -15,6 +15,14 @@ enum class AssistantPermission(val label: String) {
 
     /** Nothing asks. */
     FullAccess("Full access"),
+    ;
+
+    /** What it means, in a menu's one line; [inWorkspace]: the chat has a workspace to run in. */
+    fun meaning(inWorkspace: Boolean): String = when (this) {
+        AskFirst -> "Asks before changes and commands"
+        AutoInWorkspace -> if (inWorkspace) "Asks only outside the workspace" else "No workspace here, so it asks first"
+        FullAccess -> "Never asks"
+    }
 }
 
 /** What a call waits on before it runs: one card each, never two. */

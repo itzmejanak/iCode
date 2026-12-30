@@ -48,7 +48,6 @@ import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.AnswererSearchRules
 import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantPermission
-import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.CodingAgentIntent
@@ -95,7 +94,7 @@ internal fun ComposerPermissionChip(state: AssistantState, activeAgent: CodingAg
         options = AssistantPermission.entries, selected = state.permission, optionLabel = AssistantPermission::label,
         onSelect = { gateway.dispatch(ICodeIntent.SetAssistantPermission(it)) }, label = state.permission.label,
         variant = IcodeSelectVariant.Chip, chipIcon = Icons.Outlined.Shield, chipRole = "Permissions",
-        optionDescription = { permissionLine(it, state.workspace?.let(AssistantPlace::name), activeAgent) },
+        optionDescription = { it.meaning(state.workspace != null) }, note = activeAgent?.accessNote,
     )
 }
 

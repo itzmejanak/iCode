@@ -101,7 +101,7 @@ fun DownloadsScreen(actions: NavigationActions) {
             ) {
                 EmptyState(
                     title = "No active downloads",
-                    description = "Runtime setup, tool installs, Git clones, and iCode updates appear here while running.",
+                    description = "Installs, clones and updates show here while they run.",
                     icon = Icons.Outlined.Download,
                 )
             }

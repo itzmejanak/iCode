@@ -82,7 +82,7 @@ fun DocumentRecoveryScreen(actions: NavigationActions) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "iCode was closed or interrupted unexpectedly. The following documents have local auto-recovery caches.",
+                        "iCode closed unexpectedly. These files have unsaved text.",
                         style = IcodeType.Body,
                     )
                 }

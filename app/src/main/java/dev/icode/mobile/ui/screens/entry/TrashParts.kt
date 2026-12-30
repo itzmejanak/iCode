@@ -79,9 +79,9 @@ internal fun ForGoodSheet(items: List<TrashedItem>, all: Boolean, onActed: () ->
     IcodeConfirmSheet(
         title = if (all) "Empty Trash?" else "Delete permanently?",
         message = if (all) {
-            "Everything in Trash — $what, ${ByteSize.format(TrashRules.summary(items).bytes)} — is deleted for good. It cannot be restored."
+            "Everything in Trash ($what, ${ByteSize.format(TrashRules.summary(items).bytes)}) is deleted for good."
         } else {
-            "$what is deleted for good. It cannot be restored."
+            "$what is deleted for good."
         },
         confirmLabel = if (all) "Empty Trash" else "Delete permanently",
         onConfirm = {

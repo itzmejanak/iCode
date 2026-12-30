@@ -115,11 +115,9 @@ fun RuntimeSettingsScreen(actions: NavigationActions) {
         IcodeConfirmSheet(
             title = if (rebuild == RuntimeRebuild.Repair) "Repair runtime" else "Reset runtime",
             message = if (rebuild == RuntimeRebuild.Repair) {
-                "The base system is downloaded and rebuilt. Your home directory and workspaces are kept; " +
-                    "packages you installed are not. This cannot be undone."
+                "Rebuilds the base system. Home and workspaces stay, installed packages go. This can't be undone."
             } else {
-                "Everything in the runtime is removed and rebuilt, including your home " +
-                    "directory and installed tools. Workspaces are kept. This cannot be undone."
+                "Removes the runtime with your home and installed tools. Workspaces stay. This can't be undone."
             },
             detail = details.release,
             confirmLabel = if (rebuild == RuntimeRebuild.Repair) "REPAIR" else "RESET",

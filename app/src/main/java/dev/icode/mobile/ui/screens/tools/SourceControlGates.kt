@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material3.Text
@@ -152,7 +151,7 @@ internal fun GitInitializationGate(initializing: Boolean, onInitialize: () -> Un
     GatePage {
         EmptyState(
             title = "This folder is not a Git repository",
-            description = "Initialize Git to track changes, create commits, and manage branches in this workspace.",
+            description = "Start Git here to track changes, commit and branch.",
             icon = Icons.Outlined.AccountTree,
         )
         IcodeSection {

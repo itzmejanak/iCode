@@ -33,7 +33,7 @@ fun OutputPanelContent(modifier: Modifier = Modifier) {
             when (operation) {
                 GitOperationState.Idle -> EmptyState(
                     title = "No Git output yet",
-                    description = "Output from the next fetch, pull, push or clone will appear here. Terminal commands stay in their terminal session.",
+                    description = "What fetch, pull, push and clone print shows here.",
                     modifier = Modifier.padding(IcodeSpacing.Space6),
                 )
                 else -> {

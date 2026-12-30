@@ -162,7 +162,7 @@ fun StorageSettingsScreen(actions: NavigationActions) {
             onDismiss = { confirmClearCache = false },
         ) {
             Text(
-                "Removes cached runtime downloads and idle PRoot temporary files. Workspace files and recovery drafts stay untouched. Active runtime tasks must finish first.",
+                "Removes runtime downloads and temporary files. Your files and drafts stay.",
                 style = IcodeType.Body,
             )
         }

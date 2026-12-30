@@ -15,10 +15,12 @@ import dev.icode.mobile.domain.AgentPermissionEnforcement
 import dev.icode.mobile.domain.AssistantAnswer
 import dev.icode.mobile.domain.AssistantAsk
 import dev.icode.mobile.domain.AssistantCall
+import dev.icode.mobile.domain.AssistantMode
 import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.CodingAgentsState
 import io.ktor.http.ContentType
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -49,7 +51,7 @@ import kotlinx.serialization.json.put
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,9 +125,16 @@ class AgentSharedPermissionPolicyTest {
 
         // Capability disclosure flags match architecture.
         assertEquals(AgentPermissionEnforcement.BestEffortMutations, CodingAgentKind.Codex.capabilities.permissionEnforcement)
-        assertNotNull(CodingAgentKind.Codex.capabilities.permissionBoundaryNote)
+        assertEquals("Codex may read files outside unasked.", CodingAgentKind.Codex.accessNote)
         assertEquals(AgentPermissionEnforcement.BestEffortMutations, CodingAgentKind.Antigravity.capabilities.permissionEnforcement)
         assertEquals(AgentPermissionEnforcement.Enforced, CodingAgentKind.LarpCode.capabilities.permissionEnforcement)
+        assertNull(CodingAgentKind.LarpCode.accessNote)
+
+        // An empty chat says what the agent's own mode does, not iCode's.
+        val agents = CodingAgentsState(selectedMode = mapOf(CodingAgentKind.Codex to "Plan", CodingAgentKind.Claude to "build"))
+        assertEquals(AssistantMode.Plan, agents.modeOf(CodingAgentKind.Codex))
+        assertEquals(AssistantMode.Code, agents.modeOf(CodingAgentKind.Claude))
+        assertEquals(AssistantMode.Code, agents.modeOf(CodingAgentKind.LarpCode))
     }
 
     @Test fun `AllowInChat is scoped per chat, cleared on forgetAnswers, and serializes parallel siblings`() = runBlocking {

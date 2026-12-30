@@ -43,13 +43,13 @@ internal fun DiscardChangesSheet(discard: GitDiscard, gateway: ICodeGateway) {
 private fun consequence(change: GitChange): String = when {
     // Git reports a folder whole — another repository inside this one — with its trailing slash.
     change.status == GitStatusCodes.UNTRACKED && change.path.endsWith('/') ->
-        "This folder is not tracked by Git, so there is no copy to restore it from. It is deleted with everything in it that Git does not ignore."
+        "Git has no copy of this folder: its files are deleted for good. Ignored files stay."
     change.status == GitStatusCodes.UNTRACKED ->
-        "This file is not tracked by Git, so there is no copy to restore it from. It is deleted."
+        "Git has no copy of this file: it is deleted for good."
     change.status == GitStatusCodes.DELETED ->
-        "The file is restored from its staged or last committed version, undoing the deletion."
+        "The file comes back as it was last staged or committed."
     else ->
-        "The file returns to its staged or last committed version. Edits you have not staged cannot be recovered."
+        "The file goes back to its staged or last committed version. Newer edits are lost."
 }
 
 /** A folder's: what happens to each kind it holds, and that none of it comes back. */
@@ -58,9 +58,8 @@ private fun folderConsequence(changes: List<GitChange>): String {
     val deleted = changes.count { it.status == GitStatusCodes.DELETED }
     val edited = changes.size - new - deleted
     return listOfNotNull(
-        "New files are deleted, as Git has no copy of them: ${countOf(new, "file")}.".takeIf { new > 0 },
-        "Edited files return to their staged or last committed version: ${countOf(edited, "file")}.".takeIf { edited > 0 },
-        "Deleted files are restored: ${countOf(deleted, "file")}.".takeIf { deleted > 0 },
-        "This cannot be undone.",
-    ).joinToString(" ")
+        "${countOf(new, "new file")} deleted".takeIf { new > 0 },
+        "${countOf(edited, "edited file")} put back".takeIf { edited > 0 },
+        "${countOf(deleted, "deleted file")} restored".takeIf { deleted > 0 },
+    ).joinToString(postfix = ". This can't be undone.")
 }

@@ -87,7 +87,7 @@ fun ManageStorageScreen(actions: NavigationActions) {
                         }
                         if (found.scanning != null) SecondaryButton("Stop", { gateway.dispatch(FilesIntent.StopScan) }, Modifier.fillMaxWidth())
                         if (found.sharedUnread) {
-                            Text("Shared is not counted: the file explorer needs All Files Access to read phone storage.", style = IcodeType.Caption, color = IcodeColors.Amber)
+                            Text("Phone storage isn't counted without All Files Access.", style = IcodeType.Caption, color = IcodeColors.Amber)
                             SecondaryButton("Allow", { gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Storage)) }, Modifier.fillMaxWidth())
                         }
                     }

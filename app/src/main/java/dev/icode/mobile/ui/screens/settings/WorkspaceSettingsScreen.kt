@@ -142,8 +142,7 @@ fun WorkspaceSettingsScreen(actions: NavigationActions) {
                         Text("Add Exclude Pattern", style = IcodeType.Body.copy(color = IcodeColors.TextMuted, fontWeight = FontWeight.SemiBold))
                     }
                     Text(
-                        "Not available yet. The watcher follows only the folders open in the Explorer " +
-                            "and the folders of open files.",
+                        "Not available yet. Only open folders and files are watched.",
                         style = IcodeType.Caption.copy(color = IcodeColors.TextMuted),
                     )
                 }

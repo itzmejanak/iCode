@@ -64,7 +64,7 @@ internal fun TokenSection(
             secret = true,
         )
         MonoLine(
-            "Encrypted by the Android Keystore; never shown again after saving. Used by iCode's clone, fetch, pull and push; Git in the terminal asks for its own.",
+            "Encrypted, and never shown again. Git in the terminal asks for its own.",
             color = IcodeColors.TextMuted,
             style = IcodeType.MonoSmall,
         )
@@ -143,7 +143,7 @@ internal fun SshSection(
             )
         } else {
             MonoLine(
-                "Generating creates an ed25519 pair inside the runtime; the private half never leaves it.",
+                "Makes an ed25519 key. Its private half never leaves the runtime.",
                 color = IcodeColors.TextMuted,
                 style = IcodeType.MonoSmall,
             )

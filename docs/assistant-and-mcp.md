@@ -146,6 +146,8 @@ Terminal rendering, interaction, user-tab access, and shell-integration acceptan
 | **Auto in workspace** | Reads, changes, and commands inside the workspace | Anything outside the workspace |
 | **Full access** | Ordinary offered tools in any reachable place | Only operations explicitly marked to always ask |
 
+Codex and Antigravity can read outside the workspace without asking, whatever is chosen: Codex runs in PRoot without a kernel sandbox and may run read-only commands such as `ls` or `cat` there. Their changes, other commands and iCode's own tools follow the table. The menu says so once, under the choices (`CodingAgentKind.accessNote`).
+
 A chat with no workspace has no workspace area to auto-approve. There, Ask first and Auto in workspace both ask before changes and commands. Full access still skips ordinary approvals.
 
 The boundary includes more than files. iCode represents these as separate places:

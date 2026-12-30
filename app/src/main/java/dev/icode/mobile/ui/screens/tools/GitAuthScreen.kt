@@ -153,7 +153,7 @@ fun GitAuthScreen(actions: NavigationActions) {
                         name = name,
                         email = email,
                         description = if (identityScope == IdentityScope.Default)
-                            "Saved in Git's global config. Existing repository overrides still take priority."
+                            "For all repositories. A repository's own identity wins."
                         else "Saved only in this repository's Git config.",
                         onName = { name = it; identityEdited = true },
                         onEmail = { email = it; identityEdited = true },

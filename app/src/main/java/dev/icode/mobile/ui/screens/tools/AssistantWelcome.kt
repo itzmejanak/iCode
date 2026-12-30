@@ -50,10 +50,12 @@ internal fun rememberGreeting(opened: Boolean, needsSetUp: Boolean): PearState {
 internal fun AssistantWelcome(state: AssistantState, greets: PearState, modifier: Modifier, onSuggestion: (String) -> Unit) {
     // The workspace's name; null for a chat in none, which works in `~` (docs/design-and-navigation.md).
     val workspace = state.workspace?.let(AssistantPlace::name)
-    val activeAgent = LocalICodeSnapshot.current.codingAgents.activeAgent
-    val asking = state.settings.mode == AssistantMode.Ask
-    val planning = state.settings.mode == AssistantMode.Plan
-    val orchestrating = state.settings.mode == AssistantMode.Orchestrator
+    // A coding agent has modes of its own.
+    val agents = LocalICodeSnapshot.current.codingAgents
+    val mode = agents.activeAgent?.let(agents::modeOf) ?: state.settings.mode
+    val asking = mode == AssistantMode.Ask
+    val planning = mode == AssistantMode.Plan
+    val orchestrating = mode == AssistantMode.Orchestrator
     Box(modifier.fillMaxWidth()) {
         Column(
             Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).widthIn(max = IcodeSizes.ContentMaxWidth).padding(IcodeSpacing.Gutter),
@@ -69,10 +71,9 @@ internal fun AssistantWelcome(state: AssistantState, greets: PearState, modifier
                 },
                 description = when {
                     asking -> if (workspace != null) "It reads this workspace to answer, and changes nothing." else "It reads to answer, and changes nothing."
-                    planning -> "It reads everything to understand and plan. It never changes files or runs commands."
-                    orchestrating -> "It plans, implements and verifies step by step, reporting what it did."
-                    else -> (if (workspace != null) "It reads and changes $workspace's files and runs commands in its terminal. " else "It works from ~ and runs commands in its terminal. ") +
-                        "${permissionLine(state.permission, workspace, activeAgent)}."
+                    planning -> "It reads and plans, and changes nothing."
+                    orchestrating -> "It plans, builds and checks step by step."
+                    else -> "It changes files and runs commands in ${workspace ?: "~"}."
                 },
                 mark = { Pear(greets, Modifier.size(IcodeSizes.PearLg)) },
             )

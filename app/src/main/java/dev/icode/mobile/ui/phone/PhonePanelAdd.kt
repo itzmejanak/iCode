@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -34,15 +33,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.icode.mobile.designsystem.ChoiceNote
+import dev.icode.mobile.designsystem.IcodeChoiceRow
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.domain.AssistantPermission
-import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeIntent
-import dev.icode.mobile.ui.screens.tools.permissionLine
+import dev.icode.mobile.ui.LocalICodeSnapshot
 
 /**
  * State 4: Inline Add (+) tray expanding directly inside the bottom sheet below the composer.
@@ -173,47 +172,21 @@ internal fun InlineAddTray(
 
 @Composable
 private fun PermissionChoices(state: AssistantState, actions: PanelActions, onChosen: () -> Unit) {
-    val workspaceName = state.workspace?.let(AssistantPlace::name)
-    val activeAgent = dev.icode.mobile.ui.LocalICodeSnapshot.current.codingAgents.activeAgent
+    val note = LocalICodeSnapshot.current.codingAgents.activeAgent?.accessNote
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         AssistantPermission.entries.forEach { option ->
-            val active = option == state.permission
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (active) IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_PILL) else Color.Transparent)
-                    .clickable(role = Role.Button) {
-                        actions.dispatch(ICodeIntent.SetAssistantPermission(option))
-                        onChosen()
-                    }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = option.label,
-                        style = floatingText(14f, FontWeight.Medium, color = if (active) IcodeColors.Accent else IcodeColors.TextPrimary),
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = permissionLine(option, workspaceName, activeAgent),
-                        style = floatingText(12f, color = IcodeColors.TextSecondary),
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (active) {
-                    Icon(Icons.Outlined.Check, contentDescription = "Chosen", tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconMd))
-                }
-            }
+            IcodeChoiceRow(
+                option.label, option.meaning(state.workspace != null), option == state.permission,
+                onClick = { actions.dispatch(ICodeIntent.SetAssistantPermission(option)); onChosen() },
+                shape = RoundedCornerShape(12.dp),
+                labelStyle = floatingText(14f, FontWeight.Medium),
+                descriptionStyle = floatingText(12f, color = IcodeColors.TextSecondary),
+            )
         }
+        note?.let { ChoiceNote(it, style = floatingText(12f)) }
     }
 }
 

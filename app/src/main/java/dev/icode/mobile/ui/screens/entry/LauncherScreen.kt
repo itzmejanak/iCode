@@ -130,7 +130,7 @@ fun LauncherScreen(actions: NavigationActions, empty: Boolean) {
                         showEmpty -> item {
                             EmptyState(
                                 title = "No workspaces yet",
-                                description = "Copy a folder in from phone storage with Import, clone\na repository, or make a new one in Workspaces.",
+                                description = "Import a folder, clone a repository, or make a new workspace.",
                                 icon = Icons.Outlined.Folder,
                                 modifier = Modifier.padding(top = IcodeSpacing.SectionGap),
                             )

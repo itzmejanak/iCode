@@ -123,7 +123,7 @@ fun LanguageDetailScreen(actions: NavigationActions) {
             onDismiss = { confirmRemove = false },
             destructive = true,
         ) {
-            Text("This removes the saved configuration and stops its server. It does not uninstall the server.", style = IcodeType.Body)
+            Text("Removes its settings and stops it. The program stays installed.", style = IcodeType.Body)
         }
     }
 }

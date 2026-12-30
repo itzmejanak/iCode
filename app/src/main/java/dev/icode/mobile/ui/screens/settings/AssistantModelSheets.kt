@@ -201,7 +201,7 @@ internal fun ModelOptionsSheet(
             DetailRow("Reads", listOfNotNull("text", "images".takeIf { known.images }, "PDFs".takeIf { known.documents }).joinToString(", "))
             DetailRow("Reasoning", known.efforts.joinToString(", ") { it.label }.ifEmpty { "—" })
         } else {
-            Muted("iCode does not know this model: say what it can do. Limits left empty are not used.")
+            Muted("iCode doesn't know this model. Say what it can do; empty limits are ignored.")
             LabeledTextField("Context Window", contextWindow, { contextWindow = it }, placeholder = "Tokens it reads, as 128k", literal = true)
             LabeledTextField("Output Limit", maxOutput, { maxOutput = it }, placeholder = "Tokens in one reply, as 8k", literal = true)
             SettingRow("Reads Images", subtitle = "Photos go to it with the message") { IcodeToggle(images) { images = it } }

@@ -2,7 +2,6 @@ package dev.icode.mobile.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -227,7 +226,7 @@ internal fun HubConfirmSignOutPage(kind: CodingAgentKind, modifier: Modifier, on
     IcodeBottomSheet(title = "Sign out of ${kind.displayName}?", onBack = onBack, onClose = onClose, modifier = modifier) {
         NoticeCard(IcodeTone.Warning, Modifier.fillMaxWidth()) {
             Text(
-                "You'll need to sign in again or use an iCode provider key for new ${kind.displayName} turns. All existing chats and workspace files stay on this phone.",
+                "${kind.displayName} then needs a sign-in or a provider key. Chats and files stay.",
                 style = IcodeType.Body.copy(color = IcodeColors.TextSecondary),
             )
         }

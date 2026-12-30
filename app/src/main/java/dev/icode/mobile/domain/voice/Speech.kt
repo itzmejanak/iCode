@@ -67,7 +67,7 @@ enum class SpeechProviderKind(
             voices = Voices.Fixed(SpeakingKind.OPENAI_VOICES),
             models = listOf("gpt-realtime-2.1-mini", "gpt-realtime-2.1"),
             speeds = SpeakingKind.SPEEDS,
-            note = "A conversational model reads each sentence word for word; now and then it may stray from the text.",
+            note = "A chat model reads aloud, and may now and then change a word.",
         ),
     ),
 

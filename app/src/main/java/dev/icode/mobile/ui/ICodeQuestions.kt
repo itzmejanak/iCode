@@ -93,8 +93,8 @@ internal fun ICodeQuestionSheets(
         ) {
             Text(
                 if (recovery.sourceChanged)
-                    "The file changed outside iCode. Restoring the draft will keep it in the editor, but saving over the newer file needs your confirmation."
-                else "Unsaved text from the last session is available. Restore it into the editor or keep the version on disk.",
+                    "The file changed outside iCode. Your draft opens in the editor; saving it asks you first."
+                else "There is unsaved text from last time. Restore it, or keep the file as it is.",
                 style = IcodeType.Body,
             )
             SecondaryButton(
@@ -126,7 +126,7 @@ internal fun ICodeQuestionSheets(
             confirmBusy = held.busy,
         ) {
             Text(
-                "${overwrite.name} changed outside iCode since the recovery draft was made. This saves the recovered text over the current disk version. Cancel to keep both unchanged.",
+                "${overwrite.name} changed outside iCode. This saves your draft over the newer file.",
                 style = IcodeType.Body,
             )
         }

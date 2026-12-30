@@ -35,13 +35,13 @@ object AssistantNotices {
 
     fun noPictures(model: String) = Notice(
         NoticeTone.HeadsUp, NoticeSource.Assistant, "$model doesn't see pictures",
-        detail = "It goes on with the screen's text, and is set to read no images from now on.",
+        detail = "It goes on with the screen's text only.",
     )
 
     /** [agent] no longer had its own copy of [chat], and goes on from iCode's (docs/chat-memory.md). */
     fun agentStartedAgain(agent: String, chat: NoticePlace) = Notice(
         NoticeTone.HeadsUp, NoticeSource.Assistant, "$agent began a new session", chat,
-        detail = "Its own one for this chat was gone. It goes on from what iCode kept of the chat.",
+        detail = "Its old session was gone. It goes on from iCode's copy of the chat.",
     )
 
     /** A turn that failed in a chat not shown: why, in its words, and the chat to open. */

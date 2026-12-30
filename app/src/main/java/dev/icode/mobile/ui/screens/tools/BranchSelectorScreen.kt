@@ -139,8 +139,7 @@ fun BranchSelectorScreen(actions: NavigationActions) {
     branchPendingDelete?.let { branch ->
         IcodeConfirmSheet(
             title = "Delete branch",
-            message = "Git refuses to delete a branch whose commits are not merged, " +
-                "so anything already merged is safe. This cannot be undone.",
+            message = "Only a merged branch can be deleted. This can't be undone.",
             detail = branch,
             confirmLabel = "DELETE",
             onConfirm = {

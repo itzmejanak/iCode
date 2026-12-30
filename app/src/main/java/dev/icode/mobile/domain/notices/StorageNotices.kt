@@ -8,7 +8,7 @@ object StorageNotices {
 
     fun cacheBusy() = Notice(
         NoticeTone.HeadsUp, NoticeSource.Storage, "Finish what runs in the runtime first", runtime,
-        detail = "Runtime installs, Git, terminal sessions and language servers use its cache. Then clear it.",
+        detail = "Installs, Git, terminals and language servers use the cache.",
     )
 
     /** Nothing to clear is the tap's answer alone: it rings, and is not kept. */

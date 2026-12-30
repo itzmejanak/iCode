@@ -40,10 +40,10 @@ enum class AssistantEffort(val label: String) {
 
 /** What a turn may do: implement, plan, answer, or orchestrate. */
 enum class AssistantMode(val label: String, val description: String) {
-    Code("Code", "Reads, changes files and runs commands"),
-    Plan("Plan", "Reads and analyzes; plans changes without making them"),
-    Ask("Ask", "Reads and answers; changes nothing"),
-    Orchestrator("Orchestrator", "Plans, implements and verifies step by step"),
+    Code("Code", "Changes files and runs commands"),
+    Plan("Plan", "Reads and plans, changes nothing"),
+    Ask("Ask", "Reads and answers, changes nothing"),
+    Orchestrator("Orchestrator", "Plans, builds and checks step by step"),
 }
 
 /** A model as the assistant knows it: its limits, its efforts, and what it reads besides text. */
@@ -193,7 +193,10 @@ enum class AssistantAnswer { Allow, AllowInChat, Deny }
 data class AssistantLive(val reasoning: String, val text: String)
 
 /** One chat of a workspace, as its history lists it. */
-data class AssistantSession(val id: String, val title: String, val updatedAt: Long)
+data class AssistantSession(val id: String, val title: String, val updatedAt: Long) {
+    /** What deleting it does, as each chat asks before it does. */
+    val deletion: String get() = "“$title” is deleted from this phone. Its changes to your files stay."
+}
 
 /** The assistant as the screens show it. */
 data class AssistantState(

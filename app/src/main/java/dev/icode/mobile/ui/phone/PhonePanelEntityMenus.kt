@@ -132,7 +132,7 @@ internal fun ChatSessionMenu(
         if (presence.confirmDeleteKey == confirmKey) {
             InlineConfirmCard(
                 title = "Delete this chat?",
-                body = "“${session.title}” is deleted from this phone. Every change the assistant made stays in the files.",
+                body = session.deletion,
                 confirmLabel = "Delete",
                 onCancel = { presence.confirmDeleteKey = null },
                 onConfirm = {

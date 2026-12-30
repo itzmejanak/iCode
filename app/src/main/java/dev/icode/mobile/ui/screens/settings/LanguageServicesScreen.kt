@@ -66,7 +66,7 @@ fun LanguageServicesScreen(actions: NavigationActions) {
                     }
                 }
                 Text(
-                    "Add a language server from a known one or your own; install it in a terminal. It starts when a file it serves opens.",
+                    "Add a known server or your own, and install it in a terminal.",
                     modifier = Modifier.fillMaxWidth(),
                     style = IcodeType.Caption,
                     textAlign = TextAlign.Center,

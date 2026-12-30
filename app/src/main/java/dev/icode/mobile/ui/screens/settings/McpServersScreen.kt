@@ -41,8 +41,8 @@ import dev.icode.mobile.domain.McpRules
 import dev.icode.mobile.domain.McpServer
 import dev.icode.mobile.domain.McpServerState
 import dev.icode.mobile.domain.McpStatus
-import dev.icode.mobile.domain.McpToolChoice
 import dev.icode.mobile.domain.McpTransport
+import dev.icode.mobile.domain.countOf
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -93,7 +93,7 @@ fun McpServersScreen(actions: NavigationActions) {
                 } else {
                     if (mcp.leftOut > 0) {
                         Text(
-                            "The last chat left out ${mcp.leftOut} tools: a request takes ${McpRules.MAX_TOOLS} with iCode's own. Turn some off.",
+                            "${countOf(mcp.leftOut, "tool")} left out: a chat takes ${McpRules.MAX_TOOLS}. Turn some off.",
                             style = IcodeType.Caption.copy(color = IcodeColors.Amber),
                         )
                     }

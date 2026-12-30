@@ -97,7 +97,7 @@ internal fun AssistantProcessesSheet(processes: List<ManagedProcess>, workspace:
             }
         }
         Text(
-            "They run while iCode runs, in the background too; Android may end them when many processes run.",
+            "They run while iCode runs. Android may end some when there are many.",
             style = IcodeType.Caption.copy(color = IcodeColors.TextMuted),
         )
     }

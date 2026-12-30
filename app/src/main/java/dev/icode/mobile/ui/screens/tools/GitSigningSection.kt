@@ -60,7 +60,7 @@ internal fun SigningSection(
         when {
             signing.gnupgInstalled == false -> {
                 MonoLine(
-                    "Signing commits needs GnuPG in the runtime: gpg makes the key and signs with it.",
+                    "Signed commits need GnuPG in the runtime.",
                     color = IcodeColors.TextMuted,
                     style = IcodeType.MonoSmall,
                 )
@@ -74,7 +74,7 @@ internal fun SigningSection(
             }
             shown == null -> {
                 MonoLine(
-                    "A key of gpg's defaults — ed25519, expires in 3 years — for your default identity. GnuPG asks its passphrase.",
+                    "An ed25519 key for 3 years. GnuPG asks for a passphrase.",
                     color = IcodeColors.TextMuted,
                     style = IcodeType.MonoSmall,
                 )
@@ -121,8 +121,7 @@ internal fun SigningSection(
                 GitSigningRules.unmatchedEmail(shown, commitEmail)?.let { email ->
                     NoticeCard(tone = IcodeTone.Warning, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "This repository commits as $email, so GitHub shows its commits as Unverified: the key's email is " +
-                                "${shown.email ?: "none"}. Use that email in step 1, or make a key for this one.",
+                            "GitHub shows Unverified: the key has ${shown.email ?: "no email"}, commits have $email. Change the email, or make a new key.",
                             style = IcodeType.Caption,
                         )
                     }
