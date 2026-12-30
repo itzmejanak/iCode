@@ -241,7 +241,7 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Checked by:** `PhoneToolSetTest` (every field of the old tools has a place in the new ones or a reason why not), `PhoneArchitectureIntegrationTest`, `PhoneNeedsTest`, `AssistantGateTest`, `PhoneEngineTest`; 29 rules broken on purpose, all 29 noticed. On the phone, on the proof pages: 76 of 76 steps right with either set, with 78 calls in 38.9 s (new) and 38.1 s (old). These jobs give both the same steps, so they show no saving. What only the new ones can do, each in one call: a drop-down, a box, a slider and a button on a page nobody had read in 2.3 s; a form over two screens in 2.7 s.
 - **Not checked:** what a model does with them. That is 5.7. Pinch and opening a link in a named app were not tried on the phone; for the link only which app it would go to was.
 
-### 5.7 Old against new, on the phone (first small round done; a small model and more jobs are still to come)
+### 5.7 Old against new, on the phone (two rounds with one model done; a small model is still to come)
 
 - **Does:** the same jobs with the old and the new tools, by the same models, one of them small.
 - **How:** the model the user's chats go to in iCode debug is asked in plain words to fill in a test screen, once with each set of tools, and the page itself says what became of it. Counted for each: requests, calls, refusals, tokens, time, how long the first answer took, and how much of it was iCode's.
@@ -249,10 +249,10 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 - **Which model:** the chosen coding agent's (LarpCode, OpenCode), asked by its own program over the same local link as a chat, or else one of the assistant's own.
 - **What the model never gets:** any screen but the test's (another one in front ends the job before it is read), pictures, and the tools that leave the screen: opening apps, notifications, media, clipboard, settings. What a coding agent asks to do by itself is refused.
 - **What is left behind:** nothing. The agent's chat is the job's own, in an empty folder; both are deleted, and the chat is looked for until it is gone. The agent's link to iCode is put back as it was. An agent with saved approvals is not asked, because asking would delete them.
-- **Limits:** 30 requests and 4 minutes a job; 300,000 tokens a round unless told otherwise. At a free model's limit LarpCode goes on by itself from another internet address; the round stops there. It can stop for the same reason when LarpCode's network has only just started.
+- **Limits:** 30 requests and 4 minutes a job; 300,000 tokens a round unless told otherwise, counted at the end of each request, so the last one can go a little over. At a free model's limit LarpCode goes on by itself from another internet address; the round stops there. It can stop for the same reason when LarpCode's network has only just started.
 - **Needs:** 5.6, a model set up in iCode debug, and the owner's OK for each round: it spends that model's tokens.
 - **Checked:** `PhoneProofRunnerTest` and `PhoneAgentModelTest` with a pretend model and a pretend agent; 29 rules broken on purpose, all noticed. On the phone: no chat of the test is left in LarpCode, and its link and choices are as they were.
-- **First round,** 30 December 2026, LarpCode with `opencode/muse-ember-1.1-free`, effort max, each job once with each set:
+- **Two rounds,** 30 December 2026, LarpCode with `opencode/muse-ember-1.1-free`, effort max, each job once with each set:
 
 | Job | Tools | Right | Requests | Calls | Refused | Tokens | Time | First answer after | iCode's part |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -260,9 +260,18 @@ Old and new tools exist side by side until 5.7; only the debug build can choose.
 | late | new | 4 of 4 | 3 | 2 | 0 | 38,732 | 15.1 s | not measured | 2.3 s |
 | growing (fields that grow and move) | new | 6 of 6 | 3 | 2 | 0 | 40,821 | 14.2 s | 3.6 s | 2.4 s |
 | growing | old | 6 of 6 | 6 | 5 | 0 | 98,791 | 26.0 s | 7.4 s | 3.0 s |
+| choices (drop-downs, a box) | new | 4 of 4 | 4 | 3 | 1 | 52,510 | 17.8 s | 4.6 s | 3.5 s |
+| choices | old | 4 of 4 | 10 | 9 | 0 | 148,806 | 31.6 s | 4.7 s | 6.1 s |
+| form (texts, a switch, a drop-down) | old | 6 of 6 | 11 | 10 | 0 | 175,013 | 35.8 s | 3.3 s | 5.2 s |
+| form | new | 6 of 6 | 3 | 2 | 0 | 40,589 | 16.5 s | 3.9 s | 2.3 s |
+| people (a long list, a button each) | new | 2 of 3, cut off | 3 | 3 | 0 | 39,348 | cut off | 2.8 s | 1.8 s |
 
-- **What it says so far:** with this model the new tools need 2 calls in place of 5 and about 41 % of the tokens, with nothing wrong in either. The first job took 233 s: the provider refused it with "Free usage limit reached" (429), and LarpCode changed its address and went on, which the runner did not stop then. It does since. A second round ended after 4 s for one of the two reasons above, which one is not known; the third was the job "growing".
-- **What it does not say yet:** four runs are few, both sets were right each time, and it was one model at its highest effort. The other jobs (choices, form, people) did not fit into the 300,000 tokens.
+- **What it says so far:** over the four jobs done with both sets, each was right in all 20 things. The new tools took 9 calls for 29 and a third of the tokens (172,652 for 517,017), and about half the time in the three jobs whose times can be compared (48 s for 93 s).
+- **What it does not say yet:** each job was done once with each set, by one model at its highest effort. "people" was cut off by the token limit of the second round (456,266 used, 450,000 allowed) while the model was still at it, and was not done with the old tools.
+- **The time of the first job** says nothing: the provider refused it with "Free usage limit reached" (429), and LarpCode changed its address and went on, which the runner did not stop then. It does since. One start after that ended within 4 s for one of the two reasons above, which one is not known. The second round had no retry.
+- **What it found in the new tools:**
+  1. A `choose` step with neither `element` nor `find` is refused. The model wrote one, and needed a call more. With a list open, the option alone could be enough.
+  2. In a long list the model scrolled past Person 20 and had to go back. A `scroll` that goes on until given words are on the screen would spare that.
 - **For the next round:** a model with a key of its own. The shared free one is at its limit too soon, and its times say little.
 - **Decides:** fewer calls, no more mistakes, not slower. If the small model does worse, `phone_act` is split into small tools and measured again.
 - **Not measured by it:** the acts by picture, and the tools that leave the screen.
