@@ -51,6 +51,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -220,6 +222,7 @@ private fun AnimatedVisibilityScope.HubDraggableBox(
     val hidden = LocalPillsHidden.current
     val moving = grab != null || settling || motion.isRunning
 
+    val floors = LocalIcodeFloors.current
     // Never leave the notch stuck invisible if a sheet, Back press, or open flip cancels an active drag.
     LaunchedEffect(open, hidden) {
         if (open || hidden) {
@@ -321,6 +324,7 @@ private fun AnimatedVisibilityScope.HubDraggableBox(
                     }
                 }
             }
+            .onGloballyPositioned { floors?.hubAt = it.boundsInRoot() }
             .then(dragModifier)
             .animateEnterExit(enter = pillEnter(edge), exit = pillExit(edge)),
     ) {

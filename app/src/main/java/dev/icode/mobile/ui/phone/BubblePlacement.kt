@@ -61,6 +61,7 @@ internal class BubblePlacement(
         get() = saved.getBoolean(KEY_GREETED, false)
         set(value) { if (value != greeted) saved.edit { putBoolean(KEY_GREETED, value) } }
     private var idle = false
+    private var room: PearRoom? = null
     private var touchPassthrough = false
     private var lastSurface = PanelSurface.Closed
     private var tucking: Job? = null
@@ -98,6 +99,24 @@ internal class BubblePlacement(
         title = "iCode bubble target"
     }
 
+    /** What of iCode's page it stands clear of, null over other apps. A sheet over the page has the screen: the idle bubble rests at once, and takes no touch. */
+    fun within(room: PearRoom?) {
+        if (room == this.room) return
+        this.room = room
+        if (grip != null) return
+        if (room?.sheet == true && idle) {
+            tucking?.cancel()
+            tucked = true
+        }
+        params.flags = flags()
+        apply()
+    }
+
+    private fun flags(): Int {
+        val out = lastSurface == PanelSurface.Open || lastSurface == PanelSurface.LiveVoice
+        return if (out || touchPassthrough || room?.sheet == true) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+    }
+
     /** The bubble where it belongs on the screen as it is now: before it shows, and when the phone was turned or its display changed. */
     fun settle() {
         if (grip == null) apply(animate = false)
@@ -109,8 +128,7 @@ internal class BubblePlacement(
     /** Updates both the bubble and panel overlay windows for [surface]. */
     fun panel(surface: PanelSurface, askingAtTop: Boolean = false, askingNeedsIme: Boolean = false) {
         lastSurface = surface
-        val hideBubble = surface == PanelSurface.Open || surface == PanelSurface.LiveVoice
-        params.flags = if (hideBubble || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        params.flags = flags()
         val atTop = surface == PanelSurface.Done || (surface == PanelSurface.Asking && askingAtTop)
         panelParams.gravity = (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
         panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
@@ -145,8 +163,7 @@ internal class BubblePlacement(
     fun setTouchPassthrough(enabled: Boolean) {
         if (touchPassthrough == enabled) return
         touchPassthrough = enabled
-        val hideBubble = lastSurface == PanelSurface.Open || lastSurface == PanelSurface.LiveVoice
-        params.flags = if (hideBubble || touchPassthrough) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
+        params.flags = flags()
         update(view, params)
     }
 
@@ -157,7 +174,7 @@ internal class BubblePlacement(
         tucking?.cancel()
         if (!idle) return tuck(false)
         tucking = scope.launch {
-            delay(IcodeResting.AFTER_MILLIS)
+            if (room?.sheet != true) delay(IcodeResting.AFTER_MILLIS)
             tuck(true)
         }
     }
@@ -242,7 +259,7 @@ internal class BubblePlacement(
         val metrics = windows.manager.currentWindowMetrics
         val bars = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
         val buttons = metrics.windowInsets.getInsets(WindowInsets.Type.tappableElement()).bottom
-        return BubbleGround(metrics.bounds.width(), metrics.bounds.height(), bars.left, bars.top, bars.right, bars.bottom, buttons, view.resources.displayMetrics.density)
+        return BubbleGround(metrics.bounds.width(), metrics.bounds.height(), bars.left, bars.top, bars.right, bars.bottom, buttons, view.resources.displayMetrics.density).within(room)
     }
 
     private fun overlay(flags: Int) = WindowManager.LayoutParams(

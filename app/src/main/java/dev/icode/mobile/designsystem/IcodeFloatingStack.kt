@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.RememberObserver
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -22,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -30,17 +32,30 @@ import androidx.compose.ui.unit.dp
 import dev.icode.mobile.domain.PillPlace
 
 /**
- * What the floating hub stands clear of (docs/design-and-navigation.md): the top edges of the +
- * buttons and foot bars on screen, each reported by the design system's own ([floor]), so no screen
- * wires it; and the sheets open over the screen, which the hub is hidden under.
+ * What floats over a page stands clear of (docs/design-and-navigation.md): the + buttons and foot bars on
+ * screen and the bars at its sides, each reported by the design system's own ([floor], [rail]), so no
+ * screen wires it; and the sheets open over the screen. The hub stands above the [highest] floor, hidden
+ * under sheets; the pear gives way to the [hub] too.
  */
 @Stable
 class IcodeFloors {
-    private val tops = mutableStateMapOf<Any, Float>()
+    private val onFoot = mutableStateMapOf<Any, Rect>()
+    private val atSide = mutableStateMapOf<Any, Rect>()
     private val sheets = mutableStateMapOf<Any, Unit>()
 
-    /** The highest floor's top edge, in the root's pixels; none, nothing to stand above. */
-    val highest: Float? get() = tops.values.minOrNull()
+    /** The + buttons and foot bars, in the root's pixels. */
+    val floors: Collection<Rect> get() = onFoot.values
+
+    /** The bars at the page's sides. */
+    val rails: Collection<Rect> get() = atSide.values
+
+    /** Where the floating hub is; null while it is hidden. */
+    val hub: Rect? get() = hubAt.takeIf { hubShown }
+    internal var hubAt by mutableStateOf<Rect?>(null)
+    internal var hubShown by mutableStateOf(false)
+
+    /** The highest floor's top edge; none, nothing to stand above. */
+    val highest: Float? get() = onFoot.values.minOfOrNull { it.top }
 
     val sheetOpen: Boolean get() = sheets.isNotEmpty()
 
@@ -50,8 +65,12 @@ class IcodeFloors {
      */
     fun hidesStack(visible: Boolean): Boolean = !visible || sheetOpen
 
-    internal fun report(key: Any, top: Float) {
-        tops[key] = top
+    internal fun report(key: Any, floor: Rect) {
+        onFoot[key] = floor
+    }
+
+    internal fun reportRail(key: Any, rail: Rect) {
+        atSide[key] = rail
     }
 
     internal fun sheet(key: Any) {
@@ -59,7 +78,8 @@ class IcodeFloors {
     }
 
     internal fun leave(key: Any) {
-        tops.remove(key)
+        onFoot.remove(key)
+        atSide.remove(key)
         sheets.remove(key)
     }
 }
@@ -68,11 +88,18 @@ val LocalIcodeFloors = staticCompositionLocalOf<IcodeFloors?> { null }
 
 /** This + or foot bar is a floor the floating hub stands above while it is on screen. */
 @Composable
-internal fun Modifier.floor(): Modifier {
+internal fun Modifier.floor(): Modifier = reported(IcodeFloors::report)
+
+/** This bar at the page's side is one the pear stands beside while it is on screen. */
+@Composable
+internal fun Modifier.rail(): Modifier = reported(IcodeFloors::reportRail)
+
+@Composable
+private fun Modifier.reported(report: IcodeFloors.(Any, Rect) -> Unit): Modifier {
     val floors = LocalIcodeFloors.current ?: return this
     val key = remember { Any() }
     DisposableEffect(floors, key) { onDispose { floors.leave(key) } }
-    return onGloballyPositioned { floors.report(key, it.boundsInRoot().top) }
+    return onGloballyPositioned { floors.report(key, it.boundsInRoot()) }
 }
 
 /**
@@ -118,6 +145,8 @@ fun IcodeFloatingHubHost(
     val hidden = floors.hidesStack(visible)
     var arrived by remember { mutableStateOf(false) }
     if (!hidden) arrived = true
+    SideEffect { floors.hubShown = !hidden }
+    DisposableEffect(floors) { onDispose { floors.hubShown = false } }
     Box(Modifier.fillMaxSize().onGloballyPositioned { bottom = it.boundsInRoot().bottom }) {
         val above = floors.highest?.let { with(LocalDensity.current) { (bottom - it).toDp() } + IcodeSpacing.Space2 }
         if (onOutside != null && !hidden) {

@@ -185,7 +185,7 @@ The floating assistant — the bubble, the pear, and its panel — is always the
 - **Phone control on:** the accessibility service holds it, in iCode too, in `TYPE_ACCESSIBILITY_OVERLAY` windows, with the edge glow, the cursor and pictures of the screen.
 - **Phone control off:** iCode's own window holds it (`PearInICode`), in windows of its activity, with none of those and no permission to ask for. They go out of sight with iCode.
 
-Its place and the words typed are saved, and go along when it changes hands. iCode's screen says which page is open (`PearGround`): the bubble is away on the set-up pages and on the assistant's page, where the chat says it all. What the panel asks Android for it asks through an activity of its own, in iCode too; iCode's screen answers only what its own pages ask.
+Its place and the words typed are saved, and go along when it changes hands. iCode's screen says which page is open (`PearGround`): the bubble is away on the set-up pages and on the assistant's page, where the chat says it all. The screen also says what stands on that page (`PearRoom`): the bubble stands on its foot bar or the keyboard, beside the Explorer's rail, and gives way to the tool dock and a list's +. Under an open sheet it rests at the edge when idle and takes no touch. What the panel asks Android for it asks through an activity of its own, in iCode too; iCode's screen answers only what its own pages ask.
 
 None of its windows use Android notification bubbles or `TYPE_APPLICATION_OVERLAY`, and iCode does not request the general “draw over other apps” permission for them.
 

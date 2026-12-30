@@ -193,7 +193,6 @@ fun IcodeApp(
         val notices = remember { NoticeHostState() }
         val dock = rememberToolDock(snapshot, navigation.model.tool)
         val floors = remember { IcodeFloors() }
-        PearInICode(navigation.current, setUp = captureMode || navigation.current in ONBOARDING_SCREENS)
         ArrivalEffect(arrival, navigation, pastOnboarding = navigation.current !in ONBOARDING_SCREENS, gateway, snapshot, notices, onArrived)
         val systemPrompts = rememberSystemPrompts(gateway)
         val fileViewer = remember { FileViewerState() }
@@ -275,6 +274,7 @@ fun IcodeApp(
                             NavigationHost(navigation) { route -> ScreenHost(screen = route, actions = navigation.actions) }
                             FileAsks(snapshot.explorer, gateway)
                         }
+                        PearInICode(floors, navigation.current, setUp = captureMode || navigation.current in ONBOARDING_SCREENS)
                         FloatingControls(floors, visible = navigation.model.inWorkspace && !pageOpen, notices, onAll = toAll, dock, navigation)
                     }
                 }

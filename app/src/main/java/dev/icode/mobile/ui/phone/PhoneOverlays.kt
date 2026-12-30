@@ -67,14 +67,14 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
     override val stage: PhoneStage get() = cursor
 
     private var snapshot by mutableStateOf<ICodeSnapshot?>(null)
-    private var ground = PearGround.SetUp
+    private var under = PearStage(PearGround.SetUp)
     private var preferences by mutableStateOf(WorkspacePreferences(workspaceLocation = null, loaded = false))
     private var overlay by mutableStateOf(PhoneOverlay(bubble = false, glow = PhoneOverlay.Glow.Off, look = PearState.Idle, working = false, asking = false, step = null))
     private var bubbleOut = false
     private var wordsOut = false
     private var lastHandsOffActing = false
 
-    private val control = PanelControl(pear, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, ground = { ground }, show = ::show)
+    private val control = PanelControl(pear, gateway, presence, scope, now = { snapshot }, overlay = { overlay }, ground = { under.ground }, show = ::show)
     private val owner = OverlayOwner(onBack = control::back)
     private val bubble = ComposeView(context)
     private val bubbleWindow = OverlayFrame(context, touched = { drag.finger = it.rawX to it.rawY }, changed = { turned(); bubble.post(::turned) }).apply { addView(bubble) }
@@ -121,11 +121,11 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
         val appearance = preferencesRepo.values(null)
         scope.launch {
             // iCode's own window is hidden and shown with iCode: there the page stays the ground.
-            val under = combine(visible, iCodeGround) { front, page -> if (front || pear.phone == null) page else PearGround.Abroad }
-            combine(gateway.snapshot, under, appearance, ::Triple).collect { (next, ground, prefs) ->
+            val page = combine(visible, iCodeStage) { front, shown -> if (front || pear.phone == null) shown else PearStage(PearGround.Abroad) }
+            combine(gateway.snapshot, page, appearance, ::Triple).collect { (next, stands, prefs) ->
                 if (snapshot == null) control.began(next)
                 snapshot = next
-                this@PhoneOverlays.ground = ground
+                under = stands
                 preferences = prefs
                 control.update(next)
                 show()
@@ -214,7 +214,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
 
     private fun show() {
         val now = snapshot ?: return
-        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, ground, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty(), now.codingAgents.runningCommands.isNotEmpty())
+        val next = PhoneOverlay.of(now.assistant, now.voice, now.phone, under.ground, presence.looking, now.mcp.question, now.codingAgents.pendingActions.isNotEmpty(), now.codingAgents.runningCommands.isNotEmpty())
         overlay = next
         val handsOffActing = now.assistant.turn?.onPhone == true && !next.asking && !presence.open && !presence.looking
         if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; pear.phone?.setTurnKeyboardSuppressed(handsOffActing) }
@@ -229,6 +229,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
             if (bubbleOut) { presence.closed(); listOf(bubbleWindow, panelWindow).forEach(windows::remove); bubbleOut = false; words() }
             return
         }
+        place.within(under.room)
         if (!bubbleOut) {
             place.settle()
             place.panel(surface, presence.askingAtTop, askingNeedsIme)
@@ -271,7 +272,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
             if (overlay.working) control.stop()
             if (overlay.liveVoice) gateway.dispatch(LiveVoiceIntent.Stop) else gateway.dispatch(VoiceIntent.Silence)
             gateway.dispatch(PhoneIntent.ShowBubble(false))
-            if (ground != PearGround.Abroad) gateway.dispatch(NoticeIntent.Tell(PhoneNotices.assistantHidden()))
+            if (under.ground != PearGround.Abroad) gateway.dispatch(NoticeIntent.Tell(PhoneNotices.assistantHidden()))
         }
         show()
     }

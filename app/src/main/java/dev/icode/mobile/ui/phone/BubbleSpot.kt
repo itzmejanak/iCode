@@ -1,13 +1,16 @@
 package dev.icode.mobile.ui.phone
 
+import dev.icode.mobile.domain.phone.PhoneBounds
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** The edges the bubble docks on. Not the top: the status bar is there, and the target that puts it away. */
 internal enum class BubbleEdge { Bottom, Left, Right }
 
 /**
- * The screen the bubble stands on, in pixels: its size, how far bars and cutout reach in from each side, and how high
- * Android's [buttons] are, 0 where it is used by gestures.
+ * The screen the bubble stands on, in pixels: its size, how far bars and cutout reach in from each side, how high what
+ * it must not lie on is at the bottom — Android's [buttons], or iCode's own bar; 0 where nothing is — and the [things]
+ * at its edges it gives way to.
  */
 internal data class BubbleGround(
     val width: Int,
@@ -18,8 +21,34 @@ internal data class BubbleGround(
     val bottom: Int,
     val buttons: Int,
     val density: Float,
+    val things: List<PhoneBounds> = emptyList(),
 ) {
     fun px(dp: Float): Int = (dp * density).roundToInt()
+
+    /**
+     * This screen with iCode's page on it: the bubble stands on its bars and beside its rail. Not under a sheet, which
+     * covers them, nor where iCode has only a part of the screen.
+     */
+    fun within(room: PearRoom?): BubbleGround {
+        if (room == null || room.sheet || room.width != width || room.height != height) return this
+        val foot = height - room.foot
+        return copy(
+            left = maxOf(left, room.left), right = maxOf(right, width - room.right), bottom = maxOf(bottom, foot),
+            buttons = if (foot > bottom) foot else buttons, things = room.things,
+        )
+    }
+
+    /** The place nearest to [wanted], from [first] to [last], for [size] pixels that lie on none of [taken]; [wanted] itself where there is none. */
+    fun free(wanted: Int, first: Int, last: Int, size: Int, taken: List<IntRange>): Int {
+        val gap = px(THING_GAP_DP)
+        return (listOf(wanted) + taken.flatMap { listOf(it.first - gap - size, it.last + gap) })
+            .filter { at -> at in first..last && taken.none { at < it.last && at + size > it.first } }
+            .minByOrNull { abs(it - wanted) } ?: wanted
+    }
+
+    private companion object {
+        const val THING_GAP_DP = 8f
+    }
 }
 
 /**
@@ -41,12 +70,18 @@ internal data class BubbleSpot(val edge: BubbleEdge, val along: Float) {
     fun corner(ground: BubbleGround, size: Int, resting: Boolean): Pair<Int, Int> {
         val sunk = resting && sinks(ground)
         if (edge == BubbleEdge.Bottom) {
-            val left = (along * ground.width - size / 2f).roundToInt().within(ground.left, ground.width - ground.right - size)
+            val top = lowest(ground, size)
+            val last = ground.width - ground.right - size
+            val wanted = (along * ground.width - size / 2f).roundToInt().within(ground.left, last)
+            val left = ground.free(wanted, ground.left, last, size, ground.things.filter { it.top < top + size && it.bottom > top }.map { it.left..it.right })
             // Not half: its eyes stay over the edge.
-            return left to if (sunk) ground.height - size * 5 / 8 else lowest(ground, size)
+            return left to if (sunk) ground.height - size * 5 / 8 else top
         }
-        val left = if (edge == BubbleEdge.Left) (if (sunk) -size / 2 else ground.left) else ground.width - (if (sunk) size / 2 else size + ground.right)
-        return left to (along * ground.height - size / 2f).roundToInt().within(ground.top + ground.px(TOP_MARGIN_DP), lowest(ground, size))
+        val left = if (edge == BubbleEdge.Left) ground.left else ground.width - ground.right - size
+        val (first, last) = ground.top + ground.px(TOP_MARGIN_DP) to lowest(ground, size)
+        val wanted = (along * ground.height - size / 2f).roundToInt().within(first, last)
+        val top = ground.free(wanted, first, last, size, ground.things.filter { it.left < left + size && it.right > left }.map { it.top..it.bottom })
+        return (if (!sunk) left else if (edge == BubbleEdge.Left) -size / 2 else ground.width - size / 2) to top
     }
 
     /** The left of its words, [words] wide: beside it, or over its middle, and all on the screen. */
@@ -82,9 +117,9 @@ internal data class BubbleSpot(val edge: BubbleEdge, val along: Float) {
         /** Let go with its top left at ([left], [top]): the nearest edge, as far along it as it was. */
         fun nearest(left: Int, top: Int, size: Int, ground: BubbleGround): BubbleSpot {
             val edge = listOf(
-                BubbleEdge.Bottom to ground.height - top - size,
-                BubbleEdge.Left to left,
-                BubbleEdge.Right to ground.width - left - size,
+                BubbleEdge.Bottom to ground.height - ground.bottom - top - size,
+                BubbleEdge.Left to left - ground.left,
+                BubbleEdge.Right to ground.width - ground.right - left - size,
             ).minBy { it.second }.first
             return BubbleSpot(edge, if (edge == BubbleEdge.Bottom) (left + size / 2f) / ground.width else (top + size / 2f) / ground.height)
         }

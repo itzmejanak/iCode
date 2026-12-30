@@ -1,5 +1,6 @@
 package dev.icode.mobile.designsystem
 
+import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,15 +9,17 @@ import org.junit.Test
 
 /** What the floating stack stands clear of (docs/workspaces-and-files.md): the highest floor on screen, and any sheet open. */
 class IcodeFloorsTest {
+    private fun floor(top: Float) = Rect(0f, top, 1080f, top + 144f)
+
     @Test fun `the stack stands above the highest floor on screen, and nothing once they have gone`() {
         val floors = IcodeFloors()
         val fab = Any()
         val bar = Any()
         assertNull(floors.highest)
-        floors.report(bar, 2200f)
-        floors.report(fab, 2050f)
+        floors.report(bar, floor(2200f))
+        floors.report(fab, floor(2050f))
         assertEquals(2050f, floors.highest)
-        floors.report(fab, 2100f)
+        floors.report(fab, floor(2100f))
         assertEquals(2100f, floors.highest)
         floors.leave(fab)
         assertEquals(2200f, floors.highest)
@@ -39,7 +42,7 @@ class IcodeFloorsTest {
     @Test fun `the stack is shown while it is visible and no sheet is open`() {
         val floors = IcodeFloors()
         assertFalse(floors.hidesStack(visible = true))
-        floors.report(Any(), 2000f)
+        floors.report(Any(), floor(2000f))
         assertFalse(floors.hidesStack(visible = true))
     }
 
@@ -91,5 +94,19 @@ class IcodeFloorsTest {
         val floors = IcodeFloors()
         SheetMark(floors).onAbandoned()
         assertFalse(floors.hidesStack(visible = true))
+    }
+
+    @Test fun `the hub is told only while it is shown, and a rail is no floor`() {
+        val floors = IcodeFloors()
+        floors.hubAt = Rect(1000f, 900f, 1080f, 1044f)
+        assertNull(floors.hub)
+        floors.hubShown = true
+        assertEquals(1000f, floors.hub?.left)
+        val rail = Any()
+        floors.reportRail(rail, Rect(0f, 100f, 144f, 2340f))
+        assertNull(floors.highest)
+        assertEquals(1, floors.rails.size)
+        floors.leave(rail)
+        assertTrue(floors.rails.isEmpty())
     }
 }

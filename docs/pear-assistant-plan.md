@@ -199,7 +199,7 @@ One step at a time, top to bottom. A phase ends with the whole check, a fresh bu
 - [ ] **D. Always there inside iCode**
   - [x] D1 One bubble, two hosts (nothing to see yet)
   - [x] D2 The pear inside iCode, and its one switch
-  - [ ] D3 Its place among iCode's own bars, dock and sheets
+  - [x] D3 Its place among iCode's own bars, dock and sheets
   - [ ] D4 The chat page: it stands on the message field
 - [ ] **E. Live voice with the pear**
   - [ ] E1 Small, instead of the orb

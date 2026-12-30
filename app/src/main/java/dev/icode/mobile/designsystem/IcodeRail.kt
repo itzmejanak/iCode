@@ -49,6 +49,7 @@ fun ActivityRail(
 ) {
     Column(
         modifier = modifier
+            .rail()
             .width(IcodeSizes.TouchTarget)
             .fillMaxHeight()
             .background(IcodeColors.Surface),
