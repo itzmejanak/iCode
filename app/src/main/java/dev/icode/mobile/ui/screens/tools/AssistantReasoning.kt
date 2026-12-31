@@ -1,38 +1,39 @@
 package dev.icode.mobile.ui.screens.tools
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
+import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.LocalCodeTextScale
-import dev.icode.mobile.designsystem.scaledBy
+import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantRules
+import dev.icode.mobile.domain.markdown.MarkdownPlace
+import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.copyText
+import dev.icode.mobile.ui.markdown.MarkdownAnswer
 
 /**
  * What the model thought before it answered, as its provider sent it: one quiet line —
  * "Reasoning · 1.2k words" — so the answer stays what the page leads with. Once the reply is
  * recorded the line [onOpen]s the thinking in a sheet (docs/assistant-and-mcp.md); while
  * it is still being written it shows under the line, smaller and muted beside a rule, to be watched.
+ * Both views draw its Markdown rather than its raw markers.
  */
 @Composable
 internal fun AssistantReasoningRow(entry: AssistantEntry.Reasoning, onOpen: () -> Unit) {
-    val scale = LocalCodeTextScale.current
     val words = remember(entry.text) { wordCount(entry.text) }
     Column {
         AssistantOpenRow(
@@ -44,15 +45,39 @@ internal fun AssistantReasoningRow(entry: AssistantEntry.Reasoning, onOpen: () -
             detail = "· $words",
         )
         if (entry.live) {
-            Row(Modifier.height(IntrinsicSize.Min).padding(bottom = IcodeSpacing.Space1)) {
-                Box(Modifier.width(IcodeSpacing.Micro).fillMaxHeight().background(IcodeColors.Outline, IcodeShapes.Track))
-                Text(
-                    entry.text,
+            val rule = IcodeColors.Outline
+            Box(
+                Modifier.fillMaxWidth().padding(bottom = IcodeSpacing.Space1).drawBehind {
+                    drawRect(rule, size = Size(IcodeSpacing.Micro.toPx(), size.height))
+                },
+            ) {
+                MarkdownAnswer(
+                    text = entry.text,
+                    streaming = true,
+                    place = MarkdownPlace.ofAnswer(LocalICodeSnapshot.current.assistant.workspace),
                     modifier = Modifier.padding(start = IcodeSpacing.Space3),
-                    style = IcodeType.Caption.scaledBy(scale).copy(color = IcodeColors.TextSecondary),
+                    selectable = false,
+                    style = IcodeType.Caption,
+                    muted = true,
                 )
             }
         }
+    }
+}
+
+/** The recorded thinking, with its Markdown drawn as in an answer and all of it copied as written. */
+@Composable
+internal fun AssistantReasoningSheet(entry: AssistantEntry.Reasoning, workspace: String?, modifier: Modifier, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val gateway = LocalICodeGateway.current
+    IcodeBottomSheet(
+        title = "Reasoning",
+        onClose = onClose,
+        modifier = modifier,
+        subtitle = wordCount(entry.text),
+        footer = { SecondaryButton("Copy All", { copyText(context, "Reasoning", entry.text, "Copied", gateway::dispatch) }, Modifier.fillMaxWidth()) },
+    ) {
+        MarkdownAnswer(entry.text, streaming = false, place = MarkdownPlace.ofAnswer(workspace))
     }
 }
 

@@ -44,6 +44,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ### Fixed
 
+- The assistant's reasoning now shows its Markdown formatting, both while it is being written and in the Reasoning sheet, instead of raw markers.
 - A phone job stopped from the notification no longer says "Done", and one that failed in another chat no longer looks finished: a tap opens that chat.
 - Live voice says that it listens only once the microphone is open, and says so when it did not catch a word.
 - A video or music no longer gets in the way of live voice: it plays on, iCode listens on, and it is quieter only while you or the assistant talk. Before, the first answer paused it until live voice ended.

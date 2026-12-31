@@ -43,10 +43,10 @@ internal data class MarkdownColors(
 )
 
 @Composable
-internal fun markdownType(body: TextStyle): MarkdownType {
+internal fun markdownType(body: TextStyle, muted: Boolean = false): MarkdownType {
     val density = LocalDensity.current
     val colors = MarkdownColors(
-        text = IcodeColors.TextPrimary,
+        text = if (muted) IcodeColors.TextSecondary else IcodeColors.TextPrimary,
         secondary = IcodeColors.TextSecondary,
         muted = IcodeColors.TextMuted,
         link = IcodeColors.Blue,

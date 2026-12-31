@@ -23,7 +23,7 @@ The assistant has two layers:
 
 Only `data/assistant/engine/` owns the provider wire protocols. The rest of the app uses iCode's domain models and interfaces. A response containing both text and tool calls executes the calls before treating the text as the final answer.
 
-The engine streams text, reasoning, tool calls, and usage across all supported providers (SSE for OpenAI Chat/Responses, Anthropic, Google Gemini, DeepSeek, OpenRouter, and OpenAI-compatible servers; NDJSON for Ollama), with automatic whole-reply fallback if an OpenAI-compatible server refuses streaming before the first frame. Stopping the turn cancels the model request and the active tool path.
+The engine streams text, reasoning, tool calls, and usage across all supported providers (SSE for OpenAI Chat/Responses, Anthropic, Google Gemini, DeepSeek, OpenRouter, and OpenAI-compatible servers; NDJSON for Ollama), with automatic whole-reply fallback if an OpenAI-compatible server refuses streaming before the first frame. Stopping the turn cancels the model request and the active tool path. Reasoning is drawn as Markdown, both while it is being written and in its sheet.
 
 ## Providers, models, and keys
 
