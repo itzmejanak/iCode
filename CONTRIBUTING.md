@@ -7,7 +7,7 @@ Contributions are welcome. Keep changes focused, verify claims against the curre
 Required host tools:
 
 - JDK 17
-- Android SDK Platform 36 and Build Tools `36.0.0`
+- Android SDK Platform 37.1 (`platforms;android-37.1`) and Build Tools `36.0.0`
 - Android NDK `27.0.12077973`
 - CMake `3.22.1`
 - Rust with the Android target: `rustup target add aarch64-linux-android` (speech recognition, `third_party/tinyasr`)
@@ -34,21 +34,24 @@ The native build requires both Git submodules. CMake applies `third_party/patche
 2. Branch from `main`. Use a descriptive name such as `fix/editor-scroll`, `feature/runtime-tool`, or `docs/privacy`.
 3. Keep the pull request limited to one concern. Avoid unrelated formatting or refactoring.
 4. Add or update tests for changed behavior. Include before/after screenshots for visible UI changes.
-5. Update relevant public documentation and add a concise entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
+5. Update relevant public documentation. For a user-visible change, write its changelog line in the pull request under **Release note**, not in `CHANGELOG.md`: the maintainer adds it when merging, so pull requests do not conflict there.
 6. Run the applicable quality gates and complete the pull-request template. Explain any test that could not be run.
 
 ## Tests and quality gates
 
 ### What CI runs
 
-The `CI` workflow checks out recursive submodules, uses JDK 17, installs NDK `27.0.12077973` and Android Platform 36, then runs exactly:
+The `CI` workflow checks out recursive submodules, uses JDK 17, installs NDK `27.0.12077973` and Android Platform 37.1, then runs exactly:
 
 ```bash
+./tools/check-ui-consistency.sh && ./tools/check-backend-consistency.sh
 ./gradlew testDebugUnitTest testReleaseUnitTest --stacktrace
 ./gradlew :app:assembleDebug --stacktrace
 ```
 
-That workflow does **not** run Android instrumentation tests, lint, consistency guards, release assembly, or screenshot capture.
+That workflow does **not** run Android instrumentation tests, lint, release assembly, or screenshot capture.
+
+On your first pull request the workflow waits until a maintainer has read the change and starts it.
 
 ### Full local quality gate
 

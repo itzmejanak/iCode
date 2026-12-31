@@ -72,7 +72,7 @@ Stable, beta, preview, staging, and debug builds use separate application IDs an
 See [Build and release](docs/build-and-release.md#prerequisites) for the complete prerequisite, variant, signing, CI, and release contract. For a local debug build, install these host prerequisites:
 
 - JDK 17
-- Android SDK Platform 36 and Build Tools `36.0.0`
+- Android SDK Platform 37.1 and Build Tools `36.0.0`
 - Android NDK `27.0.12077973`
 - CMake `3.22.1`
 - Rust with the Android target: `rustup target add aarch64-linux-android` (speech recognition, `third_party/tinyasr`)

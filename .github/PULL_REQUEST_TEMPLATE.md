@@ -4,9 +4,13 @@
 
 Closes #
 
+## Release note
+
+<!-- One short sentence for users, or "none". Please leave CHANGELOG.md alone: we add it when merging, with your name. -->
+
 ## How it was tested
 
-- [ ] `./gradlew test`
+- [ ] `./gradlew testDebugUnitTest testReleaseUnitTest`
 - [ ] `./gradlew :app:assembleDebug`
 - [ ] Tried on a device (model, Android version):
 
@@ -19,4 +23,4 @@ Closes #
 - [ ] Follows docs/architecture.md and docs/engineering-rules.md
 - [ ] Uses design-system tokens, no hard-coded colours
 - [ ] Sends no workspace content anywhere new
-- [ ] CHANGELOG.md updated under Unreleased (user-visible changes)
+- [ ] `./tools/check-ui-consistency.sh` and `./tools/check-backend-consistency.sh` pass

@@ -30,6 +30,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Install NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-37.1" > /dev/null
+      - name: Design and structure checks
+        run: ./tools/check-ui-consistency.sh && ./tools/check-backend-consistency.sh
       # Speech recognition is Rust, built by CMake (third_party/tinyasr).
       - name: Add Rust's Android target
         run: rustup target add aarch64-linux-android
