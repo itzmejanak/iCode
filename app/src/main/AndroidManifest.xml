@@ -17,8 +17,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <!-- The notification's wakelock toggle: keeps the CPU running for long
-         terminal work with the screen off, only while the user asks. -->
+    <!-- Keeps the CPU running with the screen off while an answer, an install
+         or a transfer runs, and for a terminal while the user asks for it on
+         its notification. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Onboarding and Terminal Settings show Android's own prompt to exempt
          iCode from battery optimization (owner's decision). Google Play

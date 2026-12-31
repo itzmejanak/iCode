@@ -61,7 +61,8 @@ class RuntimeForegroundService : Service() {
 
     /**
      * Sessions whose row asked to keep the CPU awake. Android gives an app one
-     * CPU wake lock, not one per session: it is held while any of these runs.
+     * CPU wake lock, not one per session: it is held while any of these runs,
+     * or any work that [BackgroundItem.keepsAwake].
      */
     private val keptAwake = mutableSetOf<String>()
     private var wakeLock: PowerManager.WakeLock? = null
@@ -225,15 +226,16 @@ class RuntimeForegroundService : Service() {
     }
 
     /**
-     * Holds the CPU wake lock exactly while some running session asked for it.
-     * A foreground service does not stop the CPU sleeping with the screen off,
-     * so long work pauses; the lock is the user's choice, as in Termux, because
-     * it costs battery.
+     * Holds the CPU wake lock exactly while some work needs it, or some running
+     * session asked for it. A foreground service does not stop the CPU sleeping
+     * with the screen off, so an answer, an install or a clone stood still (#96).
+     * For a session, which may sit open for days, the lock is the user's choice,
+     * as in Termux, because it costs battery.
      */
-    // Released later by design: when no session wants it, or the work ends.
+    // Released later by design: when the work ends, and no session wants it.
     @SuppressLint("WakelockTimeout", "Wakelock")
     private fun applyWakeLock() {
-        val wanted = keptAwake.isNotEmpty()
+        val wanted = keptAwake.isNotEmpty() || work.any { it.keepsAwake }
         val held = wakeLock?.isHeld == true
         if (wanted && !held) {
             wakeLock = getSystemService(PowerManager::class.java)
@@ -255,7 +257,7 @@ class RuntimeForegroundService : Service() {
         internal const val ACTION_CANCEL_WORK = "dev.icode.mobile.action.CANCEL_WORK"
         internal const val EXTRA_WORK_KEY = "work"
         private const val NOTIFY_INTERVAL_MILLIS = 500L
-        private const val WAKE_LOCK_TAG = "iCode:terminal-sessions"
+        private const val WAKE_LOCK_TAG = "iCode:running-work"
         private const val FOREGROUND_REFRESH_MILLIS = 5_000L
 
         /**

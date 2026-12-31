@@ -136,6 +136,20 @@ class BackgroundWorkRulesTest {
         assertTrue(BackgroundWorkRules.of(empty.copy(assistant = AssistantState())).isEmpty())
     }
 
+    @Test fun `the phone stays awake for work that ends by itself, not for a server nor a question`() {
+        val turn = empty.copy(assistant = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Run `git clone`")))
+        assertTrue(BackgroundWorkRules.of(turn).single().keepsAwake)
+        assertTrue(BackgroundWorkRules.of(empty.copy(tasks = listOf(task(1)))).single().keepsAwake)
+
+        val call = AssistantCall("c1", "run_command", "{}", "Run `npm test`", AssistantToolKind.Command)
+        val asking = turn.copy(assistant = turn.assistant.copy(approval = AssistantApproval(call, "npm test")))
+        assertFalse("it waits for the user, all night if need be", BackgroundWorkRules.of(asking).single().keepsAwake)
+
+        val server = ManagedProcess("p1", "/w/app", "vite", "vite", "/workspace/app", 1L, ManagedProcessState.Running)
+        assertFalse(BackgroundWorkRules.of(empty.copy(processes = listOf(server))).single().keepsAwake)
+        assertTrue("the answer that uses it still does", BackgroundWorkRules.of(turn.copy(processes = listOf(server))).any { it.keepsAwake })
+    }
+
     @Test fun `running processes are one item that keeps them, with no progress, whose Stop All stops them all`() {
         fun process(id: String, name: String, state: ManagedProcessState, ports: List<Int> = emptyList()) =
             ManagedProcess(id, "/w/app", name, "$name serve", "/workspace/app", 1L, state, ports)
