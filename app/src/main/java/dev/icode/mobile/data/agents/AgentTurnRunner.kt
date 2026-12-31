@@ -136,11 +136,13 @@ internal class AgentTurnRunner(
                 attachments.read(ws, attachmentLocations, model) { bytes, ext -> chats.keep(workspace, session, bytes, ext) }
             }
             chats.append(workspace, session, AssistantMessage.User(input, resolved))
-            page.listed(workspace); page.refresh(workspace, session)
+            page.listed(workspace)
             page.state {
                 val shown = if (it.opened && it.workspace == workspace && it.session == null) session else it.session
                 it.copy(turn = AssistantTurn(workspace, workspaceName, session, "Starting ${kind.displayName}…", aloud = aloud), session = shown, failure = null)
             }
+            // After it: a new chat's page knows only now that it shows this one.
+            page.refresh(workspace, session)
             val ep = host.ensureRunning()
             update { it.copy(hostRunning = true, hostError = null) }
             runCatching { management.createTurnCheckpoint(ep, cwd, "$session-$began", input) }

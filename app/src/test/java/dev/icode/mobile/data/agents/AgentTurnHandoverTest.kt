@@ -119,6 +119,13 @@ class AgentTurnHandoverTest {
         assertEquals(listOf("Run make" to setOf(AssistantToolKind.Command), "OpenCode is thinking…" to emptySet()), seen.map { turn -> turn?.step to turn?.calls?.values?.map { it.kind }?.toSet() })
     }
 
+    @Test fun `a new chat shows its first message while the agent works`() {
+        var shown = emptyList<String>()
+        openCode.works = { shown = state.current.assistant.messages.filterIsInstance<AssistantMessage.User>().map { it.text } }
+        say(openCode, "Build it")
+        assertEquals(listOf("Build it"), shown)
+    }
+
     @Test fun `what an agent waited for is over once it writes, and one cut off has not finished`() {
         val steps = mutableListOf<String?>()
         fun note() { steps += state.current.assistant.turn?.step }
