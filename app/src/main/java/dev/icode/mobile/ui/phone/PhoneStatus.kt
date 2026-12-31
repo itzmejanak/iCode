@@ -6,21 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.VerticalAlignBottom
-import androidx.compose.material.icons.outlined.VerticalAlignTop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,108 +40,16 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.pear.PearHead
-import dev.icode.mobile.domain.AgentPendingAction
-import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeSnapshot
-import dev.icode.mobile.domain.McpQuestion
-import dev.icode.mobile.ui.screens.tools.AgentPendingActionCards
-import dev.icode.mobile.ui.screens.tools.McpQuestionCard
+import dev.icode.mobile.domain.phone.StepWords
 import kotlin.math.abs
 
-/**
- * State 11 (Needs your OK mid-work):
- * Bounded scrollable card with a top/bottom dock toggle so the user can always view or reach the
- * host app's bottom controls underneath and action buttons are never clipped at any font scale.
- */
 internal fun hasActivePhoneWork(snapshot: ICodeSnapshot?): Boolean =
     snapshot != null && (
         snapshot.assistant.turn != null ||
             snapshot.codingAgents.runningCommands.isNotEmpty() ||
             snapshot.codingAgents.pendingActions.isNotEmpty()
         )
-
-internal fun hasAskingOverlayCard(snapshot: ICodeSnapshot): Boolean =
-    snapshot.assistant.approval != null ||
-        snapshot.assistant.pause != null ||
-        snapshot.assistant.clarification != null ||
-        (snapshot.mcp.question != null && (snapshot.assistant.turn != null || snapshot.codingAgents.runningCommands.isNotEmpty())) ||
-        snapshot.codingAgents.pendingActions.isNotEmpty()
-
-internal fun askingCardNeedsIme(snapshot: ICodeSnapshot?): Boolean {
-    if (snapshot == null) return false
-    if (snapshot.assistant.clarification != null) return true
-    if (snapshot.assistant.approval != null || snapshot.assistant.pause != null || snapshot.mcp.question != null) return false
-    return snapshot.codingAgents.pendingActions.any {
-        it.kind == "question" &&
-            it.options.isEmpty() &&
-            (snapshot.assistant.session == null || it.localSessionId == null || it.localSessionId == snapshot.assistant.session)
-    }
-}
-
-@Composable
-internal fun AskingCard(
-    state: AssistantState,
-    mcpQuestion: McpQuestion?,
-    atTop: Boolean,
-    onToggleEdge: () -> Unit,
-    actions: PanelActions,
-    pendingActions: List<AgentPendingAction> = emptyList(),
-) {
-    val approval = state.approval
-    val pause = state.pause
-    val clarification = state.clarification
-    if (approval == null && pause == null && clarification == null && mcpQuestion == null && pendingActions.isEmpty()) return
-    val maxCardHeight = (LocalConfiguration.current.screenHeightDp * ASKING_MAX_SHARE).dp
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = 10.dp,
-                end = 10.dp,
-                top = if (atTop) 8.dp else 0.dp,
-                bottom = if (atTop) 0.dp else 16.dp,
-            )
-            .heightIn(max = maxCardHeight)
-            .clip(PhonePanelTokens.CardShape)
-            .background(IcodeColors.SurfaceElevated.copy(alpha = PhonePanelTokens.CARD_ALPHA))
-            .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), PhonePanelTokens.CardShape)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            AmberStatusBadge(
-                when {
-                    clarification != null -> "Waiting for you"
-                    pause?.permission != null -> "Permission needed"
-                    approval == null && mcpQuestion == null && pendingActions.any { it.kind == "question" } -> "Waiting for you"
-                    else -> "Needs your OK"
-                },
-            )
-            val moveIcon = if (atTop) Icons.Outlined.VerticalAlignBottom else Icons.Outlined.VerticalAlignTop
-            val moveLabel = if (atTop) "Move card to bottom" else "Move card to top"
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
-                    .clickable(role = Role.Button, onClickLabel = moveLabel, onClick = onToggleEdge)
-                    .semantics { contentDescription = moveLabel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(moveIcon, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(16.dp))
-            }
-        }
-        when {
-            approval != null -> ApprovalActionsContent(approval, state.workspace, actions, showBadge = false)
-            pause != null -> PauseActionsContent(pause, actions, showBadge = false)
-            clarification != null -> ClarificationChoicesBody(clarification, actions, titleSizeSp = 17f, onBackToChat = actions.open)
-            mcpQuestion != null -> McpQuestionCard(mcpQuestion, Modifier.fillMaxWidth())
-            pendingActions.isNotEmpty() -> AgentPendingActionCards(pendingActions, Modifier.fillMaxWidth(), sessionId = state.session)
-        }
-    }
-}
 
 /**
  * State 13 (Done, the app is the result):
@@ -157,7 +59,7 @@ internal fun AskingCard(
  */
 @Composable
 internal fun DoneNote(note: String, onChat: () -> Unit, onDismiss: () -> Unit) {
-    val cleanNote = humanizePhoneText(note)
+    val cleanNote = StepWords.plain(note)
     val accent = IcodeColors.Accent
     val primary = IcodeColors.TextPrimary
     val maxPillWidth = (LocalConfiguration.current.screenWidthDp.dp - DONE_OUTER_MARGIN).coerceAtLeast(MIN_DONE_WIDTH)
@@ -225,7 +127,6 @@ internal fun DoneNote(note: String, onChat: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-private const val ASKING_MAX_SHARE = 0.56f
 private val DISMISS_DRAG_DP = 28.dp
 private val DONE_OUTER_MARGIN = 24.dp
 private val MIN_DONE_WIDTH = 220.dp

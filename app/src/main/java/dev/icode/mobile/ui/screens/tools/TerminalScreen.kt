@@ -190,7 +190,10 @@ fun TerminalScreen(actions: NavigationActions) {
                         when {
                             !runtimeReady -> RuntimeGate(
                                 runtime = state.runtime,
-                                onInstall = { actions.navigate(Route.RuntimeInstalling) },
+                                onInstall = {
+                                    gateway.dispatch(state.runtimeInstallReason.intent)
+                                    actions.navigate(Route.RuntimeInstalling)
+                                },
                                 onOpenDownloads = { actions.navigate(Route.Downloads) },
                             )
                             session == null -> EmptyState(

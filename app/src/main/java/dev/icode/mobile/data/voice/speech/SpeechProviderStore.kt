@@ -41,6 +41,9 @@ internal class SpeechProviderStore(
     /** The one that speaks: Android's when the one chosen is gone. */
     fun speaker(): String = chosen(SpeechWay.Speaking)
 
+    /** The user chose who serves [way], Android's too: not choosing is not the same (docs/first-start-and-setup.md). */
+    fun hasChosen(way: SpeechWay): Boolean = synchronized(lock) { preferences.contains(choiceOf(way)) }
+
     private fun chosen(way: SpeechWay): String = synchronized(lock) {
         preferences.getString(choiceOf(way), null)?.takeIf { id -> stored().any { it.id == id } } ?: SpeechProvider.ANDROID
     }
@@ -90,7 +93,7 @@ internal class SpeechProviderStore(
     /** [id] serves [way] from now on. */
     fun use(id: String, way: SpeechWay) = synchronized(lock) {
         preferences.commitOrFail("Unable to choose the speech provider") {
-            if (id == SpeechProvider.ANDROID) remove(choiceOf(way)) else putString(choiceOf(way), id)
+            putString(choiceOf(way), id)
         }
     }
 
@@ -111,7 +114,7 @@ internal class SpeechProviderStore(
                 SpeechProvider(
                     id = id,
                     kind = kind,
-                    name = json.getString("name").let { if (it == OLD_LOCAL_NAME) kind.label else it },
+                    name = json.getString("name").let { if (it in OLD_LOCAL_NAMES) kind.label else it },
                     address = json.optString("address").ifEmpty { null },
                     model = json.optString("model").ifEmpty { null },
                     language = json.optString("language").ifEmpty { null },
@@ -157,7 +160,7 @@ internal class SpeechProviderStore(
         const val KEY_SPEAKER = "speaker"
         const val KEY_ANDROID_LANGUAGE = "androidLanguage"
 
-        /** What 1.3.0 called the on-device kind. */
-        const val OLD_LOCAL_NAME = "On-device (Local)"
+        /** What earlier versions called the on-device kind. */
+        val OLD_LOCAL_NAMES = setOf("On-device (Local)", "On-device")
     }
 }

@@ -30,12 +30,12 @@ internal val iCodePlace = MutableStateFlow(PearPlace(PearGround.SetUp))
 /**
  * The pear inside iCode (docs/voice-and-phone-control.md): in iCode's own window while phone control is off.
  * While it is on, the accessibility service holds it, here too, so there is always one; place and words
- * typed are saved, and go along when it changes hands. [page] is the one open, [setUp] before there is an
- * assistant; laid over the pages, it tells what the pear stands clear of there ([floors]).
+ * typed are saved, and go along when it changes hands. [page] is the one open, [setUp] one of the first
+ * pages; laid over the pages, it tells what the pear stands clear of there ([floors]).
  */
 @Composable
 internal fun PearInICode(floors: IcodeFloors, page: Route, setUp: Boolean) {
-    val ground = if (setUp) PearGround.SetUp else if (page == Route.Assistant) PearGround.Chat else PearGround.Page
+    val ground = if (setUp) PearGround.SetUp else if (page == Route.Assistant) PearGround.Chat else if (floors.faceShown) PearGround.SetUp else PearGround.Page
     val area = remember { mutableStateOf<Triple<Int, Int, Float>?>(null) }
     Spacer(
         Modifier.fillMaxSize().onGloballyPositioned {

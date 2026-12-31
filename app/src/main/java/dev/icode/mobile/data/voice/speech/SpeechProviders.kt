@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.notices.VoiceNotices
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpeechProvider
+import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.SpeechWay
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +78,16 @@ internal class SpeechProviders(
         provider
     }
 
+    /** The recognizer on this phone hears with [model], [language] (null: the phone's); its provider is made where there is none. */
+    fun hearWith(model: String, language: String?): Result<SpeechProvider> = change {
+        store.save((local() ?: SpeechProvider("", SpeechProviderKind.Local, SpeechProviderKind.Local.label)).copy(model = model, language = language), key = null)
+    }.said()
+
+    /** The recognizer on this phone listens from now on. */
+    fun listenHere(): Result<Unit> = change { store.use(local()?.id ?: SpeechProvider.ANDROID, SpeechWay.Listening) }.said()
+
+    private fun local() = store.providers().firstOrNull { it.kind == SpeechProviderKind.Local }
+
     /** [id]'s provider — null: the one that serves [way] — and its key, decrypted for a hearing or a speech session; or why it cannot serve. */
     fun connection(id: String?, way: SpeechWay): Result<Pair<SpeechProvider, String?>> = runCatching {
         val provider = find(id ?: if (way == SpeechWay.Listening) store.inUse() else store.speaker())
@@ -108,13 +119,13 @@ internal class SpeechProviders(
 
     private fun find(id: String): SpeechProvider = store.providers().firstOrNull { it.id == id } ?: refuse("There is no speech provider $id")
 
-    private fun change(block: () -> SpeechProvider): Result<SpeechProvider> = synchronized(lock) { runCatching(block).also { publish() } }
+    private fun <T> change(block: () -> T): Result<T> = synchronized(lock) { runCatching(block).also { publish() } }
 
     private fun publish() = stateHolder.update {
-        it.copy(voice = it.voice.copy(providers = store.providers(), inUse = store.inUse(), speaker = store.speaker()))
+        it.copy(voice = it.voice.copy(providers = store.providers(), inUse = store.inUse(), speaker = store.speaker(), listenerChosen = store.hasChosen(SpeechWay.Listening)))
     }
 
-    private fun Result<SpeechProvider>.said() = onFailure { failure ->
+    private fun <T> Result<T>.said(): Result<T> = onFailure { failure ->
         scope.launch { stateHolder.tell(VoiceNotices.providerRefused(failure.message)) }
     }
 

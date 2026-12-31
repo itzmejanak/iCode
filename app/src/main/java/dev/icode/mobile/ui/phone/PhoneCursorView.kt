@@ -25,7 +25,6 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
     private var positioned = false
     private var curX = 0f; private var curY = 0f; private var velX = 0f
     private var alpha = 0f; private var targetAlpha = 0f; private var pressScale = 1f
-    private var dimmed = false
     private var move: CursorMotion.Trajectory? = null
     private var moveStartMs = 0L
     private var onArrived: (() -> Unit)? = null
@@ -42,24 +41,11 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
         if (painter.setColors(accent, border, shadow)) invalidate()
     }
 
-    fun setDimmed(dim: Boolean) {
-        dimmed = dim
-        onFadedOut = null
-        if (dim) {
-            painter.cancelHold()
-            painter.clearBounds()
-        }
-        if (positioned) {
-            targetAlpha = if (dim) DIM_ALPHA else REST_ALPHA
-            ensureLoop()
-        }
-    }
-
     fun rest() {
         onFadedOut = null
         painter.cancelHold()
         if (positioned) {
-            targetAlpha = if (dimmed) DIM_ALPHA else REST_ALPHA
+            targetAlpha = REST_ALPHA
             ensureLoop()
         }
     }
@@ -78,7 +64,7 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
             curY = (clamped.y + entryOffset).coerceIn(0f, (height - 1).coerceAtLeast(1).toFloat())
             alpha = if (animate) 0f else ACTIVE_ALPHA
         }
-        targetAlpha = if (dimmed) DIM_ALPHA else ACTIVE_ALPHA
+        targetAlpha = ACTIVE_ALPHA
         if (bounds != null && !bounds.empty) painter.showBounds(bounds, isType = false, startMs = now, durationMs = APPROACH_BOUNDS_MS)
         val trajectory = CursorMotion.trajectory(PhonePoint(curX, curY), clamped, density)
         if (!animate || trajectory.durationMillis == 0L) {
@@ -232,7 +218,7 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
         onFadedOut = null
         val clamped = clampToScreen(point)
         curX = clamped.x; curY = clamped.y; positioned = true
-        targetAlpha = if (dimmed) DIM_ALPHA else ACTIVE_ALPHA
+        targetAlpha = ACTIVE_ALPHA
         return clamped
     }
 
@@ -285,7 +271,6 @@ internal class PhoneCursorView(context: Context) : View(context), Choreographer.
         const val ENTRY_OFFSET_DP = 26f
         const val ACTIVE_ALPHA = 1f
         const val REST_ALPHA = 0.68f
-        const val DIM_ALPHA = 0.28f
         const val TAP_SCALE = 0.82f
         const val HOLD_SCALE = 0.84f
         const val SWIPE_SCALE = 0.88f

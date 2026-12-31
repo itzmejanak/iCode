@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneOverlay
@@ -27,7 +28,7 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 internal fun LivePear(live: LiveVoiceState, overlay: PhoneOverlay, flash: PearState?, pressed: Boolean, reach: Float, modifier: Modifier = Modifier) {
     val shown = PearState.shown(overlay.look, overlay.asking, finger = pressed, flash, moment = null, resting = null)
-    val light = animateColorAsState(livePhaseColor(live.phase, light = true), tween(LIGHT_MILLIS), label = "live light")
+    val light = animateColorAsState(if (overlay.asking && !live.muted) IcodeColors.Amber else livePhaseColor(live.phase, light = true), tween(LIGHT_MILLIS), label = "live light")
     val quiet by rememberUpdatedState(live.phase == LiveVoicePhase.Muted)
     val loud = rememberLoudness()
     Pear(

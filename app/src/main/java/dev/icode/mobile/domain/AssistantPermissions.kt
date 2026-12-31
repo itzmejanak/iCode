@@ -1,6 +1,7 @@
 package dev.icode.mobile.domain
 
 import dev.icode.mobile.domain.phone.PhoneWeb
+import dev.icode.mobile.domain.phone.StepWords
 
 /**
  * How much the assistant does without asking (docs/assistant-and-mcp.md). The chat's
@@ -84,6 +85,7 @@ object AssistantPermissions {
             reach?.place?.kind == AssistantElsewhere.Kind.App -> "Act in ${reach.place.name}?"
             reach?.place?.kind == AssistantElsewhere.Kind.Server -> "Use ${reach.place.name}?"
             reach?.place?.kind == AssistantElsewhere.Kind.Terminal -> "Use your terminal ${reach.place.name}?"
+            namesItself(approval) -> "${StepWords.plain(approval.call.summary)}?"
             reach == null && kind == AssistantToolKind.Command -> "Run this command?"
             reach == null -> "Make this change?"
             kind == AssistantToolKind.Command -> "Run this command outside $bound?"
@@ -107,6 +109,17 @@ object AssistantPermissions {
             else -> null
         }
     }
+
+    /** What [approval] is for, in a line; a command or a path stays as it is written. */
+    fun detail(approval: AssistantApproval): String =
+        approval.detail.lineSequence().map(String::trim).firstOrNull(String::isNotEmpty).orEmpty().let { if (approval.call.known.startsWith(PHONE_TOOLS)) StepWords.plain(it) else it }
+
+    /** The word of [approval]'s one button: "Remove", of "Remove Maps?". */
+    fun verb(approval: AssistantApproval): String = StepWords.verb(approval.call.summary).takeIf { namesItself(approval) } ?: "Allow"
+
+    /** Asked each time, about the phone and not about files or commands: what it does says it best. */
+    private fun namesItself(approval: AssistantApproval): Boolean =
+        approval.always && approval.reach == null && approval.call.known.startsWith(PHONE_TOOLS) && StepWords.verb(approval.call.summary) != null
 
     /** [approval]'s answer for this once. */
     fun allowOnce(approval: AssistantApproval): String = if (approval.reach == null) "Allow" else "Allow Once"
@@ -175,6 +188,7 @@ object AssistantPermissions {
     /** The folder every workspace is in, in the runtime ([WorkspaceRuntimePath.ROOT]). */
     private val WORKSPACES = WorkspaceRuntimePath.ROOT.trim('/')
     private const val APP_PREFIX = "app:"
+    private const val PHONE_TOOLS = "phone_"
     private const val SYSTEM_UI = "com.android.systemui"
     private const val LINKS = "links"
 }

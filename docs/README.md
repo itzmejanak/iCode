@@ -57,6 +57,7 @@ A status applies only to the row or roadmap item that carries it. It does not im
 | [architecture.md](architecture.md) | Current Android architecture, ownership, lifetimes, data paths, persistence, security, and build variants. |
 | [engineering-rules.md](engineering-rules.md) | Package ownership, dependency direction, guarded writes, lifecycle, persistence, security, design-system, consistency-guard, and testing rules. |
 | [design-and-navigation.md](design-and-navigation.md) | Phone-first information architecture, navigation, interaction, accessibility, visual system, and the current wider-screen boundary. |
+| [first-start-and-setup.md](first-start-and-setup.md) | The first start, what is downloaded and when, what shows while something is missing, and the defaults. |
 | [workspaces-and-files.md](workspaces-and-files.md) | App-private workspaces, Private and Shared explorers, file lifecycle, DocumentsProvider, recovery, and storage limits. |
 | [editor-and-language-services.md](editor-and-language-services.md) | Editor behavior, syntax, Markdown, LSP, completion, diagnostics, search, and replacement. |
 | [source-control.md](source-control.md) | Git state, diffs, staging, commits, branches, remotes, conflicts, credentials, and GPG signing. |

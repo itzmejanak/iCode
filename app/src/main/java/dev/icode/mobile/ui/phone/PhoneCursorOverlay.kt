@@ -61,18 +61,9 @@ internal class PhoneCursorOverlay(
     fun show(nextGlow: PhoneOverlay.Glow, accent: Int, border: Int, shadow: Int) {
         glow = nextGlow
         view.setColors(accent, border, shadow)
-        when (nextGlow) {
-            PhoneOverlay.Glow.Off -> {
-                clearActiveKey()
-                if (attached) {
-                    view.fadeOut {
-                        if (glow == PhoneOverlay.Glow.Off) detachWindow()
-                    }
-                }
-            }
-            PhoneOverlay.Glow.Dim -> view.setDimmed(true)
-            PhoneOverlay.Glow.On -> view.setDimmed(false)
-        }
+        if (nextGlow == PhoneOverlay.Glow.On) return
+        clearActiveKey()
+        if (attached) view.fadeOut { if (glow == PhoneOverlay.Glow.Off) detachWindow() }
     }
 
     fun hide() {

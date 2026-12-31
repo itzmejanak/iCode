@@ -1,0 +1,64 @@
+package dev.icode.mobile.ui.setup
+
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import dev.icode.mobile.designsystem.IcodeButton
+import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeDock
+import dev.icode.mobile.designsystem.IcodeKit
+import dev.icode.mobile.designsystem.IcodeSizes
+import dev.icode.mobile.designsystem.IcodeTone
+import dev.icode.mobile.designsystem.pear.Pear
+import dev.icode.mobile.domain.PearState
+import dev.icode.mobile.domain.SetupIntent
+import dev.icode.mobile.domain.setup.SetupAssistant
+import dev.icode.mobile.domain.setup.SetupBar
+import dev.icode.mobile.navigation.NavigationActions
+import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.ui.LocalICodeGateway
+
+/**
+ * How setting iCode up stands, on Home's bottom bar (docs/first-start-and-setup.md): a tap opens the whole
+ * page, its button does the one thing there is to do. "Ready" goes once Home was left.
+ */
+@Composable
+internal fun SetupDock(bar: SetupBar, actions: NavigationActions) {
+    val gateway = LocalICodeGateway.current
+    val shown by rememberUpdatedState(bar)
+    DisposableEffect(gateway) { onDispose { if (shown == SetupBar.Ready) gateway.dispatch(SetupIntent.BarSeen) } }
+    val page = { actions.navigate(Route.FirstStart) }
+    when (bar) {
+        is SetupBar.Coming -> IcodeDock(bar.title, bar.words, fraction = bar.fraction, onClick = page, lead = { Face(PearState.Working) })
+        is SetupBar.Failed -> IcodeDock(bar.title, bar.words, fraction = bar.fraction, tone = IcodeTone.Error, onClick = page, lead = { Face(PearState.Confused) }) {
+            IcodeButton("Retry", { gateway.dispatch(SetupIntent.Retry(bar.part)) }, mini = true)
+        }
+        is SetupBar.Choose -> {
+            val choose = { actions.navigate(bar.choose.page) }
+            IcodeDock(bar.title, bar.words, onClick = choose, lead = { Face(PearState.Asking) }) { IcodeButton("Choose", choose, mini = true) }
+        }
+        SetupBar.Ready -> {
+            val chat = { actions.navigate(Route.Assistant) }
+            IcodeDock(bar.title, bar.words, fraction = 1f, tone = IcodeTone.Success, onClick = chat, lead = { Face(PearState.Excited) }) { IcodeButton("Start a Chat", chat, mini = true) }
+        }
+        is SetupBar.Offer -> IcodeDock(bar.title, bar.words, onClick = { actions.navigate(Route.Assistant) }, lead = { Face(PearState.Hello) }) {
+            IcodeButton("Set Up", { gateway.dispatch(SetupIntent.SetUpAgent()) }, mini = true)
+            IconButton(onClick = { gateway.dispatch(SetupIntent.BarSeen) }, Modifier.size(IcodeSizes.CornerAction)) {
+                Icon(Icons.Outlined.Close, contentDescription = "Remove", tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconLg))
+            }
+        }
+    }
+}
+
+/** Where the user chooses who does the work. */
+internal val SetupAssistant.page: Route get() = if (this == SetupAssistant.OwnModel) Route.AssistantProviders else Route.CodingAgents
+
+@Composable
+private fun Face(state: PearState) = Pear(state, Modifier.size(IcodeKit.PearDock))

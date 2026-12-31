@@ -43,7 +43,7 @@ class SpeechProvidersTest {
     fun `the on-device provider 1_3_0 saved goes by its new name, and one the user named keeps theirs`() {
         providers.save(SpeechProvider("", SpeechProviderKind.Local, "On-device (Local)"), key = null).getOrThrow()
         providers.save(SpeechProvider("", SpeechProviderKind.Local, "Offline"), key = null).getOrThrow()
-        assertEquals(listOf("On-device", "Offline"), store.providers().filter { it.kind == SpeechProviderKind.Local }.map { it.name })
+        assertEquals(listOf("On this phone", "Offline"), store.providers().filter { it.kind == SpeechProviderKind.Local }.map { it.name })
     }
 
     @Test

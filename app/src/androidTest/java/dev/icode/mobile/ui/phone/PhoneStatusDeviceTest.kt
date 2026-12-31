@@ -25,8 +25,11 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.icode.mobile.designsystem.IcodeTheme
+import dev.icode.mobile.domain.Asked
 import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.AssistantTurn
+import dev.icode.mobile.ui.AskedBubble
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,6 +74,7 @@ class PhoneStatusDeviceTest {
         allow = {},
         dismissPermission = {},
         turnOnPhone = {},
+        answer = {},
         pickers = AssistantPickers({}, {}, null, null),
     )
 
@@ -137,23 +141,16 @@ class PhoneStatusDeviceTest {
     }
 
     @Test
-    fun askingCardTogglesEdgeAndKeepsActionsUnclipped() {
-        var atTop by mutableStateOf(false)
+    fun aQuestionKeepsItsAnswersInsideTheScreen() {
         val pause = AssistantPause(
-            kind = AssistantPause.Kind.HandOver,
-            detail = "Sign in to your account in the browser, then tap Done so the assistant can continue cleanly.",
+            kind = AssistantPause.Kind.StepLimit,
+            detail = "It has worked for a long time, and could go on for a while yet before all of this is done.",
         )
-
+        val said = mutableListOf<Asked.Does>()
         rule.setContent {
             IcodeTheme {
-                Box(Modifier.fillMaxWidth().testTag("root")) {
-                    AskingCard(
-                        state = AssistantState(opened = true, pause = pause),
-                        mcpQuestion = null,
-                        atTop = atTop,
-                        onToggleEdge = { atTop = !atTop },
-                        actions = actions,
-                    )
+                Box(Modifier.fillMaxWidth().testTag("root"), contentAlignment = Alignment.Center) {
+                    AskedBubble(checkNotNull(Asked.of(AssistantState(turn = AssistantTurn(null, "Home", "s1", "Working"), pause = pause))), said::add, listens = true)
                 }
             }
         }
@@ -161,14 +158,12 @@ class PhoneStatusDeviceTest {
 
         val rootBounds = rule.onNodeWithTag("root").getUnclippedBoundsInRoot()
         val stopBounds = rule.onNodeWithText("Stop").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val doneBounds = rule.onNodeWithText("Done").assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue("Stop must stay inside root", stopBounds.right <= rootBounds.right && stopBounds.height >= 36.dp)
-        assertTrue("Done must stay inside root", doneBounds.right <= rootBounds.right && doneBounds.height >= 36.dp)
-
-        rule.onNodeWithContentDescription("Move card to top").assertIsDisplayed().performClick()
-        rule.waitForIdle()
-        assertTrue("Expected askingAtTop to flip true", atTop)
-        rule.onNodeWithContentDescription("Move card to bottom").assertIsDisplayed()
+        val goBounds = rule.onNodeWithText("Continue").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Stop must stay inside root", stopBounds.left >= rootBounds.left)
+        assertTrue("Continue must stay inside root", goBounds.right <= rootBounds.right && goBounds.left > stopBounds.right)
+        rule.onNodeWithText("Tap, or say “yes”").assertIsDisplayed()
+        rule.onNodeWithText("Continue").performClick()
+        assertEquals(1, said.size)
     }
 
     @Test

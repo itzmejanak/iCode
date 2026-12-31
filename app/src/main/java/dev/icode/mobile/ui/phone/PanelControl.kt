@@ -72,6 +72,7 @@ internal class PanelControl(
         allow = host::allow,
         dismissPermission = ::dismissPermission,
         turnOnPhone = { host.turnOnPhone(now()?.phone ?: PhoneAccess()) },
+        answer = host::answer,
         pickers = host.pickers,
     )
 
@@ -87,14 +88,15 @@ internal class PanelControl(
         turns(next)
         presence.moments.news(next)
         presence.reconcile(next.assistant)
+        host.settled(next)?.let { want -> if (want == PanelVoice.Talk) talk() else listen() }
     }
 
     fun tap() {
         val voice = now()?.voice
         val asking = overlay().asking
         if (voice?.live?.active == true) {
-            if (voice.live.canInterrupt) gateway.dispatch(LiveVoiceIntent.Interrupt)
-            if (!voice.live.canInterrupt || asking) open()
+            // While it asks, a tap is for the question: the chat has it whole.
+            if (voice.live.canInterrupt && !asking) gateway.dispatch(LiveVoiceIntent.Interrupt) else open()
             return
         }
         if (overlay().look == PearState.Speaking) {
@@ -110,7 +112,6 @@ internal class PanelControl(
         when {
             presence.dismissSubView() -> show()
             presence.open -> close()
-            presence.handsOff && askingCardNeedsIme(now()) -> open()
         }
     }
 
@@ -178,9 +179,7 @@ internal class PanelControl(
         if (shown) delay(GIVE_WAY_MILLIS)
     }
 
-    fun finish(what: PhoneFinish) {
-        scope.launch { presence.chose(what) }
-    }
+    fun finish(what: PhoneFinish) { scope.launch { presence.chose(what) } }
 
     private fun open() = open(failed = null)
 
@@ -205,6 +204,7 @@ internal class PanelControl(
     private fun listen(interrupt: Boolean) {
         val voice = now()?.voice
         if (!interrupt && voice?.playbackActive == true) return
+        if (host.asksFirst(now(), PanelVoice.Listen)) return show()
         if (!hears(voice)) return host.queueMicListen(interrupt)
         startBubbleListen(interrupt)
     }
@@ -234,6 +234,7 @@ internal class PanelControl(
             gateway.dispatch(LiveVoiceIntent.Stop)
             return show()
         }
+        if (host.asksFirst(now(), PanelVoice.Talk)) return show()
         if (!hears(voice)) return host.queueMicTalk()
         startBubbleTalk()
     }
@@ -288,7 +289,7 @@ internal class PanelControl(
             ends = end.number
             val here = end.workspace == assistant.workspace && end.session == assistant.session
             val reply = assistant.messages.lastOrNull { it is AssistantMessage.Reply } as? AssistantMessage.Reply
-            presence.ended(end, reply?.text?.takeIf { here }, away = ground() != PearGround.Chat)
+            presence.ended(end, reply?.text?.takeIf { here }, away = ground() != PearGround.Chat, aloud = next.voice.live.active)
         }
         if (!hasActivePhoneWork(next) && presence.handsOff) presence.resetHandsOff()
     }

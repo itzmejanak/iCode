@@ -1,5 +1,8 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.setup.SetupWords
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+
 // Background work (docs/runtime-and-terminal.md): everything iCode is doing that must outlive
 // its screen, as the foreground service keeps it alive and its notifications carry it.
 
@@ -41,6 +44,9 @@ sealed interface BackgroundPlace {
     /** Coding agents management page: active CLI installs/updates open here. */
     data object CodingAgents : BackgroundPlace
 
+    /** Who listens and who speaks: a voice model coming to this phone. */
+    data object Voice : BackgroundPlace
+
     /** The editor, showing a file opened from the floating panel's step details. */
     data object Editor : BackgroundPlace
 
@@ -64,6 +70,7 @@ sealed interface BackgroundPlace {
         AssistantSettings -> "assistant-settings"
         PhoneControl -> "phone-control"
         CodingAgents -> "coding-agents"
+        Voice -> "voice"
         Editor -> "editor"
         DiffView -> "diff"
         Gpg -> "gpg"
@@ -87,6 +94,7 @@ sealed interface BackgroundPlace {
             value == "assistant-settings" -> AssistantSettings
             value == "phone-control" -> PhoneControl
             value == "coding-agents" -> CodingAgents
+            value == "voice" -> Voice
             value == "editor" -> Editor
             value == "diff" -> DiffView
             value == "gpg" -> Gpg
@@ -138,6 +146,7 @@ object BackgroundWorkRules {
         runtime(snapshot)?.let(::add)
         snapshot.runtimeTools.work?.takeIf { it.failure == null }?.let { add(runtimeTools(it)) }
         codingAgents(snapshot.codingAgents).forEach(::add)
+        voice(snapshot)?.let(::add)
         appUpdate(snapshot)?.let(::add)
         snapshot.assistant.turn?.let { add(assistant(it, snapshot.assistant, snapshot.mcp.question)) }
         processes(snapshot.processes.filter { it.running })?.let(::add)
@@ -216,11 +225,17 @@ object BackgroundWorkRules {
             BackgroundItem(
                 key = "coding-agent:${status.kind.id}",
                 title = "$verb ${status.kind.displayName}",
-                detail = job.phase.ifBlank { job.logLines.lastOrNull().orEmpty() }.ifBlank { "Working…" },
+                detail = SetupWords.job(job),
                 fraction = job.fraction,
                 place = BackgroundPlace.CodingAgents,
             )
         }
+
+    private fun voice(snapshot: ICodeSnapshot): BackgroundItem? {
+        val download = snapshot.voice.localModels.downloading?.takeIf { it.running } ?: return null
+        val title = "Downloading ${LocalModelCatalog.byId(download.modelId)?.name ?: "a voice model"}"
+        return BackgroundItem("voice", title, download.words, fraction = download.progress, cancel = LocalModelIntent.CancelDownload, place = BackgroundPlace.Voice)
+    }
 
     private fun appUpdate(snapshot: ICodeSnapshot): BackgroundItem? {
         val dl = snapshot.web.update as? UpdateCheck.Downloading ?: return null

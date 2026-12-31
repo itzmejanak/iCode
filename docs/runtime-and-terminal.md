@@ -33,7 +33,7 @@ PRoot and its loader ship as extracted native libraries under Android's executab
 `app/src/main/assets/runtime/manifest.json` is the bundled source of install and Runtime Tool pins. Schema 1 carries:
 
 - the required guest architecture;
-- rootfs identity, source URL, SHA-256, minimum free bytes, and archive-entry count;
+- rootfs identity, source URL, SHA-256, download size where listed, minimum free bytes, and archive-entry count;
 - the PRoot version shown by runtime inspection;
 - pinned archives downloaded by tool-specific setup code, each with a digest and optional byte count;
 - expected download sizes for packages fetched by another installer, such as sdkmanager.
@@ -46,7 +46,7 @@ Checksums belong in the manifest rather than prose. A download that does not mat
 
 ## Installation, Repair, and Reset
 
-All three flows use one state-driven installer and report readiness only after an actual command runs inside the guest.
+Opening the Linux page starts none of them: while Linux is missing, or a repair was interrupted, the page says so with the download's size and waits for its button. All three flows use one state-driven installer and report readiness only after an actual command runs inside the guest.
 
 ### Common install sequence
 
@@ -98,6 +98,10 @@ Android provides no `/etc/resolv.conf` to guest Linux binaries, and hardcoding p
 - iCode runs a loopback-only UDP + TCP DNS stub proxy (`GuestDnsProxy`, `127.0.0.1:<port>`) backed by Android's `DnsResolver.rawQuery` (with per-query direct forwarding to `LinkProperties.dnsServers` as a fallback).
 - PRoot patch `0004` reads `PROOT_DNS_STUB_PORT` from PRoot's own host environment and redirects only `127.0.0.53:53` (and `::ffff:127.0.0.53:53`) to `127.0.0.1:<port>`, restoring the source address on replies so glibc and other strict resolvers accept them.
 - `GuestResolver` tracks Android's active network via `ConnectivityManager` and atomically maintains `/etc/resolv.conf` (pointing to `127.0.0.53`, or falling back to sanitized live `LinkProperties.dnsServers` if the proxy cannot bind) only while the file opens with `# Managed by iCode:`. Removing that header lets the user manage `/etc/resolv.conf` manually without interference.
+
+### Guest certificates
+
+The base system trusts nobody until `ca-certificates` comes with Git or another tool, and a program reads the certificates once, when it first needs them. `GuestCertificates` therefore writes the phone's own into `/etc/ssl/certs/ca-certificates.crt` when the runtime is built and at every iCode start, only while there is no such file. When the package comes it puts Ubuntu's in their place.
 
 The guest base environment is:
 

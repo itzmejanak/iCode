@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.voice.live
 
+import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceTransport
 
@@ -7,6 +8,9 @@ import dev.icode.mobile.domain.voice.LiveVoiceTransport
 internal interface LiveTransportEvents {
     fun onPhase(phase: LiveVoicePhase)
     fun onAecState(active: Boolean)
+
+    /** The user began to speak, or has not for a while. */
+    fun onVoice(speaks: Boolean)
     fun onUserTranscript(text: String)
     fun onAssistantTranscript(text: String)
     fun onTurnCompleted(userText: String, assistantText: String)
@@ -43,6 +47,8 @@ internal interface LiveTransport {
 internal class LiveAssistantBridge(
     val send: (String) -> Unit = {},
     val stop: () -> Unit = {},
+    /** An answer to a question that waits ([dev.icode.mobile.domain.Asked]). */
+    val answer: (ICodeIntent) -> Unit = {},
     val recordExchange: (userText: String, assistantText: String) -> Unit = { _, _ -> },
 )
 

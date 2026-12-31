@@ -34,9 +34,10 @@ class LocalHearingTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun hearing(transcribe: () -> String, sounds: Float? = 0.9f): Deferred<String> {
+    private fun hearing(transcribe: () -> String, sounds: Float? = 0.9f, between: String? = null, clips: MutableList<Int> = mutableListOf()): Deferred<String> {
         val backend = object : LocalAsrBackend {
-            override fun transcribe(samples: FloatArray) = transcribe()
+            override val between = between
+            override fun transcribe(samples: FloatArray) = transcribe().also { clips += samples.size / 512 }
         }
         return scope.async { LocalHearing(backend, { sounds }, english = true) { partials += it }.run(frames.consumeAsFlow(), done) }
     }
@@ -44,6 +45,11 @@ class LocalHearingTest {
     private fun speech(count: Int) = repeat(count) { frames.trySend(frame(0.95f)) }
 
     private fun frame(vad: Float) = LiveAudioFrame(FloatArray(512), 0.05f, 0.5f, vad, aecActive = true, timestampNs = 0L)
+
+    /** Until the listener has the frames sent: done, said before, would leave them out. */
+    private suspend fun taken() {
+        while (!frames.isEmpty) delay(5)
+    }
 
     /** Silence, a frame at a time and a little faster than it would come, for at most [millis]: how much of it passed before the turn ended. */
     private fun silence(millis: Int, until: Deferred<String>): Int = runBlocking {
@@ -88,6 +94,37 @@ class LocalHearingTest {
     }
 
     @Test
+    fun `a recognizer that hears by pieces is given each stretch between pauses once it is over, and they are joined`() = runBlocking {
+        val clips = Collections.synchronizedList(mutableListOf<Int>())
+        val pieces = hearing({ if (clips.size > 60) error("Read again and again") else "Piece" }, sounds = 0.1f, between = " ", clips = clips)
+        repeat(3) {
+            speech(40)
+            silence(608, pieces)
+        }
+        taken()
+        done.complete(Unit)
+        frames.trySend(frame(0.02f))
+        assertEquals("Piece Piece Piece", withTimeout(5_000) { pieces.await() })
+        assertTrue("No clip holds two pieces: $clips", clips.all { it <= 40 + 10 + 16 })
+    }
+
+    @Test
+    fun `a short word and a short pause part nothing`() = runBlocking {
+        val clips = Collections.synchronizedList(mutableListOf<Int>())
+        val whole = hearing({ "All of it" }, sounds = 0.1f, between = " ", clips = clips)
+        speech(10)
+        silence(608, whole)
+        speech(40)
+        silence(320, whole)
+        speech(20)
+        taken()
+        done.complete(Unit)
+        silence(64, whole)
+        assertEquals("All of it", withTimeout(5_000) { whole.await() })
+        assertTrue("The last clip holds everything: $clips", clips.last() >= 10 + 19 + 40 + 10 + 20)
+    }
+
+    @Test
     fun `nothing said is nothing heard, and the user may end it`() = runBlocking {
         val quiet = hearing({ error("Nothing to read") })
         silence(8_000, quiet)
@@ -98,7 +135,7 @@ class LocalHearingTest {
     fun `done takes what was said so far`() = runBlocking {
         val hearing = hearing({ "Hello" })
         speech(20)
-        while (!frames.isEmpty) delay(5)
+        taken()
         done.complete(Unit)
         silence(200, hearing)
         assertEquals("Hello", withTimeout(5_000) { hearing.await() })

@@ -58,8 +58,6 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.LiveVoiceIntent
-import dev.icode.mobile.domain.PearState
-import dev.icode.mobile.domain.voice.LiveTranscript
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceState
 import kotlin.math.PI
@@ -98,7 +96,7 @@ internal fun LiveVoicePanelStrip(live: LiveVoiceState, onCollapse: () -> Unit, m
         ) {
             LiveWaveBars(accent, live.phase, level, count = 4, maxHeight = 18.dp, barWidth = 2.5.dp, gap = 3.dp)
             Text(
-                text = liveWhisperText(live, words).ifBlank { livePhaseWord(live.phase) },
+                text = liveWords(live, words, doing = null, inChat = true)?.text ?: livePhaseWord(live.phase),
                 style = IcodeType.Body.copy(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -144,6 +142,7 @@ internal fun LiveWaveBars(accent: Color, phase: LiveVoicePhase, level: Float, co
             val weight = 1f - ((i - (count - 1) / 2f).absoluteValue / ((count + 1) / 2f)) * 0.45f
             val fraction = when (phase) {
                 LiveVoicePhase.Muted, LiveVoicePhase.Error -> 0.14f
+                LiveVoicePhase.Awaiting -> 0.24f
                 LiveVoicePhase.Thinking, LiveVoicePhase.Connecting -> if (moving) 0.22f + 0.18f * sin(tick + i * 0.9f).absoluteValue else 0.28f
                 else -> {
                     val osc = if (moving) sin(tick + i * 1.15f).absoluteValue else 0.5f
@@ -179,7 +178,7 @@ internal fun LiveActionCircle(
 /** What goes on, as a colour: for its word and lines, or, as [light], for what only shines. */
 @Composable
 internal fun livePhaseColor(phase: LiveVoicePhase, light: Boolean = false): Color = when (phase) {
-    LiveVoicePhase.Listening, LiveVoicePhase.Connecting -> if (light) IcodeColors.AccentFill else IcodeColors.Accent
+    LiveVoicePhase.Awaiting, LiveVoicePhase.Listening, LiveVoicePhase.Connecting -> if (light) IcodeColors.AccentFill else IcodeColors.Accent
     LiveVoicePhase.Speaking -> IcodeColors.Green
     LiveVoicePhase.Thinking -> IcodeColors.Amber
     LiveVoicePhase.Muted, LiveVoicePhase.Idle -> IcodeColors.TextSecondary
@@ -188,6 +187,7 @@ internal fun livePhaseColor(phase: LiveVoicePhase, light: Boolean = false): Colo
 
 internal fun livePhaseWord(phase: LiveVoicePhase): String = when (phase) {
     LiveVoicePhase.Connecting -> "Connecting"
+    LiveVoicePhase.Awaiting -> "Speak anytime"
     LiveVoicePhase.Listening -> "Listening"
     LiveVoicePhase.Thinking -> "Thinking"
     LiveVoicePhase.Speaking -> "Speaking"
@@ -201,7 +201,7 @@ internal fun livePhaseWord(phase: LiveVoicePhase): String = when (phase) {
  * word and line remains readable, smoothly scrolling to the newest words with a soft top fade.
  */
 @Composable
-internal fun LiveAutoScrollCaption(text: String, style: TextStyle, maxHeight: Dp, modifier: Modifier = Modifier) {
+internal fun LiveAutoScrollCaption(text: String, style: TextStyle, maxHeight: Dp, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center) {
     val scroll = rememberScrollState()
     LaunchedEffect(text, scroll.maxValue) {
         if (scroll.maxValue > 0) scroll.animateScrollTo(scroll.maxValue)
@@ -223,15 +223,5 @@ internal fun LiveAutoScrollCaption(text: String, style: TextStyle, maxHeight: Dp
             }
             .verticalScroll(scroll),
         contentAlignment = Alignment.Center,
-    ) { Text(text = text, style = style, textAlign = TextAlign.Center) }
-}
-
-/** What is said, or why nothing is: it [flash]es confused when it listened and no word came. */
-internal fun liveWhisperText(live: LiveVoiceState, words: LiveTranscript, flash: PearState? = null): String = when (live.phase) {
-    LiveVoicePhase.Error -> live.error ?: "Voice issue"
-    LiveVoicePhase.Muted, LiveVoicePhase.Idle -> ""
-    LiveVoicePhase.Speaking -> words.assistant.ifBlank { "Speaking…" }
-    LiveVoicePhase.Thinking -> words.user.ifBlank { "Thinking…" }
-    LiveVoicePhase.Connecting -> "Starting live voice…"
-    LiveVoicePhase.Listening -> words.user.ifBlank { if (flash == PearState.Confused) "I did not catch that" else "" }
+    ) { Text(text = text, style = style, textAlign = align) }
 }

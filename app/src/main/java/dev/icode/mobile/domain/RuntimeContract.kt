@@ -1,7 +1,14 @@
 package dev.icode.mobile.domain
 
 /** Why installation is running; retry and return navigation must keep this distinction. */
-enum class RuntimeInstallReason { Initial, Repair, Reset }
+enum class RuntimeInstallReason(val intent: ICodeIntent) {
+    Initial(ICodeIntent.InstallRuntime),
+    Repair(ICodeIntent.RepairRuntime),
+    Reset(ICodeIntent.ResetRuntime),
+}
+
+/** What installing Linux takes: its download, where its size is known, and the space it asks for. */
+data class RuntimeSize(val downloadBytes: Long?, val freeBytes: Long)
 
 /**
  * Observable state of the Linux runtime.
@@ -17,8 +24,8 @@ sealed interface RuntimeState {
     /** Nothing has been checked yet. */
     data object Unknown : RuntimeState
 
-    /** No root filesystem is installed. [reason] explains what is missing. */
-    data class NotInstalled(val reason: String) : RuntimeState
+    /** No root filesystem is installed. [reason] explains what is missing, [size] what installing it takes. */
+    data class NotInstalled(val reason: String, val size: RuntimeSize? = null) : RuntimeState
 
     data class Downloading(
         val receivedBytes: Long,

@@ -25,23 +25,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import dev.icode.mobile.designsystem.Divider
-import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodePageColumn
-import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LocalCodeTextScale
-import dev.icode.mobile.designsystem.PrimaryButton
-import dev.icode.mobile.designsystem.SecondaryButton
-import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.designsystem.scaledBy
 import dev.icode.mobile.domain.AssistantAttachment
 import dev.icode.mobile.domain.AssistantEntry
-import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.markdown.MarkdownPlace
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -167,26 +160,6 @@ private fun AnswerAction(icon: ImageVector, label: String, clickLabel: String, o
     ) {
         Icon(icon, contentDescription = null, tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconSm))
         Text(label, style = IcodeType.Caption.copy(color = IcodeColors.TextMuted))
-    }
-}
-
-/** No provider yet: what the assistant does, what it needs, and that what it reads is sent. */
-@Composable
-internal fun AssistantSetUp(modifier: Modifier, onSetUp: () -> Unit, onAgents: (() -> Unit)? = null) {
-    IcodePageColumn(modifier) {
-        EmptyState(
-            title = "Set up the assistant",
-            description = "It works on your files and runs commands. Connect a model provider to start.",
-            mark = { Pear(PearState.Hello, Modifier.size(IcodeSizes.PearLg)) },
-        )
-        IcodeSection {
-            Text(
-                "What it reads is sent to the provider you choose.",
-                style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary),
-            )
-            PrimaryButton("Set Up Assistant", onSetUp, Modifier.fillMaxWidth())
-            onAgents?.let { SecondaryButton("Or Use a Coding Agent", it, Modifier.fillMaxWidth()) }
-        }
     }
 }
 

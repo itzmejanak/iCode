@@ -38,6 +38,8 @@ internal class PhoneAppsTool(
 
     override fun summary(arguments: JSONObject): String = if (lists(arguments)) list.summary(arguments) else ops.summary(arguments)
 
+    override fun detail(arguments: JSONObject): String = if (lists(arguments)) summary(arguments) else ops.detail(arguments)
+
     override suspend fun run(arguments: JSONObject): String {
         if (lists(arguments)) return internal.narrateAndAudit(name, arguments, summary(arguments)) { phone.packages(query(arguments)).format() }
         if (reads) throw AssistantToolException("Only looking up apps is possible in this mode")

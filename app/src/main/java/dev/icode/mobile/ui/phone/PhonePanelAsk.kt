@@ -48,6 +48,7 @@ import dev.icode.mobile.domain.AssistantQuestion
 import dev.icode.mobile.domain.AssistantQuestionRules
 import dev.icode.mobile.domain.AssistantReply
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.phone.StepWords
 import kotlinx.coroutines.launch
 
 /** State 9: Inline clarification with amber "Waiting for you" badge, swipeable questions, Skip, and Back. */
@@ -59,22 +60,21 @@ internal fun FloatingClarificationBlock(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AssistantHeader(waiting = true)
-        ClarificationChoicesBody(clarification, actions, titleSizeSp = 17f, onBackToChat = onBackToChat)
+        ClarificationChoicesBody(clarification, actions, onBackToChat)
     }
 }
 
 /**
- * Shared interactive clarification body used in both State 9 (inline) and State 11 (card).
+ * The questions with their answers to choose from.
  * Supports horizontal swiping between questions, step chips, `Other…` custom answers,
  * always-available `Skip`, and `Back` (including on Question 1 to step back to chat/composer).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ClarificationChoicesBody(
+private fun ClarificationChoicesBody(
     clarification: AssistantClarification,
     actions: PanelActions,
-    titleSizeSp: Float,
-    onBackToChat: () -> Unit = {},
+    onBackToChat: () -> Unit,
 ) {
     val questions = clarification.questions
     if (questions.isEmpty()) return
@@ -138,7 +138,7 @@ internal fun ClarificationChoicesBody(
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = question.text,
-                    style = floatingText(titleSizeSp, if (titleSizeSp >= 18f) FontWeight.SemiBold else FontWeight.Normal, lineHeightRatio = 1.5f),
+                    style = floatingText(17f, lineHeightRatio = 1.5f),
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     question.options.forEach { option ->
@@ -243,17 +243,17 @@ private fun ChoicePill(label: String, chosen: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Shared approval body for both State 11 (floating card) and inline open-panel approvals. */
+/** An approval in the open panel, with every answer it has. */
 @Composable
-internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: String?, actions: PanelActions, showBadge: Boolean = true) {
+internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: String?, actions: PanelActions) {
     val workspaceName = workspace?.let(AssistantPlace::name)
     val title = AssistantPermissions.question(approval, AssistantPlace.name(workspace))
-    val detailLine = humanizePhoneText(approval.detail.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim())
+    val detailLine = AssistantPermissions.detail(approval)
     val allowInLabel = AssistantPermissions.allowIn(approval, workspaceName)
     val allowOnceLabel = if (approval.reach == null) "Allow" else "Allow once"
     val answer = { it: AssistantAnswer -> actions.dispatch(ICodeIntent.AnswerAssistant(approval.call.id, it)) }
 
-    if (showBadge) AmberStatusBadge("Needs your OK")
+    AmberStatusBadge("Needs your OK")
     Text(text = title, style = floatingText(18f, FontWeight.SemiBold))
     if (detailLine.isNotEmpty()) {
         Text(detailLine, style = floatingText(15f, color = IcodeColors.TextSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -271,20 +271,20 @@ internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: Stri
     }
 }
 
-/** Shared pause / hand-over / permission body for both State 11 and inline open-panel pauses (#73). */
+/** A pause, hand-over or permission in the open panel (#73). */
 @Composable
-internal fun PauseActionsContent(pause: AssistantPause, actions: PanelActions, showBadge: Boolean = true) {
+internal fun PauseActionsContent(pause: AssistantPause, actions: PanelActions) {
     pause.permission?.let { p ->
-        return FloatingPermissionCard(p, pause.detail, framed = showBadge,
+        return FloatingPermissionCard(p, pause.detail,
             onAllow = { actions.allow(p) },
             onNotNow = { actions.dispatch(ICodeIntent.DeclineAssistantPause) })
     }
     if (pause.kind == AssistantPause.Kind.PhoneControl) {
-        return PhoneControlCard(pause.detail, framed = showBadge, onTurnOn = actions.turnOnPhone) { actions.dispatch(ICodeIntent.DeclineAssistantPause) }
+        return PhoneControlCard(pause.detail, onTurnOn = actions.turnOnPhone) { actions.dispatch(ICodeIntent.DeclineAssistantPause) }
     }
-    if (showBadge) AmberStatusBadge("Needs your OK")
+    AmberStatusBadge("Needs your OK")
     Text(text = pause.kind.question, style = floatingText(18f, FontWeight.SemiBold))
-    if (pause.detail.isNotBlank()) Text(humanizePhoneText(pause.detail), style = floatingText(15f, color = IcodeColors.TextSecondary), maxLines = 3, overflow = TextOverflow.Ellipsis)
+    if (pause.detail.isNotBlank()) Text(StepWords.plain(pause.detail), style = floatingText(15f, color = IcodeColors.TextSecondary), maxLines = 3, overflow = TextOverflow.Ellipsis)
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedPillButton("Stop", Modifier.weight(1f), onClick = actions.stop)
         Box(

@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.icode.mobile.designsystem.Divider
-import dev.icode.mobile.designsystem.IcodeActionBar
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
@@ -150,14 +149,5 @@ internal fun PermissionReasons(permission: SystemPermission, modifier: Modifier 
             }
             Divider()
         }
-    }
-}
-
-/** Onboarding setup bar: Not Now and Allow. */
-@Composable
-internal fun PermissionBar(permission: SystemPermission, onAllow: () -> Unit, onNotNow: () -> Unit) {
-    IcodeActionBar(title = null) {
-        SecondaryButton("Not Now", onNotNow)
-        PrimaryButton(stepOf(permission).allowLabel, onAllow)
     }
 }

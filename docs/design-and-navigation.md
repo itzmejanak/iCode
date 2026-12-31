@@ -171,7 +171,7 @@ The assistant has one face, a blue pear, wherever it is. iCode's mark means the 
 | In the floating panel beside a reply and in its menu, and on the Done note | The face without arms and sign, which small ones cannot show | `designsystem/pear/Pear.kt` |
 | Bars, dock, Settings, the commit-message button | One color, on the grid of the icons beside it | `IcodeIcons.Assistant` |
 
-There are never two of them for one assistant on a page, and never none: the chat page and live voice draw it themselves, and the floating one is away meanwhile.
+There are never two of them for one assistant on a page, and never none: the chat page and live voice draw it themselves, and the floating one is away meanwhile. So it is for every page, bar and sheet with a `Pear` in it: the drawing itself reports it (`IcodeFloors.faceShown`), no page has to.
 
 ### What it shows
 
@@ -180,7 +180,7 @@ There are never two of them for one assistant on a page, and never none: the cha
 1. **Pressed:** a finger is on it.
 2. **Surprised, Confused:** for a moment, when the user pressed Stop or cut in, or when it listened and no word came. Noise startles nobody.
 3. **Asking:** a question waits.
-4. What goes on: **Connecting, Listening, Speaking** (sound is really playing), **Acting** on the phone, with the Android key it presses, **Working** (a command runs, whatever an agent calls its tool), **Sleepy** (waits to try again; without internet the words say so), **Thinking, Muted**, and **Error** of live voice.
+4. What goes on: **Connecting, Listening** (in live voice only while the user speaks; until then it is Idle), **Speaking** (sound is really playing), **Acting** on the phone, with the Android key it presses, **Working** (a command runs, whatever an agent calls its tool), **Sleepy** (waits to try again; without internet the words say so), **Thinking, Muted**, and **Error** of live voice.
 5. What just happened: **Done**, **Celebrating** after five minutes or more, **Error**, **Sad** without internet, **Hello**, **Excited** once when it was just set up, **Happy** in an empty chat. A turn the user stopped says nothing more.
 6. How it rests: **Tucked** at a side, **Low** at the bottom, or **Idle**.
 

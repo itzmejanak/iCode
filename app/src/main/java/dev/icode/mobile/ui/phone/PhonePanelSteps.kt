@@ -50,6 +50,7 @@ import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantStepRules
 import dev.icode.mobile.domain.AssistantStepStatus
 import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.phone.StepWords
 
 /** Assistant header row: the small pear + "iCode" + optional right-aligned waiting badge. */
 @Composable
@@ -68,7 +69,7 @@ internal fun FloatingStepRow(
     onTap: (() -> Unit)? = null,
     onHold: (() -> Unit)? = null,
 ) {
-    val label = humanizePhoneText(step.call.summary)
+    val label = StepWords.plain(step.call.summary)
     val mono = step.call.kind == AssistantToolKind.Command
     val changes = remember(step) { AssistantStepRules.changes(listOf(step)) }
     val textColor = when (step.status) {
@@ -148,7 +149,7 @@ internal fun ActiveStepLine(step: String) {
         Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
             IcodeSpinner(Modifier.size(12.dp), size = null, color = IcodeColors.Accent, strokeWidth = 2.dp)
         }
-        Text(text = humanizePhoneText(step), style = floatingText(15f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text = StepWords.plain(step), style = floatingText(15f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -213,7 +214,7 @@ internal fun CollapsibleStepsPill(
 internal fun CouldntFinishBlock(message: String, lastAppLabel: String?, actions: PanelActions) {
     val openLabel = if (lastAppLabel.isNullOrBlank()) "Open in iCode" else "Show $lastAppLabel"
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(text = humanizePhoneText(message), style = floatingText(16f, lineHeightRatio = 1.5f))
+        Text(text = StepWords.plain(message), style = floatingText(16f, lineHeightRatio = 1.5f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedPillButton(openLabel, Modifier.weight(1f), height = 46.dp, fontSizeSp = 15f, onClick = actions.showApp)
             Box(

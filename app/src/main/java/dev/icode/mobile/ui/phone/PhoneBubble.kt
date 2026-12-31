@@ -50,6 +50,7 @@ import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneKey
 import dev.icode.mobile.domain.phone.PhoneOverlay
+import dev.icode.mobile.domain.phone.StepWords
 import dev.icode.mobile.ui.seen
 
 /** What the bubble does: tapped, and dragged — it follows the finger on the screen. */
@@ -151,7 +152,7 @@ internal fun BubbleWords(step: String, dockedBottom: Boolean, left: (Int) -> Int
                 .semantics { liveRegion = LiveRegionMode.Polite },
         ) {
             Text(
-                text = humanizePhoneText(step),
+                text = StepWords.now(StepWords.plain(step)),
                 style = floatingText(13.5f, lineHeightRatio = 1.3f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

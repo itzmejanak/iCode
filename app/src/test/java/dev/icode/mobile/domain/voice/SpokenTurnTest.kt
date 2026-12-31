@@ -66,9 +66,8 @@ class SpokenTurnTest {
 
     @Test fun `questions are said in turn, and another chat shown is not read`() {
         to(writing())
-        val asking = writing(AssistantMessage.User("send it")).copy(approval = AssistantApproval(call, "Tap [2]"))
-        val question = to(asking).single() as VoiceCue.Say
-        assertEquals(true, question.text.endsWith("Tap Send."))
+        val asking = writing(AssistantMessage.User("send it")).copy(approval = AssistantApproval(call, "Tap [2] “Send”"))
+        assertEquals(say("Make this change? Tap “Send”."), to(asking))
         assertEquals(emptyList<VoiceCue>(), to(asking))
         val paused = writing(AssistantMessage.User("send it")).copy(pause = AssistantPause(AssistantPause.Kind.HandOver, "Type your password"))
         assertEquals(say("Your turn. Type your password."), to(paused))

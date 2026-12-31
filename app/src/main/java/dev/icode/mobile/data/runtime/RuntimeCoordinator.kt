@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.notices.NoticeRules
 import dev.icode.mobile.domain.notices.RuntimeNotices
 import dev.icode.mobile.domain.RuntimeInstallReason
 import dev.icode.mobile.domain.RuntimeInstallStep
+import dev.icode.mobile.domain.RuntimeSize
 import dev.icode.mobile.domain.RuntimeState
 import dev.icode.mobile.domain.SystemAccess
 import dev.icode.mobile.domain.SystemPermission
@@ -48,12 +49,14 @@ internal class RuntimeCoordinator(
     /** Publishes what is actually on disk; never claims readiness it has not checked. */
     fun reportState() {
         val preservedHome = RuntimeHomeBackup(layout.rootfs, layout.runtimeRoot).hasPreservedHome
+        // Read only when it is missing, for the page that offers it.
+        fun size() = runCatching { RuntimeInstaller(appContext, layout).readDescriptor() }.getOrNull()?.let { RuntimeSize(it.bytes, it.minimumFreeBytes) }
         val state = when {
             !layout.binariesPresent ->
                 RuntimeState.Failed("The runtime binaries are missing from this build", recoverable = false)
             layout.isInstalled -> RuntimeState.Ready(layout.installedRelease() ?: "Linux runtime")
-            preservedHome -> RuntimeState.NotInstalled("A runtime repair was interrupted; your home is preserved for retry")
-            else -> RuntimeState.NotInstalled("The Linux runtime is not installed yet")
+            preservedHome -> RuntimeState.NotInstalled("A runtime repair was interrupted; your home is preserved for retry", size())
+            else -> RuntimeState.NotInstalled("The Linux runtime is not installed yet", size())
         }
         stateHolder.update {
             it.copy(

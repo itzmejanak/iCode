@@ -90,80 +90,20 @@ func (m *Manager) installLarpCode(ctx context.Context, j *installJob, update boo
 		}
 	}
 
-	j.logf("Downloading %s", asset.URL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download: HTTP %d", resp.StatusCode)
-	}
 	if err := os.MkdirAll(m.installDir(), 0700); err != nil {
 		return err
 	}
 	dest := filepath.Join(m.installDir(), f.BinaryName)
-	tmp, err := os.CreateTemp(m.installDir(), ".download-*")
+	part, err := m.downloadLarpCode(ctx, j, asset.URL, wantSHA)
 	if err != nil {
 		return err
 	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-
-	h := sha256.New()
-	var done int64
-	total := resp.ContentLength
-	buf := make([]byte, 256<<10)
-	lastReport := time.Now()
-	limited := io.LimitReader(resp.Body, maxBinaryBytes+1)
-	for {
-		n, rerr := limited.Read(buf)
-		if n > 0 {
-			done += int64(n)
-			if done > maxBinaryBytes {
-				tmp.Close()
-				return fmt.Errorf("the %s binary is larger than %d MB", f.BinaryName, maxBinaryBytes>>20)
-			}
-			if _, werr := tmp.Write(buf[:n]); werr != nil {
-				tmp.Close()
-				return werr
-			}
-			h.Write(buf[:n])
-			if time.Since(lastReport) > 2*time.Second {
-				lastReport = time.Now()
-				if total > 0 {
-					j.logf("  %d / %d MB", done>>20, total>>20)
-				} else {
-					j.logf("  %d MB", done>>20)
-				}
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			tmp.Close()
-			return fmt.Errorf("download: %w", rerr)
-		}
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	j.logf("Downloaded %d MB", done>>20)
-	gotSHA := hex.EncodeToString(h.Sum(nil))
-	if gotSHA != wantSHA {
-		return errors.New("the download does not match the release SHA-256 checksum")
-	}
 	j.logf("Checksum OK")
 
-	if err := os.Chmod(tmpPath, 0755); err != nil {
+	if err := os.Chmod(part, 0755); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpPath, dest); err != nil {
+	if err := os.Rename(part, dest); err != nil {
 		return err
 	}
 	m.verMu.Lock()
@@ -180,6 +120,116 @@ func (m *Manager) installLarpCode(ctx context.Context, j *installJob, update boo
 		m.Stop()
 	}
 	return nil
+}
+
+// larpCodePart is where a release's download is kept until it is whole. It carries the release's
+// checksum, so a download that was cut off goes on where it stopped, and only for the same file.
+func (m *Manager) larpCodePart(wantSHA string) string {
+	return filepath.Join(m.installDir(), larpCodePartPrefix+wantSHA)
+}
+
+const larpCodePartPrefix = ".download-larpcode-"
+
+// downloadLarpCode brings the file at url and returns where it is, its checksum verified. Cut off, what
+// is there stays for the next try; damaged, it goes.
+func (m *Manager) downloadLarpCode(ctx context.Context, j *installJob, url, wantSHA string) (string, error) {
+	path := m.larpCodePart(wantSHA)
+	// What is left of another release is of no use.
+	if old, err := filepath.Glob(filepath.Join(m.installDir(), larpCodePartPrefix+"*")); err == nil {
+		for _, p := range old {
+			if p != path {
+				os.Remove(p)
+			}
+		}
+	}
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	h := sha256.New()
+	done, err := io.Copy(h, file)
+	if err != nil {
+		return "", err
+	}
+
+	if hex.EncodeToString(h.Sum(nil)) != wantSHA {
+		j.logf("Downloading %s", url)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return "", err
+		}
+		if done > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", done))
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return "", err
+		}
+		defer resp.Body.Close()
+		switch {
+		case resp.StatusCode == http.StatusPartialContent && strings.HasPrefix(resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", done)):
+			j.logf("Going on at %d MB", done>>20)
+		case resp.StatusCode == http.StatusOK:
+			// The server sends the whole file: what is there is written anew.
+			if err := file.Truncate(0); err != nil {
+				return "", err
+			}
+			if _, err := file.Seek(0, io.SeekStart); err != nil {
+				return "", err
+			}
+			h.Reset()
+			done = 0
+		default:
+			if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable || resp.StatusCode == http.StatusPartialContent {
+				os.Remove(path)
+			}
+			return "", fmt.Errorf("download: HTTP %d", resp.StatusCode)
+		}
+		total := int64(0)
+		if resp.ContentLength > 0 {
+			total = done + resp.ContentLength
+		}
+		buf := make([]byte, 256<<10)
+		var lastReport time.Time
+		for {
+			n, rerr := resp.Body.Read(buf)
+			if n > 0 {
+				done += int64(n)
+				if done > maxBinaryBytes {
+					os.Remove(path)
+					return "", fmt.Errorf("the %s binary is larger than %d MB", m.flavorOrDefault().BinaryName, maxBinaryBytes>>20)
+				}
+				if _, werr := file.Write(buf[:n]); werr != nil {
+					return "", werr
+				}
+				h.Write(buf[:n])
+				if time.Since(lastReport) > 2*time.Second {
+					lastReport = time.Now()
+					if total > 0 {
+						j.logf("  %d / %d MB", done>>20, total>>20)
+					} else {
+						j.logf("  %d MB", done>>20)
+					}
+				}
+			}
+			if rerr == io.EOF {
+				break
+			}
+			if rerr != nil {
+				return "", fmt.Errorf("download: %w", rerr)
+			}
+		}
+		if hex.EncodeToString(h.Sum(nil)) != wantSHA {
+			os.Remove(path)
+			return "", errors.New("the download does not match the release SHA-256 checksum")
+		}
+	}
+	if err := file.Close(); err != nil {
+		return "", err
+	}
+	j.logf("Downloaded %d MB", done>>20)
+	return path, nil
 }
 
 func (m *Manager) checkLarpCodeRelease(ctx context.Context) cliutil.Release {

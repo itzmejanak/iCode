@@ -36,7 +36,6 @@ class RouteTest {
         Route.AssistantSettings, // 2026-10-01: the assistant's providers (docs/assistant-and-mcp.md)
         Route.AssistantProvider, // 2026-10-01: one provider — its key, address and models (docs/assistant-and-mcp.md)
         Route.SourceControlSettings, // 2026-10-08: Git's credentials and the commit messages' model (docs/assistant-and-mcp.md)
-        Route.DeviceInfoConsent, // 2026-10-29: onboarding's optional device-info question (PRIVACY.md)
         Route.AssistantProviders, // 2026-11-03: the providers on their own page, from Settings › Assistant
         Route.CodingAgents, // 2026-12-25: first-party external coding agents managed from Settings › Assistant
         Route.VoiceSettings, // 2026-11-03: speech in and out (docs/voice-and-phone-control.md)

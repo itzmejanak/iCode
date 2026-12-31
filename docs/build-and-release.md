@@ -23,6 +23,7 @@ A clean maintainer checkout needs all of the following:
 | Android Build Tools | Build Tools 36.0.0 are required by release signing and packaging commands. |
 | Android NDK | `27.0.12077973`. |
 | CMake | `3.22.1`. The project pins this version in both Gradle and CMake. |
+| Rust | Any stable toolchain with `rustup target add aarch64-linux-android`. CMake builds `third_party/tinyasr` with it, offline: the library has no dependencies. |
 | Host `patch` utility | `app/src/main/cpp/CMakeLists.txt` uses `find_program(... patch REQUIRED)` to apply repository patches to build-tree copies of PRoot and libandroid-shmem. |
 | Recursive submodules | `third_party/proot` and `third_party/libandroid-shmem` are Git submodules. CMake also requires the tracked `third_party/talloc` source. Use recursive checkout so nested upstream requirements are not omitted. |
 | Network | A fresh checkout needs Git network access for submodules, `services.gradle.org` for the wrapper, Google/Maven Central/Gradle Plugin Portal for plugins, Google/Maven Central for dependencies, and filtered JitPack access for Termux. The repository has no committed offline Maven repository. |
@@ -213,7 +214,7 @@ The job:
 1. checks out recursive submodules;
 2. selects Temurin JDK 17;
 3. configures Gradle caching;
-4. installs NDK `27.0.12077973` and Android Platform 36 with sdkmanager;
+4. installs NDK `27.0.12077973` and Android Platform 36 with sdkmanager, and Rust's Android target;
 5. runs `./gradlew testDebugUnitTest testReleaseUnitTest --stacktrace`;
 6. runs `./gradlew :app:assembleDebug --stacktrace`;
 7. uploads matching debug APKs as the Actions artifact `app-debug` for seven days.

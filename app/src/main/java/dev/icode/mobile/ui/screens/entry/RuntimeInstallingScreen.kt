@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodeActionBar
 import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodeSetupPage
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
@@ -29,20 +28,20 @@ import dev.icode.mobile.designsystem.PageHeading
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.ByteSize
-import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.RuntimeInstallReason
 import dev.icode.mobile.domain.RuntimeState
-import dev.icode.mobile.domain.SystemAccess
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.OnboardingRoute
 import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.ui.LinuxMissing
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.TerminalOutputBar
 import dev.icode.mobile.ui.TerminalOutputSheet
 
 /**
- * Linux runtime installation, repair, and reset:
+ * Linux runtime installation, repair, and reset. Opening it starts nothing: while Linux is missing it
+ * says what is downloaded and asks ([LinuxMissing]). Then:
  * Calm Glass Wash liquid progress hero card + 4-stage pipeline + slide-up Terminal Output Sheet.
  */
 @Composable
@@ -53,17 +52,23 @@ fun RuntimeInstallingScreen(actions: NavigationActions) {
     val reason = state.runtimeInstallReason
     var showSheet by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(actions.captureMode, runtime, reason, state.systemAccess) {
-        if (actions.captureMode) return@LaunchedEffect
-        when (runtime) {
-            is RuntimeState.NotInstalled -> gateway.dispatch(installIntent(reason))
-            is RuntimeState.Ready -> leave(actions, state.systemAccess, state.runtimeTools.offerPending, state.web.consentPending)
-            else -> Unit
-        }
+    // Built anew it has no tools: they are chosen next, unless the first start brings them.
+    LaunchedEffect(actions.captureMode, runtime, reason, state.setup.loaded) {
+        if (actions.captureMode || runtime !is RuntimeState.Ready) return@LaunchedEffect
+        val next = OnboardingRoute.afterRuntime(state.setup, state.runtimeTools.offerPending)
+        if (next == Route.RuntimeTools || !actions.canGoBack) actions.replace(next) else actions.back()
     }
 
     val failed = runtime as? RuntimeState.Failed
-    val rebuilding = reason != RuntimeInstallReason.Initial
+    val install = { gateway.dispatch(reason.intent) }
+    val leave = { if (actions.canGoBack) actions.back() else actions.replace(Route.LauncherHome) }
+    if (runtime is RuntimeState.NotInstalled) {
+        Column(Modifier.fillMaxSize()) {
+            IcodeTopBar("Linux Runtime", onBack = leave)
+            LinuxMissing(install, Modifier.weight(1f))
+        }
+        return
+    }
     val storage = state.storage
     val bar: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
@@ -79,12 +84,9 @@ fun RuntimeInstallingScreen(actions: NavigationActions) {
                 leading = { Icon(Icons.Outlined.Storage, contentDescription = null, tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconMd)) },
             ) {
                 if (failed != null) {
-                    SecondaryButton(
-                        if (rebuilding) "Back" else "Skip",
-                        { leave(actions, state.systemAccess, toolsPending = false, deviceInfoPending = state.web.consentPending) },
-                    )
-                    if (failed.recoverable) PrimaryButton("Retry", { gateway.dispatch(installIntent(reason)) })
-                } else if (rebuilding) {
+                    SecondaryButton("Back", leave)
+                    if (failed.recoverable) PrimaryButton("Retry", install)
+                } else {
                     SecondaryButton("Downloads", { actions.navigate(Route.Downloads) })
                 }
             }
@@ -116,25 +118,18 @@ fun RuntimeInstallingScreen(actions: NavigationActions) {
         }
     }
 
-    if (rebuilding) {
-        Column(Modifier.fillMaxSize()) {
-            IcodeTopBar(
-                title = if (reason == RuntimeInstallReason.Repair) "Repair Runtime" else "Reset Runtime",
-                subtitle = "Ubuntu 24.04 · Safe to run in background",
-                onBack = actions.back,
-            )
-            Box(Modifier.weight(1f).fillMaxWidth()) { body() }
-            bar()
-        }
-    } else {
-        IcodeSetupPage(
-            stage = "Linux Runtime",
-            stepIndex = 0,
-            stepError = failed != null,
-            bar = bar,
-        ) {
-            body()
-        }
+    Column(Modifier.fillMaxSize()) {
+        IcodeTopBar(
+            title = when (reason) {
+                RuntimeInstallReason.Initial -> "Linux Runtime"
+                RuntimeInstallReason.Repair -> "Repair Runtime"
+                RuntimeInstallReason.Reset -> "Reset Runtime"
+            },
+            subtitle = "Ubuntu 24.04 · Safe to run in background",
+            onBack = leave,
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) { body() }
+        bar()
     }
 
     if (showSheet) {
@@ -145,22 +140,4 @@ fun RuntimeInstallingScreen(actions: NavigationActions) {
             onClose = { showSheet = false },
         )
     }
-}
-
-private fun leave(actions: NavigationActions, access: SystemAccess?, toolsPending: Boolean, deviceInfoPending: Boolean) {
-    if (toolsPending) {
-        actions.replace(Route.RuntimeTools)
-        return
-    }
-    if (actions.canGoBack) {
-        actions.back()
-        return
-    }
-    OnboardingRoute.afterRuntime(access, toolsPending = false, deviceInfoPending = deviceInfoPending)?.let { actions.replace(it) }
-}
-
-private fun installIntent(reason: RuntimeInstallReason): ICodeIntent = when (reason) {
-    RuntimeInstallReason.Initial -> ICodeIntent.InstallRuntime
-    RuntimeInstallReason.Repair -> ICodeIntent.RepairRuntime
-    RuntimeInstallReason.Reset -> ICodeIntent.ResetRuntime
 }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -25,7 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import dev.icode.mobile.designsystem.EmptyState
+import dev.icode.mobile.designsystem.Chevron
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeListRow
@@ -33,12 +33,11 @@ import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
-import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.MissingPage
 import dev.icode.mobile.designsystem.MonoLine
-import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.designsystem.behindSheet
@@ -93,7 +92,7 @@ fun AssistantSettingsScreen(actions: NavigationActions) {
                         updatingCount > 0 -> "$updatingCount updating"
                         agents.activeAgent != null -> "${agents.installedCount} installed · ${agents.activeAgent.displayName} active"
                         agents.installedCount > 0 -> "${agents.installedCount} installed"
-                        else -> "OpenCode, Codex, Claude Code, DeepSeek, Antigravity"
+                        else -> "LarpCode, Codex, Claude Code…"
                     },
                     leadingIcon = Icons.Outlined.SmartToy,
                     onClick = { actions.navigate(Route.CodingAgents) },
@@ -188,18 +187,15 @@ fun AssistantProvidersScreen(actions: NavigationActions) {
                     }
                 },
             )
-            IcodePageColumn(Modifier.weight(1f)) {
-                if (settings.providers.isEmpty()) {
-                    IcodeSection {
-                        EmptyState(
-                            title = "Add a model provider",
-                            description = "OpenAI, Anthropic, Gemini, Ollama and more",
-                            mark = { Pear(PearState.Hello, Modifier.size(IcodeSizes.PearLg)) },
-                            modifier = Modifier.padding(vertical = IcodeSpacing.Space6),
-                        )
-                        PrimaryButton("Add Provider", { picking = true }, Modifier.fillMaxWidth())
-                    }
-                } else {
+            if (settings.providers.isEmpty()) {
+                MissingPage(
+                    title = "Add a model provider",
+                    description = "OpenAI, Anthropic, Gemini, Ollama and more",
+                    modifier = Modifier.weight(1f),
+                    mark = { Pear(PearState.Hello, Modifier.size(IcodeSizes.PearLg)) },
+                ) { IcodeButton("Add Provider", { picking = true }, Modifier.fillMaxWidth()) }
+            } else {
+                IcodePageColumn(Modifier.weight(1f)) {
                     IcodeSection("Providers") {
                         settings.providers.forEach { provider ->
                             ProviderRow(provider, inUse = provider.id == settings.choice?.provider) { open(provider.id) }

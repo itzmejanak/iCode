@@ -233,7 +233,7 @@ class PhoneToolsTest {
         fun app(name: String, vararg pairs: Pair<String, Any>) =
             (tool(name) as AssistantPlaceActor).place(args(*pairs))?.let { it.name to it.root.removePrefix("app:") }
         assertEquals("WhatsApp" to "com.whatsapp", app("phone_tap", "element" to 2))
-        assertEquals("WhatsApp" to "com.whatsapp", app("phone_open_app", "name" to "WhatsApp"))
+        assertNull("opening an app changes nothing in it", app("phone_open_app", "name" to "WhatsApp"))
         assertEquals("Settings" to "com.android.settings", app("phone_open", "settings" to "Wi-Fi"))
         assertEquals("Links" to "links", app("phone_open", "link" to "https://example.com"))
         assertEquals("WhatsApp" to "com.whatsapp", app("phone_key", "key" to "back"))
@@ -488,7 +488,7 @@ class PhoneToolsTest {
         assertEquals(0, phone.reads)
         assertTrue(ok.contains("Opened com.whatsapp"))
         assertTrue(ok.contains("verified: true"))
-        assertEquals("WhatsApp", (tool("phone_launch") as AssistantPlaceActor).place(args("package_name" to "com.whatsapp"))?.name)
+        assertNull("opened as from its icon", (tool("phone_launch") as AssistantPlaceActor).place(args("package_name" to "com.whatsapp")))
         assertNull((tool("phone_launch") as AssistantPlaceActor).place(args("action" to "view", "resolve_only" to true)))
     }
 
@@ -523,7 +523,7 @@ class PhoneToolsTest {
         phone.appInFront = "com.whatsapp"
         assertEquals("app:com.whatsapp", root("phone_type", "text" to "hi"))
         assertEquals("app:com.whatsapp", root("phone_scroll", "direction" to "down"))
-        assertNull("an app nobody knows is not the one in front", root("phone_open_app", "name" to "Nothing"))
+        assertNull(root("phone_open_app", "name" to "Nothing"))
     }
 
     @Test fun `phone_clipboard supports round-trip, undo, BACKGROUND_RESTRICTED, redacts audit, and is exposed to MCP`() = runBlocking {

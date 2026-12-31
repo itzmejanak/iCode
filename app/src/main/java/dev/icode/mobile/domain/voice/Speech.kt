@@ -30,7 +30,7 @@ enum class SpeechProviderKind(
 
     /** On-device speech recognition and voices: sherpa-onnx, with Silero VAD and Smart Turn (#80). */
     Local(
-        "On-device", live = true, needsKey = false, asksAddress = false,
+        "On this phone", live = true, needsKey = false, asksAddress = false,
         models = emptyList(), host = null,
         speaking = SpeakingKind(
             host = null,
@@ -150,7 +150,7 @@ data class SpeechProvider(
     /** Where its servers are, as its kind's [Regions] name them; null: its kind's default. */
     val region: String? = null,
 ) {
-    /** The model a hearing asks for; null on this phone, where it goes by the language ([LocalModelCatalog.sttFor]). */
+    /** The model a hearing asks for; null on this phone, where it goes by the language ([LocalModelCatalog.hearingFor]). */
     val modelUsed: String? get() = model?.takeIf { it.isNotBlank() } ?: kind.models.firstOrNull()
 
     /** The model a speech session asks for; null on this phone, where it goes by what is downloaded ([LocalModelCatalog.voiceFor]). */

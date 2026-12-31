@@ -37,7 +37,7 @@ class LocalSttDeviceTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )
         val store = LocalModelStore(context)
-        val runtime = LocalSpeechRuntime(store)
+        val runtime = LocalSpeechRuntime(store) { SileroVadDetector.bytes(context.assets) }
         try {
             val turnSpec = LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID)!!
             val sttSpec = LocalModelCatalog.byId(LocalModelCatalog.PARAKEET_EN_STT)!!

@@ -30,6 +30,7 @@ import dev.icode.mobile.domain.RelativeTime
 import dev.icode.mobile.domain.WorkspaceRuntimePath
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PanelMenuTarget
+import dev.icode.mobile.domain.phone.StepWords
 import dev.icode.mobile.domain.word
 import dev.icode.mobile.ui.copyText
 import java.io.File
@@ -64,7 +65,7 @@ internal fun StepMenu(
         IdentityCard(
             badge = roleLabel,
             badgeColor = badgeColor,
-            excerpt = if (isFile) relFile.substringAfterLast('/') else humanizePhoneText(step.call.summary),
+            excerpt = if (isFile) relFile.substringAfterLast('/') else StepWords.plain(step.call.summary),
             meta = if (isFile) "$relFile · ${step.status.word}" else step.status.word,
             leading = { RoleIconTile(if (isFile) Icons.Outlined.Description else Icons.Outlined.Terminal, badgeColor) },
         )
@@ -97,7 +98,7 @@ internal fun StepMenu(
                 }
                 if (step.call.command.isNullOrBlank() && step.output.isNullOrBlank()) {
                     MenuActionRow(Icons.Outlined.ContentCopy, "Copy summary") {
-                        copyText(context, "Step", humanizePhoneText(step.call.summary), "Step copied", actions.dispatch)
+                        copyText(context, "Step", StepWords.plain(step.call.summary), "Step copied", actions.dispatch)
                         presence.dismissSubView()
                     }
                 }

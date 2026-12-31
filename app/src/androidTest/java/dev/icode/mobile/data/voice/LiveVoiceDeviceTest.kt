@@ -99,7 +99,7 @@ class LiveVoiceDeviceTest {
             Log.i(TAG, "LiveVoice started phase=$startedPhase audioMode=${audioManager.mode} error=${stateHolder.current.voice.live.error}")
             assertTrue("LiveVoice must be active on Start", stateHolder.current.voice.live.active)
             if (hasMic) {
-                assertEquals("With mic granted in foreground, LiveVoice must enter Listening", LiveVoicePhase.Listening, startedPhase)
+                assertTrue("With mic granted in foreground, LiveVoice must hear, not $startedPhase", startedPhase == LiveVoicePhase.Awaiting || startedPhase == LiveVoicePhase.Listening)
             }
 
             if (startedPhase != LiveVoicePhase.Error) {

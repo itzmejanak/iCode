@@ -7,6 +7,7 @@ import dev.icode.mobile.data.voice.speech.SpeechRequest
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelSpec
 import dev.icode.mobile.domain.voice.SpeechFailure
+import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.TurnEndRules
 import java.io.IOException
 import java.util.Locale
@@ -31,7 +32,7 @@ internal class LocalSpeechEngine(
 
     override fun hear(request: SpeechRequest, done: Deferred<Unit>): Flow<SpeechEvent> = channelFlow {
         val phone = phoneLanguage()
-        val spec = LocalModelCatalog.sttFor(request.language, phone)
+        val spec = LocalModelCatalog.hearingFor(request.model, request.language, phone, store::isInstalled)
         if (spec == null) {
             send(SpeechEvent.Failed(SpeechFailure.Language))
             return@channelFlow
@@ -40,8 +41,8 @@ internal class LocalSpeechEngine(
             send(SpeechEvent.Failed(SpeechFailure.NoModel))
             return@channelFlow
         }
-        val english = spec.id == LocalModelCatalog.PARAKEET_EN_STT
-        val language = if (english) "en" else request.language?.takeIf(String::isNotBlank) ?: phone
+        val language = LocalModelCatalog.languageHeard(request.language, phone)
+        val english = SpeechRules.languageCode(language) == "en"
         try {
             val words = LocalHearing(backend(spec, language), smartTurn, english) { send(SpeechEvent.Words(it, final = false)) }
                 .run(frames(request.lead), done)

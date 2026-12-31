@@ -38,6 +38,7 @@ import dev.icode.mobile.designsystem.Divider
 import dev.icode.mobile.designsystem.IcodeBottomBar
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeShapes
@@ -73,6 +74,16 @@ fun PhoneControlPolicyScreen(actions: NavigationActions) {
     val audit = snapshot.phone.recentAudit
     var tab by rememberSaveable { mutableStateOf(PolicyBottomTab.Policy) }
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var clearing by rememberSaveable { mutableStateOf(false) }
+    if (clearing) {
+        IcodeConfirmSheet(
+            title = "Clear the activity log?",
+            message = "The list of what was done on the phone is deleted.",
+            confirmLabel = "Clear",
+            onConfirm = { clearing = false; gateway.dispatch(PhoneIntent.ClearAuditLog) },
+            onDismiss = { clearing = false },
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
         IcodeTopBar(
@@ -85,7 +96,7 @@ fun PhoneControlPolicyScreen(actions: NavigationActions) {
                         Icon(Icons.Outlined.RestartAlt, contentDescription = "Reset defaults", tint = IcodeColors.Accent)
                     }
                 } else if (tab == PolicyBottomTab.Activity && audit.isNotEmpty()) {
-                    IconButton(onClick = { gateway.dispatch(PhoneIntent.ClearAuditLog) }) {
+                    IconButton(onClick = { clearing = true }) {
                         Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear log", tint = IcodeColors.TextSecondary)
                     }
                 }

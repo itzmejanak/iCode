@@ -13,7 +13,7 @@ enum class PearGround(val free: Boolean, val ear: VoiceFrom = VoiceFrom.Bubble) 
     /** A page of iCode. */
     Page(true),
 
-    /** iCode's first pages: no assistant is there yet. */
+    /** iCode's first pages, or a page or sheet that draws the pear itself: there are never two. */
     SetUp(false),
 
     /** The assistant's page: it draws the pear itself, on its message field. */

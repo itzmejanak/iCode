@@ -42,6 +42,7 @@ class IcodeFloors {
     private val onFoot = mutableStateMapOf<Any, Rect>()
     private val atSide = mutableStateMapOf<Any, Rect>()
     private val sheets = mutableStateMapOf<Any, Unit>()
+    private val faces = mutableStateMapOf<Any, Unit>()
 
     /** The + buttons and foot bars, in the root's pixels. */
     val floors: Collection<Rect> get() = onFoot.values
@@ -58,6 +59,9 @@ class IcodeFloors {
     val highest: Float? get() = onFoot.values.minOfOrNull { it.top }
 
     val sheetOpen: Boolean get() = sheets.isNotEmpty()
+
+    /** A page or a sheet draws the assistant itself: the floating one steps aside, there are never two. */
+    val faceShown: Boolean get() = faces.isNotEmpty()
 
     /**
      * The hub is hidden while a sheet is open or it is not [visible]. Hidden, it stays composed so
@@ -77,10 +81,15 @@ class IcodeFloors {
         sheets[key] = Unit
     }
 
+    internal fun face(key: Any) {
+        faces[key] = Unit
+    }
+
     internal fun leave(key: Any) {
         onFoot.remove(key)
         atSide.remove(key)
         sheets.remove(key)
+        faces.remove(key)
     }
 }
 
@@ -100,6 +109,17 @@ private fun Modifier.reported(report: IcodeFloors.(Any, Rect) -> Unit): Modifier
     val key = remember { Any() }
     DisposableEffect(floors, key) { onDispose { floors.leave(key) } }
     return onGloballyPositioned { floors.report(key, it.boundsInRoot()) }
+}
+
+/** The assistant is drawn on the page while this is composed ([IcodeFloors.faceShown]); in a window of its own, nobody is told. */
+@Composable
+internal fun FaceShown() {
+    val floors = LocalIcodeFloors.current ?: return
+    DisposableEffect(floors) {
+        val key = Any()
+        floors.face(key)
+        onDispose { floors.leave(key) }
+    }
 }
 
 /**

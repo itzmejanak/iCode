@@ -1,7 +1,11 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.setup.SetupWords
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.LocalModelDownloadState
+
 /** Category of an entry shown on iCode's unified Downloads page. */
-enum class DownloadKind { Runtime, Tools, CodingAgent, AppUpdate, Git, Transfer }
+enum class DownloadKind { Runtime, Tools, CodingAgent, Voice, AppUpdate, Git, Transfer }
 
 /** Lifecycle status of an entry on the Downloads page. */
 enum class DownloadStatus { Active, Ready, Failed }
@@ -36,6 +40,7 @@ object DownloadsRules {
         runtimeEntry(snapshot)?.let(::add)
         runtimeToolsEntry(snapshot.runtimeTools.work)?.let(::add)
         codingAgentEntries(snapshot.codingAgents).forEach(::add)
+        voiceEntry(snapshot.voice.localModels.downloading)?.let(::add)
         appUpdateEntry(snapshot.web.update)?.let(::add)
         gitEntry(snapshot)?.let(::add)
         snapshot.tasks.filterNot { it.quiet }.forEach { add(taskEntry(it)) }
@@ -84,7 +89,7 @@ object DownloadsRules {
                 fraction = 1f,
                 readout = "Failed",
                 actionLabel = if (rt.recoverable) "Retry" else null,
-                actionIntent = if (rt.recoverable) retryRuntimeIntent(snapshot.runtimeInstallReason) else null,
+                actionIntent = if (rt.recoverable) snapshot.runtimeInstallReason.intent else null,
                 openPlace = BackgroundPlace.Runtime,
                 terminalLog = listOf("$ icode-runtime install", "Error: ${rt.reason}"),
                 terminalSubtitle = "Ubuntu 24.04 · Failed",
@@ -125,7 +130,7 @@ object DownloadsRules {
                 "uninstall", "remove" -> "Removing"
                 else -> "Installing"
             }
-            val detail = job.phase.ifBlank { job.logLines.lastOrNull().orEmpty() }.ifBlank { "Working…" }
+            val detail = SetupWords.job(job)
             DownloadEntry(
                 id = "coding-agent:${status.kind.id}",
                 kind = DownloadKind.CodingAgent,
@@ -145,10 +150,28 @@ object DownloadsRules {
                     null
                 },
                 openPlace = BackgroundPlace.CodingAgents,
-                terminalLog = job.logLines.ifEmpty { listOf(detail) },
+                terminalLog = job.logLines.ifEmpty { listOf(job.phase.ifBlank { detail }) },
                 terminalSubtitle = "${status.kind.displayName} · Agent Installer",
             )
         }
+
+    private fun voiceEntry(download: LocalModelDownloadState?): DownloadEntry? {
+        val spec = download?.let { LocalModelCatalog.byId(it.modelId) } ?: return null
+        val failure = download.error
+        return DownloadEntry(
+            id = "voice",
+            kind = DownloadKind.Voice,
+            status = if (failure != null) DownloadStatus.Failed else DownloadStatus.Active,
+            title = if (failure != null) "${spec.name} failed" else "Downloading ${spec.name}",
+            subtitle = failure ?: download.words,
+            fraction = if (failure != null) 1f else download.progress,
+            readout = if (failure != null) "Failed" else download.progress?.let(::percentOf) ?: "…",
+            cancelIntent = LocalModelIntent.CancelDownload,
+            actionLabel = if (failure != null) "Retry" else null,
+            actionIntent = if (failure != null) LocalModelIntent.Download(spec.id) else null,
+            openPlace = BackgroundPlace.Voice,
+        )
+    }
 
     private fun appUpdateEntry(update: UpdateCheck): DownloadEntry? = when (update) {
         is UpdateCheck.Downloading -> DownloadEntry(
@@ -237,11 +260,5 @@ object DownloadsRules {
             actionIntent = if (failure != null) ICodeIntent.DismissTask(task.id) else null,
             openPlace = BackgroundPlace.Task(task.id),
         )
-    }
-
-    private fun retryRuntimeIntent(reason: RuntimeInstallReason): ICodeIntent = when (reason) {
-        RuntimeInstallReason.Initial -> ICodeIntent.InstallRuntime
-        RuntimeInstallReason.Repair -> ICodeIntent.RepairRuntime
-        RuntimeInstallReason.Reset -> ICodeIntent.ResetRuntime
     }
 }

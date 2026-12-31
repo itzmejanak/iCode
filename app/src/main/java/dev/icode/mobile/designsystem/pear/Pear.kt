@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import dev.icode.mobile.designsystem.FaceShown
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneKey
@@ -35,6 +36,7 @@ import dev.icode.mobile.domain.phone.PhoneKey
  */
 @Composable
 internal fun Pear(state: PearState, modifier: Modifier = Modifier, key: PhoneKey? = null, mirrored: Boolean = false, moving: Boolean = true, landings: Int = 0) {
+    FaceShown()
     val art = pearArt()
     val flip = animateFloatAsState(if (mirrored) -1f else 1f, tween(FLIP_MILLIS, easing = FastOutSlowInEasing), label = "pear flip")
     if (art == null) Spacer(modifier) else Drawn(art, state, key?.name, moving, landings, flip::value, modifier)

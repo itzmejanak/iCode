@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** One activity entry rendered on the workspace rail. */
@@ -31,8 +30,6 @@ data class ActivityRailEntry(
     val badge: Int = 0,
     /** Keep a primary shortcut accented even while another rail item is selected. */
     val accented: Boolean = false,
-    /** What it started runs (docs/design-and-navigation.md): the spinner in its icon's place, and no second tap. */
-    val busy: Boolean = false,
     /** Its icon's colour where its state gives one (the assistant waiting for you), over the accent's. */
     val tint: Color? = null,
     /** A dot on it while something runs there ([IconMarks]). */
@@ -66,23 +63,18 @@ fun ActivityRail(
 @Composable
 private fun RailItem(entry: ActivityRailEntry) {
     Box(
-        modifier = Modifier.size(IcodeSizes.TouchTarget).clickable(enabled = !entry.busy, onClick = entry.onClick)
-            .busySemantics(entry.busy),
+        modifier = Modifier.size(IcodeSizes.TouchTarget).clickable(onClick = entry.onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (entry.active) UnderLine(IcodeColors.Accent)
         val tint = entry.tint ?: if (entry.active || entry.accented) IcodeColors.Accent else IcodeColors.TextSecondary
-        if (rememberShownWhileBusy(entry.busy)) {
-            IcodeSpinner(Modifier.semantics { contentDescription = entry.label }, size = IcodeSizes.IconLg, color = tint)
-        } else {
-            Box(
-                Modifier
-                    .size(RAIL_CARD_SIZE)
-                    .then(if (entry.dot != null) Modifier.border(RAIL_RING_STROKE, entry.dot, RAIL_CARD_SHAPE) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(entry.icon, contentDescription = entry.label, tint = tint, modifier = Modifier.size(IcodeSizes.IconLg))
-            }
+        Box(
+            Modifier
+                .size(RAIL_CARD_SIZE)
+                .then(if (entry.dot != null) Modifier.border(RAIL_RING_STROKE, entry.dot, RAIL_CARD_SHAPE) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(entry.icon, contentDescription = entry.label, tint = tint, modifier = Modifier.size(IcodeSizes.IconLg))
         }
         IconMarks(entry.badge, dot = null)
     }

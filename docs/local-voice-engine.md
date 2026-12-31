@@ -1,6 +1,6 @@
 # Local Voice Engine (Issue #80)
 
-Status: **Phases 0–3 implemented.** iCode uses Droid-aligned locale-based Parakeet / SenseVoice / Qwen3 STT and offline Kokoro / Piper TTS. The older Zipformer result below is retained only as a historical speed baseline. Embedded local LLM work (Phase 4) and final UI/device benchmarks remain.
+Status: **Phases 0–3 implemented.** iCode listens with TinyASR by default, with Parakeet / SenseVoice / Qwen3 as the larger choice, and speaks with offline Kokoro / Piper ([how it works now](#8-how-it-works-now)). Sections 1–7 are the record of how it came to be. The older Zipformer result below is retained only as a historical speed baseline. Embedded local LLM work (Phase 4) and final UI/device benchmarks remain.
 
 This document records the architecture audit, defect register, technology & license comparison (including proven components adapted from [`AlexanderDetkov/droid`](https://github.com/AlexanderDetkov/droid)), and real-device P50/P90/P95 baseline measurements for Issue #80.
 
@@ -122,12 +122,14 @@ Attribution: proven VAD, Smart Turn, and ASR-scheduling designs below will be ad
 
 ## 8. How it works now
 
-**One microphone.** `FullDuplexAudioSession` captures 16 kHz frames with echo cancellation and scores each with Silero VAD v6.2, which ships in the APK (2 MB). `SharedCapture` gives them to every listener at once: the first opens the microphone, the last closes it.
+**One microphone.** `FullDuplexAudioSession` captures 16 kHz frames with echo cancellation, and scores each with Silero VAD v6.2, which ships in the APK (2 MB). `SharedCapture` gives them to every listener at once: the first opens the microphone, the last closes it. Over a playing video a second one gives the words ([why](voice-and-phone-control.md)).
 
-**Listening.** `LocalModelCatalog.sttFor` picks the recognizer by language; there is no picker, and a language none knows is said to be unknown instead of being heard as English. `LocalHearing` transcribes at each pause and about once a second, and ends the turn by how it sounds (Smart Turn) and how it reads (`TurnEndRules`). On a phone too slow to have the transcript in time, the turn waits for it.
+**Listening.** `LocalModelCatalog.hearingFor` picks the recognizer by language: TinyASR (Rust, `third_party/tinyasr`, behind `libicodeasr.so`) where it knows it, else a larger one. A larger model someone chose stays theirs. A language none knows is said to be unknown instead of being heard as English. `LocalHearing` transcribes at each pause and about once a second, and ends the turn by how it sounds (Smart Turn) and how it reads (`TurnEndRules`). On a phone too slow to have the transcript in time, the turn waits for it.
 
 **Speaking.** `LocalSynthesis` is one more `Synthesis` behind `SentenceVoice`, like every cloud voice that works by the sentence. The voice model is the provider's own setting; with none chosen, one that is downloaded speaks. Without any, the user is told to download one.
 
 **Models.** A recognizer is downloaded together with Smart Turn as one download, one at a time. A download that is stopped or fails goes on from where it was. Room on the phone is checked first. What earlier versions left behind is deleted at start. `IdleRelease` lets a loaded model go after three minutes without use, or when Android asks for memory.
 
-**Not measured yet.** The figures in sections 4–6 are of earlier code. Parakeet, Qwen3-ASR and SenseVoice speed, false interruptions on a speakerphone, and a long conversation's heat and battery use still need a run on a phone.
+**TinyASR, measured.** On `Infinix X6881`, with a small test program outside iCode and 50 short LibriSpeech recordings: 3.0 % of 1,084 English words wrong, no recording lost, about 12.5 times the speed of speech on a big core, 0.8 s to load, 96 MB of memory at most. Two threads are used. Only English was measured; how well the other languages are heard is not known to us yet.
+
+**Not measured yet.** The figures in sections 4–6 are of earlier code. TinyASR inside iCode with a live microphone, Parakeet, Qwen3-ASR and SenseVoice speed, false interruptions on a speakerphone, and a long conversation's heat and battery use still need a run on a phone.

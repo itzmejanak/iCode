@@ -1,6 +1,8 @@
 package dev.icode.mobile.domain
 
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.LocalModelDownloadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,6 +47,19 @@ class DownloadsRulesTest {
         assertEquals("iCode 0.4.0 Update", updateEntry.title)
         assertEquals("50%", updateEntry.readout)
         assertEquals(WebIntent.CancelUpdateDownload, updateEntry.cancelIntent)
+    }
+
+    @Test fun `a voice model is a download like the others, and can be tried again`() {
+        val voice = empty.voice
+        fun with(download: LocalModelDownloadState) = empty.copy(voice = voice.copy(localModels = voice.localModels.copy(downloading = download)))
+        val coming = DownloadsRules.of(with(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, 0.5f, "Downloading TinyASR…", totalMb = 40))).single()
+        assertEquals("Downloading TinyASR", coming.title)
+        assertEquals("20 of 40 MB", coming.subtitle)
+        assertEquals(LocalModelIntent.CancelDownload, coming.cancelIntent)
+        val failed = DownloadsRules.of(with(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, error = "No connection"))).single()
+        assertEquals(DownloadStatus.Failed, failed.status)
+        assertEquals("No connection", failed.subtitle)
+        assertEquals(LocalModelIntent.Download(LocalModelCatalog.ENGLISH_STT), failed.actionIntent)
     }
 
     @Test fun `verified app update appears ready with Install APK and does not inflate active count`() {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -85,17 +86,54 @@ fun EmptyState(
         if (mark != null) {
             mark()
         } else if (icon != null) {
-            Box(
-                modifier = Modifier.size(64.dp).background(IcodeColors.Surface, IcodeShapes.Pill),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(30.dp))
-            }
+            StateIcon(icon, IcodeColors.Surface, IcodeColors.TextSecondary)
         }
         Text(title, style = IcodeType.Title)
         if (description != null) {
             Text(description, style = IcodeType.Body, color = IcodeColors.TextSecondary, textAlign = TextAlign.Center)
         }
+    }
+}
+
+/**
+ * The page of something that is not there yet (design/purposed/First Start and Setup.html): in its
+ * middle the [icon], on amber when other things wait for it ([needed]), or a [mark]; what is missing,
+ * what it is for, a quiet [note], and under them the [actions], as wide as the page.
+ */
+@Composable
+fun MissingPage(
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    mark: (@Composable () -> Unit)? = null,
+    needed: Boolean = false,
+    note: String? = null,
+    noteColor: Color = IcodeColors.TextMuted,
+    actions: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(IcodeKit.Edge),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(IcodeKit.Gap, Alignment.CenterVertically),
+    ) {
+        if (mark != null) {
+            mark()
+        } else if (icon != null) {
+            StateIcon(icon, if (needed) IcodeColors.Amber else IcodeColors.Surface, if (needed) IcodeColors.OnAccent else IcodeColors.TextSecondary)
+        }
+        Text(title, style = IcodeType.StateTitle, textAlign = TextAlign.Center)
+        Text(description, style = IcodeType.Body, color = IcodeColors.TextSecondary, textAlign = TextAlign.Center)
+        if (note != null) Text(note, style = IcodeType.Small, color = noteColor, textAlign = TextAlign.Center)
+        actions()
+    }
+}
+
+/** The round icon of an empty or missing thing. */
+@Composable
+private fun StateIcon(icon: ImageVector, ground: Color, tint: Color) {
+    Box(Modifier.size(64.dp).background(ground, IcodeShapes.Pill), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(30.dp))
     }
 }
 

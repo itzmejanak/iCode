@@ -1,10 +1,12 @@
 package dev.icode.mobile.domain.voice
 
+import dev.icode.mobile.domain.ByteSize
+
 /** What an on-device voice model downloaded into app-private storage is for (#80). */
 enum class LocalModelRole { TurnDetector, Stt, Tts }
 
 /** Download archive format used by [LocalModelSpec]. */
-enum class LocalModelArchive { SingleFile, TarBz2 }
+enum class LocalModelArchive { SingleFile, Gz, TarBz2 }
 
 /** A verified companion file downloaded beside a model archive. */
 data class LocalModelFile(
@@ -14,8 +16,8 @@ data class LocalModelFile(
     val sizeBytes: Long = 0L,
 )
 
-/** Runtime recognizer architecture backing a local STT model in `sherpa-onnx` 2.0.2. */
-enum class LocalSttKind { ParakeetNeMo, SenseVoice, Qwen3Asr }
+/** What runs a recognizer: iCode's own TinyASR, or an architecture of `sherpa-onnx` 2.0.2. */
+enum class LocalSttKind { TinyAsr, ParakeetNeMo, SenseVoice, Qwen3Asr }
 
 /** Runtime synthesizer architecture backing a local TTS model in `sherpa-onnx` 2.0.2. */
 enum class LocalTtsKind { Kokoro, PiperVits }
@@ -50,6 +52,10 @@ data class LocalModelDownloadState(
 ) {
     /** Bytes are still coming: one that failed waits on the user, and holds up no other. */
     val running: Boolean get() = error == null
+
+    /** How far it is, as every place that shows it says it: "23 of 41 MB", else what is being done. */
+    val words: String
+        get() = if (progress != null && totalMb > 0) "${(progress * totalMb).toInt()} of ${ByteSize.fromMegabytes(totalMb)}" else status
 }
 
 /** The on-device voice models that are here, and the one coming (#80). */
@@ -59,6 +65,10 @@ data class LocalVoiceInventory(
 ) {
     /** [spec] is here with everything it needs. */
     fun ready(spec: LocalModelSpec): Boolean = missing(spec).isEmpty()
+
+    /** The recognizer a provider that chose [chosen] hears [language] with, on a phone set to [phone]. */
+    fun hearingModel(chosen: String?, language: String?, phone: String): LocalModelSpec? =
+        LocalModelCatalog.hearingFor(chosen, language, phone) { it.id in installedIds }
 
     /** The voice model a provider that chose [chosen] reads with. */
     fun voiceModel(chosen: String?): LocalModelSpec = LocalModelCatalog.voiceFor(chosen) { it.id in installedIds }
@@ -86,7 +96,11 @@ object LocalModelCatalog {
     /** Piper starts in about 2 s on a mid-range phone and leaves no gaps; Kokoro took 9 s there (docs/local-voice-engine.md). */
     const val DEFAULT_TTS = PIPER_TTS
 
-    val entries: List<LocalModelSpec> = LocalVoiceCatalogData.entries
+    /** TinyASR first: the recognizer a language begins with is the first that knows it. */
+    val entries: List<LocalModelSpec> = TinyAsrModels.entries + LocalVoiceCatalogData.entries
+
+    /** What hears English, and what a phone in a language nothing here knows begins with. */
+    val ENGLISH_STT: String = TinyAsrModels.entries.first().id
 
     fun byId(id: String): LocalModelSpec? = entries.firstOrNull { it.id == id }
 
@@ -102,13 +116,20 @@ object LocalModelCatalog {
     fun partsOf(spec: LocalModelSpec): List<LocalModelSpec> =
         if (spec.role == LocalModelRole.Stt) listOfNotNull(byId(SMART_TURN_ID), spec) else listOf(spec)
 
-    /**
-     * The recognizer that knows [language] (a BCP-47 tag); null when none does. Without one it is the
-     * [phone]'s, or English where none knows that.
-     */
-    fun sttFor(language: String?, phone: String): LocalModelSpec? =
-        if (language.isNullOrBlank()) knowing(phone) ?: byId(PARAKEET_EN_STT) else knowing(language)
+    /** The language a recognizer is to hear: [language] (a BCP-47 tag), else the [phone]'s, else English where none knows that. */
+    fun languageHeard(language: String?, phone: String): String =
+        language?.takeIf { it.isNotBlank() } ?: phone.takeIf { knowing(it).isNotEmpty() } ?: "en"
 
-    private fun knowing(tag: String): LocalModelSpec? =
-        SpeechRules.languageCode(tag).let { code -> sttModels().firstOrNull { code in it.languages } }
+    /** Every recognizer that knows the language of [tag], the one to begin with first; empty when none does. */
+    fun knowing(tag: String): List<LocalModelSpec> =
+        SpeechRules.languageCode(tag).let { code -> sttModels().filter { code in it.languages } }
+
+    /**
+     * The recognizer to hear with, null when none knows the language: the one [chosen], else one that is
+     * [here] — a model someone downloaded stays in use when a smaller one comes out — else the first.
+     */
+    fun hearingFor(chosen: String?, language: String?, phone: String, here: (LocalModelSpec) -> Boolean): LocalModelSpec? =
+        knowing(languageHeard(language, phone)).run {
+            firstOrNull { it.id == chosen && here(it) } ?: firstOrNull(here) ?: firstOrNull { it.id == chosen } ?: firstOrNull()
+        }
 }

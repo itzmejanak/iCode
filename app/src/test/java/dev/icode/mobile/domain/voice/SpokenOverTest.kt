@@ -25,6 +25,13 @@ class SpokenOverTest {
     }
 
     @Test
+    fun `it is the same in Hindi`() {
+        assertEquals(SpokenOver.Nothing, means("हाँ"))
+        assertEquals(SpokenOver.Words, means("हाँ", asked = true))
+        listOf("रुको", "bas").forEach { assertEquals(it, true, means(it) != SpokenOver.Words) }
+    }
+
+    @Test
     fun `a sentence is words, whatever it begins with`() =
         listOf("Stop the server on port 80", "Okay, now run the tests", "Wait for the build", "こんにちは").forEach {
             assertEquals(it, SpokenOver.Words, means(it))

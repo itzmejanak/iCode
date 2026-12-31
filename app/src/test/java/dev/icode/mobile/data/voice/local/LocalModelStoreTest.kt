@@ -24,6 +24,7 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -134,6 +135,26 @@ class LocalModelStoreTest {
             } catch (_: IOException) {
                 assertFalse(File(tempDir, "escape.txt").exists())
             }
+        } finally {
+            server.stop(0, 100)
+        }
+    }
+
+    @Test
+    fun `a gzipped model is unpacked, and nothing of the way there stays`() = runBlocking {
+        val packed = ByteArrayOutputStream().also { bytes -> GZIPOutputStream(bytes).use { it.write("the model".toByteArray()) } }.toByteArray()
+        val server = embeddedServer(CIO, port = 0) {
+            routing { get("/model.tzf.gz") { call.respondBytes(packed, ContentType.Application.OctetStream) } }
+        }.start(wait = false)
+        try {
+            val store = LocalModelStore(tempDir)
+            val spec = LocalModelCatalog.byId(LocalModelCatalog.ENGLISH_STT)!!.copy(
+                url = "http://127.0.0.1:${server.engine.resolvedConnectors().first().port}/model.tzf.gz",
+                sha256 = sha256(packed),
+            )
+            store.install(spec) { _, _ -> }
+            assertEquals("the model", store.fileOf(spec, spec.requiredFiles.single()).readText())
+            assertEquals(listOf(spec.id), tempDir.list()!!.toList())
         } finally {
             server.stop(0, 100)
         }

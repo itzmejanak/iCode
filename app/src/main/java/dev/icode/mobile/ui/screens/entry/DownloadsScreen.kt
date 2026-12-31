@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
@@ -85,6 +86,7 @@ fun DownloadsScreen(actions: NavigationActions) {
             BackgroundPlace.Runtime -> actions.navigate(Route.RuntimeInstalling)
             BackgroundPlace.RuntimeTools -> actions.navigate(Route.RuntimeTools)
             BackgroundPlace.CodingAgents -> actions.navigate(Route.CodingAgents)
+            BackgroundPlace.Voice -> actions.navigate(Route.VoiceSettings)
             BackgroundPlace.Clone -> actions.navigate(Route.CloneProgress)
             BackgroundPlace.Sync -> actions.navigate(Route.PullFetchProgress)
             is BackgroundPlace.Task -> gateway.dispatch(ICodeIntent.ShowTask(place.id))
@@ -250,6 +252,7 @@ private fun iconFor(kind: DownloadKind): ImageVector = when (kind) {
     DownloadKind.Runtime -> IcodeIcons.Runtime
     DownloadKind.Tools -> Icons.Outlined.Extension
     DownloadKind.CodingAgent -> Icons.Outlined.SmartToy
+    DownloadKind.Voice -> Icons.Outlined.GraphicEq
     DownloadKind.AppUpdate -> Icons.Outlined.SystemUpdate
     DownloadKind.Git -> Icons.Outlined.AccountTree
     DownloadKind.Transfer -> Icons.Outlined.FolderCopy

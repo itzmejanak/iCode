@@ -5,11 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
@@ -47,7 +52,18 @@ internal fun TokenSection(
             NoticeCard(tone = IcodeTone.Success, modifier = Modifier.fillMaxWidth()) {
                 StatusLabel("Token saved for ${auth.httpsAccount}", IcodeColors.Green)
             }
-            SecondaryButton("Remove Saved Token", onClear, Modifier.fillMaxWidth(), busy = LocalICodeSnapshot.current.isBusy(BusyAction.GitToken))
+            var removing by rememberSaveable { mutableStateOf(false) }
+            SecondaryButton("Remove Saved Token", { removing = true }, Modifier.fillMaxWidth(), busy = LocalICodeSnapshot.current.isBusy(BusyAction.GitToken))
+            if (removing) {
+                IcodeConfirmSheet(
+                    title = "Remove the saved token?",
+                    message = "Push and pull ask for a new one.",
+                    detail = auth.httpsAccount,
+                    confirmLabel = "Remove",
+                    onConfirm = { removing = false; onClear() },
+                    onDismiss = { removing = false },
+                )
+            }
         }
         // GitHub, GitLab and Bitbucket each have one host; only a self-hosted server needs it typed.
         if (auth.provider.host.isEmpty()) {

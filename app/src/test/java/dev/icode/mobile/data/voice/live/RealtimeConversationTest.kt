@@ -73,6 +73,7 @@ class RealtimeConversationTest {
         assertEquals("Nothing is cancelled or asked again; the noise is forgotten", listOf("response.create", "conversation.item.delete"), sent.toList())
         assertEquals(0, output.flushed)
         assertEquals(0, events.cutIns)
+        assertFalse("nobody speaks any more", events.voices.last())
         done()
         assertEquals(listOf("What time is it?" to "It is noon."), events.turns)
     }
@@ -223,6 +224,8 @@ class RealtimeConversationTest {
         override fun onCutIn() { cutIns++ }
         override fun onPhase(phase: LiveVoicePhase) { phases += phase }
         override fun onAecState(active: Boolean) = Unit
+        val voices: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
+        override fun onVoice(speaks: Boolean) { voices += speaks }
         override fun onUserTranscript(text: String) = Unit
         override fun onAssistantTranscript(text: String) = Unit
         override fun onTurnCompleted(userText: String, assistantText: String) {

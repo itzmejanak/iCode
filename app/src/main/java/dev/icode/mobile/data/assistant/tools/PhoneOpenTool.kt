@@ -112,9 +112,12 @@ internal object PhoneOpening {
         return PhoneLaunchRules.parseExtras(given)
     }
 
-    /** Where [request] leads, for the user to allow; null when it opens nothing, or an app that is not known. In the order the launcher looks at it. */
-    fun place(request: LaunchRequest, phone: PhoneControl): AssistantElsewhere? {
-        if (request.resolveOnly) return null
+    /**
+     * Where [request] leads, for the user to allow; null when it opens nothing, or an app that is not known, and for an app
+     * that is only opened: the first act inside it asks, so one that comes with it ([actsThere]) does. In the order the launcher looks at it.
+     */
+    fun place(request: LaunchRequest, phone: PhoneControl, actsThere: Boolean = false): AssistantElsewhere? {
+        if (request.resolveOnly || (request.onlyOpens && !actsThere)) return null
         val named = request.component?.let { PhoneLaunchRules.parseComponent(it, request.packageName)?.first } ?: request.packageName ?: request.label?.let(phone::appNamed)?.second
         val app = when {
             request.settings != null || request.settingsApp != null -> SETTINGS

@@ -45,3 +45,4 @@
 }
 # libicodeturn JNI entry points (#80)
 -keep class dev.icode.mobile.data.voice.local.SmartTurnNative { *; }
+-keep class dev.icode.mobile.data.voice.local.TinyAsrNative { *; }

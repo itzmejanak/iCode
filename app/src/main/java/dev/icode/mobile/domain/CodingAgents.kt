@@ -33,7 +33,7 @@ data class AgentCapabilities(
     val probeAccountOnOpen: Boolean = false,
     val hasFreeTierWithoutAuth: Boolean = false,
     val isOpenCodeProtocol: Boolean = false,
-    /** A word shown as a badge and accented in the subtitle, as "Unlimited". */
+    /** The words accented in the subtitle, as "Free to start". */
     val capTag: String? = null,
     val supportsNetworkSettings: Boolean = false,
     val supportsToolDetail: Boolean = false,
@@ -76,7 +76,7 @@ enum class CodingAgentKind(
     LarpCode(
         id = "larpcode",
         displayName = "LarpCode",
-        subtitle = "OpenCode fork · Unlimited usages",
+        subtitle = "OpenCode fork · Free to start",
         apiPrefix = "/api/larpcode",
         capabilities = AgentCapabilities(
             authStyle = AgentAuthStyle.MultiIntegration,
@@ -87,7 +87,7 @@ enum class CodingAgentKind(
             probeAccountOnOpen = true,
             hasFreeTierWithoutAuth = true,
             isOpenCodeProtocol = true,
-            capTag = "Unlimited",
+            capTag = "Free to start",
             supportsNetworkSettings = true,
             supportsToolDetail = true,
         ),

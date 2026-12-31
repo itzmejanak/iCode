@@ -8,7 +8,6 @@ import dev.icode.mobile.domain.GitOperationState
 import dev.icode.mobile.domain.GitOutcome
 import dev.icode.mobile.domain.GitRemoteRules
 import dev.icode.mobile.domain.GitStatusCodes
-import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.notices.Notice
 import dev.icode.mobile.domain.notices.NoticePlace
 import dev.icode.mobile.domain.notices.NoticePlaces
@@ -115,7 +114,6 @@ internal class GitWorkspaceCoordinator(
         runCatching {
             git.initialize(workspace)
             refresh(workspace)
-            stateHolder.emit(ICodeEffect.GitInitialized)
         }.onFailure { error ->
             if (error is CancellationException) throw error
             stateHolder.tell(SourceControlNotices.notInitialized(placeNow()), "git", error)

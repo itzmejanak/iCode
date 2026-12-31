@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,34 +43,37 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSizes
-import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.domain.Asked
 import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceState
+import dev.icode.mobile.ui.phone.floatingText
 
 /**
  * Live voice, small, over other apps and in the chat (docs/voice-and-phone-control.md): no box, only the pear in its
- * light between Mute and End, and over it what is said. It is there once the floating pear has [come] to the middle:
- * it takes its place, and grows.
+ * light between Mute and End, and over it what is said, [inChat] only what does not stand there yet. It is there once the floating pear has [come] to the middle:
+ * it takes its place, and grows. A question ([asked]) stands where the words do, and there its [answer] is given.
  */
 @Composable
-internal fun LiveVoiceArcDome(live: LiveVoiceState, overlay: PhoneOverlay, flash: PearState?, onOpenChat: () -> Unit, modifier: Modifier = Modifier, come: Boolean = true) {
+internal fun LiveVoiceArcDome(live: LiveVoiceState, overlay: PhoneOverlay, flash: PearState?, onOpenChat: () -> Unit, modifier: Modifier = Modifier, come: Boolean = true, inChat: Boolean = false, asked: Asked? = null, answer: (Asked.Does) -> Unit = {}) {
     val gateway = LocalICodeGateway.current
-    val onPear = { if (live.canInterrupt) gateway.dispatch(LiveVoiceIntent.Interrupt) else onOpenChat() }
+    // While it asks, a tap is for the question: the chat has it whole.
+    val interrupts = live.canInterrupt && !overlay.asking
+    val onPear = { if (interrupts) gateway.dispatch(LiveVoiceIntent.Interrupt) else onOpenChat() }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val grown by animateFloatAsState(if (come) 1f else IcodeSizes.Bubble / IcodeSizes.PearLive, tween(GROW_MILLIS), label = "pear grows")
     val isLight = IcodeColors.Surface.luminance() > 0.5f
     val words by gateway.liveTranscript.collectAsState()
-    val whisper = liveWhisperText(live, words, flash)
+    val now = liveWords(live, words, rememberStep(overlay.doing.takeUnless { overlay.asking }), flash, inChat)
     // The words fade as they were, not empty.
-    val said = remember { mutableStateOf(whisper) }.apply { if (whisper.isNotBlank()) value = whisper }
+    val said = remember { mutableStateOf(now) }.apply { if (now != null) value = now }
 
     val satBg = if (isLight) IcodeColors.Surface.copy(alpha = 0.88f) else IcodeColors.SurfaceElevated.copy(alpha = 0.84f)
     val satBorder = IcodeColors.TextPrimary.copy(alpha = if (isLight) 0.16f else 0.22f)
@@ -77,18 +81,13 @@ internal fun LiveVoiceArcDome(live: LiveVoiceState, overlay: PhoneOverlay, flash
     val endBorder = IcodeColors.Error.copy(alpha = if (isLight) 0.34f else 0.45f)
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        AnimatedVisibility(
-            visible = whisper.isNotBlank(),
+        if (asked != null) AskedBubble(asked, answer, listens = !live.muted, heard = if (live.phase == LiveVoicePhase.Listening) words.user else "", talks = true)
+        else AnimatedVisibility(
+            visible = now != null,
             enter = fadeIn(tween(180)) + expandVertically(tween(180), expandFrom = Alignment.Bottom),
             exit = fadeOut(tween(160)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom),
         ) {
-            LiveCaptionPill(
-                text = said.value,
-                phase = live.phase,
-                fill = if (isLight) IcodeColors.Surface.copy(alpha = 0.94f) else IcodeColors.SurfaceElevated.copy(alpha = 0.92f),
-                border = if (live.phase == LiveVoicePhase.Error) endBorder else satBorder,
-                onClick = onPear,
-            )
+            said.value?.let { LiveCaptionPill(it, live.phase == LiveVoicePhase.Error, onPear) }
         }
 
         Row(
@@ -116,7 +115,7 @@ internal fun LiveVoiceArcDome(live: LiveVoiceState, overlay: PhoneOverlay, flash
                         scaleY = grown
                     }
                     .semantics { contentDescription = PearState.words(overlay.look, overlay.asking, moment = null) }
-                    .clickable(source, indication = null, role = Role.Button, onClickLabel = if (live.canInterrupt) "Interrupt" else "Open chat", onClick = onPear),
+                    .clickable(source, indication = null, role = Role.Button, onClickLabel = if (interrupts) "Interrupt" else "Open chat", onClick = onPear),
             ) {
                 LivePear(live, overlay, flash, pressed, reach = DOME_LIGHT, Modifier.fillMaxSize())
             }
@@ -129,33 +128,27 @@ internal fun LiveVoiceArcDome(live: LiveVoiceState, overlay: PhoneOverlay, flash
 }
 
 @Composable
-private fun LiveCaptionPill(text: String, phase: LiveVoicePhase, fill: Color, border: Color, onClick: () -> Unit) {
-    val dim = phase == LiveVoicePhase.Thinking || phase == LiveVoicePhase.Connecting
+private fun LiveCaptionPill(words: LiveWords, trouble: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Box(
+    Row(
         modifier = Modifier
             .padding(horizontal = 16.dp)
             .widthIn(max = 286.dp)
             .shadow(6.dp, shape)
             .clip(shape)
-            .background(fill)
-            .border(1.dp, border, shape)
+            .background(IcodeColors.SurfaceElevated.copy(alpha = LIVE_BUBBLE_FILL))
+            .border(1.dp, if (trouble) IcodeColors.Error.copy(alpha = 0.45f) else IcodeColors.TextPrimary.copy(alpha = LIVE_BUBBLE_LINE), shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 9.dp),
+            .padding(horizontal = 15.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
+        words.act?.let { Icon(it.icon, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(19.dp)) }
         LiveAutoScrollCaption(
-            text = text,
-            style = IcodeType.Body.copy(
-                fontSize = 13.5.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Medium,
-                color = when {
-                    phase == LiveVoicePhase.Error -> IcodeColors.Error
-                    dim -> IcodeColors.TextSecondary
-                    else -> IcodeColors.TextPrimary
-                },
-            ),
+            text = words.text,
+            style = floatingText(14f, FontWeight.Medium, if (trouble) IcodeColors.Error else IcodeColors.TextPrimary, lineHeightRatio = 1.36f),
             maxHeight = 66.dp,
+            align = if (words.act == null) TextAlign.Center else TextAlign.Start,
         )
     }
 }

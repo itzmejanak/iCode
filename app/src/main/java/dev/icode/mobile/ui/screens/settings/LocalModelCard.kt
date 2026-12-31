@@ -90,8 +90,7 @@ private fun RowScope.DownloadFooter(spec: LocalModelSpec, inventory: LocalVoiceI
     val waiting = !running && inventory.downloading?.running == true
     val words = when {
         waiting -> "After the model that is downloading now"
-        running && download?.progress != null -> with(download) { "${ByteSize.fromMegabytes((progress!! * totalMb).toInt())} of ${ByteSize.fromMegabytes(totalMb)}" }
-        running -> download?.status.orEmpty()
+        running -> download?.words.orEmpty()
         else -> "${ByteSize.fromMegabytes(inventory.missingMb(spec))} · $note"
     }
     Text(

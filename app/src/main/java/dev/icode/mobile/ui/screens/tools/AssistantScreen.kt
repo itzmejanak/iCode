@@ -35,6 +35,7 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.domain.Asked
 import dev.icode.mobile.domain.AssistantAttachmentKind
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
@@ -44,12 +45,15 @@ import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
+import dev.icode.mobile.domain.setup.PartState
+import dev.icode.mobile.domain.setup.Readiness
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LiveVoiceArcDome
 import dev.icode.mobile.ui.LiveVoiceStage
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.give
 import dev.icode.mobile.ui.phone.rehydrateAttachments
 import dev.icode.mobile.ui.screens.settings.CodingAgentHubSheet
 
@@ -111,7 +115,10 @@ fun AssistantScreen(actions: NavigationActions) {
             gateway.dispatch(CodingAgentIntent.RefreshAgentCatalog(active))
         }
     }
-    val needsSetUp = !state.settings.ready && agents.activeAgent == null
+    val now = Readiness.of(snapshot)
+    val coming = now.assistant is PartState.Coming && now.failed == null
+    val needsSetUp = !coming && now.assistant != PartState.Ready
+    val talked = state.opened && state.messages.isNotEmpty()
     val ready = !needsSetUp && state.opened
     val pear = rememberChatPear(snapshot, rememberGreeting(state.opened, needsSetUp))
     val title = state.sessions.firstOrNull { it.id == state.session }?.title ?: "New chat"
@@ -141,7 +148,7 @@ fun AssistantScreen(actions: NavigationActions) {
                 subtitle = if (state.opened) AssistantPlace.name(state.workspace) else null,
                 onBack = actions.back,
                 actions = {
-                    if (ready) {
+                    if (ready || state.sessions.isNotEmpty()) {
                         IconButton(onClick = { sheet = AssistantSheet.Chats }) {
                             Icon(Icons.Outlined.History, contentDescription = "Chats", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
                         }
@@ -171,9 +178,10 @@ fun AssistantScreen(actions: NavigationActions) {
                 },
             )
             when {
-                needsSetUp -> AssistantSetUp(Modifier.weight(1f), onSetUp = { actions.navigate(Route.AssistantProviders) }, onAgents = { actions.navigate(Route.CodingAgents) })
+                needsSetUp && !talked -> AssistantNotReady(snapshot, now, actions, Modifier.weight(1f))
                 // Its chats are shown once the page has opened.
                 !state.opened -> Box(Modifier.weight(1f))
+                coming && !talked -> AssistantComing(Modifier.weight(1f))
                 else -> AssistantChatView(
                     state,
                     pear,
@@ -192,9 +200,10 @@ fun AssistantScreen(actions: NavigationActions) {
             }
             // Above the composer on every state of the page: a process outlives the chat that started it.
             if (snapshot.processes.isNotEmpty()) AssistantProcessesRow(snapshot.processes) { sheet = AssistantSheet.Processes }
+            AssistantDock(snapshot, now, actions, onModels = { sheet = AssistantSheet.Models })
             if (live.active && liveMinimized) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    LiveVoiceArcDome(live, pear.overlay, pear.moments.flash, onOpenChat = { liveMinimized = false })
+                    LiveVoiceArcDome(live, pear.overlay, pear.moments.flash, onOpenChat = { liveMinimized = false }, inChat = true)
                 }
             } else if (ready) {
                 AgentQueueStrip(agents, state.workspace, state.session, Modifier.padding(horizontal = IcodeSpacing.Gutter))
@@ -211,6 +220,7 @@ fun AssistantScreen(actions: NavigationActions) {
                 )
                 AssistantComposer(
                     state = state,
+                    waiting = coming,
                     draft = draft,
                     onDraft = { draft = it },
                     attached = attached,
@@ -235,7 +245,9 @@ fun AssistantScreen(actions: NavigationActions) {
             }
         }
         if (live.active && !liveMinimized) {
-            LiveVoiceStage(live, pear.overlay, pear.moments.flash, onMinimize = { liveMinimized = true })
+            LiveVoiceStage(live, pear.overlay, pear.moments.flash, onMinimize = { liveMinimized = true }, asked = Asked.of(snapshot)) { does ->
+                gateway.give(does, openChat = { liveMinimized = true })
+            }
         }
         sheet?.let { open ->
             val close = { sheet = null }

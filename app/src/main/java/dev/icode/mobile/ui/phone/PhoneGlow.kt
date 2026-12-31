@@ -18,7 +18,7 @@ import dev.icode.mobile.domain.phone.PhoneOverlay
  * The screen's edges in iCode's accent, one continuous light faded towards the middle
  * (docs/voice-and-phone-control.md; redesigned 2026-11-04). Four thin accessibility overlays that take
  * no touch, so nothing of the screen is ever covered. It breathes slowly while the agent acts — not
- * when the system's animations are off — and dims while it waits.
+ * when the system's animations are off.
  */
 internal class PhoneGlow(private val context: Context, private val windows: OverlayWindows) {
     private val thickness = (THICKNESS_DP * context.resources.displayMetrics.density).toInt()
@@ -29,9 +29,8 @@ internal class PhoneGlow(private val context: Context, private val windows: Over
         duration = BREATH_MILLIS
         repeatMode = ValueAnimator.REVERSE
         repeatCount = ValueAnimator.INFINITE
-        addUpdateListener { animator -> strips.forEach { it.alpha = animator.animatedValue as Float * level } }
+        addUpdateListener { animator -> strips.forEach { it.alpha = animator.animatedValue as Float } }
     }
-    private var level = 1f
 
     fun show(glow: PhoneOverlay.Glow, accent: Int) {
         if (glow == PhoneOverlay.Glow.Off) return hide()
@@ -39,17 +38,16 @@ internal class PhoneGlow(private val context: Context, private val windows: Over
             this.accent = accent
             strips.forEach { it.invalidate() }
         }
-        level = if (glow == PhoneOverlay.Glow.Dim) DIM else 1f
         if (!shown) {
             // All four or none: a token taken back midway leaves no strip behind.
             if (!strips.all { windows.add(it, it.params()) }) return hide()
             shown = true
         }
-        if (glow == PhoneOverlay.Glow.On && ValueAnimator.areAnimatorsEnabled()) {
-            if (!breathing.isStarted) breathing.start()
-        } else {
+        if (!ValueAnimator.areAnimatorsEnabled()) {
             breathing.cancel()
-            strips.forEach { it.alpha = level }
+            strips.forEach { it.alpha = 1f }
+        } else if (!breathing.isStarted) {
+            breathing.start()
         }
     }
 
@@ -110,7 +108,6 @@ internal class PhoneGlow(private val context: Context, private val windows: Over
         /** The light's strength at the very edge: a faded glow, never a border. */
         val EDGE_OPAQUE = 0x99000000.toInt()
         val EDGE_CLEAR = 0x00000000
-        const val DIM = 0.35f
         const val BREATH_LOW = 0.55f
         const val BREATH_MILLIS = 1_600L
     }

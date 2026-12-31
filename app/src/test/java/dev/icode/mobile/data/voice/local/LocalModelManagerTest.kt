@@ -32,7 +32,7 @@ class LocalModelManagerTest {
     private val stateHolder = ICodeStateHolder()
     private val events = Collections.synchronizedList(mutableListOf<String>())
     private var install: suspend (LocalModelSpec, (Float?, String) -> Unit) -> Unit = { spec, _ -> stub(spec) }
-    private val manager = LocalModelManager(store, LocalSpeechRuntime(store), LocalTtsRuntime(store), stateHolder, scope) { spec, progress ->
+    private val manager = LocalModelManager(store, LocalSpeechRuntime(store) { ByteArray(0) }, LocalTtsRuntime(store), stateHolder, scope) { spec, progress ->
         events += "install ${spec.id}"
         try {
             install(spec, progress)

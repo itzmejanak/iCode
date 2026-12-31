@@ -17,14 +17,41 @@ class LocalModelCatalogTest {
 
     @Test
     fun `each language goes to the recognizer that knows it`() {
-        fun heardBy(language: String?, phone: String = "en-US") = LocalModelCatalog.sttFor(language, phone)?.id
-        assertEquals(LocalModelCatalog.PARAKEET_EN_STT, heardBy("en-US"))
-        assertEquals(LocalModelCatalog.SENSEVOICE_STT, heardBy("ja-JP"))
-        assertEquals(LocalModelCatalog.QWEN3_ASR_STT, heardBy("hi-IN"))
-        assertEquals(LocalModelCatalog.PARAKEET_V3_STT, heardBy("de-DE"))
+        fun heardBy(language: String?, phone: String = "en-US") = LocalVoiceInventory().hearingModel(null, language, phone)?.id
+        assertEquals(LocalModelCatalog.ENGLISH_STT, heardBy("en-US"))
+        assertEquals("stt-tiny-ja", heardBy("ja-JP"))
+        assertEquals("stt-tiny-hi-mr-ur", heardBy("hi-IN"))
+        assertEquals("stt-tiny-fr-de", heardBy("de-DE"))
+        assertEquals("Android's own word for a language counts too", "stt-tiny-id-ms", heardBy("in-ID"))
+        assertEquals("TinyASR has not got Filipino", LocalModelCatalog.QWEN3_ASR_STT, heardBy("fil-PH"))
         assertNull("One typed that none knows is not heard as English", heardBy("xx"))
-        assertEquals("Left automatic it is the phone's", LocalModelCatalog.PARAKEET_V3_STT, heardBy(null, phone = "de-DE"))
-        assertEquals("or English", LocalModelCatalog.PARAKEET_EN_STT, heardBy("", phone = "xx"))
+        assertEquals("Left automatic it is the phone's", "stt-tiny-fr-de", heardBy(null, phone = "de-DE"))
+        assertEquals("or English", LocalModelCatalog.ENGLISH_STT, heardBy("", phone = "xx"))
+    }
+
+    @Test
+    fun `a recognizer someone has stays in use until they choose another`() {
+        val large = LocalModelCatalog.PARAKEET_EN_STT
+        val small = LocalModelCatalog.ENGLISH_STT
+        fun heardBy(chosen: String?, vararg here: String) = LocalVoiceInventory(here.toSet()).hearingModel(chosen, "en-US", "en-US")?.id
+        assertEquals("The one that is here", large, heardBy(null, large))
+        assertEquals("While the chosen one is on its way too", large, heardBy(small, large))
+        assertEquals("The chosen one, once it is here", small, heardBy(small, large, small))
+        assertEquals("With neither, the chosen one is the one to download", large, heardBy(large))
+        assertEquals(small, heardBy(null))
+    }
+
+    @Test
+    fun `a language is in one pack only, and TinyASR is told it by its own name`() {
+        val languages = TinyAsrModels.entries.flatMap { it.languages }
+        assertEquals(languages.size, languages.toSet().size)
+        assertEquals("en", TinyAsrModels.codeOf("en-US", listOf("en", "es")))
+        assertEquals("zh-Hant", TinyAsrModels.codeOf("zh-TW", listOf("zh-Hans", "zh-Hant")))
+        assertEquals("zh-Hans", TinyAsrModels.codeOf("zh-CN", listOf("zh-Hans", "zh-Hant")))
+        assertEquals("uz-Cyrl", TinyAsrModels.codeOf("uz-Cyrl-UZ", listOf("uz-Latn", "uz-Cyrl")))
+        assertEquals("nb", TinyAsrModels.codeOf("no-NO", listOf("nl", "nb")))
+        assertEquals("he", TinyAsrModels.codeOf("iw-IL", listOf("he")))
+        assertNull(TinyAsrModels.codeOf("de-DE", listOf("en")))
     }
 
     @Test

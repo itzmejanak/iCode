@@ -48,6 +48,7 @@ import dev.icode.mobile.ui.HeardLine
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.OnHeard
+import dev.icode.mobile.ui.setup.rememberListenGate
 
 /**
  * Assistant composer (A4 · Card First + Quiet Sub-Rail):
@@ -58,6 +59,8 @@ import dev.icode.mobile.ui.OnHeard
 @Composable
 internal fun AssistantComposer(
     state: AssistantState,
+    /** The assistant is still on its way: the message can be written, not sent. */
+    waiting: Boolean,
     draft: String,
     onDraft: (String) -> Unit,
     attached: List<DraftFile>,
@@ -89,22 +92,22 @@ internal fun AssistantComposer(
     OnHeard(voice, VoiceFrom.Chat) { words ->
         if (voice.live.active) return@OnHeard
         onDraft(listOf(draft, words).filter { it.isNotBlank() }.joinToString(" "))
-        if (!state.running || state.replying && attached.isEmpty()) onSend()
+        if (!waiting && (!state.running || state.replying && attached.isEmpty())) onSend()
     }
 
     val unreadable = ComposerRules.problem(state, agents, attached.map { it.kind })
-    val canSend = ComposerRules.sendable(state, agents, draft, attached.map { it.kind })
-    val onLiveVoice = {
-        when {
-            voice.live.active -> gateway.dispatch(LiveVoiceIntent.Stop)
-            !voice.microphone -> { pendingVoice = PENDING_LIVE; gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone)) }
-            else -> gateway.dispatch(LiveVoiceIntent.Start(VoiceFrom.Chat))
+    val canSend = !waiting && ComposerRules.sendable(state, agents, draft, attached.map { it.kind })
+    // Who listens is settled first, then Android's own question, then it listens.
+    val gate = rememberListenGate()
+    val hear = { what: String, start: ICodeIntent ->
+        gate.pass(snapshot) {
+            if (voice.microphone) return@pass gateway.dispatch(start)
+            pendingVoice = what
+            gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
         }
     }
-    val onAskMic = {
-        pendingVoice = PENDING_LISTEN
-        gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone))
-    }
+    val onLiveVoice = { if (voice.live.active) gateway.dispatch(LiveVoiceIntent.Stop) else hear(PENDING_LIVE, LiveVoiceIntent.Start(VoiceFrom.Chat)) }
+    val onMic = { hear(PENDING_LISTEN, VoiceIntent.Listen(VoiceFrom.Chat)) }
 
     Column(
         Modifier.fillMaxWidth().padding(horizontal = IcodeSpacing.Gutter, vertical = IcodeSpacing.Space2),
@@ -128,7 +131,8 @@ internal fun AssistantComposer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
                 ) {
-                    IcodeCard(
+                    // On its way, the assistant has no models yet; the bar above names it.
+                    if (!waiting) IcodeCard(
                         modifier = Modifier.weight(1f, fill = false),
                         elevated = true,
                         shape = IcodeShapes.Small,
@@ -139,7 +143,7 @@ internal fun AssistantComposer(
                     }
                     ComposerReasoningPill(state, agents)
                 }
-                ComposerMorphActions(state, voice, externalAgent, draft, canSend, onLiveVoice, onAskMic, onSend)
+                ComposerMorphActions(state, voice, externalAgent, draft, canSend, waiting, onLiveVoice, onMic, onSend)
             }
         }
         Row(

@@ -59,7 +59,7 @@ internal class VoiceCoordinator(
     private var listenRequest: Job? = null
 
     /** The microphone everyone who listens on this phone shares: the offline recognizer, and who watches for an interruption. */
-    private val capture: FullDuplexAudioSession = FullDuplexAudioSession(app, scope, muted = { live.isMuted }, onLevel = { if (!voice.speaking) _level.value = it })
+    private val capture: FullDuplexAudioSession = FullDuplexAudioSession(app, scope, muted = { live.isMuted }, plain = { live.besideOthers && (engines.held || !stateHolder.current.voice.ttsPlaybackActive) }, onLevel = { if (!voice.speaking) _level.value = it })
     private val local = LocalVoice(app, stateHolder, scope, capture)
     private val engines: SpeechEngines = SpeechEngines(
         app, scope,
@@ -149,14 +149,15 @@ internal class VoiceCoordinator(
         scope.launch {
             var before = stateHolder.current.assistant
             combine(
-                stateHolder.snapshot.map { it.assistant }.distinctUntilChanged(),
+                stateHolder.snapshot.distinctUntilChanged { old, new -> old.assistant == new.assistant && old.mcp.question == new.mcp.question && old.codingAgents.pendingActions == new.codingAgents.pendingActions },
                 stateHolder.assistantLive,
-            ) { assistant, liveState ->
+            ) { now, liveState ->
+                val assistant = now.assistant
                 val live = liveState.forChat(assistant.workspace, assistant.session)
                 val turn = assistant.turn
-                if (turn != null && live != null) assistant.copy(turn = turn.copy(live = live)) else assistant
-            }.collect { after ->
-                reader.next(before, after, if (voice.live.active) SpokenReplies.InBubble else voice.spoken).forEach(::cue)
+                (if (turn != null && live != null) assistant.copy(turn = turn.copy(live = live)) else assistant) to Asked.of(now)
+            }.collect { (after, question) ->
+                reader.next(before, after, if (voice.live.active) SpokenReplies.InBubble else voice.spoken, question).forEach(::cue)
                 before = after
             }
         }

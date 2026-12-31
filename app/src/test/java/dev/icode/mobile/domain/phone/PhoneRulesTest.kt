@@ -134,10 +134,10 @@ class PhoneRulesTest {
         val acting = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Tap [3]", onPhone = true))
         assertEquals(PhoneOverlay.Glow.On, of(acting, on).glow)
         val waiting = acting.copy(approval = AssistantApproval(call, "Tap [3]"))
-        assertEquals(PhoneOverlay.Glow.Dim, of(waiting, on).glow)
+        assertEquals(PhoneOverlay.Glow.Off, of(waiting, on).glow)
         assertTrue(of(waiting, on).asking)
-        // The user looking at the panel holds the turn's next act: the glow dims as it does for a question.
-        assertEquals(PhoneOverlay.Glow.Dim, of(acting, on, looking = true).glow)
+        // The user looking at the panel holds the turn's next act: nothing glows, as while a question waits.
+        assertEquals(PhoneOverlay.Glow.Off, of(acting, on, looking = true).glow)
         assertFalse(of(acting, on, looking = true).asking)
         assertTrue(of(acting.copy(pause = AssistantPause(AssistantPause.Kind.HandOver, "Type the password")), on).asking)
         val workspaceTurn = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Thinking…"))

@@ -101,10 +101,10 @@ internal class RuntimeLayout(context: Context) {
     fun writeOwnFiles() {
         runCatching {
             GuestResolver.get(appContext).syncResolvConf(rootfs)
+            GuestCertificates.write(rootfs)
             ShellPrompt.write(rootfs)
             ShellIntegration.write(rootfs)
-            val readme = appContext.assets.open(README_ASSET).use { it.readBytes() }
-            File(rootfs, README_PATH.removePrefix("/")).apply { parentFile?.mkdirs() }.writeBytes(readme)
+            File(rootfs, README_PATH.removePrefix("/")).apply { parentFile?.mkdirs() }.writeBytes(openAsset(README_ASSET).use { it.readBytes() })
         }
     }
 

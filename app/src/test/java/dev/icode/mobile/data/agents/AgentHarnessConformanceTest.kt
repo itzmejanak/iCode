@@ -361,13 +361,13 @@ class AgentHarnessConformanceTest {
         }
     }
 
-    @Test fun `PhoneOverlay dims glow when an external agent approval is pending`() {
+    @Test fun `the glow is off while an external agent waits for its approval`() {
         val state = AssistantState(turn = AssistantTurn(null, "No workspace", "s1", "Working", onPhone = true))
         val active = PhoneOverlay.of(state, VoiceState(), PhoneAccess(service = true, bubble = true), ground = PearGround.Abroad, looking = false, agentAsking = false)
-        val dimmed = PhoneOverlay.of(state, VoiceState(), PhoneAccess(service = true, bubble = true), ground = PearGround.Abroad, looking = false, agentAsking = true)
+        val waiting = PhoneOverlay.of(state, VoiceState(), PhoneAccess(service = true, bubble = true), ground = PearGround.Abroad, looking = false, agentAsking = true)
         assertEquals(PhoneOverlay.Glow.On, active.glow)
-        assertEquals(PhoneOverlay.Glow.Dim, dimmed.glow)
-        assertTrue(dimmed.asking)
+        assertEquals(PhoneOverlay.Glow.Off, waiting.glow)
+        assertTrue(waiting.asking)
     }
 
     private fun replayThroughChat(callsAndResults: (AgentTurnListener) -> Unit): List<dev.icode.mobile.domain.AssistantEntry.Step> {

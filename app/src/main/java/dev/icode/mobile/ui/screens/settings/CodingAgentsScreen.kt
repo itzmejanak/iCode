@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import dev.icode.mobile.designsystem.Chevron
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodeListRow
@@ -55,6 +56,7 @@ import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.percentOf
+import dev.icode.mobile.domain.setup.SetupWords
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.CodingAgentBadge
@@ -145,7 +147,7 @@ fun CodingAgentsScreen(actions: NavigationActions) {
             }
             jobStatus?.installJob?.let { activeJob ->
                 TerminalOutputBar(
-                    liveLine = activeJob.phase.ifBlank { activeJob.logLines.lastOrNull().orEmpty() }.ifBlank { "Working…" },
+                    liveLine = SetupWords.job(activeJob),
                     onClick = { outputAgentId = jobStatus.kind.id },
                     label = "Output",
                     error = false,
@@ -241,7 +243,7 @@ private fun AgentLiquidProgressCard(kind: CodingAgentKind, job: AgentInstallJob,
                         else -> IcodeSpinner(size = IcodeSizes.IconSm, color = IcodeColors.Accent)
                     }
                 }
-                Text(job.phase.ifBlank { "Working…" }, style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary), maxLines = if (failed) 2 else 1, overflow = TextOverflow.Ellipsis)
+                Text(SetupWords.job(job), style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary), maxLines = if (failed) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

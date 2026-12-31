@@ -18,7 +18,7 @@ internal class LocalVoice(
     private val microphone: FullDuplexAudioSession,
 ) {
     private val store = LocalModelStore(context)
-    private val listener = LocalSpeechRuntime(store)
+    private val listener = LocalSpeechRuntime(store) { SileroVadDetector.bytes(context.assets) }
     private val speaker = LocalTtsRuntime(store)
     private val models = LocalModelManager(store, listener, speaker, stateHolder, scope)
 

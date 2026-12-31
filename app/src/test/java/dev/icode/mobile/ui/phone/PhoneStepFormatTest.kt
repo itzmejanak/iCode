@@ -8,17 +8,19 @@ import dev.icode.mobile.domain.AssistantQuestion
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantStepStatus
 import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.phone.StepWords
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Human-readable formatting and filtering for floating assistant steps and labels. */
 class PhoneStepFormatTest {
-    @Test fun `humanizePhoneText strips element indices and internal tool prefixes cleanly`() {
-        assertEquals("Tap “YouTube”", humanizePhoneText("Tap [20] “YouTube”"))
-        assertEquals("Type “lofi beats” into “Search” and submit", humanizePhoneText("Type “lofi beats” into [5] “Search” and submit"))
-        assertEquals("Tap element", humanizePhoneText("Tap [20]"))
-        assertEquals("Type “hi” into field", humanizePhoneText("Type “hi” into [5]"))
-        assertEquals("open app", humanizePhoneText("phone_open_app"))
+    @Test fun `plain words strip element indices and internal tool prefixes cleanly`() {
+        assertEquals("Tap “YouTube”", StepWords.plain("Tap [20] “YouTube”"))
+        assertEquals("Type “lofi beats” into “Search” and submit", StepWords.plain("Type “lofi beats” into [5] “Search” and submit"))
+        assertEquals("Tap element", StepWords.plain("Tap [20]"))
+        assertEquals("Type “hi” into field", StepWords.plain("Type “hi” into [5]"))
+        assertEquals("open app", StepWords.plain("phone_open_app"))
+        assertEquals("a command stays as it is written", "Run npm run my_task", StepWords.plain("Run npm run my_task"))
     }
 
     @Test fun `humanizeStepsSummary produces natural phrases for phone tools and filters phone_done`() {

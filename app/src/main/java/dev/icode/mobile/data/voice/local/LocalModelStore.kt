@@ -10,6 +10,7 @@ import dev.icode.mobile.domain.voice.LocalModelSpec
 import dev.icode.mobile.domain.voice.LocalVoiceInventory
 import java.io.File
 import java.io.IOException
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -51,10 +52,10 @@ internal class LocalModelStore(
     suspend fun install(spec: LocalModelSpec, onProgress: (Float?, String) -> Unit) = withContext(Dispatchers.IO) {
         rootDir.mkdirs()
         // An archive and what comes out of it are both here for a moment.
-        val needed = spec.sizeMb * (if (spec.archive == LocalModelArchive.TarBz2) UNPACKED else 1) * MIB - part(spec).length()
+        val needed = spec.sizeMb * (if (spec.archive == LocalModelArchive.SingleFile) 1 else UNPACKED) * MIB - part(spec).length()
         if (rootDir.usableSpace < needed) throw IOException("Free up ${ByteSize.format(needed)} for ${spec.name}")
         when (spec.archive) {
-            LocalModelArchive.SingleFile -> installSingleFile(spec, onProgress)
+            LocalModelArchive.SingleFile, LocalModelArchive.Gz -> installSingleFile(spec, onProgress)
             LocalModelArchive.TarBz2 -> installTarBz2(spec, onProgress)
         }
     }
@@ -75,7 +76,15 @@ internal class LocalModelStore(
             onProgress(if (total > 0L) (got.toFloat() / total).coerceIn(0f, 1f) else null, status)
         }
         val file = File(modelDir(spec).apply { mkdirs() }, spec.requiredFiles.single()).apply { delete() }
-        if (!part.renameTo(file)) throw IOException("Could not finalize ${spec.name}")
+        if (spec.archive == LocalModelArchive.Gz) {
+            // Beside its place first: half a file would look like a model that is here.
+            val whole = File(rootDir, "${spec.id}.staging")
+            GZIPInputStream(part.inputStream().buffered()).use { input -> whole.outputStream().use(input::copyTo) }
+            if (!whole.renameTo(file)) throw IOException("Could not finalize ${spec.name}")
+            part.delete()
+        } else if (!part.renameTo(file)) {
+            throw IOException("Could not finalize ${spec.name}")
+        }
     }
 
     private suspend fun installTarBz2(spec: LocalModelSpec, onProgress: (Float?, String) -> Unit) {

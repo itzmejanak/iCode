@@ -15,21 +15,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.BottomBarEntry
 import dev.icode.mobile.designsystem.BottomBarItem
-import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeBottomBar
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeSpinner
 import dev.icode.mobile.designsystem.IcodeTextButton
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.MissingPage
 import dev.icode.mobile.designsystem.MonoLine
-import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.domain.RuntimeState
 import dev.icode.mobile.domain.TerminalExtraKey
 import dev.icode.mobile.domain.percentOf
 import dev.icode.mobile.ui.LeftToRight
+import dev.icode.mobile.ui.LinuxMissing
 import dev.icode.mobile.ui.TerminalKeyChip
 import dev.icode.mobile.ui.terminal.TerminalKeys
 
@@ -97,6 +99,16 @@ internal fun RuntimeGate(
     onInstall: () -> Unit,
     onOpenDownloads: (() -> Unit)? = null,
 ) {
+    when (runtime) {
+        is RuntimeState.NotInstalled -> return LinuxMissing(onInstall)
+        is RuntimeState.Failed -> return MissingPage(
+            title = "Linux could not be installed",
+            description = runtime.reason,
+            icon = IcodeIcons.Runtime,
+            needed = true,
+        ) { if (runtime.recoverable) IcodeButton("Retry", onInstall, Modifier.fillMaxWidth()) }
+        else -> Unit
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(IcodeSpacing.Gutter),
         verticalArrangement = Arrangement.spacedBy(IcodeSpacing.SectionGap),
@@ -154,19 +166,7 @@ internal fun RuntimeGate(
                     }
                 }
             }
-            is RuntimeState.Failed -> {
-                EmptyState(title = "The runtime is unavailable", description = runtime.reason)
-                if (runtime.recoverable) {
-                    PrimaryButton("Retry", onInstall, Modifier.fillMaxWidth())
-                }
-            }
-            else -> {
-                EmptyState(
-                    title = "The Linux runtime is not installed",
-                    description = "Install it to run commands, Git and language tools on this device.",
-                )
-                PrimaryButton("Install runtime", onInstall, Modifier.fillMaxWidth())
-            }
+            else -> Unit
         }
     }
 }

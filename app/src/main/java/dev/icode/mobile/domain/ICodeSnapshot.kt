@@ -4,6 +4,7 @@ import dev.icode.mobile.domain.files.ExplorerState
 import dev.icode.mobile.domain.files.FilesBrowserState
 import dev.icode.mobile.domain.notices.Notice
 import dev.icode.mobile.domain.phone.PhoneAccess
+import dev.icode.mobile.domain.setup.SetupState
 import dev.icode.mobile.domain.voice.VoiceState
 
 data class ICodeSnapshot(
@@ -134,6 +135,8 @@ data class ICodeSnapshot(
     val mcp: McpState = McpState(),
     /** External coding agents managed by `icode-agentd` (OpenCode, Codex, Claude Code, DeepSeek Harness). */
     val codingAgents: CodingAgentsState = CodingAgentsState(),
+    /** What the user answered about setting iCode up (docs/first-start-and-setup.md). */
+    val setup: SetupState = SetupState(),
 ) {
     /** [location], in the open workspace, as the runtime names it: what Copy path gives. */
     fun runtimePathOf(location: String): String = activeWorkspaceLocation?.let { WorkspaceRuntimePath.within(it, activePath, location) } ?: location

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Extension
@@ -21,18 +20,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import dev.icode.mobile.designsystem.EmptyState
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
-import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.MissingPage
 import dev.icode.mobile.designsystem.MonoLine
-import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.AssistantPlace
@@ -79,18 +77,15 @@ fun McpServersScreen(actions: NavigationActions) {
                     }
                 },
             )
-            IcodePageColumn(Modifier.weight(1f)) {
-                if (mcp.servers.isEmpty()) {
-                    IcodeSection {
-                        EmptyState(
-                            title = "Add an MCP server",
-                            description = "Its tools join the assistant's chats: GitHub, databases, docs and more",
-                            icon = Icons.Outlined.Extension,
-                            modifier = Modifier.padding(vertical = IcodeSpacing.Space6),
-                        )
-                        PrimaryButton("Add Server", { adding = true }, Modifier.fillMaxWidth())
-                    }
-                } else {
+            if (mcp.servers.isEmpty()) {
+                MissingPage(
+                    title = "Add an MCP server",
+                    description = "Its tools join the assistant's chats: GitHub, databases, docs and more",
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Outlined.Extension,
+                ) { IcodeButton("Add Server", { adding = true }, Modifier.fillMaxWidth()) }
+            } else {
+                IcodePageColumn(Modifier.weight(1f)) {
                     if (mcp.leftOut > 0) {
                         Text(
                             "${countOf(mcp.leftOut, "tool")} left out: a chat takes ${McpRules.MAX_TOOLS}. Turn some off.",

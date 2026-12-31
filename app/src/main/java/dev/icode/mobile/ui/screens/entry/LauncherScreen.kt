@@ -59,6 +59,7 @@ import dev.icode.mobile.domain.WebIntent
 import dev.icode.mobile.domain.WorkspaceListRules
 import dev.icode.mobile.domain.WorkspaceTool
 import dev.icode.mobile.domain.files.StoragePlace
+import dev.icode.mobile.domain.setup.SetupRules
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.navigation.ToolPanelTab
@@ -70,6 +71,7 @@ import dev.icode.mobile.ui.WorkspaceRow
 import dev.icode.mobile.ui.WorkspaceSheet
 import dev.icode.mobile.ui.dot
 import dev.icode.mobile.ui.icon
+import dev.icode.mobile.ui.setup.SetupDock
 import dev.icode.mobile.ui.spoken
 import dev.icode.mobile.ui.tint
 
@@ -141,6 +143,7 @@ fun LauncherScreen(actions: NavigationActions, empty: Boolean) {
                     }
                 }
             }
+            SetupRules.bar(state)?.let { SetupDock(it, actions) }
             HomeStatusBar(state, actions)
         }
         sheetFor?.let { workspace ->

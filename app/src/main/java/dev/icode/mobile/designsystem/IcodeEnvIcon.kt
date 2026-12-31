@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -35,7 +37,8 @@ import dev.icode.mobile.domain.OnboardingIconStage
  * Resolves [environment] (`BuildConfig.ENVIRONMENT`) through [OnboardingIconSequence] and performs
  * a single continuous feathered diagonal sweep across the shared 3D ribbon geometry, settling
  * permanently on this build's own channel icon. Jumps directly to the final channel icon when
- * system animations are disabled or [animate] is false.
+ * system animations are disabled or [animate] is false. [onSettled] is told once it rests there: how long
+ * the way is depends on the build, so whoever waits for it waits for this, never for a time of its own.
  */
 @Composable
 fun IcodeEnvIcon(
@@ -43,7 +46,9 @@ fun IcodeEnvIcon(
     environment: String = BuildConfig.ENVIRONMENT,
     animate: Boolean = true,
     contentDescription: String? = null,
+    onSettled: () -> Unit = {},
 ) {
+    val settled by rememberUpdatedState(onSettled)
     val stages = remember(environment) { OnboardingIconSequence.stagesFor(environment) }
     val animatorsOn = remember { runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true) }
     val shouldAnimate = animate && animatorsOn && stages.size > 1
@@ -55,6 +60,7 @@ fun IcodeEnvIcon(
     LaunchedEffect(environment, shouldAnimate) {
         if (!shouldAnimate) {
             progress.snapTo(1f)
+            settled()
             return@LaunchedEffect
         }
         progress.snapTo(0f)
@@ -65,6 +71,7 @@ fun IcodeEnvIcon(
                 easing = EaseInOutSine,
             ),
         )
+        settled()
     }
 
     val t = progress.value

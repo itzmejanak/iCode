@@ -107,6 +107,7 @@ internal class WorkNotifications(private val shade: IcodeNotifications) {
             BackgroundPlace.Runtime,
             BackgroundPlace.RuntimeTools,
             BackgroundPlace.CodingAgents,
+            BackgroundPlace.Voice,
             BackgroundPlace.Clone,
             BackgroundPlace.Downloads,
         )

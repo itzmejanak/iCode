@@ -8,7 +8,10 @@ enum class LiveVoicePhase {
     /** Opening microphone, echo canceller, and realtime transport. */
     Connecting,
 
-    /** Microphone is live and continuously listening for speech. */
+    /** The microphone is open and hears the user, but nobody talks. */
+    Awaiting,
+
+    /** The user speaks. */
     Listening,
 
     /** User utterance completed; assistant is reasoning or invoking tools. */

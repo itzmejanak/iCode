@@ -78,7 +78,7 @@ internal class CodingAgentsCoordinator(
         update { it.copy(activeAgent = s.activeAgent, selectedModel = s.selectedModel, selectedMode = s.selectedMode, selectedEffort = s.selectedEffort, queued = s.queued, statuses = initialStatuses) }
         attention.start()
         scope.launch { catalog.recall() }
-        if (s.activeAgent != null || !s.choiceMade) scope.launch { runCatching { refreshAll() }.onFailure { if (it is CancellationException) throw it } }
+        scope.launch { followLinux(stateHolder, s.choiceMade, ::update, ::refreshAll) }
     }
 
     fun compact(workspace: String?, session: String): Boolean = runner.compact(workspace, session)

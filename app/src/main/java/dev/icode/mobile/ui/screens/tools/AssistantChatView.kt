@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.icode.mobile.designsystem.ButtonTone
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
@@ -49,6 +51,7 @@ import dev.icode.mobile.domain.AssistantEntry
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ChatFeedRules
+import dev.icode.mobile.domain.FreeLimit
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -177,7 +180,16 @@ internal fun AssistantChatView(
                                         onHold = { onHold(row.key) },
                                     )
                                 }
-                                state.failure?.let { failure ->
+                                // The free limit is said on the message field ([AssistantDock]); here is only the way to try again.
+                                if (FreeLimit.reached(state.failure)) {
+                                    item(key = "failure") {
+                                        if (!state.running && state.messages.lastOrNull() is AssistantMessage.User) {
+                                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                                IcodeButton("Try Again", { gateway.dispatch(ICodeIntent.RetryAssistantMessage) }, tone = ButtonTone.Quiet, mini = true)
+                                            }
+                                        }
+                                    }
+                                } else state.failure?.let { failure ->
                                     item(key = "failure") {
                                         val rateLimited = failure.contains("limiting requests", ignoreCase = true) || failure.contains("rate limit", ignoreCase = true)
                                         val tone = if (rateLimited) IcodeTone.Warning else IcodeTone.Error

@@ -58,11 +58,16 @@ class LocalSpeechEngineTest {
 
     @Test
     fun `each language is heard by the recognizer that knows it, and told which it is`() {
-        listOf(LocalModelCatalog.PARAKEET_EN_STT, LocalModelCatalog.PARAKEET_V3_STT).forEach(::install)
+        listOf(LocalModelCatalog.ENGLISH_STT, LocalModelCatalog.PARAKEET_EN_STT, LocalModelCatalog.PARAKEET_V3_STT).forEach(::install)
         assertEquals(SpeechEvent.Words("open chrome.", final = true), hear(SpeechRequest(null, lead = true)).last())
         hear(SpeechRequest("de-DE"))
+        hear(SpeechRequest(null, model = LocalModelCatalog.PARAKEET_EN_STT))
         assertEquals(
-            listOf("${LocalModelCatalog.PARAKEET_EN_STT} en", "frames lead=true", "${LocalModelCatalog.PARAKEET_V3_STT} de-DE", "frames lead=false"),
+            listOf(
+                "${LocalModelCatalog.ENGLISH_STT} en-US", "frames lead=true",
+                "${LocalModelCatalog.PARAKEET_V3_STT} de-DE", "frames lead=false",
+                "${LocalModelCatalog.PARAKEET_EN_STT} en-US", "frames lead=false",
+            ),
             asked,
         )
     }

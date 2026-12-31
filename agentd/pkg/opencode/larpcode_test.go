@@ -12,13 +12,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"icode-agentd/pkg/attention"
 )
 
 func TestLarpCodeFlavorIsolationAndUninstallPreservesOpenCode(t *testing.T) {
+	// A larpcode of this computer must not be found in place of the test's.
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("LARPCODE_BIN", "")
 	home := t.TempDir()
 	ws := t.TempDir()
 	ocMgr := NewManager(home, ws, "")
@@ -94,6 +99,9 @@ func TestLarpCodeFlavorIsolationAndUninstallPreservesOpenCode(t *testing.T) {
 }
 
 func TestInstallLarpCodeVerifiesSHA256AndSkipsMatchingUpdate(t *testing.T) {
+	// A larpcode of this computer must not be found in place of the test's.
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("LARPCODE_BIN", "")
 	script := []byte("#!/bin/sh\necho 'larpcode 1.1.1'\n")
 	sum := sha256.Sum256(script)
 	validSHA := hex.EncodeToString(sum[:])
@@ -167,6 +175,80 @@ func TestInstallLarpCodeVerifiesSHA256AndSkipsMatchingUpdate(t *testing.T) {
 
 	if rel := mgr.CheckRelease(t.Context()); rel.State != "versions" || rel.Current != "1.1.1" || rel.Latest != "1.1.1" {
 		t.Fatalf("expected release state versions 1.1.1/1.1.1, got %+v", rel)
+	}
+}
+
+func TestLarpCodeDownloadGoesOnWhereItStopped(t *testing.T) {
+	whole := []byte(strings.Repeat("larpcode ", 1000))
+	sum := sha256.Sum256(whole)
+	wantSHA := hex.EncodeToString(sum[:])
+	const cut = 4000
+	var asked []string
+	ranges := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Header.Get("Range"))
+		if len(asked) == 1 {
+			// Cut off: fewer bytes come than were announced.
+			w.Header().Set("Content-Length", strconv.Itoa(len(whole)))
+			_, _ = w.Write(whole[:cut])
+			return
+		}
+		if ranges {
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(whole))
+			return
+		}
+		_, _ = w.Write(whole)
+	}))
+	defer srv.Close()
+
+	mgr := NewManagerWithFlavor(t.TempDir(), t.TempDir(), "", LarpCodeFlavor())
+	if err := os.MkdirAll(mgr.installDir(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	other := mgr.larpCodePart(strings.Repeat("0", 64))
+	if err := os.WriteFile(other, []byte("another release"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	job := &installJob{Kind: "install", Running: true}
+	if _, err := mgr.downloadLarpCode(t.Context(), job, srv.URL, wantSHA); err == nil {
+		t.Fatal("a download that was cut off must fail")
+	}
+	if _, err := os.Stat(other); !os.IsNotExist(err) {
+		t.Fatalf("another release's part must go, err=%v", err)
+	}
+	path, err := mgr.downloadLarpCode(t.Context(), job, srv.URL, wantSHA)
+	if err != nil {
+		t.Fatalf("second try: %v", err)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, whole) {
+		t.Fatalf("got %d bytes that differ from the file", len(got))
+	}
+	if asked[1] != "bytes=4000-" {
+		t.Fatalf("the second try must ask for the rest, asked %q", asked[1])
+	}
+	// Whole already: nothing is asked again.
+	if _, err := mgr.downloadLarpCode(t.Context(), job, srv.URL, wantSHA); err != nil || len(asked) != 2 {
+		t.Fatalf("err=%v, requests=%d", err, len(asked))
+	}
+
+	// A server without ranges sends it all: it is written anew.
+	ranges = false
+	if err := os.WriteFile(path, whole[:cut], 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.downloadLarpCode(t.Context(), job, srv.URL, wantSHA); err != nil {
+		t.Fatalf("whole file: %v", err)
+	}
+	// What is there is not the file's beginning: the check finds it, and it goes.
+	ranges = true
+	if err := os.WriteFile(path, []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.downloadLarpCode(t.Context(), job, srv.URL, wantSHA); err == nil {
+		t.Fatal("a damaged download must fail")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("a damaged download must go, err=%v", err)
 	}
 }
 

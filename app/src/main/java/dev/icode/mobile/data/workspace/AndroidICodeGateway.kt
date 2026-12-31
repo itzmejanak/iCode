@@ -20,24 +20,27 @@ import dev.icode.mobile.data.git.GitWorkspaceCoordinator
 import dev.icode.mobile.data.language.LanguageServices
 import dev.icode.mobile.data.notices.NoticeBoard
 import dev.icode.mobile.data.phone.PhoneCoordinator
-import dev.icode.mobile.data.voice.VoiceCoordinator
-import dev.icode.mobile.data.voice.live.LiveAssistantBridge
 import dev.icode.mobile.data.run.RunCoordinator
-import dev.icode.mobile.data.runtime.RuntimeToolsCoordinator
 import dev.icode.mobile.data.runtime.RuntimeCoordinator
 import dev.icode.mobile.data.runtime.RuntimeExecution
 import dev.icode.mobile.data.runtime.RuntimeForegroundService
 import dev.icode.mobile.data.runtime.RuntimeLayout
+import dev.icode.mobile.data.runtime.RuntimeToolsCoordinator
 import dev.icode.mobile.data.runtime.TerminalCoordinator
 import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.search.RipgrepService
 import dev.icode.mobile.data.search.SearchCoordinator
 import dev.icode.mobile.data.settings.AndroidWorkspacePreferencesRepository
+import dev.icode.mobile.data.setup.SetupCoordinator
+import dev.icode.mobile.data.setup.SetupStore
+import dev.icode.mobile.data.setup.phoneNetwork
 import dev.icode.mobile.data.storage.PhoneStorage
 import dev.icode.mobile.data.storage.WorkspaceStaging
 import dev.icode.mobile.data.system.AndroidSystemAccess
 import dev.icode.mobile.data.tasks.BackgroundWork
 import dev.icode.mobile.data.tasks.TaskRunner
+import dev.icode.mobile.data.voice.VoiceCoordinator
+import dev.icode.mobile.data.voice.live.LiveAssistantBridge
 import dev.icode.mobile.data.web.WebCoordinator
 import dev.icode.mobile.domain.AgentPolicyIntent
 import dev.icode.mobile.domain.BackgroundWorkRules
@@ -46,15 +49,16 @@ import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.GitAuthWorkIntent
 import dev.icode.mobile.domain.GitHistoryIntent
 import dev.icode.mobile.domain.GitOperationState
-import dev.icode.mobile.domain.NoticeIntent
-import dev.icode.mobile.domain.RuntimeInstallReason
+import dev.icode.mobile.domain.GpgIntent
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeGateway
-import dev.icode.mobile.domain.GpgIntent
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LanguageIntent
+import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.PhoneIntent
+import dev.icode.mobile.domain.RuntimeInstallReason
+import dev.icode.mobile.domain.SetupIntent
 import dev.icode.mobile.domain.StageLineChange
 import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.VoiceIntent
@@ -114,15 +118,12 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     )
     private val gitHistory = GitHistoryCoordinator(stateHolder, scope, git) { session.activeRoot }
     private val transferLedger = GitTransferLedger(appContext)
-    /** Read before any transfer can start, or it would report the one just started. */
-    private val interruptedTransfer = transferLedger.takeInterrupted()
+    private val interruptedTransfer = transferLedger.takeInterrupted() // before any transfer can start, or it would report that one
     private val gitConflicts: GitConflictCoordinator = GitConflictCoordinator(
         stateHolder,
         WorkspaceConflictFiles(stateHolder, source) { documents.reconcileWithDisk() },
         activeRoot = { session.activeRoot },
-        act = gitWorkspace::act,
-        stage = { workspace, path -> git.markResolved(workspace, path) },
-        refresh = { gitWorkspace.refreshActive() },
+        act = gitWorkspace::act, stage = { workspace, path -> git.markResolved(workspace, path) }, refresh = { gitWorkspace.refreshActive() },
     )
     private val gitTransfers: GitTransferCoordinator = GitTransferCoordinator(
         stateHolder, scope, git, runtimeLayout.workspaces,
@@ -136,9 +137,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     )
     private val gitAuth: GitAuthCoordinator = GitAuthCoordinator(
         stateHolder, git, authenticator,
-        activeRoot = { session.activeRoot },
-        actInRepository = gitWorkspace::act,
-        refreshRepository = { root -> gitWorkspace.refresh(root) },
+        activeRoot = { session.activeRoot }, actInRepository = gitWorkspace::act, refreshRepository = { root -> gitWorkspace.refresh(root) },
     )
     /** Long operations: their own jobs, off the mutation lock (docs/runtime-and-terminal.md). */
     private val tasks = TaskRunner(stateHolder, scope)
@@ -163,9 +162,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     )
     private val follower = FileChangeFollower(
         stateHolder, source, documents, tree, library, lifecycle,
-        activeRoot = { session.activeRoot },
-        refreshWorkspaceState = { root -> gitWorkspace.refresh(root) },
-        reindex = { root -> search.workspaceChanged(root) },
+        activeRoot = { session.activeRoot }, refreshWorkspaceState = { root -> gitWorkspace.refresh(root) }, reindex = { root -> search.workspaceChanged(root) },
     )
     /** The explorers' operations (docs/workspaces-and-files.md): each a task, the question it asks answered off the lock. */
     private val files: FileOperationsCoordinator = FileOperationsCoordinator.create(appContext, stateHolder, scope, tasks, runtimeLayout, phoneStorage, git, usage, follower, changes, library.shortcuts)
@@ -175,7 +172,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     /** Phone control and voice (docs/voice-and-phone-control.md): the accessibility service, Shizuku, the bubble; the microphone, spoken answers. */
     private val policy = AgentPolicyCoordinator(appContext, stateHolder)
     private val phone = PhoneCoordinator(appContext, stateHolder, scope) { policy.current.phoneBatch }
-    private val voice = VoiceCoordinator(appContext, stateHolder, scope, LiveAssistantBridge(::sendLiveVoice, ::stopLiveVoice, ::recordLiveVoice))
+    private val voice: VoiceCoordinator = VoiceCoordinator(appContext, stateHolder, scope, LiveAssistantBridge(::sendLiveVoice, ::stopLiveVoice, ::dispatch, ::recordLiveVoice))
     /** iCode's assistant (docs/assistant-and-mcp.md): its turns are its own jobs, its tools iCode's owners. */
     private val assistant: AssistantCoordinator = AssistantCoordinator.create(
         appContext, stateHolder, scope,
@@ -183,6 +180,9 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
             changed = { session.requestRefresh(rebuildIndex = true) }, phone = phone.control, terminals = terminals, voice = voice, languages = languages, runtimeTools = runtimeTools, policy = policy),
         activeRoot = { session.activeRoot }, source = source, paths = runtimeLayout.paths, git = gitCli,
     )
+
+    /** What was asked for while setting iCode up, brought in order by its owners (docs/first-start-and-setup.md). */
+    private val setup: SetupCoordinator = SetupCoordinator(stateHolder, scope, SetupStore(appContext), appContext.phoneNetwork(), hearWith = { model, language -> voice.providers.hearWith(model, language) }, listenHere = { voice.providers.listenHere() }, dispatch = ::route)
 
     override val snapshot: StateFlow<ICodeSnapshot> = stateHolder.snapshot
     override val effects: SharedFlow<ICodeEffect> = stateHolder.effects
@@ -198,19 +198,19 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         terminal.follow(scope, settings.values(null).filter { it.loaded && it.loadError == null }.map { it.terminal })
         gitWorkspace.lineChanges.follow(settings.values(null).filter { it.loaded && it.loadError == null }.map { it.editor.changeMarkers })
         scope.launch { runtime.start() }
-        runtimeTools.start()
-        runs.start()
+        runtimeTools.start(); runs.start()
         BackgroundWork.follow(appContext, scope, stateHolder.snapshot.map(BackgroundWorkRules::of), ::dispatch)
-        library.followAccess()
-        assistant.start()
+        library.followAccess(); assistant.start(); setup.start()
         files.start(settings.values(null).filter { it.loaded && it.loadError == null }.map { it.explorer })
     }
 
     fun terminalSession(id: String): TerminalSession? = terminals.session(id)
     fun observeTerminal(id: String, onScreenChanged: () -> Unit): AutoCloseable = terminals.observe(id, onScreenChanged)
 
-    override fun dispatch(intent: ICodeIntent) {
+    override fun dispatch(intent: ICodeIntent) = setup.heed(intent).also { route(intent) }
+    private fun route(intent: ICodeIntent) {
         when (intent) {
+            is SetupIntent -> setup.handle(intent)
             // What must not wait on the mutation lock. apt, ssh-keygen, gpg and the network do not change the workspace.
             is LanguageIntent -> actions.route(intent, instant = { languages.handle(intent) }) { languages.perform(intent) }
             ICodeIntent.ProvisionGit -> scope.launch { gitWorkspace.provision() }

@@ -29,9 +29,8 @@ enum class Route(
 ) {
     Splash("3:11", "Splash", RouteGroup.ENTRY),
     RuntimeInstalling("3:27", "Runtime installing", RouteGroup.ENTRY),
-    PermissionExplanation("3:90", "Permission explanation", RouteGroup.ENTRY),
-    // Owner's request (2026-10-29): ask once whether to share anonymous device info (PRIVACY.md).
-    DeviceInfoConsent(null, "Device info", RouteGroup.ENTRY),
+    // The first start's four pages, and "Getting ready" from Home's bar (docs/first-start-and-setup.md).
+    FirstStart("3:90", "First start", RouteGroup.ENTRY),
     LauncherHome("3:124", "Launcher home", RouteGroup.ENTRY, leavesWorkspace = true),
     LauncherEmpty("3:202", "Launcher empty", RouteGroup.ENTRY, leavesWorkspace = true),
     // Owner's request (2026-09-25): notices move off the launcher onto their own page.

@@ -67,7 +67,6 @@ class PhonePresenceTest {
         presence.opened()
         presence.draft = "Keep this"
         presence.tall = true
-        presence.askingAtTop = true
         presence.openChats()
         presence.chatsQuery = "filter"
         presence.startInlineRename("s1", "Old")
@@ -78,7 +77,6 @@ class PhonePresenceTest {
         assertNull(presence.renamingSessionId)
         assertEquals("Keep this", presence.draft)
         assertTrue(presence.tall)
-        assertFalse(presence.askingAtTop)
     }
 
     private fun end(failure: String? = null, stopped: Boolean = false) = AssistantTurnEnd("/w", 1, changedFiles = false, session = "s1", failure = failure, stopped = stopped)
@@ -146,11 +144,10 @@ class PhonePresenceTest {
         assertNull(failed.moments.last)
     }
 
-    @Test fun `resetHandsOff clears stuck handsOff and hasAskingCard guards PanelSurface Asking`() {
+    @Test fun `resetHandsOff clears stuck handsOff, and an idle question opens nothing by itself`() {
         val presence = PhonePresence()
         presence.cleared()
-        assertEquals(PanelSurface.Working, presence.surface(asking = true, working = true, hasAskingCard = false))
-        assertEquals(PanelSurface.Asking, presence.surface(asking = true, working = true, hasAskingCard = true))
+        assertEquals(PanelSurface.Asking, presence.surface(asking = true, working = true))
         presence.resetHandsOff()
         assertFalse(presence.handsOff)
         assertEquals(PanelSurface.Closed, presence.surface(asking = false, working = false))
@@ -177,13 +174,12 @@ class PhonePresenceTest {
         assertTrue(idleOverlay.asking)
         assertFalse(idleOverlay.working)
         // With handsOff == false (no active hands-off phone turn), pendingActions never trap Back or force Asking.
-        assertEquals(PanelSurface.Closed, presence.surface(idleOverlay.asking, idleOverlay.working, hasAskingCard = hasAskingOverlayCard(agentSnap)))
-        assertTrue(hasAskingOverlayCard(agentSnap))
-        assertFalse(askingCardNeedsIme(agentSnap))
+        assertEquals(PanelSurface.Closed, presence.surface(idleOverlay.asking, idleOverlay.working))
+        assertEquals("what the bubble says waits is there to be shown", "Allow shell?", dev.icode.mobile.domain.Asked.of(agentSnap)?.title)
         assertTrue(hasActivePhoneWork(agentSnap))
 
         presence.cleared()
-        assertEquals(PanelSurface.Asking, presence.surface(idleOverlay.asking, idleOverlay.working, hasAskingCard = hasAskingOverlayCard(agentSnap)))
+        assertEquals(PanelSurface.Asking, presence.surface(idleOverlay.asking, idleOverlay.working))
         presence.resetHandsOff()
 
         val workingSnap = snapshot(
@@ -210,40 +206,25 @@ class PhonePresenceTest {
         assertTrue(hasActivePhoneWork(turnSnap))
     }
 
-    @Test fun `askingCardNeedsIme enables focus only for free-text coding agent questions and assistant clarification`() {
-        val optionQuestion = dev.icode.mobile.domain.AgentPendingAction(
-            id = "q1",
-            agent = dev.icode.mobile.domain.CodingAgentKind.OpenCode,
-            chatId = "c1",
-            kind = "question",
-            title = "Pick one",
-            detail = "",
-            options = listOf("Yes", "No"),
-        )
-        val optionSnap = snapshot(
-            codingAgents = dev.icode.mobile.domain.CodingAgentsState(pendingActions = listOf(optionQuestion)),
-        )
-        assertFalse(askingCardNeedsIme(optionSnap))
-
-        val freeTextQuestion = optionQuestion.copy(id = "q2", options = emptyList(), localSessionId = "s1")
-        val freeTextSnap = snapshot(
-            assistant = dev.icode.mobile.domain.AssistantState(session = "s1"),
-            codingAgents = dev.icode.mobile.domain.CodingAgentsState(pendingActions = listOf(freeTextQuestion)),
-        )
-        assertTrue(askingCardNeedsIme(freeTextSnap))
-
-        val otherSessionSnap = freeTextSnap.copy(assistant = dev.icode.mobile.domain.AssistantState(session = "s2"))
-        assertFalse(askingCardNeedsIme(otherSessionSnap))
-
-        val clarificationSnap = snapshot(
-            assistant = dev.icode.mobile.domain.AssistantState(
-                clarification = dev.icode.mobile.domain.AssistantClarification(
-                    call = dev.icode.mobile.domain.AssistantCall("c1", "ask_user", "", "Clarify", dev.icode.mobile.domain.AssistantToolKind.Read),
-                    questions = emptyList(),
-                ),
-            ),
-        )
-        assertTrue(askingCardNeedsIme(clarificationSnap))
+    @Test fun `live voice stays on the screen from the first word to the last, and opens nothing by itself`() {
+        val presence = PhonePresence()
+        assertEquals(PanelSurface.LiveVoice, presence.surface(asking = false, working = false, liveVoice = true))
+        presence.cleared()
+        assertEquals("while it works on the phone", PanelSurface.LiveVoice, presence.surface(asking = false, working = true, liveVoice = true))
+        assertEquals("while it asks", PanelSurface.LiveVoice, presence.surface(asking = true, working = true, liveVoice = true))
+        listOf(PhoneFinish.Answer, PhoneFinish.App).forEach { finish ->
+            presence.cleared()
+            presence.chose(finish)
+            presence.ended(end(), reply = "It is on", away = true, aloud = true)
+            assertFalse("the answer was said: $finish", presence.open)
+            assertNull(presence.note)
+            assertFalse(presence.handsOff)
+        }
+        presence.cleared()
+        presence.ended(end(failure = "No"), reply = null, away = true, aloud = true)
+        assertFalse("its bubble says why", presence.open)
+        presence.opened()
+        assertEquals("a tap still opens the chat", PanelSurface.Open, presence.surface(asking = false, working = false, liveVoice = true))
     }
 
     private fun snapshot(

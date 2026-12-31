@@ -8,10 +8,12 @@ import android.os.SystemClock
 import dev.icode.mobile.data.notify.NotificationLink
 import dev.icode.mobile.data.phone.PhoneCapture
 import dev.icode.mobile.data.phone.PhoneService
+import dev.icode.mobile.domain.Asked
 import dev.icode.mobile.domain.BackgroundPlace
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.SystemPermission
@@ -19,6 +21,8 @@ import dev.icode.mobile.domain.notices.PhoneNotices
 import dev.icode.mobile.domain.phone.FloatingPanelSavedState
 import dev.icode.mobile.domain.phone.PhoneAccess
 import dev.icode.mobile.domain.phone.PhoneSetup
+import dev.icode.mobile.domain.setup.ListenRules
+import dev.icode.mobile.domain.setup.Readiness
 import dev.icode.mobile.ui.SharedFiles
 import dev.icode.mobile.ui.copyText
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
@@ -26,6 +30,7 @@ import dev.icode.mobile.ui.screens.tools.DraftFile
 import dev.icode.mobile.ui.screens.tools.attachedWith
 import dev.icode.mobile.ui.screens.tools.describe
 import dev.icode.mobile.ui.screens.tools.pictureFile
+import dev.icode.mobile.ui.setup.phoneLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -140,6 +145,20 @@ internal class PanelHostBridge(
         }
     }
 
+    /** Before the microphone opens: nothing can answer yet, or who listens is not settled. The panel asks that first ([SetUpPanel]). */
+    fun asksFirst(snapshot: ICodeSnapshot?, want: PanelVoice): Boolean {
+        if (snapshot == null) return false
+        if (Readiness.answers(snapshot)) {
+            if (ListenRules.ask(snapshot, phoneLanguage()) == null) return false
+            presence.hearing = want
+        }
+        if (!presence.open) open()
+        return true
+    }
+
+    /** What the microphone was tapped for, once it is settled who listens. */
+    fun settled(snapshot: ICodeSnapshot): PanelVoice? = presence.hearing?.takeIf { ListenRules.ask(snapshot, phoneLanguage()) == null }?.also { presence.hearing = null }
+
     fun shareChat(title: String, text: String) {
         close()
         if (!SharedFiles.shareText(context, title, text, gateway::dispatch)) copyText(context, title, text, "Transcript copied", gateway::dispatch)
@@ -171,6 +190,14 @@ internal class PanelHostBridge(
         turnedOnAt = if (PhoneSetup.oneTap(access)) SystemClock.elapsedRealtime() else 0L
         gateway.dispatch(PhoneIntent.TurnOn)
         if (turnedOnAt == 0L) close() else show()
+    }
+
+    /** Gives an answer to the question that waits. */
+    fun answer(does: Asked.Does) = when (does) {
+        is Asked.Does.Send -> does.intents.forEach(gateway::dispatch)
+        is Asked.Does.Allow -> allow(does.permission)
+        Asked.Does.TurnOnPhone -> turnOnPhone(gateway.snapshot.value.phone)
+        Asked.Does.OpenChat -> open()
     }
 
     /** This panel takes over from the one phone control was just turned on in. */

@@ -47,15 +47,18 @@ import dev.icode.mobile.designsystem.busySemantics
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.CommitMessageIntent
 import dev.icode.mobile.domain.GitChangeTree
-import dev.icode.mobile.domain.GitInProgress
 import dev.icode.mobile.domain.GitStatusCodes
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.ModelChoices
 import dev.icode.mobile.domain.busySubjects
 import dev.icode.mobile.domain.isBusy
+import dev.icode.mobile.domain.setup.Readiness
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.setup.SetUpSheet
 
 /** Source Control: repository state, staging groups and commit entry. */
 @Composable
@@ -105,6 +108,8 @@ fun SourceControlScreen(actions: NavigationActions) {
     val changeRows = remember(changes, closedChanges) { GitChangeTree.rows(changes, closedChanges) }
     // The row whose sheet is shown, by its key; gone with the row (staged, committed, discarded).
     var held by rememberSaveable(repository.workTreePath) { mutableStateOf<String?>(null) }
+    var setUpAsked by rememberSaveable { mutableStateOf(false) }
+    var abortAsked by rememberSaveable(repository.workTreePath) { mutableStateOf(false) }
     val sheetFor = held?.let { key ->
         stagedRows.firstOrNull { changeRowKey(true, it) == key }?.let { it to true }
             ?: changeRows.firstOrNull { changeRowKey(false, it) == key }?.let { it to false }
@@ -121,18 +126,6 @@ fun SourceControlScreen(actions: NavigationActions) {
             )
             // The tree's rows sit together, as the Explorer's; the parts above keep their space.
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(IcodeSpacing.Gutter)) {
-                if (repository.inProgress != GitInProgress.None) {
-                    item {
-                        Box(Modifier.padding(bottom = IcodeSpacing.Space3)) {
-                            InProgressBanner(
-                                inProgress = repository.inProgress,
-                                conflicts = state.gitChanges.count { it.status == GitStatusCodes.CONFLICTED },
-                                onAbort = { gateway.dispatch(ICodeIntent.AbortInProgress) },
-                                aborting = state.isBusy(BusyAction.Abort),
-                            )
-                        }
-                    }
-                }
                 item {
                     IcodeCard(Modifier.fillMaxWidth()) {
                         IcodeTextField(
@@ -146,7 +139,9 @@ fun SourceControlScreen(actions: NavigationActions) {
                             // A written message may have a body under its subject.
                             singleLine = false,
                             trailing = {
-                                WriteMessageButton(writing = written?.writing == true, enabled = staged.isNotEmpty(), gateway::dispatch)
+                                WriteMessageButton(writing = written?.writing == true, enabled = staged.isNotEmpty()) { intent ->
+                                    if (intent == CommitMessageIntent.Write && !canWrite(state)) setUpAsked = true else gateway.dispatch(intent)
+                                }
                             },
                         )
                         written?.failure?.let { failure ->
@@ -220,6 +215,12 @@ fun SourceControlScreen(actions: NavigationActions) {
                     }
                 }
             }
+            InProgressDock(
+                repository.inProgress,
+                conflicts = state.gitChanges.count { it.status == GitStatusCodes.CONFLICTED },
+                onAbort = { abortAsked = true },
+                aborting = state.isBusy(BusyAction.Abort),
+            )
             GitBottomBar(state, repository, actions, onSyncPage = false)
         }
         sheetFor?.let { (row, inStaged) ->
@@ -227,6 +228,20 @@ fun SourceControlScreen(actions: NavigationActions) {
             IcodeSheetOverlay(onClose = close) {
                 GitChangeSheet(row, inStaged, if (inStaged) staged else changes, repository.workTreePath, close, Modifier.align(Alignment.BottomCenter))
             }
+        }
+        // Nothing can write yet: it is set up here, and then the message is written.
+        if (setUpAsked) {
+            SetUpSheet(onClose = { setUpAsked = false }, onOther = { setUpAsked = false; actions.navigate(Route.Assistant) }) {
+                setUpAsked = false
+                gateway.dispatch(CommitMessageIntent.Write)
+            }
+        }
+        if (abortAsked) {
+            AbortSheet(
+                repository.inProgress,
+                onAbort = { abortAsked = false; gateway.dispatch(ICodeIntent.AbortInProgress) },
+                onDismiss = { abortAsked = false },
+            )
         }
     }
 }
@@ -248,6 +263,9 @@ private fun WriteMessageButton(writing: Boolean, enabled: Boolean, dispatch: (IC
         )
     }
 }
+
+/** Something can write the commit message: the model chosen for it, or the assistant. */
+private fun canWrite(state: ICodeSnapshot): Boolean = ModelChoices.commitWriter(state.assistant.settings, state.codingAgents) != null && Readiness.answers(state)
 
 /** [path] closed if it was open, open if it was closed. */
 private fun Set<String>.toggled(path: String): Set<String> = if (path in this) this - path else this + path

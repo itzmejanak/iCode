@@ -77,6 +77,7 @@ internal class RealtimeConversation(
     suspend fun mute(on: Boolean) = lock.withLock {
         // Words cut off by it never end: the voice waits for them no longer.
         if (on) goOn() else send(event("input_audio_buffer.clear"))
+        events.onVoice(false)
         rest()
     }
 
@@ -85,6 +86,7 @@ internal class RealtimeConversation(
             "input_audio_buffer.speech_started" -> {
                 userText = ""
                 events.onUserTranscript("")
+                events.onVoice(true)
                 if (speaking || answering) {
                     over = message.optString("item_id")
                     output.hold(true)
@@ -92,7 +94,10 @@ internal class RealtimeConversation(
                     rest()
                 }
             }
-            "input_audio_buffer.committed" -> if (message.optString("item_id") != over) answer()
+            "input_audio_buffer.committed" -> if (message.optString("item_id") != over) {
+                answer()
+                events.onVoice(false)
+            }
             "conversation.item.input_audio_transcription.delta" -> {
                 userText += message.optString("delta")
                 events.onUserTranscript(userText)
@@ -175,6 +180,7 @@ internal class RealtimeConversation(
     private fun goOn() {
         over = null
         output.hold(paused)
+        events.onVoice(false)
     }
 
     private fun sound(encoded: String) {

@@ -36,39 +36,35 @@ import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.SystemPermission
 
 /**
- * Option B (Final Selected Design, Issue #73): Asking-style floating permission card matching
- * iCode's Approval / Clarification card language across both the open floating panel (`framed = true`)
- * and State 11 hands-off `AskingCard` (`framed = false`).
+ * Option B (Final Selected Design, Issue #73): Asking-style permission card in the open panel, matching
+ * iCode's Approval / Clarification card language.
  */
 @Composable
 internal fun FloatingPermissionCard(
     permission: SystemPermission,
     detail: String? = null,
-    framed: Boolean = true,
     onAllow: () -> Unit,
     onNotNow: () -> Unit,
-) = NeededCard(permissionIcon(permission), permissionTitle(permission), buildPermissionBody(permission, detail), "Allow", framed, onAllow, onNotNow)
+) = NeededCard(permissionIcon(permission), permissionTitle(permission), buildPermissionBody(permission, detail), "Allow", onAllow, onNotNow)
 
 /** Phone control is off where the screen is needed, for [why]: the same card, and it is turned on from here. */
 @Composable
-internal fun PhoneControlCard(why: String, framed: Boolean = true, onTurnOn: () -> Unit, onNotNow: () -> Unit) {
+internal fun PhoneControlCard(why: String, onTurnOn: () -> Unit, onNotNow: () -> Unit) {
     val asks = AssistantPause.Kind.PhoneControl
-    NeededCard(Icons.Outlined.MobileOff, asks.question, why, asks.proceed, framed, onTurnOn, onNotNow)
+    NeededCard(Icons.Outlined.MobileOff, asks.question, why, asks.proceed, onTurnOn, onNotNow)
 }
 
 @Composable
-private fun NeededCard(icon: ImageVector, title: String, body: String, proceed: String, framed: Boolean, onProceed: () -> Unit, onNotNow: () -> Unit) {
-    val containerModifier = if (framed) {
-        Modifier
+private fun NeededCard(icon: ImageVector, title: String, body: String, proceed: String, onProceed: () -> Unit, onNotNow: () -> Unit) {
+    Column(
+        modifier = Modifier
             .fillMaxWidth()
             .clip(CardShape)
             .background(IcodeColors.Surface)
             .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), CardShape)
-            .padding(14.dp)
-    } else {
-        Modifier.fillMaxWidth()
-    }
-    Column(modifier = containerModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +123,6 @@ internal fun FloatingComposerNotice(
         phonePrompt -> PhoneControlCard("Turn it on to add this screen.", onTurnOn = actions.turnOnPhone, onNotNow = actions.dismissPermission)
         permissionPrompt != null -> FloatingPermissionCard(
             permission = permissionPrompt,
-            framed = true,
             onAllow = { actions.allow(permissionPrompt) },
             onNotNow = actions.dismissPermission,
         )

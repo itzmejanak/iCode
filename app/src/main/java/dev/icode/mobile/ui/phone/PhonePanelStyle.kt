@@ -48,6 +48,7 @@ import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.WorkspacePreferences
 import dev.icode.mobile.domain.ZoomSettings
 import dev.icode.mobile.domain.ZoomSurface
+import dev.icode.mobile.domain.phone.StepWords
 import dev.icode.mobile.ui.LocalWorkspacePreferences
 import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
 import dev.icode.mobile.ui.appearancePalette
@@ -231,39 +232,20 @@ internal fun floatingVisibleEntries(rows: List<AssistantEntry>, state: Assistant
         }
     }
 
-/** Strips raw accessibility element indices and `phone_` prefixes into natural, readable labels. */
-internal fun humanizePhoneText(raw: String): String {
-    var text = raw.trim()
-    if (text.isEmpty()) return ""
-    // Replace bare numbered targets that have no trailing quoted label before stripping indices.
-    text = BARE_INTO_INDEX.replace(text, "into field")
-    text = BARE_TAP_INDEX.replace(text) { "${it.groupValues[1]} element" }
-    text = NODE_INDEX_REGEX.replace(text, " ")
-    text = PHONE_TOOL_PREFIX_REGEX.replace(text, "")
-    text = text.replace('_', ' ')
-    text = MULTI_SPACE_REGEX.replace(text, " ").trim()
-    return text.ifEmpty { raw.trim() }
-}
-
 /** Summarizes a batch of completed steps in natural language, covering phone and workspace tools alike. */
 internal fun humanizeStepsSummary(steps: List<AssistantEntry.Step>): String {
     val clean = steps.filter { it.call.tool != PHONE_DONE_TOOL }
     if (clean.isEmpty()) return ""
-    clean.singleOrNull()?.let { return humanizePhoneText(it.call.summary) }
+    clean.singleOrNull()?.let { return StepWords.plain(it.call.summary) }
     val counts = clean.groupingBy { it.call.known }.eachCount()
     return counts.entries.joinToString(", ") { (tool, count) ->
         AssistantToolName.canonical(tool)?.did(count)
-            ?: humanizePhoneText(tool).lowercase().let { name -> if (count == 1) "used $name" else "used $name $count times" }
+            ?: StepWords.plain(tool).lowercase().let { name -> if (count == 1) "used $name" else "used $name $count times" }
     }.replaceFirstChar(Char::uppercaseChar)
 }
 
 private const val BODY_BASE_SP = 14f
 private const val PHONE_DONE_TOOL = "phone_done"
-private val BARE_INTO_INDEX = Regex("""\binto\s+\[\d+](?!\s*[“"])""")
-private val BARE_TAP_INDEX = Regex("""\b(Tap|Hold)\s+\[\d+](?!\s*[“"])""")
-private val NODE_INDEX_REGEX = Regex("""\s*\[\d+]\s*""")
-private val PHONE_TOOL_PREFIX_REGEX = Regex("""\bphone_""", RegexOption.IGNORE_CASE)
-private val MULTI_SPACE_REGEX = Regex("""\s{2,}""")
 
 /** iCode's look for the pear's windows, which no screen of iCode themes: its palette, text size and density, as Settings has them. */
 @Composable

@@ -216,7 +216,6 @@ fun IcodeApp(
                     is ICodeEffect.ConfirmRecoveredOverwrite -> questions.ask(effect)
                     is ICodeEffect.ExternalChangeDetected -> questions.ask(effect)
                     ICodeEffect.RuntimeRebuildStarted -> navigation.actions.navigate(Route.RuntimeInstalling)
-                    ICodeEffect.GitInitialized -> navigation.show(Route.SourceControl)
                     is ICodeEffect.DocumentOpened -> {
                         if (effect.lineNumber != null) {
                             editorSessions.get(effect.location).revealAt(effect.lineNumber, effect.column ?: 0)
@@ -295,4 +294,4 @@ private fun ScreenHost(screen: Route, actions: NavigationActions) {
 }
 
 /** The first-run screens; each replaces the one before it. */
-private val ONBOARDING_SCREENS = setOf(Route.Splash, Route.RuntimeInstalling, Route.PermissionExplanation)
+private val ONBOARDING_SCREENS = setOf(Route.Splash, Route.RuntimeInstalling, Route.FirstStart)

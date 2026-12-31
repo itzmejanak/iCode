@@ -37,17 +37,20 @@ internal class PhonePackageOpsTool(
     override val buildsOn = ON_THE_PHONE
 
     override fun summary(arguments: JSONObject): String {
-        val pkg = arguments.textOrNull("package_name") ?: arguments.textOrNull("apk_path")?.substringAfterLast('/') ?: "app"
+        val pkg = arguments.textOrNull("package_name")?.let(phone::label) ?: arguments.textOrNull("apk_path")?.substringAfterLast('/') ?: "app"
         return when (PackageOpAction.fromId(arguments.optString("action"))) {
             PackageOpAction.Inspect -> "Inspect package $pkg"
             PackageOpAction.AppInfo -> "Open App info for $pkg"
-            PackageOpAction.Install -> "Install APK $pkg"
-            PackageOpAction.Uninstall -> "Uninstall $pkg"
+            PackageOpAction.Install -> "Install $pkg"
+            PackageOpAction.Uninstall -> "Remove $pkg"
             PackageOpAction.VerifyState -> "Verify state of $pkg"
             PackageOpAction.ForceStop -> "Force-stop $pkg"
             null -> "Package op $pkg"
         }
     }
+
+    override fun detail(arguments: JSONObject): String =
+        if (PackageOpAction.fromId(arguments.optString("action")) == PackageOpAction.Uninstall) "Its data on this phone goes too." else summary(arguments)
 
     override suspend fun run(arguments: JSONObject): String = run(name, arguments)
 

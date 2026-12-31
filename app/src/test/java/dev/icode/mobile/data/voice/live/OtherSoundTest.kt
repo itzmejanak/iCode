@@ -4,48 +4,55 @@ import dev.icode.mobile.domain.voice.LiveVoicePhase
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** A video plays on during a live conversation, and is quieter only while someone talks. */
+/** A video plays on during a live conversation, as loud as it did, and is quiet only while the user or the assistant talks. */
 class OtherSoundTest {
     private val told = mutableListOf<Boolean>()
-    private val others = OtherSound { told += it }
+    private var now = 0L
+    private val others = OtherSound({ now }) { told += it }
 
     @Test
-    fun `it is lowered from the user's first word to the last, and while the assistant answers`() {
-        others.phase(LiveVoicePhase.Listening)
+    fun `while nobody talks it plays as it did`() {
         others.plays(true)
-        others.words("")
-        assertEquals("listening alone lowers nothing", emptyList<Boolean>(), told)
-        others.words("what is")
-        others.words("what is this")
+        listOf(LiveVoicePhase.Awaiting, LiveVoicePhase.Thinking, LiveVoicePhase.Muted, LiveVoicePhase.Awaiting).forEach(others::phase)
+        assertEquals(emptyList<Boolean>(), told)
+    }
+
+    @Test
+    fun `it is quiet from the user's first sound until their words are sent, and while the assistant talks`() {
+        others.phase(LiveVoicePhase.Listening)
+        assertEquals("nothing else plays", emptyList<Boolean>(), told)
+        others.plays(true)
         assertEquals(listOf(true), told)
         others.phase(LiveVoicePhase.Thinking)
         assertEquals("while it works the video is as loud as before", listOf(true, false), told)
         others.phase(LiveVoicePhase.Speaking)
-        others.words("")
-        assertEquals(listOf(true, false, true), told)
-        others.phase(LiveVoicePhase.Listening)
+        others.phase(LiveVoicePhase.Awaiting)
         assertEquals(listOf(true, false, true, false), told)
     }
 
     @Test
-    fun `a video begun while the assistant talks is lowered at once, and the end gives all back`() {
-        others.phase(LiveVoicePhase.Speaking)
-        assertEquals("nothing else plays", emptyList<Boolean>(), told)
+    fun `someone who speaks while it works is to be heard too, and a sound that came to nothing gives the video back`() {
         others.plays(true)
-        assertEquals(listOf(true), told)
-        others.plays(false)
-        assertEquals(listOf(true, false), told)
-        others.phase(LiveVoicePhase.Listening)
-        others.words("hello")
+        others.phase(LiveVoicePhase.Thinking)
+        others.voice(speaks = true)
+        others.voice(speaks = false)
         assertEquals(listOf(true, false), told)
     }
 
     @Test
-    fun `muted, nobody talks`() {
+    fun `the next video, loud again by itself, is made quiet again`() {
+        others.phase(LiveVoicePhase.Speaking)
+        others.louder()
+        assertEquals("nothing was lowered yet", emptyList<Boolean>(), told)
         others.plays(true)
+        now += 60_000
+        others.louder()
+        assertEquals(listOf(true, true), told)
+        // One that takes it back at once, each time: no tug of war, until the conversation moves on.
+        now += 100
+        others.louder()
+        assertEquals(listOf(true, true), told)
         others.phase(LiveVoicePhase.Listening)
-        others.words("turn it")
-        others.phase(LiveVoicePhase.Muted)
-        assertEquals(listOf(true, false), told)
+        assertEquals(listOf(true, true, true), told)
     }
 }

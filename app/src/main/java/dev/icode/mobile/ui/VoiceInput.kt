@@ -32,16 +32,16 @@ import dev.icode.mobile.domain.voice.VoiceState
 // The microphone, as the chat's composer and the bubble show it (docs/voice-and-phone-control.md).
 
 /**
- * Tapped, it listens; tapped again, the user is done. [askMicrophone] runs instead where Android has not
- * granted the microphone and the screen can ask for it; elsewhere the hearing says what to do.
+ * Tapped, it listens; tapped again, the user is done. [onSpeak] runs instead where the screen settles first who
+ * listens and asks for the microphone; elsewhere the hearing says what to do.
  */
 @Composable
-internal fun MicButton(voice: VoiceState, from: VoiceFrom, dispatch: (ICodeIntent) -> Unit, size: Dp = IcodeSizes.IconMd, modifier: Modifier = Modifier, askMicrophone: (() -> Unit)? = null) {
+internal fun MicButton(voice: VoiceState, from: VoiceFrom, dispatch: (ICodeIntent) -> Unit, size: Dp = IcodeSizes.IconMd, modifier: Modifier = Modifier, onSpeak: (() -> Unit)? = null) {
     val listening = voice.listening(from)
     IconButton(modifier = modifier, onClick = {
         when {
             listening -> dispatch(VoiceIntent.FinishListening)
-            !voice.microphone && askMicrophone != null -> askMicrophone()
+            onSpeak != null -> onSpeak()
             else -> dispatch(VoiceIntent.Listen(from))
         }
     }) {

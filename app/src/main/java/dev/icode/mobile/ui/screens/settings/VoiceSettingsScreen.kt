@@ -1,20 +1,16 @@
 package dev.icode.mobile.ui.screens.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,22 +19,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.BottomBarItem
+import dev.icode.mobile.designsystem.Chevron
 import dev.icode.mobile.designsystem.IcodeBottomBar
-import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
-import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeTopBar
-import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.IcodeToggle
-import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.VoiceIntent
@@ -46,7 +40,6 @@ import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.SpokenReplies
-import dev.icode.mobile.domain.voice.VoiceState
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -61,7 +54,8 @@ private enum class VoiceSettingsTab { Voice, Providers }
 @Composable
 fun VoiceSettingsScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
-    val voice = LocalICodeSnapshot.current.voice
+    val snapshot = LocalICodeSnapshot.current
+    val voice = snapshot.voice
     var tab by rememberSaveable { mutableStateOf(VoiceSettingsTab.Voice) }
     var choosing by rememberSaveable { mutableStateOf<SpeechWay?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -91,9 +85,8 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
             IcodePageColumn(Modifier.weight(1f)) {
                 when (tab) {
                     VoiceSettingsTab.Voice -> VoiceTab(
-                        voice = voice,
+                        snapshot = snapshot,
                         onChoose = { choosing = it },
-                        onAllowMicrophone = { gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone)) },
                         onReadAloud = { enabled ->
                             gateway.dispatch(VoiceIntent.ChooseSpokenReplies(if (enabled) SpokenReplies.InBubble else SpokenReplies.Off))
                         },
@@ -102,6 +95,7 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
                     VoiceSettingsTab.Providers -> SpeechProvidersTab(voice, ::openProvider)
                 }
             }
+            if (tab == VoiceSettingsTab.Voice && !voice.microphone) MicrophoneDock { gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone)) }
             IcodeBottomBar(
                 items = listOf(
                     BottomBarItem("Voice", onClick = { tab = VoiceSettingsTab.Voice }, active = tab == VoiceSettingsTab.Voice),
@@ -142,27 +136,16 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
 
 @Composable
 private fun VoiceTab(
-    voice: VoiceState,
+    snapshot: ICodeSnapshot,
     onChoose: (SpeechWay) -> Unit,
-    onAllowMicrophone: () -> Unit,
     onReadAloud: (Boolean) -> Unit,
     onSample: () -> Unit,
 ) {
-    if (!voice.microphone) {
-        IcodeCard(Modifier.fillMaxWidth(), borderColor = IcodeColors.Amber.copy(alpha = 0.6f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Mic, contentDescription = null, tint = IcodeColors.Amber)
-                Column(Modifier.weight(1f)) {
-                    Text("Microphone", style = IcodeType.Body)
-                    Text("Allow it to speak to the assistant", style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary))
-                }
-                PrimaryButton("Allow", onAllowMicrophone, compact = true)
-            }
-        }
-    }
+    val voice = snapshot.voice
     IcodeSection("Listening") {
         val listener = voice.chosen(SpeechWay.Listening)
-        ChoiceRow(listener.name, listener, SpeechRules.where(listener), onClick = { onChoose(SpeechWay.Listening) })
+        ChoiceRow(listener.name, listener, listenerWords(snapshot, listener), onClick = { onChoose(SpeechWay.Listening) })
+        SmallerRecognizer(snapshot, LocalICodeGateway.current::dispatch)
     }
     IcodeSection("Speaking") {
         val reads = voice.spoken != SpokenReplies.Off

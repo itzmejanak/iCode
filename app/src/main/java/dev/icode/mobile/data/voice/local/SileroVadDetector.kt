@@ -42,6 +42,9 @@ internal object SileroVadDetector {
     const val VAD_CONTEXT = 64
     private const val MODEL = "voice/silero_vad_v6.2.onnx"
 
+    /** The model itself, for a recognizer that brings its own way to run it. */
+    fun bytes(assets: AssetManager): ByteArray = assets.open(MODEL).use { it.readBytes() }
+
     fun open(assets: AssetManager): SpeechActivityDetector {
         val vad = Vad(
             assetManager = assets,

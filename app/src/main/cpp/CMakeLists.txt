@@ -73,6 +73,38 @@ target_compile_options(icodeturn PRIVATE -Wall -Wextra -O2)
 target_link_libraries(icodeturn PRIVATE dl)
 
 # ---------------------------------------------------------------------------
+# Speech recognition: TinyASR (Rust, third_party/tinyasr) behind iCode's JNI bridge
+# ---------------------------------------------------------------------------
+
+set(TINYASR_ROOT "${PROJECT_ROOT}/third_party/tinyasr")
+set(RUST_TARGET aarch64-linux-android)
+find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin")
+if(NOT CARGO_EXECUTABLE)
+    message(FATAL_ERROR "Rust is needed for speech recognition. Install it from https://rustup.rs, then run: rustup target add ${RUST_TARGET}")
+endif()
+file(GLOB_RECURSE TINYASR_SOURCES CONFIGURE_DEPENDS "${TINYASR_ROOT}/src/*.rs")
+set(TINYASR_BUILD "${CMAKE_CURRENT_BINARY_DIR}/tinyasr")
+set(TINYASR_LIB "${TINYASR_BUILD}/${RUST_TARGET}/release/libtinyasr.a")
+# No path of the machine that built it stays in the library.
+add_custom_command(
+    OUTPUT "${TINYASR_LIB}"
+    COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${TINYASR_BUILD}" "RUSTFLAGS=--remap-path-prefix=${TINYASR_ROOT}=tinyasr"
+        "${CARGO_EXECUTABLE}" build --quiet --release --offline --locked --features c-api
+        --target ${RUST_TARGET} --manifest-path "${TINYASR_ROOT}/Cargo.toml"
+    DEPENDS ${TINYASR_SOURCES} "${TINYASR_ROOT}/Cargo.toml" "${TINYASR_ROOT}/Cargo.lock"
+    COMMENT "Building TinyASR (needs: rustup target add ${RUST_TARGET})"
+    VERBATIM
+)
+add_custom_target(tinyasr_rust DEPENDS "${TINYASR_LIB}")
+
+add_library(icodeasr SHARED icode_asr.c)
+add_dependencies(icodeasr tinyasr_rust)
+target_include_directories(icodeasr PRIVATE "${TINYASR_ROOT}/include")
+target_compile_options(icodeasr PRIVATE -Wall -Wextra -O2 -fvisibility=hidden)
+target_link_options(icodeasr PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,--gc-sections" "-Wl,-z,max-page-size=16384")
+target_link_libraries(icodeasr PRIVATE "${TINYASR_LIB}" log dl m)
+
+# ---------------------------------------------------------------------------
 # Terminal JNI: Termux's, built here for 16 KB pages (third_party/termux-terminal-jni)
 # ---------------------------------------------------------------------------
 

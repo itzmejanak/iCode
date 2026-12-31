@@ -25,6 +25,7 @@ import dev.icode.mobile.data.runtime.TerminalSessionManager
 import dev.icode.mobile.data.settings.AndroidWorkspacePreferencesRepository
 import dev.icode.mobile.data.workspace.ICodeProcess
 import dev.icode.mobile.designsystem.PaletteKind
+import dev.icode.mobile.domain.Asked
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.LiveVoiceIntent
@@ -79,7 +80,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
     private val bubble = ComposeView(context)
     private val bubbleWindow = OverlayFrame(context, touched = { drag.finger = it.rawX to it.rawY }, changed = { turned(); bubble.post(::turned) }).apply { addView(bubble) }
     private val panel = ComposeView(context)
-    private val panelWindow = OverlayFrame(context, canHandleBack = { presence.open || (presence.handsOff && askingCardNeedsIme(snapshot)) }, back = owner.onBackPressedDispatcher::onBackPressed, touched = ::outside).apply { addView(panel) }
+    private val panelWindow = OverlayFrame(context, canHandleBack = { presence.open }, back = owner.onBackPressedDispatcher::onBackPressed, touched = ::outside).apply { addView(panel) }
     private val words = ComposeView(context)
     private val place = BubblePlacement(windows, bubbleWindow, panelWindow, context.getSharedPreferences(PLACE_PREFERENCES, Context.MODE_PRIVATE))
     private val drag: BubbleDrag = BubbleDrag(windows, place, ComposeView(context), ::dropped)
@@ -93,8 +94,8 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
         }
         bubble.setContent {
             PearTheme(preferences) {
-                snapshot?.let { snap ->
-                    val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(snap))
+                if (snapshot != null) {
+                    val surface = surface()
                     PhoneBubble(
                         BubbleView(
                             overlay = overlay,
@@ -171,7 +172,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
 
     override suspend fun <T> withTouchPassthrough(hit: PhoneBounds?, block: suspend () -> T): T {
         val needsPassthrough = withContext(Dispatchers.Main.immediate) {
-            if (!bubbleOut || !place.intersectsBubble(hit)) return@withContext false
+            if (!bubbleOut || !place.covers(hit)) return@withContext false
             place.setTouchPassthrough(true)
             delay(TOUCH_FRAME_MILLIS)
             true
@@ -190,7 +191,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
 
     @Composable
     private fun PanelContent(now: ICodeSnapshot) {
-        val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(now))
+        val surface = surface()
         val view = PanelView(surface, overlay, now, presence, place.come, inICode = under.ground != PearGround.Abroad)
         CompositionLocalProvider(
             LocalICodeSnapshot provides now,
@@ -199,18 +200,17 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
             LocalWorkspacePreferencesRepository provides preferencesRepo,
             LocalOnBackPressedDispatcherOwner provides owner,
         ) {
-            if (surface == PanelSurface.Done || surface == PanelSurface.LiveVoice || surface == PanelSurface.Closed) {
-                PhonePanelWindow(view, control.actions, onDismissDone = { presence.noted(); show() }, onToggleAskingEdge = { presence.askingAtTop = !presence.askingAtTop; show() })
+            if (surface != PanelSurface.Open) {
+                PhonePanelWindow(view, control.actions, onDismissDone = { presence.noted(); show() })
             } else {
-                val align = if (surface == PanelSurface.Asking && presence.askingAtTop) Alignment.TopCenter else Alignment.BottomCenter
                 ProvideOverlayTextContextMenu(Modifier.fillMaxWidth()) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = align) {
-                        PhonePanelWindow(view, control.actions, onDismissDone = { presence.noted(); show() }, onToggleAskingEdge = { presence.askingAtTop = !presence.askingAtTop; show() })
-                    }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) { PhonePanelWindow(view, control.actions) }
                 }
             }
         }
     }
+
+    private fun surface() = presence.surface(overlay.asking, overlay.working, overlay.liveVoice)
 
     private fun show() {
         val now = snapshot ?: return
@@ -220,8 +220,8 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
         if (handsOffActing != lastHandsOffActing) { lastHandsOffActing = handsOffActing; pear.phone?.setTurnKeyboardSuppressed(handsOffActing) }
         if (pear.phone != null) act(next.glow)
         if (!windows.usable) return
-        val hasCard = hasAskingOverlayCard(now); val askingNeedsIme = askingCardNeedsIme(now)
-        val surface = presence.surface(next.asking, next.working, next.liveVoice, hasCard)
+        val surface = surface()
+        val aside = surface == PanelSurface.Asking && Asked.of(now)?.aside == true
         if (now.phone.bubbleAway) place.greeted = false
         if (!next.bubble) {
             presence.moments.over()
@@ -232,12 +232,12 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
         place.within(under.room)
         if (!bubbleOut) {
             place.settle()
-            place.panel(surface, presence.askingAtTop, askingNeedsIme)
+            place.panel(surface, aside)
             bubbleOut = windows.add(bubbleWindow, place.params) && windows.add(panelWindow, place.panelParams)
             if (!bubbleOut) return listOf(bubbleWindow, panelWindow).forEach(windows::remove)
             if (!place.greeted) { place.greeted = true; presence.moments.greet() }
         }
-        place.panel(surface, presence.askingAtTop, askingNeedsIme)
+        place.panel(surface, aside)
         place.rest(next.look == PearState.Idle && surface == PanelSurface.Closed && !next.asking && !next.liveVoice && presence.moments.none, scope)
         words()
     }
@@ -253,8 +253,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
 
     /** The step's words are out while the turn works on the phone, and not while the bubble is dragged. */
     private fun words() {
-        val now = snapshot ?: return
-        val wanted = bubbleOut && !place.dragging && presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(now)) == PanelSurface.Working
+        val wanted = bubbleOut && !place.dragging && surface() == PanelSurface.Working
         if (wanted == wordsOut) return
         if (wanted) wordsOut = windows.add(words, place.wordsParams) else { windows.remove(words); wordsOut = false }
     }

@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.voice.live
 
 import android.content.Context
+import android.media.AudioManager
 import dev.icode.mobile.data.voice.speech.SpeechProviders
 import dev.icode.mobile.data.voice.speech.VoiceFocus
 import dev.icode.mobile.data.voice.speech.VoicePlayer
@@ -45,8 +46,8 @@ internal class LiveVoiceCoordinator(
     private val focus = VoiceFocus(context, communication = true, pause = ::pause, lost = ::accompany)
 
     /** Over what another app plays, which Android lowers meanwhile. */
-    private val over = VoiceFocus(context, pause = ::pause, lost = { pause(false) })
-    private val others = OtherSound { on ->
+    private val over = VoiceFocus(context, pause = ::pause, lost = ::louder)
+    private val others: OtherSound = OtherSound { on ->
         over.hold(on)
         if (!on) pause(false)
     }
@@ -61,10 +62,18 @@ internal class LiveVoiceCoordinator(
     /** The microphone was closed for a phone call, not by the user. */
     @Volatile private var forCall = false
 
-    /** What goes on, muted or not. */
+    /** What goes on, muted or not; and, as far as it is heard, whether the user speaks: by their sound, or by their words. */
     @Volatile private var phase = LiveVoicePhase.Connecting
+    @Volatile private var voice = false
+    @Volatile private var words = false
+
+    /** [phase] as it shows. The microphone is open all the while, but it listens when the user speaks. */
+    private val shown get() = if (phase == LiveVoicePhase.Listening && !voice && !words) LiveVoicePhase.Awaiting else phase
 
     val active: Boolean get() = stateHolder.current.voice.live.active
+
+    /** Another app plays during the conversation. */
+    val besideOthers: Boolean get() = active && others.plays
 
     fun handle(intent: LiveVoiceIntent) {
         when (intent) {
@@ -98,12 +107,15 @@ internal class LiveVoiceCoordinator(
         listening.stop()
         speech.hush(turn = false)
         phase = LiveVoicePhase.Connecting
+        voice = false
+        words = false
 
         val transport = transport(requested)
         synchronized(lock) { activeTransport = transport }
         update { it.copy(transport = transport.kind, error = null) }
         router.start()
-        focus.hold(true)
+        // What plays already goes on, as what begins later does; to ask for the sound would pause it.
+        if (context.getSystemService(AudioManager::class.java).isMusicActive) others.plays(true) else focus.hold(true)
         try {
             transport.run(eventsFor(transport.kind))
         } finally {
@@ -111,6 +123,7 @@ internal class LiveVoiceCoordinator(
             muted.value = false
             forCall = false
             others.phase(LiveVoicePhase.Idle)
+            others.voice(speaks = false)
             others.plays(false)
             focus.hold(false)
             router.close()
@@ -139,8 +152,20 @@ internal class LiveVoiceCoordinator(
     private fun mute(on: Boolean) {
         val transport = current() ?: return
         muted.value = on
-        update { it.copy(muted = on, phase = if (on) LiveVoicePhase.Muted else phase) }
+        update { it.copy(muted = on, phase = if (on) LiveVoicePhase.Muted else shown) }
         transport.onMuteChanged(on)
+    }
+
+    /** The user began to speak, or no longer does. It tells only of a conversation that listens: not of one that is over, muted or failed. */
+    private fun hears(voice: Boolean = this.voice, words: Boolean = this.words) {
+        synchronized(others) {
+            this.voice = voice
+            this.words = words
+            others.voice(voice)
+            if (phase != LiveVoicePhase.Listening) return
+            others.phase(shown)
+            update { if (it.phase == LiveVoicePhase.Awaiting || it.phase == LiveVoicePhase.Listening) it.copy(phase = shown) else it }
+        }
     }
 
     /** What is said on the phone is not for the assistant: muted until the call is over, unless the user opens the microphone. */
@@ -158,6 +183,12 @@ internal class LiveVoiceCoordinator(
     private fun accompany() {
         pause(false)
         others.plays(true)
+    }
+
+    /** What was quieter took the sound anew, as the next video does. */
+    private fun louder() {
+        pause(false)
+        others.louder()
     }
 
     private fun quiet() {
@@ -209,15 +240,17 @@ internal class LiveVoiceCoordinator(
     private val speaking get() = stateHolder.current.voice.live.phase == LiveVoicePhase.Speaking
 
     private fun eventsFor(transport: LiveVoiceTransport) = object : LiveTransportEvents {
-        override fun onPhase(phase: LiveVoicePhase) {
+        override fun onPhase(phase: LiveVoicePhase) = synchronized(others) {
             this@LiveVoiceCoordinator.phase = phase
-            others.phase(phase)
-            update { it.copy(phase = if (isMuted && phase != LiveVoicePhase.Error) LiveVoicePhase.Muted else phase, muted = isMuted) }
+            others.phase(shown)
+            update { it.copy(phase = if (isMuted && phase != LiveVoicePhase.Error) LiveVoicePhase.Muted else shown, muted = isMuted) }
         }
 
         override fun onAecState(active: Boolean) = update { it.copy(bargeInReady = active) }
+        override fun onVoice(speaks: Boolean) = hears(voice = speaks)
         override fun onUserTranscript(text: String) {
-            others.words(text)
+            // OpenAI tells of the voice itself, and writes the words down only later.
+            if (transport == LiveVoiceTransport.StreamingPipeline) hears(words = text.isNotBlank())
             stateHolder.updateLiveTranscript { it.copy(user = text) }
         }
 

@@ -235,6 +235,7 @@ class PhoneToolSetTest {
         assertEquals(listOf("app:com.chat"), places(tap, """{"act":"type","element":1,"text":"a"}"""))
         assertEquals(listOf("app:com.chat", "app:com.booking"), places(tap, """{"act":"open","app":"Booking.com"}""", tap))
         assertEquals("what comes after is in the app that was opened", listOf("app:com.booking"), places("""{"act":" OPEN ","app":"Booking.com"}""", tap))
+        assertEquals("opening alone, or to look at it, asks nothing", emptyList<String>(), places("""{"act":"open","app":"Booking.com"}""", """{"act":"wait","until":"Search"}"""))
         assertEquals(listOf("app:links"), places("""{"act":"open","link":"https://a.b"}"""))
         assertEquals(listOf("app:com.android.systemui"), places("""{"act":"key","key":"home"}"""))
         assertEquals(emptyList<String>(), places("""{"act":"wait","until":"Sent"}"""))
@@ -339,7 +340,7 @@ class PhoneToolSetTest {
         assertEquals("Open https://a.b/c", words("phone_open", """{"link":"https://me:pw@a.b/c?token=1"}"""))
         assertEquals("Open App info of Chat", words("phone_open", """{"settings":"App info","app":"Chat"}"""))
         assertEquals("Check which apps can open https://a.b", words("phone_open", """{"link":"https://a.b","check":"handlers"}"""))
-        assertEquals("Uninstall com.chat", words("phone_apps", """{"action":"uninstall","package_name":"com.chat"}"""))
+        assertEquals("Remove Chat", words("phone_apps", """{"action":"uninstall","package_name":"com.chat"}"""))
     }
 
     @Test fun `step by step means one step`() {

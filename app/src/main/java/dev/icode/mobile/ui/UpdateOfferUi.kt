@@ -277,6 +277,5 @@ private fun versionTag(raw: String): String =
 private val UPDATE_PROMPT_BLOCKED_ROUTES = setOf(
     Route.Splash,
     Route.RuntimeInstalling,
-    Route.PermissionExplanation,
-    Route.DeviceInfoConsent,
+    Route.FirstStart,
 )

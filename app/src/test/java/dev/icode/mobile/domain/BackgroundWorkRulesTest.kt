@@ -1,6 +1,8 @@
 package dev.icode.mobile.domain
 
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.LocalModelDownloadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,7 +108,7 @@ class BackgroundWorkRulesTest {
 
     @Test fun `a place survives the notification that carries it`() {
         listOf(
-            BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools,
+            BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools, BackgroundPlace.Voice,
             BackgroundPlace.Downloads, BackgroundPlace.Assistant, BackgroundPlace.Processes, BackgroundPlace.AssistantProviders,
             BackgroundPlace.AssistantSettings, BackgroundPlace.PhoneControl, BackgroundPlace.Gpg, BackgroundPlace.Editor, BackgroundPlace.DiffView,
         ).forEach {
@@ -192,6 +194,18 @@ class BackgroundWorkRulesTest {
         assertEquals("Installing SDK Platform 36", item.detail)
         assertNull(item.counts)
         assertEquals(BackgroundPlace.RuntimeTools, item.place)
+    }
+
+    @Test fun `a voice model on its way is carried with its share, and one that failed is not`() {
+        val voice = empty.voice
+        fun of(download: LocalModelDownloadState) =
+            BackgroundWorkRules.of(empty.copy(voice = voice.copy(localModels = voice.localModels.copy(downloading = download))))
+        val item = of(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, 0.25f, "Downloading TinyASR…", totalMb = 40)).single()
+        assertEquals("Downloading TinyASR 25%", item.heading)
+        assertEquals("10 of 40 MB", item.detail)
+        assertEquals(LocalModelIntent.CancelDownload, item.cancel)
+        assertEquals(BackgroundPlace.Voice, item.place)
+        assertTrue(of(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, error = "No connection")).isEmpty())
     }
 
     @Test fun `in-app update download is carried as cancellable background work pointing to Downloads`() {

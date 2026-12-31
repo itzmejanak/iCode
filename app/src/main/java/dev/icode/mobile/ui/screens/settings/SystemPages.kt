@@ -5,23 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.icode.mobile.designsystem.IcodeColors
 
-// What a settings page shares with others: a row's way on, and Android's own pages it opens and comes back from.
-
-/** A row that opens another page. */
-@Composable
-internal fun Chevron() {
-    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = IcodeColors.TextSecondary)
-}
+// What a settings page shares with others: Android's own pages it opens and comes back from.
 
 /** iCode's own App info: restricted settings, and permissions asked for too often to ask again. */
 internal fun Context.openAppInfo() =

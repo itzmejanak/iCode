@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.domain.FreeLimit
 import dev.icode.mobile.domain.LarpCodeEgressMode
 import dev.icode.mobile.domain.LarpCodeEgressState
 import dev.icode.mobile.domain.LarpCodeNetworkState
@@ -29,9 +30,7 @@ internal object LarpCodeAutoRetry {
     }
 
     fun isFreeLimitError(errorType: String?, message: String?): Boolean {
-        if (errorType == "provider.free-limit" || errorType == "provider.shared-pool-limit") return true
-        val lower = message?.lowercase() ?: return false
-        return "shared free pool" in lower || "freeusagelimiterror" in lower || "free usage limit reached" in lower
+        return errorType == "provider.free-limit" || errorType == "provider.shared-pool-limit" || FreeLimit.reached(message)
     }
 
     fun formatFailureMessage(providerError: String, egress: LarpCodeEgressState?): String {

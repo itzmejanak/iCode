@@ -26,7 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Overlay window placement for the bubble and its words, the panel, asking card, and top-anchored Done banner. Where the
+ * Overlay window placement for the bubble and its words, the panel, the question over it, and top-anchored Done banner. Where the
  * bubble stands is [BubbleSpot]'s sums, done again for every screen it finds itself on.
  */
 internal class BubblePlacement(
@@ -117,9 +117,8 @@ internal class BubblePlacement(
         apply()
     }
 
-    private fun flags(): Int {
-        return if (lastSurface == PanelSurface.Open || live || touchPassthrough || room?.sheet == true) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
-    }
+    private fun flags(): Int =
+        if (lastSurface == PanelSurface.Open || live || touchPassthrough || room?.sheet == true) FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else FLAGS
 
     /** The bubble where it belongs on the screen as it is now: before it shows, and when the phone was turned or its display changed. */
     fun settle() {
@@ -130,27 +129,30 @@ internal class BubblePlacement(
     fun wordsLeft(width: Int): Int = spot.wordsLeft(ground, size, width)
 
     /** Updates both the bubble and panel overlay windows for [surface]; live voice stands on iCode's bars, or on the keyboard with them, as the bubble does. */
-    fun panel(surface: PanelSurface, askingAtTop: Boolean = false, askingNeedsIme: Boolean = false) {
+    fun panel(surface: PanelSurface, aside: Boolean = false) {
         val was = live
         lastSurface = surface
         params.flags = flags()
         if (live != was && grip == null) apply()
-        val atTop = surface == PanelSurface.Done || (surface == PanelSurface.Asking && askingAtTop)
+        // What the user does themselves needs the foot of the screen, and the keyboard.
+        val asks = surface == PanelSurface.Asking
+        val atTop = surface == PanelSurface.Done || (asks && aside)
         panelParams.gravity = (if (atTop) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
-        panelParams.width = if (surface == PanelSurface.Open || surface == PanelSurface.Asking) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
-        panelParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        panelParams.width = if (surface == PanelSurface.Open) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
         // Closed, what was there still fades, where it is.
-        if (surface != PanelSurface.Closed) panelParams.y = if (live) ground().bottom - screen().bottom else 0
+        if (surface != PanelSurface.Closed) panelParams.y = if (live) ground().bottom - screen().bottom else if (asks && !aside && spot.edge == BubbleEdge.Bottom) size else 0
         panelParams.fitInsetsTypes = if (surface == PanelSurface.Done) WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
         else WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.navigationBars() or (if (live && room != null) 0 else WindowInsets.Type.ime())
-        panelParams.flags = PANEL_FLAGS or when (surface) {
-            PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-            PanelSurface.Asking -> if (askingNeedsIme) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            PanelSurface.Done, PanelSurface.LiveVoice -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            PanelSurface.Working, PanelSurface.Closed -> CLOSED
-        }
+        panelParams.flags = panelFlags()
         windows.update(view, params)
         windows.update(panel, panelParams)
+    }
+
+    private fun panelFlags(): Int = PANEL_FLAGS or when (lastSurface) {
+        PanelSurface.Open -> WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        PanelSurface.LiveVoice -> if (touchPassthrough) CLOSED else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        PanelSurface.Asking, PanelSurface.Done -> WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        PanelSurface.Working, PanelSurface.Closed -> CLOSED
     }
 
     /** Clears focusable/touchable flags before detaching or re-attaching so stale flags never leak. */
@@ -159,20 +161,22 @@ internal class BubblePlacement(
         panelParams.flags = PANEL_FLAGS or CLOSED
     }
 
-    /** True when [hit] is unknown or overlaps the bubble window's live screen frame (padded for touch slop). */
-    fun intersectsBubble(hit: PhoneBounds?): Boolean {
-        if (hit == null || hit.empty || !view.isAttachedToWindow) return true
-        val loc = IntArray(2).also(view::getLocationOnScreen)
+    /** True when [hit] is unknown, or the pear stands over it, alone or as live voice (padded for touch slop). */
+    fun covers(hit: PhoneBounds?): Boolean {
+        val over = if (live) panel else view
+        if (hit == null || hit.empty || !over.isAttachedToWindow) return true
+        val (left, top) = IntArray(2).also(over::getLocationOnScreen)
         val pad = ground.px(TOUCH_PAD_DP)
-        return !PhoneBounds(loc[0] - pad, loc[1] - pad, loc[0] + size + pad, loc[1] + size + pad).intersect(hit).empty
+        return !PhoneBounds(left - pad, top - pad, left + over.width + pad, top + over.height + pad).intersect(hit).empty
     }
 
-    /** Temporarily lets injected gestures pass straight through the floating bubble window. */
+    /** Temporarily lets injected gestures pass straight through the pear's window, and live voice's. */
     fun setTouchPassthrough(enabled: Boolean) {
         if (touchPassthrough == enabled) return
         touchPassthrough = enabled
         params.flags = flags()
         windows.update(view, params)
+        if (live) windows.update(panel, panelParams.apply { flags = panelFlags() })
     }
 
     /** Idle a while, it sinks half behind its edge, as Gemini's overlay recedes; anything new brings it out. */

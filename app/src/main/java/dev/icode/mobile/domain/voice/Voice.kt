@@ -58,6 +58,8 @@ data class VoiceState(
     val providers: List<SpeechProvider> = listOf(SpeechProvider.Android),
     /** The one that listens, by its ID. */
     val inUse: String = SpeechProvider.ANDROID,
+    /** The user chose who listens; false: Android's does because nobody chose. */
+    val listenerChosen: Boolean = false,
     /** The one that reads the answers aloud, by its ID (docs/voice-and-phone-control.md). */
     val speaker: String = SpeechProvider.ANDROID,
     /** The provider its page shows; a new one has the ID "". */

@@ -14,6 +14,7 @@ class RuntimeManifestTest {
     fun `the shipped manifest pins the root filesystem and each Android SDK download`() {
         assertEquals("arm64-v8a", shipped.architecture)
         assertEquals(64, shipped.rootfs.sha256.length)
+        assertEquals("the pinned archive's size, as the install page says it", 29_936_675L, shipped.rootfs.bytes)
         assertEquals("the pinned archive's entries, as tar lists them", 3_413L, shipped.rootfs.entries)
         val tools = shipped.archive("android-cmdline-tools")
         assertEquals(DigestAlgorithm.Sha1, tools.checksum.algorithm)
@@ -37,6 +38,11 @@ class RuntimeManifestTest {
         val pin = manifest.archive("tool")
         assertEquals(Checksum(DigestAlgorithm.Sha256, "abcd"), pin.checksum)
         assertNull(pin.bytes)
+    }
+
+    @Test
+    fun `a manifest published before the root filesystem's size was listed still counts`() {
+        assertNull(RuntimeManifest.parse(manifest("")).rootfs.bytes)
     }
 
     @Test

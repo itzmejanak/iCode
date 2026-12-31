@@ -22,7 +22,7 @@ Source Control is a front end to the real `git` executable installed in iCode's 
 - there is no PTY, `GIT_TERMINAL_PROMPT=0`, and pagers are disabled, so a Source Control command cannot wait invisibly for terminal input;
 - Git exit code zero is the success condition. Failures preserve and show Git's actionable error text.
 
-Git is a Runtime Tool and may be absent from a fresh runtime. Repository metadata can still be detected without launching Git, which lets Source Control offer **Install Git** instead of incorrectly offering to initialize an existing repository. Clone also installs Git before first use when necessary.
+Git is a Runtime Tool and may be absent from a fresh runtime. Repository metadata can still be detected without launching Git, which lets Source Control offer **Install Git** instead of incorrectly offering to initialize an existing repository. Opening Source Control never creates a repository: in a folder without one the page says so and has an **Initialize Git** button. Clone also installs Git before first use when necessary.
 
 Each command sees the full guest and all workspaces under `/workspace`. Source Control does not create a second Git environment separate from the terminal.
 
@@ -167,7 +167,7 @@ Source Control detects an in-progress merge, rebase, cherry-pick, revert, or bis
 - `git revert --abort`;
 - `git bisect reset`.
 
-It never substitutes a generic reset.
+It never substitutes a generic reset. A sheet asks first, because what was solved so far goes with it.
 
 A conflicted text file is read and written through the same document codec as the editor. Each conflict marker block can be resolved independently as **Current**, **Incoming**, or **Both**. The write preserves encoding, byte-order mark, line endings, and text outside the selected marker block. An unsaved editor buffer blocks the write, and a changed-on-disk revision is reread rather than overwritten. Resolving text and **Mark Resolved** are separate actions; the latter stages the path with `git add -- <path>`.
 

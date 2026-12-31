@@ -1,9 +1,7 @@
 package dev.icode.mobile.domain.voice
 
+import dev.icode.mobile.domain.Asked
 import dev.icode.mobile.domain.AssistantMessage
-import dev.icode.mobile.domain.AssistantPermissions
-import dev.icode.mobile.domain.AssistantPlace
-import dev.icode.mobile.domain.AssistantQuestionRules
 import dev.icode.mobile.domain.AssistantState
 import kotlin.math.min
 
@@ -40,12 +38,15 @@ class SpokenTurn {
     private var taken = 0
     private var emittedAny = false
 
+    /** The question last read: each is read once. */
+    private var asked: String? = null
+
     /** Nothing more of this turn is read: the user silenced it. */
     fun quiet() {
         reading = null
     }
 
-    fun next(before: AssistantState, after: AssistantState, spoken: SpokenReplies): List<VoiceCue> {
+    fun next(before: AssistantState, after: AssistantState, spoken: SpokenReplies, question: Asked? = Asked.of(after)): List<VoiceCue> {
         val turn = after.turn
         if (before.turn == null && turn != null) {
             reading = (turn.workspace to turn.session).takeIf { turn.aloud && spoken != SpokenReplies.Off }
@@ -53,13 +54,14 @@ class SpokenTurn {
             replies = 0
             taken = 0
             emittedAny = false
+            asked = null
             return if (reading == null) listOf(VoiceCue.Hush) else listOf(VoiceCue.Begin) + said(after)
         }
         val place = reading ?: return emptyList()
         if (spoken == SpokenReplies.Off) return listOf(VoiceCue.Hush).also { reading = null }
         // Read only while its chat is shown: the messages on the page are then this turn's.
         val shown = after.workspace == place.first && after.session == place.second
-        val cues = if (shown) said(after) + asked(before, after) else emptyList()
+        val cues = if (shown) said(after) + ask(question) else emptyList()
         if (before.turn == null || turn != null) return cues
         reading = null
         val last = after.messages.lastOrNull()
@@ -89,19 +91,10 @@ class SpokenTurn {
         return ready.sentences.map { VoiceCue.Say(it) }
     }
 
-    /** A question the turn asks now: an approval, the model's questions — the first, with its options — or a pause. */
-    private fun asked(before: AssistantState, after: AssistantState): List<VoiceCue> {
-        val approval = after.approval
-        if (approval != null && approval.call.id != before.approval?.call?.id) {
-            val workspace = if (after.turn != null) after.turn.workspace else after.workspace
-            return listOf(VoiceCue.Say("${SpokenText.of(AssistantPermissions.question(approval, AssistantPlace.name(workspace)))} ${SpokenText.of(approval.call.summary)}"))
-        }
-        val clarification = after.clarification
-        if (clarification != null && clarification.call.id != before.clarification?.call?.id) {
-            return listOf(VoiceCue.Say(SpokenText.of(AssistantQuestionRules.spoken(clarification))))
-        }
-        val pause = after.pause ?: return emptyList()
-        if (before.pause != null) return emptyList()
-        return listOf(VoiceCue.Say("${SpokenText.of(pause.kind.question)} ${SpokenText.of(pause.detail)}"))
+    /** The [question] that waits now, whoever asks it. */
+    private fun ask(question: Asked?): List<VoiceCue> {
+        if (question?.id == asked) return emptyList()
+        asked = question?.id
+        return listOfNotNull(question?.let { VoiceCue.Say(SpokenText.of(it.spoken)) })
     }
 }

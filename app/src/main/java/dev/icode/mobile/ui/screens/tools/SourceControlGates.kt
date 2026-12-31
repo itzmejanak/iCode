@@ -14,24 +14,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import dev.icode.mobile.designsystem.EmptyState
-import dev.icode.mobile.designsystem.IcodeCard
+import dev.icode.mobile.designsystem.ButtonTone
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeConfirmSheet
+import dev.icode.mobile.designsystem.IcodeDock
 import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodePageColumn
-import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeSpinner
 import dev.icode.mobile.designsystem.IcodeTextButton
-import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.KitIcon
+import dev.icode.mobile.designsystem.MissingPage
 import dev.icode.mobile.designsystem.MonoLine
-import dev.icode.mobile.designsystem.NoticeCard
-import dev.icode.mobile.designsystem.PrimaryButton
-import dev.icode.mobile.designsystem.SecondaryButton
-import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.GitInProgress
 import dev.icode.mobile.domain.GitOperationState
@@ -51,9 +49,9 @@ private fun GitUnavailableGate(
     onInstall: () -> Unit,
     onOpenDownloads: (() -> Unit)?,
 ) {
-    GatePage {
-        when (operation) {
-            is GitOperationState.Running -> {
+    if (operation is GitOperationState.Running) {
+        GatePage {
+            IcodePageColumn(Modifier.weight(1f)) {
                 IcodeLiquidCard(
                     progress = installWork?.fraction,
                     modifier = Modifier.fillMaxWidth(),
@@ -89,19 +87,18 @@ private fun GitUnavailableGate(
                     }
                 }
             }
-            is GitOperationState.Failed -> {
-                EmptyState(title = "Git could not be installed", description = operation.reason)
-                PrimaryButton("Retry", onInstall, Modifier.fillMaxWidth())
-            }
-            else -> {
-                EmptyState(
-                    title = "Git is not installed in the runtime",
-                    description = "Install it to see changes, diffs, branches and commits for this workspace.",
-                    icon = Icons.Outlined.AccountTree,
-                )
-                PrimaryButton("Install Git", onInstall, Modifier.fillMaxWidth())
-            }
         }
+        return
+    }
+    val failed = operation as? GitOperationState.Failed
+    GatePage {
+        MissingPage(
+            title = if (failed != null) "Git could not be installed" else "Git is not installed",
+            description = failed?.reason ?: "It shows changes, branches and commits.",
+            modifier = Modifier.weight(1f),
+            icon = Icons.Outlined.AccountTree,
+            needed = true,
+        ) { IcodeButton(if (failed != null) "Retry" else "Install Git", onInstall, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -133,37 +130,29 @@ internal fun SourceControlGate(
 @Composable
 private fun GitUnreadableGate(failure: String, retrying: Boolean, onRetry: () -> Unit) {
     GatePage {
-        // What Git said follows its introduction.
-        IcodeSection {
-            EmptyState(
-                title = "Git cannot read this repository",
-                description = "The files are untouched. Git said:",
-                icon = Icons.Outlined.AccountTree,
-            )
+        MissingPage(
+            title = "Git cannot read this folder",
+            description = "The files are untouched. Git said:",
+            modifier = Modifier.weight(1f),
+            icon = Icons.Outlined.AccountTree,
+            needed = true,
+        ) {
             MonoLine(failure, color = IcodeColors.Error, style = IcodeType.MonoSmall, maxLines = 6)
+            IcodeButton("Check Again", onRetry, Modifier.fillMaxWidth(), busy = retrying)
         }
-        PrimaryButton("Check again", onRetry, Modifier.fillMaxWidth(), busy = retrying)
     }
 }
 
 @Composable
 internal fun GitInitializationGate(initializing: Boolean, onInitialize: () -> Unit) {
     GatePage {
-        EmptyState(
+        MissingPage(
             title = "This folder is not a Git repository",
             description = "Start Git here to track changes, commit and branch.",
+            modifier = Modifier.weight(1f),
             icon = Icons.Outlined.AccountTree,
-        )
-        IcodeSection {
-            IcodeCard(Modifier.fillMaxWidth()) {
-                MonoLine(
-                    "Creates a local .git folder only. Your files stay where they are.",
-                    color = IcodeColors.TextMuted,
-                    style = IcodeType.MonoSmall,
-                )
-            }
-            PrimaryButton("Initialize Git", onInitialize, Modifier.fillMaxWidth(), busy = initializing)
-        }
+            note = "Creates a local .git folder only. Your files stay where they are.",
+        ) { IcodeButton("Initialize Git", onInitialize, Modifier.fillMaxWidth(), busy = initializing) }
     }
 }
 
@@ -172,39 +161,44 @@ internal fun GitInitializationGate(initializing: Boolean, onInitialize: () -> Un
 private fun GatePage(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
         IcodeTopBar("Source Control")
-        IcodePageColumn(Modifier.weight(1f), content = content)
+        content()
     }
 }
 
 /**
- * States that Git is mid-operation, and offers the way out.
- *
- * Without this the user sees conflicted files and a commit button and has no
- * idea a merge is open, or that committing is what finishes it.
+ * Git is in the middle of something, said on the bottom bar with the way out: without it, conflicted files
+ * and a commit button do not tell that a merge is open, or that committing finishes it.
  */
 @Composable
-internal fun InProgressBanner(inProgress: GitInProgress, conflicts: Int, onAbort: () -> Unit, aborting: Boolean) {
-    val name = when (inProgress) {
+internal fun InProgressDock(inProgress: GitInProgress, conflicts: Int, onAbort: () -> Unit, aborting: Boolean) {
+    val name = inProgress.word ?: return
+    IcodeDock(
+        "${name.replaceFirstChar(Char::uppercase)} in progress",
+        if (conflicts > 0) "${countOf(conflicts, "file")} still conflicted" else "Commit to finish it",
+        lead = { KitIcon(Icons.Outlined.AccountTree, IcodeColors.Amber) },
+    ) { IcodeButton("Abort", onAbort, tone = ButtonTone.Other, mini = true, busy = aborting) }
+}
+
+/** Asks before [inProgress] is aborted: what was solved so far goes with it. */
+@Composable
+internal fun AbortSheet(inProgress: GitInProgress, onAbort: () -> Unit, onDismiss: () -> Unit) {
+    val name = inProgress.word ?: return
+    IcodeConfirmSheet(
+        title = "Abort the $name?",
+        message = if (inProgress == GitInProgress.Bisect) "Git goes back to where it began." else "What you solved so far is lost.",
+        confirmLabel = "Abort $name",
+        onConfirm = onAbort,
+        onDismiss = onDismiss,
+    )
+}
+
+/** What Git calls it; null when nothing is open. */
+private val GitInProgress.word: String?
+    get() = when (this) {
         GitInProgress.Merge -> "merge"
         GitInProgress.Rebase -> "rebase"
         GitInProgress.CherryPick -> "cherry-pick"
         GitInProgress.Revert -> "revert"
         GitInProgress.Bisect -> "bisect"
-        GitInProgress.None -> return
+        GitInProgress.None -> null
     }
-    NoticeCard(tone = IcodeTone.Warning, modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2)) {
-            StatusLabel("A $name is in progress.", IcodeColors.Amber)
-            MonoLine(
-                if (conflicts > 0) {
-                    "${countOf(conflicts, "file")} still conflicted. Resolve them, then commit to finish."
-                } else {
-                    "Nothing is conflicted. Commit to finish the $name."
-                },
-                color = IcodeColors.TextSecondary,
-                style = IcodeType.MonoSmall,
-            )
-            SecondaryButton("Abort $name", onAbort, Modifier.fillMaxWidth(), busy = aborting)
-        }
-    }
-}

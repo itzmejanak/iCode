@@ -112,17 +112,8 @@ fun WorkspaceExplorerScreen(actions: NavigationActions) {
                         railEntry(WorkspaceTool.Explorer, active = true),
                         railEntry(WorkspaceTool.Terminal, accented = true) { actions.openPanel(ToolPanelTab.Terminal) },
                         railEntry(WorkspaceTool.Search) { actions.navigate(Route.WorkspaceSearch) },
-                        railEntry(
-                            WorkspaceTool.SourceControl,
-                            label = if (state.gitRepository == null) "Initialize Git" else null,
-                            busy = state.isBusy(BusyAction.InitializeGit),
-                        ) {
-                            if (state.gitRepository == null) {
-                                gateway.dispatch(ICodeIntent.InitializeGit)
-                            } else {
-                                actions.navigate(Route.SourceControl)
-                            }
-                        },
+                        // Without a repository the page itself says so and offers to start one.
+                        railEntry(WorkspaceTool.SourceControl) { actions.navigate(Route.SourceControl) },
                         railEntry(WorkspaceTool.Assistant) { actions.navigate(Route.Assistant) },
                     ),
                     bottomEntries = listOf(
@@ -245,14 +236,12 @@ private fun WorkspaceHeader(selection: ExplorerSelection, creation: List<IcodeMe
 @Composable
 private fun railEntry(
     tool: WorkspaceTool,
-    label: String? = null,
     active: Boolean = false,
     accented: Boolean = false,
-    busy: Boolean = false,
     onClick: () -> Unit = {},
 ): ActivityRailEntry {
     val badge = ToolBadges.of(tool, LocalICodeSnapshot.current)
-    return ActivityRailEntry(tool.icon, label ?: tool.label, active, badge.count, accented, busy, badge.tint, badge.dot, onClick)
+    return ActivityRailEntry(tool.icon, tool.label, active, badge.count, accented, badge.tint, badge.dot, onClick)
 }
 
 /** A selected file targets its containing visible directory; a folder targets itself. */

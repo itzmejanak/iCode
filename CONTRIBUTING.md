@@ -10,6 +10,7 @@ Required host tools:
 - Android SDK Platform 36 and Build Tools `36.0.0`
 - Android NDK `27.0.12077973`
 - CMake `3.22.1`
+- Rust with the Android target: `rustup target add aarch64-linux-android` (speech recognition, `third_party/tinyasr`)
 - the `patch` command
 - Git with recursive submodule support
 - an ARM64 Android 11+ device or emulator for device testing

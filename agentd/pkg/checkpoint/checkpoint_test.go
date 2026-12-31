@@ -235,6 +235,11 @@ func TestLargeFilesAndTracking(t *testing.T) {
 
 func TestDeleteOldKeepsNewAndLookup(t *testing.T) {
 	m, proj := setup(t)
+	// The clean-up in the background would delete the old one first.
+	never := 0
+	if _, err := m.UpdateSettings(SettingsPatch{RetentionDays: &never}); err != nil {
+		t.Fatal(err)
+	}
 	old := turn(t, m, proj, "c", "k-old")
 	write(t, filepath.Join(proj, "a.txt"), "a-mid\n")
 	mid := turn(t, m, proj, "c", "k-mid")

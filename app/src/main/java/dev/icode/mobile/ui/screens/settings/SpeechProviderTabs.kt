@@ -108,7 +108,7 @@ internal fun ListeningTab(draft: SpeechProvider, live: SpeechProvider?, voice: V
         val words: @Composable () -> Unit = { test?.let { SpeechTestWords(it) } }
         when {
             kind == SpeechProviderKind.Android -> AndroidSettings("Voice input", "Android's speech recognition", Icons.Outlined.GraphicEq, Settings.ACTION_VOICE_INPUT_SETTINGS)
-            kind == SpeechProviderKind.Local -> SpeechModel(draft, voice, words, buttons)
+            kind == SpeechProviderKind.Local -> SpeechModel(draft, voice, words, buttons, onChange)
             kind.models.isNotEmpty() -> IcodeSelect(
                 options = kind.models,
                 selected = draft.modelUsed ?: kind.models.first(),
@@ -130,11 +130,23 @@ internal fun ListeningTab(draft: SpeechProvider, live: SpeechProvider?, voice: V
     live?.let { UseFor(SpeechWay.Listening, voice, it) }
 }
 
-/** The recognizer on this phone goes by the language: there is none to choose. */
+/** The recognizer on this phone: the language says which know it, and where several do, one is chosen. */
 @Composable
-private fun SpeechModel(draft: SpeechProvider, voice: VoiceState, words: @Composable () -> Unit, buttons: RowAction?) {
+private fun SpeechModel(draft: SpeechProvider, voice: VoiceState, words: @Composable () -> Unit, buttons: RowAction?, onChange: (SpeechProvider) -> Unit) {
     val phone = LocalLocale.current.platformLocale.toLanguageTag()
-    val model = LocalModelCatalog.sttFor(draft.language, phone) ?: return Note("No model on this phone hears this language yet.")
+    val knowing = LocalModelCatalog.knowing(LocalModelCatalog.languageHeard(draft.language, phone))
+    val model = knowing.firstOrNull { it.id == draft.model } ?: voice.localModels.hearingModel(null, draft.language, phone)
+        ?: return Note("No model on this phone hears this language yet.")
+    if (knowing.size > 1) {
+        IcodeSelect(
+            options = knowing,
+            selected = model,
+            optionLabel = LocalModelSpec::name,
+            optionDescription = { ByteSize.fromMegabytes(it.sizeMb) },
+            onSelect = { onChange(draft.copy(model = it.id)) },
+            label = "Model",
+        )
+    }
     val note = when {
         !draft.language.isNullOrBlank() -> "For ${draft.language}"
         SpeechRules.languageCode(phone) in model.languages -> "For this phone's language"

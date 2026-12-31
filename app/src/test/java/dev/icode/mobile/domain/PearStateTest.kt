@@ -131,6 +131,7 @@ class PearStateTest {
 
     @Test fun `a live talk shows what it does, and one muted or cut off does not hide the work`() {
         assertEquals(Listening, PearState.of(acts, live(LiveVoicePhase.Listening)))
+        assertEquals("nobody talks", Idle, PearState.of(nothing, live(LiveVoicePhase.Awaiting)))
         assertEquals("nothing is heard yet", Connecting, PearState.of(acts, live(LiveVoicePhase.Connecting)))
         assertEquals(Speaking, PearState.of(acts, live(LiveVoicePhase.Speaking)))
         assertEquals(Thinking, PearState.of(nothing, live(LiveVoicePhase.Thinking)))

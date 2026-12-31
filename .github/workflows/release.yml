@@ -41,6 +41,10 @@ jobs:
       - name: Install SDK parts
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "platforms;android-37.1" "build-tools;36.0.0" > /dev/null
 
+      # Speech recognition is Rust, built by CMake (third_party/tinyasr).
+      - name: Add Rust's Android target
+        run: rustup target add aarch64-linux-android
+
       - name: Read the build from the tag
         id: build
         run: |

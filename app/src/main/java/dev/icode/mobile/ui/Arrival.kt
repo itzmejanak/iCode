@@ -71,6 +71,7 @@ internal fun ArrivalEffect(
                 BackgroundPlace.AssistantSettings -> show(Route.AssistantSettings)
                 BackgroundPlace.PhoneControl -> show(Route.PhoneControl)
                 BackgroundPlace.CodingAgents -> show(Route.CodingAgents)
+                BackgroundPlace.Voice -> show(Route.VoiceSettings)
                 BackgroundPlace.Editor -> show(Route.WorkspaceEditor)
                 BackgroundPlace.DiffView -> show(Route.DiffView)
                 // The chat at work, else the one shown: one in no workspace is outside it (docs/design-and-navigation.md).

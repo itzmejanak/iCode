@@ -226,7 +226,7 @@ class AssistantGateTest {
             until { stateHolder.current.assistant.approval != null }
             val approval = stateHolder.current.assistant.approval!!
             assertTrue(approval.always)
-            assertEquals("Make this change?", AssistantPermissions.question(approval, "Home"))
+            assertEquals("Tap “Send”?", AssistantPermissions.question(approval, "Home"))
             assertEquals(null, AssistantPermissions.allowIn(approval, "Home"))
             assertEquals("Allow", AssistantPermissions.allowOnce(approval))
             questions.answer("c1", AssistantAnswer.Allow)

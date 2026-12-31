@@ -13,6 +13,8 @@ internal data class RootfsDescriptor(
     val base: String,
     val url: String,
     val sha256: String,
+    /** Its size, as the install page says it; null in a manifest published before it was listed. */
+    val bytes: Long?,
     val minimumFreeBytes: Long,
     val entries: Long,
 )
@@ -62,6 +64,7 @@ internal data class RuntimeManifest(
                     base = rootfs.getString("base"),
                     url = rootfs.getString("url"),
                     sha256 = rootfs.getString("sha256"),
+                    bytes = rootfs.optLong("bytes").takeIf { it > 0 },
                     minimumFreeBytes = rootfs.getLong("minimumFreeBytes"),
                     entries = rootfs.getLong("entries"),
                 ),

@@ -24,7 +24,7 @@ internal enum class PanelSurface {
     /** The panel: the chat shown, or inline sub-views/menus (States 2–9, 12, 14–15). */
     Open,
 
-    /** What the turn waits on, on its own card, while it works on the phone (State 11). */
+    /** What the turn waits on, in a small bubble over the pear, while it works on the phone (State 11). */
     Asking,
 
     /** What the turn is doing hands-off on the phone (State 10 — pill beside the bubble). */
@@ -65,9 +65,6 @@ internal class PhonePresence {
     /** Expanded height toggle for chat/chats list (persisted across close). */
     var tall by mutableStateOf(false)
 
-    /** Lets the user flip the transient Asking card to the top when it covers bottom host controls. */
-    var askingAtTop by mutableStateOf(false)
-
     /** Transient inline Chats search & inline rename state (cleared on close). */
     var chatsQuery by mutableStateOf("")
     var renamingSessionId by mutableStateOf<String?>(null)
@@ -85,6 +82,9 @@ internal class PhonePresence {
     /** The same card for phone control, asked for by a tap on what needs it. */
     var phonePrompt by mutableStateOf(false)
         private set
+
+    /** The microphone was tapped, and who listens is asked first. */
+    var hearing by mutableStateOf<PanelVoice?>(null)
 
     /** A file being picked or the screen captured: nothing of the panel shows meanwhile. */
     var picking by mutableStateOf(false)
@@ -105,12 +105,13 @@ internal class PhonePresence {
 
     val route: FloatingPanelRoute get() = nav.current
 
-    fun surface(asking: Boolean, working: Boolean, liveVoice: Boolean = false, hasAskingCard: Boolean = asking): PanelSurface = when {
+    /** Live voice stays as it is from the first word to the last: what is asked and done stands in its one bubble. */
+    fun surface(asking: Boolean, working: Boolean, liveVoice: Boolean = false): PanelSurface = when {
         picking -> PanelSurface.Closed
         open -> PanelSurface.Open
-        handsOff && asking && hasAskingCard -> PanelSurface.Asking
-        handsOff && working -> PanelSurface.Working
         liveVoice -> PanelSurface.LiveVoice
+        handsOff && asking -> PanelSurface.Asking
+        handsOff && working -> PanelSurface.Working
         note != null -> PanelSurface.Done
         else -> PanelSurface.Closed
     }
@@ -207,7 +208,7 @@ internal class PhonePresence {
 
     /** Pops one level of inline UI (permission card → delete confirm → inline rename → route stack → Add tray). */
     fun dismissSubView(): Boolean = when {
-        permissionPrompt != null || phonePrompt -> { dismissPrompt(); true }
+        permissionPrompt != null || phonePrompt || hearing != null -> { dismissPrompt(); true }
         confirmDeleteKey != null -> { confirmDeleteKey = null; true }
         renamingSessionId != null -> { cancelInlineRename(); true }
         nav.canPop -> { nav = nav.pop(); true }
@@ -215,7 +216,7 @@ internal class PhonePresence {
         else -> false
     }
 
-    fun dismissPrompt() { permissionPrompt = null; phonePrompt = false }
+    fun dismissPrompt() { permissionPrompt = null; phonePrompt = false; hearing = null }
 
     /** Closed by the user: Talk ends, ephemeral views reset to Chat, draft & attachments stay intact. */
     fun closed() {
@@ -224,7 +225,6 @@ internal class PhonePresence {
         talk = false
         typing = false
         addOpen = false
-        askingAtTop = false
         nav = nav.onClose()
         clearTransientUi()
     }
@@ -236,7 +236,6 @@ internal class PhonePresence {
         talk = false
         typing = false
         addOpen = false
-        askingAtTop = false
         nav = nav.onClose()
         clearTransientUi()
         note = null
@@ -246,16 +245,19 @@ internal class PhonePresence {
         chosen = what
     }
 
-    /** Clears hands-off state immediately when no turn is running (prevents stale focus traps). */
+    /** No turn runs: nothing is hands-off, nor holds the focus. */
     fun resetHandsOff() {
         handsOff = false
         looking = false
         chosen = null
     }
 
-    /** A turn came to its [end]; with the user [away] from iCode, the bubble or the panel says how. One they stopped says nothing. */
-    fun ended(end: AssistantTurnEnd, reply: String?, away: Boolean) {
-        val shows = handsOff && !end.stopped
+    /**
+     * A turn came to its [end]; with the user [away] from iCode, the bubble or the panel says how. One they stopped says
+     * nothing, and in live voice ([aloud]) it is said already: no note comes, and the panel does not open by itself.
+     */
+    fun ended(end: AssistantTurnEnd, reply: String?, away: Boolean, aloud: Boolean = false) {
+        val shows = handsOff && !end.stopped && !aloud
         val choice = chosen
         handsOff = false
         looking = false
@@ -267,9 +269,7 @@ internal class PhonePresence {
         moments.ended(end, seen = !away || open)
     }
 
-    fun noted() {
-        note = null
-    }
+    fun noted() { note = null }
 
     fun restore(saved: FloatingPanelSavedState) {
         draft = saved.draft

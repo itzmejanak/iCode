@@ -1,11 +1,13 @@
 package dev.icode.mobile.data.voice.live
 
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.AssistantApproval
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantTurn
 import dev.icode.mobile.domain.AssistantTurnEnd
+import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.voice.Heard
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.SpeechProvider
@@ -56,6 +58,9 @@ class PipelineLiveSessionTest {
     private var opens = true
     private var turns = 0
 
+    /** Each time the user was said to speak, or no longer to. */
+    private val voices: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
+
     /** What the assistant does with words sent: by default it starts to work. */
     private var onSend: () -> Unit = {}
 
@@ -80,6 +85,10 @@ class PipelineLiveSessionTest {
             stop = {
                 asked += "stop"
                 over()
+            },
+            answer = { intent ->
+                asked += "answer ${(intent as ICodeIntent.AnswerAssistant).answer}"
+                state.update { it.copy(assistant = it.assistant.copy(approval = null)) }
             },
         ),
         speech = object : LiveSpeech {
@@ -107,6 +116,7 @@ class PipelineLiveSessionTest {
             session.run(object : LiveTransportEvents {
                 override fun onPhase(phase: LiveVoicePhase) { phases += phase }
                 override fun onAecState(active: Boolean) = Unit
+                override fun onVoice(speaks: Boolean) { voices += speaks }
                 override fun onUserTranscript(text: String) = Unit
                 override fun onAssistantTranscript(text: String) = Unit
                 override fun onTurnCompleted(userText: String, assistantText: String) { completed += assistantText }
@@ -130,7 +140,7 @@ class PipelineLiveSessionTest {
     /** The turn is over. */
     private fun over(failure: String? = null) {
         turns++
-        state.update { it.copy(assistant = it.assistant.copy(turn = null, failure = failure, ended = AssistantTurnEnd(null, turns, false))) }
+        state.update { it.copy(assistant = it.assistant.copy(turn = null, approval = null, failure = failure, ended = AssistantTurnEnd(null, turns, false))) }
     }
 
     /** The user asks for [words], and the assistant begins. */
@@ -152,6 +162,16 @@ class PipelineLiveSessionTest {
     }
 
     private fun nothing() = hear("", problem = NOTHING)
+
+    /** The assistant asks to do something, and waits. */
+    private fun question(always: Boolean = false, id: String = "q1") =
+        state.update { it.copy(assistant = it.assistant.copy(approval = AssistantApproval(CALL.copy(id = id), "gradle test", always = always))) }
+
+    /** The question is listened to for the [time]th time. */
+    private fun untilHeard(time: Int = 1) {
+        until { asked.count { it == "ask who" } == time }
+        until { phases.last() == LiveVoicePhase.Listening }
+    }
 
     @Test
     fun `it says that it listens once the microphone is open, not before`() {
@@ -185,6 +205,20 @@ class PipelineLiveSessionTest {
         until { completed.isNotEmpty() && asked.last() == "listen" }
         assertEquals("only who watched for an interruption is gone", 1, closed.get())
         assertEquals(1, microphone.subscriptionCount.value)
+    }
+
+    @Test
+    fun `it tells when the user begins to speak, before there is a word, and muted no longer`() {
+        start()
+        until { microphone.subscriptionCount.value == 1 }
+        sound(2)
+        runBlocking { delay(50) }
+        assertEquals("a click is not a voice", emptyList<Boolean>(), voices.toList())
+        sound(4)
+        until { voices.toList() == listOf(true) }
+        muted.value = true
+        session.onMuteChanged(true)
+        until { voices.toList() == listOf(true, false) }
     }
 
     @Test
@@ -371,6 +405,122 @@ class PipelineLiveSessionTest {
         until { errors.isNotEmpty() }
         assertEquals(listOf("Network timeout"), errors.toList())
         assertEquals(emptyList<String>(), completed.toList())
+    }
+
+    @Test
+    fun `a question is listened to by itself, and yes or no answers it while the work stays`() {
+        start()
+        ask("Fix the build")
+        question()
+        untilHeard()
+        hear("Yes, please.")
+        until { "answer Allow" in asked }
+        until { phases.last() == LiveVoicePhase.Thinking }
+        question(id = "q2")
+        untilHeard(2)
+        hear("नहीं")
+        until { "answer Deny" in asked }
+        assertTrue("it goes on without it", state.current.assistant.running)
+        assertFalse("stop" in asked)
+        assertEquals(listOf("send Fix the build"), asked.filter { it.startsWith("send") })
+        assertEquals(0, cutIns.get())
+    }
+
+    @Test
+    fun `nobody answers, and it listens on for as long as it waits`() {
+        start()
+        ask("Fix the build")
+        question()
+        untilHeard()
+        nothing()
+        until { asked.count { it == "ask who" } == 2 }
+        hear("Hmm")
+        until { asked.count { it == "ask who" } == 3 }
+        assertFalse(asked.any { it.startsWith("answer") || it == "stop" })
+        assertEquals("waiting for the user, not at work", LiveVoicePhase.Listening, phases.last())
+    }
+
+    @Test
+    fun `other words take the place of the question, and are sent at once`() {
+        start()
+        ask("Fix the build")
+        reply("Looking.", CALL)
+        question()
+        untilHeard()
+        hear("Open Maps instead")
+        until { "send Open Maps instead" in asked }
+        assertTrue(asked.indexOf("stop") in 0 until asked.indexOf("send Open Maps instead"))
+        assertFalse(asked.any { it.startsWith("answer") })
+    }
+
+    @Test
+    fun `what only a tap allows no voice does, but it may be refused`() {
+        start()
+        ask("Remove Maps")
+        question(always = true)
+        untilHeard()
+        hear("Yes")
+        until { asked.count { it == "ask who" } == 2 }
+        assertFalse(asked.any { it.startsWith("answer") })
+        assertTrue(state.current.assistant.running)
+        hear("No")
+        until { "answer Deny" in asked }
+    }
+
+    @Test
+    fun `stop to a question stops the work`() {
+        start()
+        ask("Fix the build")
+        question()
+        untilHeard()
+        hear("Stop")
+        until { "stop" in asked && asked.last() == "listen" }
+    }
+
+    @Test
+    fun `answered by a tap, it no longer listens for an answer, and a tap at the question cancels nothing`() {
+        start()
+        ask("Fix the build")
+        question()
+        untilHeard()
+        session.interrupt()
+        runBlocking { delay(100) }
+        assertFalse("stop" in asked)
+        state.update { it.copy(assistant = it.assistant.copy(approval = null)) }
+        until { phases.last() == LiveVoicePhase.Thinking }
+        runBlocking { delay(100) }
+        assertTrue(state.current.assistant.running)
+        assertFalse("the tap at the question is spent", "stop" in asked)
+        assertEquals(1, asked.count { it == "ask who" })
+    }
+
+    @Test
+    fun `it is read to its end first, and its own words heard back are no answer`() {
+        start()
+        ask("Fix the build")
+        speaking(true)
+        question()
+        runBlocking { delay(900) }
+        assertFalse("ask who" in asked)
+        speaking(false)
+        untilHeard()
+        hear("make this change gradle test")
+        until { asked.count { it == "ask who" } == 2 }
+        assertFalse(asked.any { it.startsWith("answer") || it.startsWith("send make") })
+    }
+
+    @Test
+    fun `with the microphone closed a question waits, and is listened to once it is open`() {
+        start()
+        ask("Fix the build")
+        muted.value = true
+        question()
+        runBlocking { delay(900) }
+        assertFalse("ask who" in asked)
+        muted.value = false
+        untilHeard()
+        hear("Okay")
+        until { "answer Allow" in asked }
     }
 
     private companion object {

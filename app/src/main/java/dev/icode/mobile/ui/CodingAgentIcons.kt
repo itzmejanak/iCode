@@ -3,11 +3,8 @@ package dev.icode.mobile.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AllInclusive
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -62,10 +59,7 @@ internal fun CodingAgentIcon(
 }
 
 /**
- * Surface badge holding a [CodingAgentIcon], matching [AiIconBadge]. An agent carrying a cap word
- * ([dev.icode.mobile.domain.AgentCapabilities.capTag]) also wears a small filled accent ∞ cap on
- * the badge's top-right corner — one implementation, so the cap follows the badge to every surface
- * (agents list, Hub header, Switch Model, floating picker) at any badge size or shape.
+ * Surface badge holding a [CodingAgentIcon], matching [AiIconBadge].
  */
 @Composable
 internal fun CodingAgentBadge(
@@ -88,31 +82,11 @@ internal fun CodingAgentBadge(
                 tint = if (highlighted) IcodeColors.Accent else IcodeColors.TextPrimary,
             )
         }
-        if (kind.capabilities.capTag != null) {
-            val capSize = size * CAP_FRACTION
-            Box(
-                Modifier.align(Alignment.TopEnd)
-                    .offset(x = capSize * CAP_OVERHANG, y = -capSize * CAP_OVERHANG)
-                    .size(capSize)
-                    .background(IcodeColors.AccentFill, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                // Vector glyph at a fixed fraction of the circle: a text "∞" renders far smaller
-                // than its font size suggests and looked lost inside the cap.
-                Icon(
-                    Icons.Outlined.AllInclusive,
-                    contentDescription = null,
-                    tint = IcodeColors.OnAccent,
-                    modifier = Modifier.size(capSize * CAP_GLYPH_FRACTION),
-                )
-            }
-        }
     }
 }
 
 /**
- * An agent's subtitle line with its cap word (e.g. "Unlimited" in "OpenCode fork · Unlimited")
- * accented semibold — the same accent as the badge cap, so word and cap read as one signal.
+ * An agent's subtitle line with its [dev.icode.mobile.domain.AgentCapabilities.capTag] ("Free to start") accented.
  * Text not carrying the cap word (version/account lines, errors) renders plain.
  */
 @Composable
@@ -133,8 +107,3 @@ internal fun CodingAgentSubtitleText(kind: CodingAgentKind, text: String, style:
         )
     }
 }
-
-/** Badge-cap diameter as a fraction of the badge, how far it overhangs the corner, and its glyph's share of the cap. */
-private const val CAP_FRACTION = 0.5f
-private const val CAP_OVERHANG = 0.25f
-private const val CAP_GLYPH_FRACTION = 0.66f

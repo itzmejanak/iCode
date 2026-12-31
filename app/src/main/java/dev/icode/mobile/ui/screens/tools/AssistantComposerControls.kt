@@ -156,14 +156,15 @@ internal fun ComposerMorphActions(
     externalAgent: Boolean,
     draft: String,
     canSend: Boolean,
+    waiting: Boolean,
     onLiveVoice: () -> Unit,
-    onAskMic: () -> Unit,
+    onMic: () -> Unit,
     onSend: () -> Unit,
 ) {
     val gateway = LocalICodeGateway.current
     val stopBg = IcodeColors.Error.copy(alpha = STOP_TINT_ALPHA)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        MicButton(voice, VoiceFrom.Chat, gateway::dispatch, modifier = Modifier.size(IcodeSizes.CornerAction), askMicrophone = onAskMic)
+        MicButton(voice, VoiceFrom.Chat, gateway::dispatch, modifier = Modifier.size(IcodeSizes.CornerAction), onSpeak = onMic)
         when {
             state.runningHere && externalAgent -> {
                 MorphOrb(Icons.Outlined.Stop, "Stop", stopBg, IcodeColors.Error) { gateway.dispatch(ICodeIntent.StopAssistant) }
@@ -173,6 +174,7 @@ internal fun ComposerMorphActions(
             }
             state.runningHere && !(state.replying && draft.isNotBlank()) ->
                 MorphOrb(Icons.Outlined.Stop, "Stop", stopBg, IcodeColors.Error) { gateway.dispatch(ICodeIntent.StopAssistant) }
+            waiting -> MorphOrb(Icons.Outlined.ArrowUpward, "Send, once the assistant is here", IcodeColors.SurfaceElevated, IcodeColors.TextMuted, enabled = false) {}
             voice.speaking && draft.isBlank() ->
                 MorphOrb(Icons.Outlined.StopCircle, "Stop reading aloud", IcodeColors.SurfaceElevated, IcodeColors.Accent) { gateway.dispatch(VoiceIntent.Silence) }
             canSend ->
@@ -186,10 +188,10 @@ internal fun ComposerMorphActions(
 }
 
 @Composable
-private fun MorphOrb(icon: ImageVector, description: String, background: Color, tint: Color, onClick: () -> Unit) {
+private fun MorphOrb(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
         Modifier.size(IcodeSizes.CornerAction).clip(IcodeShapes.Pill)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
