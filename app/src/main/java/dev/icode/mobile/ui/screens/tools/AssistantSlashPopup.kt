@@ -53,7 +53,7 @@ internal fun AssistantSlashPopup(
     val workspaceKey = workspace.orEmpty()
     val gateway = LocalICodeGateway.current
     LaunchedEffect(active, workspace) {
-        if (active != null && active !in agents.loadingCatalog && (agents.slashCommands[active].isNullOrEmpty() || agents.slashCommandsWorkspace[active] != workspaceKey)) {
+        if (active != null && (agents.slashCommands[active].isNullOrEmpty() || agents.slashCommandsWorkspace[active] != workspaceKey)) {
             gateway.dispatch(CodingAgentIntent.RefreshAgentCatalog(active))
         }
     }

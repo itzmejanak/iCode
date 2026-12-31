@@ -50,7 +50,7 @@ fun SourceControlSettingsScreen(actions: NavigationActions) {
     // An agent's model has its name only in the agent's own list.
     val writing = (writer as? ModelInUse.Agent)?.kind
     LaunchedEffect(writing) {
-        if (writing != null && agents.models[writing].isNullOrEmpty() && writing !in agents.loadingCatalog) {
+        if (writing != null && agents.models[writing].isNullOrEmpty()) {
             gateway.dispatch(CodingAgentIntent.RefreshAgentCatalog(writing))
         }
     }

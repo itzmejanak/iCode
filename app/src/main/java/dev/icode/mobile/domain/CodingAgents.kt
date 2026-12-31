@@ -33,12 +33,12 @@ data class AgentCapabilities(
     val probeAccountOnOpen: Boolean = false,
     val hasFreeTierWithoutAuth: Boolean = false,
     val isOpenCodeProtocol: Boolean = false,
-    /** Short cap word carried as a badge cap and accented in this agent's subtitle (e.g. "Unlimited"); null carries none. */
+    /** A word shown as a badge and accented in the subtitle, as "Unlimited". */
     val capTag: String? = null,
     val supportsNetworkSettings: Boolean = false,
     val supportsToolDetail: Boolean = false,
     val supportsCompaction: Boolean = true,
-    val startTimeoutMs: Long? = null,
+    val startTimeoutMs: Long = 60_000L, // the service itself gives an agent 45 s to start
     val permissionEnforcement: AgentPermissionEnforcement = AgentPermissionEnforcement.Enforced,
 )
 
@@ -260,6 +260,8 @@ data class CodingAgentsState(
     val activeAgent: CodingAgentKind? = null,
     val models: Map<CodingAgentKind, List<AgentModelOption>> = emptyMap(),
     val modes: Map<CodingAgentKind, List<AgentModeOption>> = emptyMap(),
+    /** What each agent offered before iCode's last start: shown until it has answered in this one. */
+    val known: Map<CodingAgentKind, AgentCatalog> = emptyMap(),
     val loadingCatalog: Set<CodingAgentKind> = emptySet(),
     val selectedModel: Map<CodingAgentKind, String> = emptyMap(),
     val selectedMode: Map<CodingAgentKind, String> = emptyMap(),
@@ -282,12 +284,10 @@ data class CodingAgentsState(
     val sessionUsage: Map<String, ContextUsageSnapshot> = emptyMap(),
 ) {
     val installedCount: Int get() = statuses.values.count { it.installed }
-    val openCodeCredentials: List<OpenCodeCredential> get() = credentialsOf(CodingAgentKind.OpenCode)
-    val openCodeIntegrations: List<OpenCodeIntegration> get() = integrationsOf(CodingAgentKind.OpenCode)
-    val loadingOpenCodeAuth: Boolean get() = isLoadingIntegrations(CodingAgentKind.OpenCode)
 
-    /** The model chosen for [kind]; null while its list is not known. */
-    fun modelOf(kind: CodingAgentKind): AgentModelOption? = models[kind]?.firstOrNull { it.id == selectedModel[kind] }
+    /** [kind]'s model [id], the chosen one unless said; null while no list of it is known. */
+    fun modelOf(kind: CodingAgentKind, id: String? = selectedModel[kind]): AgentModelOption? = (models[kind]?.ifEmpty { null } ?: known[kind]?.models)?.firstOrNull { it.id == id }
+    fun modesOf(kind: CodingAgentKind): List<AgentModeOption> = modes[kind]?.ifEmpty { null } ?: known[kind]?.modes.orEmpty()
     /** What [kind]'s own mode, chosen now, means in iCode's. */
     fun modeOf(kind: CodingAgentKind): AssistantMode = if (isAgentPlan(selectedMode[kind])) AssistantMode.Plan else AssistantMode.Code
     fun statusOf(kind: CodingAgentKind): CodingAgentStatus = statuses[kind] ?: CodingAgentStatus(kind)

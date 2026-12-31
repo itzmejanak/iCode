@@ -42,6 +42,9 @@ internal class AgentSessionLedger(private val file: File) {
     private val lock = Any()
     private var state: AgentLedgerSnapshot = loadLocked()
 
+    /** In a file of its own: this one is written with every step of an answer. */
+    val catalogs = AgentCatalogStore(File(file.parentFile, "${file.nameWithoutExtension}-catalogs.json"))
+
     fun snapshot(): AgentLedgerSnapshot = synchronized(lock) { state }
 
     fun setActiveAgent(kind: CodingAgentKind?, explicit: Boolean = true) =

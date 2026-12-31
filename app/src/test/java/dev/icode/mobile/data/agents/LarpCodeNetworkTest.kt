@@ -189,11 +189,11 @@ class LarpCodeNetworkTest {
             integrationCredentials = mapOf(CodingAgentKind.OpenCode to listOf(ocCred), CodingAgentKind.LarpCode to listOf(lpCred)),
             loadingIntegrations = setOf(CodingAgentKind.LarpCode),
         )
-        assertEquals(listOf(ocCred), state.openCodeCredentials)
+        assertEquals(listOf(ocCred), state.credentialsOf(CodingAgentKind.OpenCode))
         assertEquals(listOf(lpCred), state.credentialsOf(CodingAgentKind.LarpCode))
-        assertEquals(listOf(ocInt), state.openCodeIntegrations)
+        assertEquals(listOf(ocInt), state.integrationsOf(CodingAgentKind.OpenCode))
         assertEquals(listOf(lpInt), state.integrationsOf(CodingAgentKind.LarpCode))
-        assertFalse(state.loadingOpenCodeAuth)
+        assertFalse(state.isLoadingIntegrations(CodingAgentKind.OpenCode))
         assertTrue(state.isLoadingIntegrations(CodingAgentKind.LarpCode))
         assertEquals("Direct or WARP", LarpCodeNetworkState().summaryLine())
         assertEquals("Checking…", LarpCodeNetworkState(loading = true).summaryLine())

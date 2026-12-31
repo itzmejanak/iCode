@@ -1,12 +1,18 @@
 package dev.icode.mobile.data.agents
 
+import dev.icode.mobile.data.log.BackendLog
+import dev.icode.mobile.domain.AgentCatalog
 import dev.icode.mobile.domain.AgentSlashCommand
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentsState
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Concurrently loads dynamic models, modes/agents, and slash commands/skills for a coding agent,
@@ -16,10 +22,18 @@ internal class AgentCatalogLoader(
     private val drivers: Map<CodingAgentKind, AgentSessionDriver>,
     private val ledger: AgentSessionLedger,
     private val currentState: () -> CodingAgentsState,
+    private val start: suspend (AgentdEndpoint, CodingAgentKind) -> Unit,
     private val update: ((CodingAgentsState) -> CodingAgentsState) -> Unit,
 ) {
+    private val asking = ConcurrentHashMap<CodingAgentKind, Mutex>()
     private val lastLoadedCwd = ConcurrentHashMap<CodingAgentKind, String>()
     private val slashCache = ConcurrentHashMap<Pair<CodingAgentKind, String>, List<AgentSlashCommand>>()
+
+    /** At iCode's start: what the agents offered last time, until they answer. */
+    suspend fun recall() {
+        val known = withContext(Dispatchers.IO) { ledger.catalogs.load() }
+        update { it.copy(known = known) }
+    }
 
     fun needsWorkspaceReload(kind: CodingAgentKind, cwd: String, workspaceKey: String = cwd): Boolean {
         val state = currentState()
@@ -128,22 +142,23 @@ internal class AgentCatalogLoader(
         workspaceKey: String = cwd,
     ) {
         val driver = drivers[kind] ?: return
+        // One ask at a time: who comes meanwhile waits, then finds the list there, or asks again if it did not come.
+        val asked = asking.getOrPut(kind) { Mutex() }.withLock { ask(driver, endpoint, kind, cwd, force, workspaceKey) }
+        if (asked && onAfterLoad != null) runCatching { onAfterLoad(endpoint, kind) }.onFailure { if (it is CancellationException) throw it }
+    }
+
+    /** False where the list was there already. */
+    private suspend fun ask(driver: AgentSessionDriver, endpoint: AgentdEndpoint, kind: CodingAgentKind, cwd: String, force: Boolean, workspaceKey: String): Boolean {
         val snapshot = currentState()
-        if (!force && lastLoadedCwd[kind] == cwd && snapshot.slashCommandsWorkspace[kind] == workspaceKey && !snapshot.models[kind].isNullOrEmpty() && !snapshot.modes[kind].isNullOrEmpty()) return
+        if (!force && lastLoadedCwd[kind] == cwd && snapshot.slashCommandsWorkspace[kind] == workspaceKey && !snapshot.models[kind].isNullOrEmpty() && !snapshot.modes[kind].isNullOrEmpty()) return false
         update { it.copy(loadingCatalog = it.loadingCatalog + kind) }
         try {
+            if (kind.hasSharedDaemon && !snapshot.statusOf(kind).running) wake(endpoint, kind)
             val (models, modes, commands) = coroutineScope {
-                if (kind.hasSharedDaemon && !snapshot.statusOf(kind).running) {
-                    val warmedModels = runCatching { driver.listModels(endpoint, cwd) }.getOrNull()
-                    val modesJob = async { runCatching { driver.listModes(endpoint, cwd) }.getOrNull() }
-                    val cmdsJob = async { runCatching { driver.listSlashCommands(endpoint, cwd, forceRefresh = force) }.getOrNull() }
-                    Triple(warmedModels, modesJob.await(), cmdsJob.await())
-                } else {
-                    val modelsJob = async { runCatching { driver.listModels(endpoint, cwd) }.getOrNull() }
-                    val modesJob = async { runCatching { driver.listModes(endpoint, cwd) }.getOrNull() }
-                    val cmdsJob = async { runCatching { driver.listSlashCommands(endpoint, cwd, forceRefresh = force) }.getOrNull() }
-                    Triple(modelsJob.await(), modesJob.await(), cmdsJob.await())
-                }
+                val modelsJob = async { runCatching { driver.listModels(endpoint, cwd) }.getOrNull() }
+                val modesJob = async { runCatching { driver.listModes(endpoint, cwd) }.getOrNull() }
+                val cmdsJob = async { runCatching { driver.listSlashCommands(endpoint, cwd, forceRefresh = force) }.getOrNull() }
+                Triple(modelsJob.await(), modesJob.await(), cmdsJob.await())
             }
             if (!models.isNullOrEmpty() && !modes.isNullOrEmpty()) lastLoadedCwd[kind] = cwd
             if (commands != null) slashCache[kind to cwd] = commands
@@ -175,9 +190,25 @@ internal class AgentCatalogLoader(
                     selectedEffort = if (clearEffort) state.selectedEffort + (kind to "") else state.selectedEffort,
                 )
             }
-            if (onAfterLoad != null) runCatching { onAfterLoad(endpoint, kind) }.onFailure { if (it is CancellationException) throw it }
+            val offered = currentState().let { AgentCatalog(it.models[kind].orEmpty(), it.modes[kind].orEmpty()) }
+            if (offered.models.isNotEmpty()) withContext(Dispatchers.IO) { ledger.catalogs.save(kind, offered) }
+            return true
         } finally {
             update { it.copy(loadingCatalog = it.loadingCatalog - kind) }
         }
+    }
+
+    /** Started first, with its own limit: a phone may need 45 s for it, and a question gives up after 30. */
+    private suspend fun wake(endpoint: AgentdEndpoint, kind: CodingAgentKind) {
+        val from = System.nanoTime()
+        val failed = runCatching { start(endpoint, kind) }.exceptionOrNull()
+        if (failed is CancellationException) throw failed
+        val millis = (System.nanoTime() - from) / 1_000_000
+        if (failed == null) BackendLog.i(TAG, "${kind.displayName} was ready after $millis ms")
+        else BackendLog.w(TAG, "${kind.displayName} did not start in $millis ms (${failed.javaClass.simpleName})")
+    }
+
+    private companion object {
+        const val TAG = "AgentCatalog"
     }
 }

@@ -19,6 +19,9 @@ data class AgentModeOption(
     val description: String = "",
 )
 
+/** What an agent offers to choose from: its models and its modes. */
+data class AgentCatalog(val models: List<AgentModelOption> = emptyList(), val modes: List<AgentModeOption> = emptyList())
+
 /** A follow-up message queued while an external agent turn is running, persisted across restarts. */
 data class AgentQueuedMessage(
     val id: String,

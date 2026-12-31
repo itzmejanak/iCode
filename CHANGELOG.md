@@ -49,6 +49,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - While a model waits to try again without internet, the chat says "No internet · Reconnecting…", until there is internet again. When it gives up, the reason says that there was no internet.
 - The message field shows the model's name in full. It was cut to "GPT-6…", and to "GP…" in larger text.
 - Your accent color can be read as text and icons on the light theme, where every color offered was too pale. Filled buttons keep the exact color.
+- Right after iCode starts, the message field shows the agent's model by its name, with its level, mode and context size, not its raw id until the agent has answered.
 
 ## [1.4.1] - 2026-12-30
 

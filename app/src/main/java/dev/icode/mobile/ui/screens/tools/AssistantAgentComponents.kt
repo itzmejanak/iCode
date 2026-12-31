@@ -64,7 +64,7 @@ private fun ComposerAnswererIcon(state: AssistantState, agents: CodingAgentsStat
 @Composable
 internal fun ComposerAgentModeChip(agents: CodingAgentsState) {
     val active = agents.activeAgent ?: return
-    val modes = agents.modes[active].orEmpty()
+    val modes = agents.modesOf(active)
     if (modes.isEmpty()) return
     val gateway = LocalICodeGateway.current
     val selected = modes.firstOrNull { it.id.equals(agents.selectedMode[active], ignoreCase = true) } ?: modes.first()

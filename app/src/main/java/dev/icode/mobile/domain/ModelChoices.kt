@@ -66,7 +66,7 @@ object ModelChoices {
         is AssistantChoice -> own(settings, choice)
         is AgentChoice -> ModelInUse.Agent(
             choice.agent, choice.model,
-            agents.models[choice.agent]?.firstOrNull { it.id == choice.model }?.name?.ifBlank { null }
+            agents.modelOf(choice.agent, choice.model)?.name?.ifBlank { null }
                 ?: choice.model?.substringAfterLast('/')?.ifBlank { null } ?: choice.agent.displayName,
         )
     }

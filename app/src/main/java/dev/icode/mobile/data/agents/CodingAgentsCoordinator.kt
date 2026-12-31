@@ -26,10 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * Facade coordinating `icode-agentd`, native drivers, [AgentSessionLedger], [AgentTurnRunner],
- * [AgentCatalogLoader], [AgentAuthAndProviders], and [AgentMcpBridge].
- */
+/** Facade over `icode-agentd`: the drivers, [AgentTurnRunner], [AgentCatalogLoader], [AgentAuthAndProviders] and [AgentMcpBridge]. */
 internal class CodingAgentsCoordinator(
     private val host: AgentdHost,
     private val stateHolder: ICodeStateHolder,
@@ -61,7 +58,7 @@ internal class CodingAgentsCoordinator(
     @Volatile private var lastForegroundRefreshAt = 0L
     private val runner: AgentTurnRunner
     val single: AgentSingleAnswer
-    private val catalog = AgentCatalogLoader(drivers, ledger, { stateHolder.current.codingAgents }, ::update)
+    private val catalog = AgentCatalogLoader(drivers, ledger, { stateHolder.current.codingAgents }, { ep, kind -> management.startOrRestart(ep, kind, restart = false) }, ::update)
     private val authCoord = AgentAuthCoordinator(
         auth, catalog, scope, ::ensureReady, { (host.state.value as? AgentdState.Running)?.endpoint },
         ::cwdNow, { stateHolder.current.codingAgents }, ::update, ::refreshOne,
@@ -80,6 +77,7 @@ internal class CodingAgentsCoordinator(
         val initialStatuses = CodingAgentKind.entries.associateWith { CodingAgentStatus(it, mcpEnabled = !ledger.isMcpDisabled(it)) }
         update { it.copy(activeAgent = s.activeAgent, selectedModel = s.selectedModel, selectedMode = s.selectedMode, selectedEffort = s.selectedEffort, queued = s.queued, statuses = initialStatuses) }
         attention.start()
+        scope.launch { catalog.recall() }
         if (s.activeAgent != null || !s.choiceMade) scope.launch { runCatching { refreshAll() }.onFailure { if (it is CancellationException) throw it } }
     }
 

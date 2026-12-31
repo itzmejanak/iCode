@@ -443,12 +443,13 @@ class DynamicSlashCommandsTest {
             dirA to listOf(AgentSlashCommand("oc-a", kind = AgentSlashKind.Command)),
             dirB to listOf(AgentSlashCommand("oc-b", kind = AgentSlashKind.Skill)),
         ))
-        val tmp = File.createTempFile("ledger-", ".json").apply { delete(); deleteOnExit() }
+        val folder = java.nio.file.Files.createTempDirectory("ledger-").toFile()
         var state = CodingAgentsState(activeAgent = CodingAgentKind.Antigravity)
         val loader = AgentCatalogLoader(
             mapOf(CodingAgentKind.Antigravity to agyDriver, CodingAgentKind.OpenCode to ocDriver),
-            AgentSessionLedger(tmp),
+            AgentSessionLedger(File(folder, "ledger.json")),
             { state },
+            start = { _, _ -> },
         ) { fn -> state = fn(state) }
         val ep = AgentdEndpoint(1, "tok")
 
@@ -483,7 +484,7 @@ class DynamicSlashCommandsTest {
         assertEquals(listOf("alpha-live"), state.slashCommands[CodingAgentKind.Antigravity]?.map { it.name })
         loader.onWorkspaceChanged(CodingAgentKind.Antigravity, dirB, "hostB")
         assertEquals(listOf("beta-live"), state.slashCommands[CodingAgentKind.Antigravity]?.map { it.name })
-        tmp.delete()
+        folder.deleteRecursively()
         Unit
     }
 

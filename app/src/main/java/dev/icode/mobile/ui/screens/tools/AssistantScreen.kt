@@ -107,7 +107,7 @@ fun AssistantScreen(actions: NavigationActions) {
     LaunchedEffect(agents.activeAgent, state.workspace) {
         val active = agents.activeAgent
         val wsKey = state.workspace.orEmpty()
-        if (active != null && (agents.models[active].isNullOrEmpty() || agents.modes[active].isNullOrEmpty() || agents.slashCommandsWorkspace[active] != wsKey) && active !in agents.loadingCatalog) {
+        if (active != null && (agents.models[active].isNullOrEmpty() || agents.modes[active].isNullOrEmpty() || agents.slashCommandsWorkspace[active] != wsKey)) {
             gateway.dispatch(CodingAgentIntent.RefreshAgentCatalog(active))
         }
     }

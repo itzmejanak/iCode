@@ -84,7 +84,7 @@ internal fun AnswererModelIndex(
     }
     LaunchedEffect(installed) {
         installed.forEach { kind ->
-            if ((agents.models[kind].isNullOrEmpty() || agents.modes[kind].isNullOrEmpty()) && kind !in agents.loadingCatalog) {
+            if (agents.models[kind].isNullOrEmpty() || agents.modes[kind].isNullOrEmpty()) {
                 dispatch(CodingAgentIntent.RefreshAgentCatalog(kind))
             }
         }
@@ -102,8 +102,8 @@ internal fun AnswererModelIndex(
     val filteredAgent = (filter as? AnswererFilter.Agent)?.kind
     val filteredNeedsAuth = filteredAgent?.let { AnswererSearchRules.needsAuth(agents.statusOf(it)) } == true
     LaunchedEffect(filteredAgent) {
-        if (filteredAgent != null && (agents.models[filteredAgent].isNullOrEmpty() || agents.modes[filteredAgent].isNullOrEmpty()) && filteredAgent !in agents.loadingCatalog) {
-            dispatch(CodingAgentIntent.RefreshAgentCatalog(filteredAgent, force = true))
+        if (filteredAgent != null && (agents.models[filteredAgent].isNullOrEmpty() || agents.modes[filteredAgent].isNullOrEmpty())) {
+            dispatch(CodingAgentIntent.RefreshAgentCatalog(filteredAgent))
         }
     }
 
@@ -267,7 +267,7 @@ private fun ModelHint(text: String) {
 
 internal fun activeAnswererSummary(state: AssistantState, agents: CodingAgentsState): String {
     val active = agents.activeAgent ?: return listOfNotNull("iCode Built-in", state.settings.mode.label, AssistantRules.effortFor(state.settings.effort, state.settings.model)?.label).joinToString(" · ")
-    val mode = agents.modes[active]?.firstOrNull { it.id.equals(agents.selectedMode[active], ignoreCase = true) }?.name
+    val mode = agents.modesOf(active).firstOrNull { it.id.equals(agents.selectedMode[active], ignoreCase = true) }?.name
     val effort = agents.selectedEffort[active]?.takeIf { it.isNotBlank() }?.let(AnswererSearchRules::formatVariantLabel)
     return listOfNotNull(active.displayName, mode, effort).joinToString(" · ")
 }
