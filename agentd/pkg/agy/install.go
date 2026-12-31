@@ -19,11 +19,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"icode-agentd/pkg/cliutil"
 )
 
 var (
 	manifestBaseURL = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests"
-	httpClient      = &http.Client{Timeout: 10 * time.Minute}
+	httpClient      = cliutil.Client(10 * time.Minute)
 )
 
 const maxBinaryBytes = 512 << 20

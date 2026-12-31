@@ -6,18 +6,21 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"icode-agentd/pkg/attention"
+	"icode-agentd/pkg/cliutil"
 )
 
 func TestLarpCodeFlavorIsolationAndUninstallPreservesOpenCode(t *testing.T) {
@@ -175,6 +178,43 @@ func TestInstallLarpCodeVerifiesSHA256AndSkipsMatchingUpdate(t *testing.T) {
 
 	if rel := mgr.CheckRelease(t.Context()); rel.State != "versions" || rel.Current != "1.1.1" || rel.Latest != "1.1.1" {
 		t.Fatalf("expected release state versions 1.1.1/1.1.1, got %+v", rel)
+	}
+}
+
+func TestLarpCodeDownloadCutOffTwiceGoesOnByItself(t *testing.T) {
+	prev := cliutil.RetryWaits
+	cliutil.RetryWaits = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { cliutil.RetryWaits = prev })
+	whole := []byte(strings.Repeat("larpcode ", 1000))
+	sum := sha256.Sum256(whole)
+	const step = 3000
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Header.Get("Range"))
+		from := (len(asked) - 1) * step
+		if from > 0 {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(whole)-1, len(whole)))
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(whole)-from))
+		if from > 0 {
+			w.WriteHeader(http.StatusPartialContent)
+		}
+		_, _ = w.Write(whole[from : from+step])
+	}))
+	defer srv.Close()
+	mgr := NewManagerWithFlavor(t.TempDir(), t.TempDir(), "", LarpCodeFlavor())
+	if err := os.MkdirAll(mgr.installDir(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path, err := mgr.bringLarpCode(t.Context(), &installJob{Kind: "install", Running: true}, srv.URL, hex.EncodeToString(sum[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, whole) {
+		t.Fatalf("got %d bytes that differ from the file", len(got))
+	}
+	if want := []string{"", "bytes=3000-", "bytes=6000-"}; !slices.Equal(asked, want) {
+		t.Fatalf("asked %q, want %q", asked, want)
 	}
 }
 

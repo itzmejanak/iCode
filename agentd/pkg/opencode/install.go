@@ -104,7 +104,7 @@ func getJSON(ctx context.Context, u string, out interface{}) error {
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := cliutil.Client(0).Do(req)
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := cliutil.Client(0).Do(req)
 	if err != nil {
 		return err
 	}

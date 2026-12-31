@@ -48,7 +48,7 @@ func ReleaseData(ctx context.Context, url string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "icode-agentd")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := Client(0).Do(req)
 	if err != nil {
 		return nil, err
 	}

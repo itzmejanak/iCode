@@ -94,7 +94,7 @@ func (m *Manager) installLarpCode(ctx context.Context, j *installJob, update boo
 		return err
 	}
 	dest := filepath.Join(m.installDir(), f.BinaryName)
-	part, err := m.downloadLarpCode(ctx, j, asset.URL, wantSHA)
+	part, err := m.bringLarpCode(ctx, j, asset.URL, wantSHA)
 	if err != nil {
 		return err
 	}
@@ -130,6 +130,20 @@ func (m *Manager) larpCodePart(wantSHA string) string {
 
 const larpCodePartPrefix = ".download-larpcode-"
 
+var errCutOff = errors.New("the download was cut off")
+
+// bringLarpCode downloads the file at url, going on by itself where it was cut off, as often as a request is sent again.
+func (m *Manager) bringLarpCode(ctx context.Context, j *installJob, url, wantSHA string) (string, error) {
+	path, err := m.downloadLarpCode(ctx, j, url, wantSHA)
+	for _, wait := range cliutil.RetryWaits {
+		if !errors.Is(err, errCutOff) || !cliutil.Pause(ctx, wait) {
+			break
+		}
+		path, err = m.downloadLarpCode(ctx, j, url, wantSHA)
+	}
+	return path, err
+}
+
 // downloadLarpCode brings the file at url and returns where it is, its checksum verified. Cut off, what
 // is there stays for the next try; damaged, it goes.
 func (m *Manager) downloadLarpCode(ctx context.Context, j *installJob, url, wantSHA string) (string, error) {
@@ -162,7 +176,7 @@ func (m *Manager) downloadLarpCode(ctx context.Context, j *installJob, url, want
 		if done > 0 {
 			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", done))
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := cliutil.Client(0).Do(req)
 		if err != nil {
 			return "", err
 		}
@@ -217,7 +231,7 @@ func (m *Manager) downloadLarpCode(ctx context.Context, j *installJob, url, want
 				break
 			}
 			if rerr != nil {
-				return "", fmt.Errorf("download: %w", rerr)
+				return "", fmt.Errorf("%w: %w", errCutOff, rerr)
 			}
 		}
 		if hex.EncodeToString(h.Sum(nil)) != wantSHA {

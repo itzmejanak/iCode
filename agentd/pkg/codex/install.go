@@ -133,7 +133,7 @@ func (m *Manager) installOfficial(ctx context.Context, j *installJob) error {
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := cliutil.Client(0).Do(req)
 	if err != nil {
 		return fmt.Errorf("could not download the installer: %w", err)
 	}
@@ -308,7 +308,7 @@ func fetchReleaseJSON(ctx context.Context, endpoint, accept, target string) (rel
 	}
 	req.Header.Set("User-Agent", "icode-agentd")
 	req.Header.Set("Accept", accept)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := cliutil.Client(0).Do(req)
 	if err != nil {
 		return rel, err
 	}
@@ -328,11 +328,8 @@ func fetchReleaseJSON(ctx context.Context, endpoint, accept, target string) (rel
 
 func fetchReleaseViaWebRedirect(ctx context.Context, target string) (releaseInfo, error) {
 	var rel releaseInfo
-	client := &http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	client := cliutil.Client(0)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, githubWebLatestURL, nil)
 	if err != nil {
 		return rel, err
@@ -504,7 +501,7 @@ func (m *Manager) downloadMember(ctx context.Context, j *installJob, asset *rele
 		return err
 	}
 	dlReq.Header.Set("User-Agent", "icode-agentd")
-	dl, err := http.DefaultClient.Do(dlReq)
+	dl, err := cliutil.Client(0).Do(dlReq)
 	if err != nil {
 		return err
 	}

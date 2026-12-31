@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"icode-agentd/pkg/cliutil"
 )
 
 // On Android (Termux) the official Claude Code binary is built for glibc, so it cannot run itself: the official
@@ -62,7 +64,7 @@ func (m *Manager) nativeInstall(log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	small := &http.Client{Timeout: 30 * time.Second}
+	small := cliutil.Client(30 * time.Second)
 
 	fmt.Fprintln(log, "Checking the latest Claude Code release…")
 	verBytes, err := httpGet(small, nativeReleasesURL+"/latest", 1<<10)
@@ -164,7 +166,7 @@ func httpGet(client *http.Client, url string, limit int64) ([]byte, error) {
 }
 
 func downloadVerified(url, dest string, size int64, checksum string, log io.Writer) error {
-	client := &http.Client{Timeout: 60 * time.Minute}
+	client := cliutil.Client(60 * time.Minute)
 	resp, err := client.Get(url)
 	if err != nil {
 		return fmt.Errorf("download failed: %w", err)

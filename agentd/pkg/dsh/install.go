@@ -338,7 +338,7 @@ func fetchNodeSha256(ctx context.Context, url, archiveName string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := cliutil.Client(30 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
@@ -365,7 +365,7 @@ func downloadFileWithSha256(ctx context.Context, j *installJob, url, dest, wantH
 	if err != nil {
 		return err
 	}
-	client := &http.Client{Timeout: 20 * time.Minute}
+	client := cliutil.Client(20 * time.Minute)
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
