@@ -380,6 +380,7 @@
       <button class="chip bg-btn active" data-bg="wallpaper">Bright Wallpaper + Dock</button>
       <button class="chip bg-btn" data-bg="white">White Web Page</button>
       <button class="chip bg-btn" data-bg="dark">Dark App</button>
+      <button class="chip bg-btn" data-bg="chat">iCode's Chat</button>
     </div>
     <div class="tb-sep"></div>
     <div class="tb-group">
@@ -504,6 +505,10 @@
         <p><code>PanelSurface.LiveVoice</code> uses <code>WRAP_CONTENT × WRAP_CONTENT</code> with <code>FLAG_NOT_FOCUSABLE</code> so ~95% of the host app and bottom dock remains directly touchable around the pear, Mute and End. Over iCode it stands above the page's bars.</p>
       </div>
       <div class="spec-item">
+        <h4>Nothing Twice in the Chat</h4>
+        <p>Over other apps the bubble has all words. In the chat it has only what the chat does not: your words while you speak, "I did not catch that", an error. Once sent or answered, the words stand in the chat alone.</p>
+      </div>
+      <div class="spec-item">
         <h4>A Video Plays On</h4>
         <p>There is no state for it: iCode listens on, and the phone's echo canceller keeps the video out. The video is quieter only while you or the assistant talk. Nothing to tap, nothing to read.</p>
       </div>
@@ -516,7 +521,17 @@
 </div>
 
 <script>
+  // In the chat the message and the answer stand there already: the small view never says them again.
+  const inChat = () => document.body.dataset.bg === 'chat';
+  const CHAT_HAS_IT = ['thinking', 'speaking'];
+
   const BACKDROPS = {
+    chat: `
+      <div class="host-layer host-dark">
+        <div class="host-top"><b>Release build</b><span>~</span></div>
+        <div class="host-card" style="margin-left:56px"><div class="hc-t" style="font-weight:400">Why did the release fail?</div></div>
+        <div style="font-size:12.5px;line-height:1.5;padding:4px 2px">Maven Central returned HTTP 429 on compose-group-mapping during the release job. Re-running the workflow or warming the Gradle cache will clear it right away.</div>
+      </div>`,
     wallpaper: `
       <div class="host-layer host-wallpaper">
         <div class="wp-grid">
@@ -576,6 +591,7 @@
     document.getElementById('host-stage').innerHTML = BACKDROPS[bg];
     document.getElementById('float-status').style.color = bg === 'white' ? '#2b313c' : bg === 'wallpaper' ? '#ffffff' : 'var(--host-sub)';
     document.querySelectorAll('.bg-btn').forEach(b => b.classList.toggle('active', b.dataset.bg === bg));
+    applyState(state);
   }
 
   const STATES = {
@@ -621,7 +637,7 @@
     cs.classList.toggle('dim', s.dim);
     cs.classList.toggle('err', s.err);
     pill.classList.toggle('err', s.err);
-    pill.classList.toggle('hidden', !s.showWhisper);
+    pill.classList.toggle('hidden', !s.showWhisper || (inChat() && CHAT_HAS_IT.includes(next)));
     cs.scrollTop = cs.scrollHeight;
 
     document.querySelectorAll('.js-mute').forEach(b => b.classList.toggle('muted', next === 'muted'));

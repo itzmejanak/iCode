@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Voice Over Apps</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root { --page-bg:#f5f4ef; --page-ink:#1f1e1d; --page-sub:#6b6a68; --line:rgba(31,30,29,.12); --card:#fff; --pick:#ff6b2c; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--page-bg); color:var(--page-ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; padding:26px 28px 80px; }
+.wrap { max-width:1240px; margin:0 auto; }
+h1 { font:700 23px/1.2 "Chakra Petch",sans-serif; } h2 { font:600 17px/1.3 "Chakra Petch",sans-serif; margin:44px 0 4px; }
+.sub { color:var(--page-sub); max-width:780px; }
+.pills { display:flex; flex-wrap:wrap; gap:7px; margin:14px 0 0; align-items:center; } .pills b { font-weight:600; margin:0 4px 0 10px; } .pills b:first-child { margin-left:0; }
+.pills button { font:600 12.5px system-ui,sans-serif; border:1px solid var(--line); background:var(--card); color:var(--page-ink); border-radius:8px; padding:8px 12px; min-height:36px; cursor:pointer; } .pills button[aria-pressed=true] { background:var(--page-ink); color:#fff; }
+button:focus-visible { outline:3px solid #2f84fb; outline-offset:2px; }
+table { border-collapse:collapse; width:100%; margin-top:14px; background:var(--card); border-radius:12px; overflow:hidden; } th,td { text-align:left; vertical-align:top; padding:9px 13px; border-bottom:1px solid var(--line); font-size:13px; } th { font-weight:650; background:#ebe9e2; } td:first-child { font-weight:600; width:26%; } tr:last-child td { border-bottom:0; }
+figcaption { font-size:12.5px; line-height:1.45; color:var(--page-sub); padding:9px 2px 0; } figcaption b { display:block; color:var(--page-ink); font:600 14px "Chakra Petch",sans-serif; }
+.live { display:grid; grid-template-columns:320px 1fr; gap:34px; margin-top:18px; align-items:start; } .live ol { padding-left:20px; } .live li { margin:0 0 9px; color:var(--page-sub); } .live li.on { color:var(--page-ink); font-weight:600; }
+.pair { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:26px 22px; margin-top:18px; } .pair figure { min-width:0; }
+.tag { font:600 11.5px system-ui,sans-serif; display:inline-block; padding:2px 8px; border-radius:6px; margin-bottom:8px; background:#f7dcd8; color:#8c1d13; } .tag.new { background:#d9ecdf; color:#125c37; }
+
+/* The phone, in dp × 0.75 of a 360 × 812 screen: everything inside is drawn at its own dp and scaled. */
+.phone { width:290px; height:600px; border-radius:30px; overflow:hidden; position:relative; background:#000; box-shadow:0 10px 30px rgba(0,0,0,.18); }
+.s { width:360px; height:745px; transform:scale(.8056); transform-origin:0 0; position:relative; font:400 14px/1.4 "Chakra Petch",sans-serif; color:#e9efe7;
+  --el:#1c231b; --tr:#232b22; --ink:#e9efe7; --sec:#9aa69a; --mut:#5f6c60; --red:#ff5449; --amber:#ffc24b; --accent:var(--pick); }
+.back { position:absolute; inset:0; } .home { background:radial-gradient(120% 60% at 78% 45%,#2b2f38 0,#0b0c10 55%,#000 100%); }
+.dockrow { position:absolute; left:20px; right:20px; bottom:34px; display:flex; justify-content:space-between; } .dockrow i { width:50px; height:50px; border-radius:14px; background:#2a2f39; } .dockrow i:nth-child(1){background:#17a34a} .dockrow i:nth-child(5){background:#f3c13a}
+.video { background:#0f0f0f; } .video u { display:block; height:200px; margin-top:44px; background:linear-gradient(135deg,#323a4a,#1a1d24); } .video p { height:13px; border-radius:6px; background:#2b2b2b; margin:14px 16px 0; } .video p.k { width:52%; }
+.video u.more { margin-top:22px; height:180px; background:linear-gradient(135deg,#463238,#1d181a); }
+.bar { position:absolute; left:18px; right:18px; top:9px; display:flex; justify-content:space-between; font-size:12px; color:#dfe5dd; z-index:2; }
+.glow { position:absolute; inset:0; box-shadow:inset 0 0 26px 7px color-mix(in srgb,var(--accent) 78%,transparent); pointer-events:none; } .glow.dimmed { box-shadow:inset 0 0 26px 7px color-mix(in srgb,var(--accent) 30%,transparent); }
+.stack { position:absolute; left:0; right:0; bottom:18px; display:flex; flex-direction:column; align-items:center; }
+.trio { display:flex; align-items:center; gap:12px; padding-top:16px; } .trio .c { width:42px; height:42px; border-radius:50%; background:rgba(28,35,27,.9); border:1px solid rgba(233,239,231,.22); display:grid; place-items:center; } .trio .c.end { background:#3a1c18; border-color:#7a2f28; color:var(--red); }
+.pear { width:96px; height:96px; position:relative; } .pear::before { content:""; position:absolute; inset:-14px; border-radius:50%; background:radial-gradient(circle,var(--lit,rgba(233,239,231,.2)) 0,transparent 68%); } .pear img { position:relative; width:100%; height:100%; display:block; }
+.i { width:19px; height:19px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+/* The one bubble */
+.b { width:max-content; max-width:286px; background:rgba(28,35,27,.95); border:1px solid rgba(233,239,231,.2); border-radius:20px; padding:10px 15px; font-weight:500; font-size:14px; line-height:19px; text-align:center; box-shadow:0 6px 18px rgba(0,0,0,.4); }
+.b.old { color:var(--sec); } .b.step { display:flex; gap:9px; align-items:center; text-align:left; } .b.step .i { color:var(--accent); }
+.b.ask { width:316px; max-width:316px; text-align:left; padding:15px 16px 14px; display:flex; flex-direction:column; gap:12px; } .ask strong { font-size:17px; line-height:22px; font-weight:600; } .ask .d { color:var(--sec); font-size:13.5px; font-weight:400; margin-top:-8px; }
+.ask .two { display:flex; gap:8px; } .ask button { font:600 14px "Chakra Petch",sans-serif; height:44px; border-radius:9px; border:0; flex:1; background:var(--tr); color:var(--ink); white-space:nowrap; cursor:pointer; } .ask button.go { background:var(--accent); color:#000; flex:1.7; } .ask .col { display:flex; flex-direction:column; gap:7px; } .ask .col button { flex:none; text-align:left; padding:0 14px; }
+.ask .say { display:flex; gap:7px; align-items:center; color:var(--sec); font-size:12.5px; font-weight:400; } .ask .say .i { width:15px; height:15px; }
+/* Today's own surfaces */
+.edge { position:absolute; right:-18px; bottom:150px; width:64px; height:64px; } .edge img { width:100%; }
+.pill { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); background:rgba(28,35,27,.95); border:1px solid rgba(233,239,231,.2); border-radius:18px; padding:7px 14px; font-size:13px; white-space:nowrap; }
+.big { position:absolute; left:10px; right:10px; bottom:16px; background:var(--el); border-radius:22px; border:1px solid rgba(233,239,231,.12); padding:14px 16px 16px; display:flex; flex-direction:column; gap:10px; } .big .top { display:flex; justify-content:space-between; align-items:center; } .badge { color:var(--amber); font-size:12px; font-weight:600; border:1px solid #6d5423; background:#2d2614; border-radius:99px; padding:3px 10px; } .big .ud { width:32px; height:32px; border-radius:50%; background:#283026; display:grid; place-items:center; } .big strong { font-size:18px; font-weight:600; } .big .o { border:1px solid var(--mut); border-radius:22px; height:44px; flex:1; display:grid; place-items:center; font-weight:600; font-size:13.5px; } .big .f { background:var(--accent); color:#000; border-radius:24px; height:48px; display:grid; place-items:center; font-weight:600; }
+.note { position:absolute; left:14px; right:14px; top:38px; background:rgba(28,35,27,.96); border-radius:24px; border:1px solid rgba(233,239,231,.15); padding:13px 16px; font-size:13.5px; display:flex; justify-content:space-between; } .note b { color:var(--accent); font-weight:600; }
+.full { background:#0a0d0b; } .full .mid { position:absolute; left:0; right:0; top:120px; display:flex; flex-direction:column; align-items:center; gap:26px; } .full .pear { width:176px; height:176px; } .full .feet { position:absolute; left:0; right:0; bottom:44px; display:flex; justify-content:center; gap:22px; } .full .c { width:56px; height:56px; border-radius:50%; background:var(--el); display:grid; place-items:center; } .full .c.end { background:#3a1c18; color:var(--red); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Live voice over apps: one bubble, one question, one answer</h1>
+<p class="sub">You asked for YouTube, the pear showed a “?”, and nothing told you what it wanted. The question had no card there, and a spoken “yes” did not count as the answer. Now everything is said in one place: the bubble over the pear.</p>
+
+<h2>1 · Try it</h2>
+<div class="pills" id="when"><b>Opening an app</b><button data-free="0" aria-pressed="false">Asks first</button><button data-free="1" aria-pressed="true">Needs no question (chosen)</button><b>Go through it</b><button data-step="-1">Back</button><button data-step="1">Next</button></div>
+<div class="live"><div class="phone"><div class="s" id="live"></div></div><div><ol id="steps"></ol><p class="sub" id="why"></p></div></div>
+
+<h2>2 · Today and proposed</h2>
+<p class="sub">Mute, the pear and End stay where they are from the first word to the last. Only the bubble changes.</p>
+<div class="pair" id="pairs"></div>
+
+<h2>3 · What goes</h2>
+<table><tr><th>Today, in live voice</th><th>Why it goes</th><th>Instead</th></tr>
+<tr><td>Your own sentence, still there after it was sent</td><td>You know what you said. It hides what happens now.</td><td>The step: “Opening YouTube”</td></tr>
+<tr><td>“Thinking…”, “Speaking…”, “Starting live voice…”</td><td>The pear's face and its light show it already.</td><td>No bubble until there is something to read</td></tr>
+<tr><td>The step's own pill at the foot</td><td>Live voice left the screen for it, with Mute and End.</td><td>The step in the bubble</td></tr>
+<tr><td>The big question card: badge, up and down button, three buttons</td><td>It covers a third of the app it asks about, and never came before the first act.</td><td>The bubble with two buttons</td></tr>
+<tr><td>The dimmed glow</td><td>Nothing acts while it asks.</td><td>Glow on while it acts, else off</td></tr>
+<tr><td>The note “Done” after live voice</td><td>It has said it.</td><td>Nothing</td></tr></table>
+<p class="sub" style="margin-top:10px">“Allow once” stays in the chat: a tap on the pear opens it. A turn that works on the phone without live voice gets the same small question in place of the big card.</p>
+
+<h2>4 · Answering</h2>
+<table><tr><th>You</th><th>What happens</th></tr>
+<tr><td>Tap a button</td><td>As it says.</td></tr>
+<tr><td>Say “yes”, “ok”, “हाँ”</td><td>The same as the coloured button.</td></tr>
+<tr><td>Say “no”, “नहीं”</td><td>The same as No. The assistant goes on without it.</td></tr>
+<tr><td>Say something else</td><td>No to the question, and your words are sent at once. Today the turn waits for you, and your words wait for the turn.</td></tr>
+<tr><td>Say nothing</td><td>It waits. Nothing is ever allowed by itself.</td></tr>
+<tr><td>Something that is always asked, such as removing an app</td><td>Only a tap counts, and the bubble says so: a voice in the room must not allow it.</td></tr></table>
+<p class="sub" style="margin-top:10px">Spoken answers begin with English and Hindi. In other languages you tap, until their words are added. It is the same for iCode's assistant, LarpCode, Codex and the others. A question of another chat is shown, but only a tap answers it.</p>
+
+<h2>5 · A video that plays</h2>
+<p class="sub">It plays as loud as you set it. Only while you or the assistant talk is it quiet, and what is said in it is never taken for you.</p>
+<table><tr><th>What happens</th><th>The pear</th><th>Video</th></tr>
+<tr><td>Nobody talks</td><td>Waits, calm</td><td>As loud as before</td></tr>
+<tr><td>You speak</td><td>Listens, its hand to its ear</td><td>Quiet</td></tr>
+<tr><td>The assistant works</td><td>Thinks or acts</td><td>As loud as before</td></tr>
+<tr><td>The assistant talks</td><td>Speaks</td><td>Quiet</td></tr>
+<tr><td>Muted, or live voice is off</td><td>Muted, or as always</td><td>As loud as before</td></tr></table>
+<p class="sub" style="margin-top:10px">It hears you in every row but the last. Without a video the pear does the same. In the chat and on the full page, “Speak anytime” stands where “Listening” stood while nobody talks.</p>
+<p class="sub" style="margin-top:10px">The call microphone takes out what the phone itself plays, so it knows when it is you. But it cuts your words up. So they are read from the plain microphone, and only while the other one hears you.</p>
+
+<h2>6 · Where a question stands</h2>
+<table><tr><th>You are</th><th>It stands</th></tr>
+<tr><td>In live voice over another app</td><td>In the bubble over the pear</td></tr>
+<tr><td>On live voice's full page</td><td>In place of the words, under the pear</td></tr>
+<tr><td>In the chat</td><td>On its card in the chat, once</td></tr>
+<tr><td>In another app, without live voice</td><td>As today: the pear's “?” and a notification. A tap opens it. While it works on the phone: the same bubble, over the pear.</td></tr></table>
+<p class="sub" style="margin-top:10px">When a task is done, no sheet opens by itself in live voice: the answer was said. A tap on the pear opens the chat.</p>
+
+<h2>7 · To build</h2>
+<table><tr><th>Step</th><th>What</th></tr>
+<tr><td>1 · The question shows</td><td>In the bubble and on the full page, before the first act too</td></tr>
+<tr><td>2 · The answer counts</td><td>Spoken yes and no, for every assistant; other words are sent at once</td></tr>
+<tr><td>3 · One bubble</td><td>Steps in it; the pill, the old card, the dimmed glow and the note go</td></tr>
+<tr><td>4 · Opening an app</td><td>Without a question, as you chose. The first tap or typing inside still asks.</td></tr>
+<tr><td>5 · You are heard over a video</td><td>As in 5</td></tr></table>
+</div>
+<script>
+const I = { mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>', open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>', tap:'<path d="M9 11V5a2 2 0 0 1 4 0v5l5 1.5a2 2 0 0 1 1.5 2.3L18.5 20H10l-4-5 1.500-1.500z"/>', up:'<path d="M12 20V8M7 12l5-5 5 5M5 4h14"/>' };
+const i = n => `<svg class="i" viewBox="0 0 24 24">${I[n]}</svg>`;
+const LIT = { idle:'rgba(255,107,44,.2)', listening:'rgba(255,107,44,.34)', thinking:'rgba(150,160,255,.28)', speaking:'rgba(67,217,163,.34)', asking:'rgba(255,194,75,.34)', acting:'rgba(255,107,44,.42)' };
+const pear = f => `<div class="pear" style="--lit:${LIT[f]||'transparent'}"><img alt="${f}" src="../bubble/states/pear-${f}.svg"></div>`;
+const trio = f => `<div class="trio"><span class="c">${i('mic')}</span>${pear(f)}<span class="c end">${i('x')}</span></div>`;
+const home = '<div class="back home"><div class="dockrow"><i></i><i></i><i></i><i></i><i></i></div></div>', video = '<div class="back video"><u></u><p></p><p class="k"></p><u class="more"></u><p></p><p class="k"></p></div>';
+const on = (back, rest, glow='') => `${back}<div class="bar"><span>3:53</span><span>100 %</span></div>${glow?`<div class="glow ${glow}"></div>`:''}${rest}`;
+const stack = (bubble, f) => `<div class="stack">${bubble}${trio(f)}</div>`;
+const ask = (q, no, yes, d='', say='Tap, or say “yes”') => `<div class="b ask"><strong>${q}</strong>${d?`<span class="d">${d}</span>`:''}<div class="two"><button>${no}</button><button class="go">${yes}</button></div><span class="say">${say.startsWith('Tap,')?i('mic'):i('tap')}${say}</span></div>`;
+const step = (icon, w) => `<div class="b step">${i(icon)}${w}</div>`;
+
+const said = on(home, stack('<div class="b">Open YouTube for me</div>','listening'));
+const asks = on(home, stack(ask('Open YouTube?','No','Allow in YouTube'),'asking'));
+const acts = on(video, stack(step('open','Opening YouTube'),'acting'),'on');
+const says = on(video, stack('<div class="b">YouTube is open. What shall I play?</div>','speaking'));
+let at = 0, free = 1;
+const flow = () => free ? [['You speak',said,'Your words, while you say them.'],['It opens',acts,'Opening an app changes nothing in it, so nothing is asked. The first tap or typing inside YouTube still asks.'],['It answers',says,'The answer, while it is read.']]
+  : [['You speak',said,'Your words, while you say them.'],['It asks',asks,'What it wants, in the words of what it does, and two buttons. Say “yes”, or tap.'],['It works',acts,'The step, in the same bubble. Mute and End stay in reach.'],['It answers',says,'The answer, while it is read.']];
+function draw() { const f = flow(); at = Math.max(0, Math.min(at, f.length-1)); document.getElementById('live').innerHTML = f[at][1]; document.getElementById('steps').innerHTML = f.map((x,k)=>`<li class="${k===at?'on':''}">${x[0]}</li>`).join(''); document.getElementById('why').textContent = f[at][2]; document.querySelectorAll('[data-free]').forEach(b=>b.setAttribute('aria-pressed', +b.dataset.free===free)); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-free],[data-step],#live .ask button'); if (!b) return; if (b.dataset.free) { free = +b.dataset.free; at = free ? 0 : 1; } else at += b.dataset.step ? +b.dataset.step : 1; draw(); });
+draw();
+
+const big = '<div class="big"><div class="top"><span class="badge">Needs your OK</span><span class="ud">'+i('up')+'</span></div><strong>Act in YouTube?</strong><span style="color:var(--sec)">Tap “Search”</span><div style="display:flex;gap:8px"><span class="o">Deny</span><span class="o">Allow in YouTube</span></div><span class="f">Allow once</span></div>';
+const full = (mid) => `<div class="back full"><div class="mid">${mid}</div><div class="feet"><span class="c">${i('mic')}</span><span class="c end">${i('x')}</span></div></div><div class="bar"><span>3:53</span><span>100 %</span></div>`;
+const P = [
+ [0,'It asks before its first act',on(home, stack('<div class="b old">Open YouTube for me</div>','asking'),'dimmed'),'Only a “?”. No question, no button, and it waits for good.'],
+ [1,'It asks before its first act',asks,'The question where you look, with its two answers.'],
+ [0,'A video plays, nobody talks',on(video, stack('','listening')),'It looks as if it heard someone, the video stays quiet, and what is said in it counts as yours.'],
+ [1,'A video plays, nobody talks',on(video, stack('','idle')),'The pear waits, and the video plays as loud as you set it. Just speak.'],
+ [1,'You speak',on(video, stack('<div class="b">Play the next one</div>','listening')),'The hand goes to the ear, and the video goes quiet until your words are sent.'],
+ [0,'It works',on(video,'<div class="edge"><img alt="" src="../bubble/states/pear-acting.svg"></div><div class="pill">Tap “Search”</div>','on'),'Live voice is gone from the screen: no Mute, no End.'],
+ [1,'It works',on(video, stack(step('tap','Tapping “Search”'),'acting'),'on'),'The step in the bubble, everything else in its place.'],
+ [0,'It asks again meanwhile',on(video,'<div class="edge"><img alt="" src="../bubble/states/pear-asking.svg"></div>'+big,'dimmed'),'A third look, with three buttons and a switch for its place.'],
+ [1,'The assistant wants to know something',on(video, stack('<div class="b ask"><strong>Which one shall I play?</strong><div class="col"><button>The newest video</button><button>The most watched</button></div><span class="say">'+i('mic')+'Tap, or say it</span></div>','asking')),'Its choices as buttons. Any other answer: just say it.'],
+ [1,'Always asked',on(home, stack(ask('Remove YouTube?','No','Remove','Its data on this phone goes too.','Tap to answer'),'asking')),'A voice in the room cannot allow this: only a tap.'],
+ [1,'You do something yourself',on(video, stack('<div class="b ask" style="flex-direction:row;align-items:center;gap:10px;padding:8px 8px 8px 15px"><span style="flex:1;font-size:14px;font-weight:500">Type your password</span><button style="flex:none;height:34px;padding:0 13px">Stop</button><button class="go" style="flex:none;height:34px;padding:0 13px">Done</button></div>','asking')),'One slim line, so that the page and the keyboard stay free. Say “done”, or tap.'],
+ [1,"On live voice's full page",full(pear('asking')+ask('Open YouTube?','No','Allow in YouTube')),'The same question, where the words stand otherwise.'],
+];
+document.getElementById('pairs').innerHTML = P.map(([n,t,h,c])=>`<figure><span class="tag ${n?'new':''}">${n?'Proposed':'Today'}</span><div class="phone"><div class="s">${h}</div></div><figcaption><b>${t}</b>${c}</figcaption></figure>`).join('');
+</script>
+</body>
+</html>

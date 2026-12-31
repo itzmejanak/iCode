@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · iCode Design Kit</title>
+<style>
+:root { --page-bg:#f5f4ef; --page-ink:#1f1e1d; --page-sub:#6b6a68; --line:rgba(31,30,29,.12); --card:#fff; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--page-bg); color:var(--page-ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; padding:26px 28px 80px; }
+.wrap { max-width:1240px; margin:0 auto; }
+h1 { font:700 23px/1.2 "Chakra Petch",sans-serif; } h2 { font:600 17px/1.3 "Chakra Petch",sans-serif; margin:44px 0 4px; }
+.sub { color:var(--page-sub); max-width:780px; }
+.pills { display:flex; flex-wrap:wrap; gap:7px; margin:14px 0 0; align-items:center; } .pills b { font-weight:600; margin:0 4px 0 10px; } .pills b:first-child { margin-left:0; }
+.pills button { font:600 12.5px system-ui,sans-serif; border:1px solid var(--line); background:var(--card); color:var(--page-ink); border-radius:8px; padding:8px 12px; min-height:36px; cursor:pointer; } .pills button[aria-pressed=true] { background:var(--page-ink); color:#fff; }
+button:focus-visible { outline:3px solid #2f84fb; outline-offset:2px; }
+.kit { display:grid; grid-template-columns:repeat(auto-fill,minmax(376px,1fr)); gap:22px; margin-top:18px; } .kit figure { min-width:0; }
+figcaption { font-size:12.5px; line-height:1.45; color:var(--page-sub); padding:9px 2px 0; } figcaption b { display:block; color:var(--page-ink); font:600 14px "Chakra Petch",sans-serif; }
+code { font:500 12px "IBM Plex Mono",ui-monospace,monospace; background:rgba(31,30,29,.07); padding:1px 5px; border-radius:5px; }
+table { border-collapse:collapse; width:100%; margin-top:14px; background:var(--card); border-radius:12px; overflow:hidden; } th,td { text-align:left; vertical-align:top; padding:9px 13px; border-bottom:1px solid var(--line); font-size:13px; } th { font-weight:650; background:#ebe9e2; } td:first-child { font-weight:600; width:24%; } tr:last-child td { border-bottom:0; }
+/* The app, in dp */
+.app { --bg:#0a0d0b; --sf:#131812; --el:#1c231b; --tr:#232b22; --ink:#e9efe7; --sec:#9aa69a; --mut:#5f6c60; --on:#000; --green:#43d9a3; --amber:#ffc24b; --red:#ff5449; --accent:var(--pick); background:var(--bg); color:var(--ink); font:400 14px/1.4 "Chakra Petch",sans-serif; border-radius:16px; padding:18px; min-height:150px; display:flex; flex-direction:column; justify-content:center; gap:14px; overflow:hidden; }
+.light .app { --bg:#f5f7f3; --sf:#fff; --el:#e7ebe5; --tr:#dce3da; --ink:#172018; --sec:#425247; --mut:#647467; --green:#106b4b; --amber:#7a5100; --red:#b42318; }
+.app.flush { padding:0; justify-content:flex-end; }
+.app button { font:600 14px "Chakra Petch",sans-serif; border:0; border-radius:9px; height:44px; padding:0 18px; cursor:pointer; white-space:nowrap; } .go { background:var(--accent); color:var(--on); } .no { background:var(--el); color:var(--ink); } .app .txt { background:none; color:var(--accent); padding:0 8px; } .light .app .txt { color:color-mix(in srgb,var(--accent) 60%,#000); } .app .mini { height:34px; padding:0 13px; font-size:13px; } .no.mini { background:var(--tr); } .app .off { background:var(--el); color:var(--mut); } .wide { width:100%; }
+.old button { font-weight:700; font-size:12px; height:48px; } .old .go { text-transform:uppercase; } .old .no { background:var(--sf); border:1px solid var(--mut); }
+.line { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.i { width:22px; height:22px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; } .acc { color:var(--accent); } .ok { color:var(--green); } .bad { color:var(--red); } .warn { color:var(--amber); } .dim { color:var(--sec); } .low { color:var(--mut); }
+.app small { font-size:12.5px; line-height:1.35; }
+.row { position:relative; overflow:hidden; display:flex; align-items:center; gap:13px; background:var(--sf); border:1.5px solid transparent; border-radius:13px; padding:13px 14px; } .row.on { border-color:var(--accent); } .row span { flex:1; min-width:0; } .row b { display:block; font-weight:600; font-size:15px; }
+.dot { width:20px; height:20px; border-radius:50%; border:2px solid var(--mut); flex:none; } .on .dot { border:6px solid var(--accent); }
+.tog { width:44px; height:25px; border-radius:13px; background:var(--tr); position:relative; flex:none; } .tog::after { content:""; position:absolute; left:3px; top:3px; width:19px; height:19px; border-radius:50%; background:var(--sec); transition:left .15s; } .tog.on { background:var(--accent); } .tog.on::after { left:22px; background:var(--ink); }
+.fill::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--p); background:color-mix(in srgb,var(--t,var(--accent)) 17%,transparent); } .fill > * { position:relative; }
+.dock { position:relative; display:flex; align-items:center; gap:12px; min-height:64px; padding:9px 14px; background:var(--sf); border-top:1px solid var(--tr); border-bottom:1px solid var(--tr); } .dock span { flex:1; min-width:0; } .dock b { display:block; font-weight:600; font-size:15px; } .floor { height:48px; background:var(--sf); }
+.sheet { background:var(--el); border-radius:22px 22px 0 0; padding:9px 18px 20px; display:flex; flex-direction:column; gap:13px; } .sheet .no { background:var(--tr); } .grab { width:34px; height:4px; border-radius:2px; background:var(--mut); margin:0 auto 4px; }
+.seg { display:flex; gap:5px; } .seg i { flex:1; height:3px; border-radius:2px; background:var(--tr); } .seg .on { background:var(--accent); } .seg .was { background:color-mix(in srgb,var(--accent) 45%,transparent); }
+.foot { display:flex; align-items:center; gap:10px; } .foot small { flex:1; } .mid { align-items:center; text-align:center; } .app h3 { font:600 21px/1.25 "Chakra Petch",sans-serif; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+<h1>iCode design kit</h1>
+<p class="sub">Every part iCode draws, once, with one size. A page is put together from these and measures nothing itself. The parts are built already, for the first start; this page asks whether the whole app may use them.</p>
+<div class="pills" id="pick"></div>
+
+<h2>1. One question first: the buttons</h2>
+<p class="sub">Today the main button is in small capitals and the second one has a border. The first start you approved draws them as on the right. Both kinds in one app is what we do not want.</p>
+<div class="kit">
+  <figure><div class="app old"><div class="line"><button class="go">Install Git</button><button class="no">Later</button></div><div class="line"><button class="go">Commit</button><button class="no">Commit & Push</button></div></div><figcaption><b>Today</b>48 high, 12 px bold, capitals, a border. In 58 files.</figcaption></figure>
+  <figure><div class="app"><div class="line"><button class="go">Install Git</button><button class="no">Later</button></div><div class="line"><button class="go">Commit</button><button class="no">Commit & Push</button></div></div><figcaption><b>Kit, proposed for everywhere</b>44 high in a touch area of 48, 14 px, as written, grey without a border. Easier to read, and long labels fit.</figcaption></figure>
+</div>
+
+<h2>2. The parts</h2>
+<div class="kit" id="parts"></div>
+
+<h2>3. The assistant's face</h2>
+<p class="sub">Eight sizes, by where it stands. Never two on one page.</p>
+<div class="kit"><figure style="grid-column:1/-1"><div class="app"><div class="line" id="faces" style="align-items:flex-end;gap:22px"></div></div></figure></div>
+
+<h2>4. Rules</h2>
+<table>
+  <tr><th>Rule</th><th>So that</th></tr>
+  <tr><td>One main button on a page</td><td>it is clear what to press. The rest are grey, or a quiet word.</td></tr>
+  <tr><td>A button names what it does and what it takes</td><td>"Set Up · 255 MB", never "OK" or "Continue".</td></tr>
+  <tr><td>A title and one short line</td><td>texts fit in larger text too. What needs more goes on its own page.</td></tr>
+  <tr><td>What runs or waits is said on the bar</td><td>the page does not move. One bar at a time: what needs you, what failed, what is running.</td></tr>
+  <tr><td>Red for failed, amber for waiting, green for done</td><td>the accent stays for what can be pressed.</td></tr>
+  <tr><td>A guard counts old parts</td><td>new pages cannot add them, as it does today for colors and sizes.</td></tr>
+</table>
+
+<h2>5. What goes</h2>
+<table>
+  <tr><th>Today</th><th>Becomes</th></tr>
+  <tr><td>Two kinds of switch</td><td>One, as drawn above. The first start brought its own; the 32 others are Android's.</td></tr>
+  <tr><td>Main, second and text button</td><td>One button with three tones</td></tr>
+  <tr><td>Liquid card, notice card, progress rows</td><td>The row that fills, or the bar</td></tr>
+  <tr><td>Empty page, missing page</td><td>One: a face or icon, a title, a line, a button</td></tr>
+  <tr><td>Question sheets</td><td>One sheet, the same in iCode and over other apps</td></tr>
+</table>
+
+<h2>6. Steps</h2>
+<table>
+  <tr><th>Step</th><th>What</th></tr>
+  <tr><td>1</td><td>The buttons and the switch, everywhere at once: only the parts change, no page is rewritten</td></tr>
+  <tr><td>2</td><td>Empty pages and question sheets</td></tr>
+  <tr><td>3</td><td>Progress and notices, page by page, as the bar or the row</td></tr>
+  <tr><td>4</td><td>The old parts are deleted, and the guard keeps them out</td></tr>
+</table>
+<p class="sub" style="margin-top:10px">After each step a build to look at, and a commit once you say it is good.</p>
+</div>
+
+<script>
+const I = { git:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5V12h12V8.5M12 12v3.500"/>', down:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', ok:'<path d="m5 12.500 4.500 4.500L19 7.500"/>', bad:'<path d="M12 4 21 20H3Z"/><path d="M12 10v4M12 17v.1"/>', bell:'<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15Z"/><path d="M10.500 21h3"/>', globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>', next:'<path d="m9 6 6 6-6 6"/>' };
+const i = (n, c='dim') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const pear = (s, w) => `<img alt="Pear, ${s}" src="../bubble/states/pear-${s}.svg" width="${w}" height="${w}">`;
+const row = (ic, t, s, end='', cls='', style='') => `<div class="row ${cls}" style="${style}">${ic}<span><b>${t}</b><small class="${/bad/.test(ic)?'bad':'dim'}">${s}</small></span>${end}</div>`;
+const parts = [
+  ['Button', 'IcodeButton', '44 high, small 34. Radius 9. Main, other, quiet, off.', `<div class="line"><button class="go">Set Up · 255 MB</button><button class="no">Later</button></div><div class="line"><button class="txt">What is shared</button><button class="off">Commit</button><button class="go mini">Retry</button><button class="no mini">Abort</button></div>`],
+  ['Answer', 'IcodeOption', 'One of a few. Radius 13, 14 inside, accent edge 1.5.', row('<i class="dot"></i>','LarpCode','Free to start, no account','','on') + row('<i class="dot"></i>','My own model','OpenAI, Anthropic, Ollama…')],
+  ['Setting', 'IcodeChoice', 'What it is, how it stands, what changes it. Switch 44 × 25.', row(i('bell'),'Notifications','Downloads and answers','<i class="tog on"></i>') + row(i('globe'),'English','Tap for another',i('next','low'))],
+  ['Work', 'IcodeJob', 'The row fills from the left, 17 % of its color.', row(i('down','acc'),'LarpCode','122 of 255 MB','','fill','--p:48%') + row(i('bad','bad'),'LarpCode','The download was cut off','<button class="go mini">Retry</button>','fill','--p:62%;--t:var(--red)')],
+  ['Bar', 'IcodeDock', '64 high, above the bottom bar. A tap opens the whole page.', `<div><div class="dock">${i('git','warn')}<span><b>Merge in progress</b><small class="dim">2 files still conflicted</small></span><button class="no mini">Abort</button></div><div class="floor"></div></div>`, 'flush'],
+  ['Question', 'IcodeAskSheet', 'Radius 22, face 58. The same over other apps.', `<div class="sheet"><i class="grab"></i><div class="line" style="flex-wrap:nowrap;gap:12px">${pear('hello',58)}<span><b style="font-size:16px">Set up the assistant</b><br><small class="dim">LarpCode, free to start</small></span></div><button class="go wide">Set Up · 255 MB</button><button class="no wide">Other Ways</button></div>`, 'flush'],
+  ['State', 'IcodeStateHead', 'A page that only says something. Title 21, one line, one main button.', `<div class="mid" style="display:flex;flex-direction:column;gap:14px">${pear('confused',140)}<div><h3>LarpCode is gone</h3><span class="dim">Your chats are still here.</span></div><button class="go wide">Install Again · 255 MB</button></div>`],
+  ['Step', 'IcodeStepPage · IcodeFoot', 'How far along on top, what it takes and the buttons below.', `<div class="seg"><i class="was"></i><i class="on"></i><i></i><i></i></div><div class="mid" style="padding:26px 0"><h3>Talk to it</h3><span class="dim">Your voice stays on this phone.</span></div><div class="foot"><small class="dim">41 MB</small><button class="txt">Later</button><button class="go">Use This</button></div>`],
+];
+document.getElementById('parts').innerHTML = parts.map(([n,k,w,h,c='']) => `<figure><div class="app ${c}">${h}</div><figcaption><b>${n}</b><code>${k}</code> ${w}</figcaption></figure>`).join('');
+document.getElementById('faces').innerHTML = [['excited',150,'Ready'],['idle',140,'Page'],['sad',132,'No internet'],['hello',128,'Greeting'],['working',120,'At work'],['listening',112,'Above rows'],['thinking',58,'Sheet'],['done',44,'Bar']].map(([s,w,n]) => `<div style="text-align:center">${pear(s,w)}<small class="dim" style="display:block">${n} ${w}</small></div>`).join('');
+const S = { light:false, accent:'#ff6b2c' };
+const draw = () => {
+  const w = document.getElementById('wrap'); w.classList.toggle('light', S.light); w.style.setProperty('--pick', S.accent);
+  document.getElementById('pick').innerHTML = `<b>Theme</b>${[['Dark',false],['Light',true]].map(([n,v]) => `<button aria-pressed="${S.light===v}" data-l="${v}">${n}</button>`).join('')}<b>Accent</b>${[['Orange','#ff6b2c'],['Blue','#6aa9ff'],['Green','#8fd694']].map(([n,v]) => `<button aria-pressed="${S.accent===v}" data-a="${v}">${n}</button>`).join('')}`;
+};
+document.getElementById('pick').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) S.light = b.dataset.l === 'true'; if (b.dataset.a) S.accent = b.dataset.a; draw(); };
+draw();
+</script>
+</body>
+</html>
