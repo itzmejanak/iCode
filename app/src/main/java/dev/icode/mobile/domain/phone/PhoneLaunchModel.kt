@@ -33,10 +33,6 @@ data class LaunchRequest(
 ) {
     val hasExplicitIntent: Boolean
         get() = !action.isNullOrBlank() || !dataUri.isNullOrBlank() || !filePath.isNullOrBlank() || !settings.isNullOrBlank()
-
-    /** It brings an app to the front, as a tap on its icon does: it gives the app nothing, and names no page of it. */
-    val onlyOpens: Boolean
-        get() = !hasExplicitIntent && settingsApp.isNullOrBlank() && component.isNullOrBlank() && extras.isEmpty()
 }
 
 /** Concrete Android handler returned by intent resolution. */

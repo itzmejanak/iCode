@@ -249,7 +249,7 @@ Android permission boundaries remain user-controlled:
 - Android may require Allow restricted settings for an APK installed from a file; and
 - phone storage access follows Android's storage permission path.
 
-Phone reads are read tools and do not ask per read after phone control is enabled. An action is assigned to the app place it affects. Under **Ask first** and **Auto in workspace**, acting in an unopened app place asks the user. Opening an app as its icon does changes nothing in it and asks nothing; the first tap or typing inside does. “Allow in app” remembers that app for the current chat. Under **Full access**, ordinary phone actions run without per-call approval.
+Phone reads are read tools and do not ask per read after phone control is enabled. An action is assigned to the app place it affects. Under **Ask first** and **Auto in workspace**, opening an app or acting in it asks the user. “Allow in app” remembers that app for the current chat. Under **Full access**, ordinary phone actions run without per-call approval.
 
 Do not assume the assistant asks before every phone action. Approval mode and per-chat grants can intentionally authorize broader access. OS permission screens are still Android-controlled, and iCode's model instructions direct the assistant to hand permission dialogs to the user.
 

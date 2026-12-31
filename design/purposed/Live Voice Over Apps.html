@@ -55,7 +55,7 @@ figcaption { font-size:12.5px; line-height:1.45; color:var(--page-sub); padding:
 <p class="sub">You asked for YouTube, the pear showed a “?”, and nothing told you what it wanted. The question had no card there, and a spoken “yes” did not count as the answer. Now everything is said in one place: the bubble over the pear.</p>
 
 <h2>1 · Try it</h2>
-<div class="pills" id="when"><b>Opening an app</b><button data-free="0" aria-pressed="false">Asks first</button><button data-free="1" aria-pressed="true">Needs no question (chosen)</button><b>Go through it</b><button data-step="-1">Back</button><button data-step="1">Next</button></div>
+<div class="pills" id="when"><b>Opening an app</b><button data-free="0" aria-pressed="true">Asks first (chosen)</button><button data-free="1" aria-pressed="false">Needs no question</button><b>Go through it</b><button data-step="-1">Back</button><button data-step="1">Next</button></div>
 <div class="live"><div class="phone"><div class="s" id="live"></div></div><div><ol id="steps"></ol><p class="sub" id="why"></p></div></div>
 
 <h2>2 · Today and proposed</h2>
@@ -106,7 +106,7 @@ figcaption { font-size:12.5px; line-height:1.45; color:var(--page-sub); padding:
 <tr><td>1 · The question shows</td><td>In the bubble and on the full page, before the first act too</td></tr>
 <tr><td>2 · The answer counts</td><td>Spoken yes and no, for every assistant; other words are sent at once</td></tr>
 <tr><td>3 · One bubble</td><td>Steps in it; the pill, the old card, the dimmed glow and the note go</td></tr>
-<tr><td>4 · Opening an app</td><td>Without a question, as you chose. The first tap or typing inside still asks.</td></tr>
+<tr><td>4 · Opening an app</td><td>With “Ask first” it asks, in live voice and in the chat. “Allow in YouTube” counts for the whole chat.</td></tr>
 <tr><td>5 · You are heard over a video</td><td>As in 5</td></tr></table>
 </div>
 <script>
@@ -125,7 +125,7 @@ const said = on(home, stack('<div class="b">Open YouTube for me</div>','listenin
 const asks = on(home, stack(ask('Open YouTube?','No','Allow in YouTube'),'asking'));
 const acts = on(video, stack(step('open','Opening YouTube'),'acting'),'on');
 const says = on(video, stack('<div class="b">YouTube is open. What shall I play?</div>','speaking'));
-let at = 0, free = 1;
+let at = 0, free = 0;
 const flow = () => free ? [['You speak',said,'Your words, while you say them.'],['It opens',acts,'Opening an app changes nothing in it, so nothing is asked. The first tap or typing inside YouTube still asks.'],['It answers',says,'The answer, while it is read.']]
   : [['You speak',said,'Your words, while you say them.'],['It asks',asks,'What it wants, in the words of what it does, and two buttons. Say “yes”, or tap.'],['It works',acts,'The step, in the same bubble. Mute and End stay in reach.'],['It answers',says,'The answer, while it is read.']];
 function draw() { const f = flow(); at = Math.max(0, Math.min(at, f.length-1)); document.getElementById('live').innerHTML = f[at][1]; document.getElementById('steps').innerHTML = f.map((x,k)=>`<li class="${k===at?'on':''}">${x[0]}</li>`).join(''); document.getElementById('why').textContent = f[at][2]; document.querySelectorAll('[data-free]').forEach(b=>b.setAttribute('aria-pressed', +b.dataset.free===free)); }

@@ -235,7 +235,7 @@ class PhoneToolSetTest {
         assertEquals(listOf("app:com.chat"), places(tap, """{"act":"type","element":1,"text":"a"}"""))
         assertEquals(listOf("app:com.chat", "app:com.booking"), places(tap, """{"act":"open","app":"Booking.com"}""", tap))
         assertEquals("what comes after is in the app that was opened", listOf("app:com.booking"), places("""{"act":" OPEN ","app":"Booking.com"}""", tap))
-        assertEquals("opening alone, or to look at it, asks nothing", emptyList<String>(), places("""{"act":"open","app":"Booking.com"}""", """{"act":"wait","until":"Search"}"""))
+        assertEquals("opening alone asks too", listOf("app:com.booking"), places("""{"act":"open","app":"Booking.com"}""", """{"act":"wait","until":"Search"}"""))
         assertEquals(listOf("app:links"), places("""{"act":"open","link":"https://a.b"}"""))
         assertEquals(listOf("app:com.android.systemui"), places("""{"act":"key","key":"home"}"""))
         assertEquals(emptyList<String>(), places("""{"act":"wait","until":"Sent"}"""))

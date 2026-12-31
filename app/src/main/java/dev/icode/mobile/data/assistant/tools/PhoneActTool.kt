@@ -48,8 +48,8 @@ internal class PhoneActTool(
     override fun place(arguments: JSONObject): AssistantElsewhere? = places(arguments).firstOrNull()
 
     /**
-     * The app in front, for the steps before one that leaves it, and what the others open; an app that is opened and
-     * nothing more is not asked about. In an app that a key leads to they go on only if the user has allowed it.
+     * The app in front, for the steps before one that leaves it, and what the others open. In an app that a key
+     * leads to they go on only if the user has allowed it.
      */
     override fun places(arguments: JSONObject): List<AssistantElsewhere> = runCatching {
         val steps = steps(arguments)
@@ -59,10 +59,7 @@ internal class PhoneActTool(
         val inFront = here.filterNot { it.does("wait") }.mapNotNull { step ->
             (PhoneSummaries.app(PhoneActSteps.oldName(step), step, phone.latest)?.second ?: phone.appInFront)?.let(::app)
         }
-        val opened = steps.withIndex().filter { (_, step) -> step.does("open") }.mapNotNull { (at, step) ->
-            val actsThere = steps.drop(at + 1).takeWhile { !it.does("open") }.any { !it.does("wait") }
-            runCatching { PhoneOpening.place(PhoneOpening.request(step, phone), phone, actsThere) }.getOrNull()
-        }
+        val opened = steps.filter { it.does("open") }.mapNotNull { runCatching { PhoneOpening.place(PhoneOpening.request(it, phone), phone) }.getOrNull() }
         (inFront + opened).distinct()
     }.getOrDefault(emptyList())
 

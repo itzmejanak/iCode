@@ -116,11 +116,12 @@ internal object PhoneSummaries {
 
     /**
      * The app [tool]'s act with [arguments] is in, on [screen]: its name where it is known here, and its
-     * package; null where that is not known.
+     * package; null for an app named by the act (phone_open_app), which the launcher finds.
      */
     fun app(tool: String, arguments: JSONObject, screen: PhoneScreen?): Pair<String?, String>? {
         val element = arguments.optInt("element", 0).takeIf { it > 0 }?.let { number -> screen?.element(number) }
         return when (tool) {
+            "phone_open_app" -> null
             "phone_open" -> if (arguments.optString("link").isNotBlank()) LINKS else null to SETTINGS
             "phone_key" -> {
                 val word = arguments.optString("key").trim().replace('_', ' ')
