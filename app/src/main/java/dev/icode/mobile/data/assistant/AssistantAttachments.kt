@@ -18,7 +18,7 @@ internal class PhoneFile(val name: String, val mimeType: String?, val open: () -
 
 /** The phone's files a picker handed over (`content://`), read through Android ([dev.icode.mobile.data.assistant.ContentResolverPhoneFiles]). */
 internal fun interface PhoneFiles {
-    /** Null when it can no longer be read: the picker's grant ended with the process. */
+    /** Null when it can no longer be read: the file or the picker's grant is gone. */
     fun open(uri: String): PhoneFile?
 }
 

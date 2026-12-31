@@ -41,6 +41,7 @@ import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.ui.LocalFileViewer
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.SharedFiles
+import dev.icode.mobile.ui.keepReadable
 import dev.icode.mobile.ui.rememberThumbnail
 import dev.icode.mobile.ui.ThumbnailKind
 import java.io.File
@@ -67,8 +68,9 @@ internal fun rememberAssistantPickers(onPicked: (List<DraftFile>) -> Unit, onNon
     val gateway = LocalICodeGateway.current
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
     val picked = { uris: List<Uri> -> uris.mapNotNull { describe(context, it) }.let { if (it.isEmpty()) onNone() else onPicked(it) } }
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AssistantRules.MAX_ATTACHMENTS), picked)
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), picked)
+    val chosen = { uris: List<Uri> -> uris.forEach(context::keepReadable).also { picked(uris) } }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AssistantRules.MAX_ATTACHMENTS), chosen)
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), chosen)
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val uri = shot?.let(Uri::parse)
         shot = null

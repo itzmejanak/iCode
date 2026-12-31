@@ -1,6 +1,5 @@
 package dev.icode.mobile.ui.screens.settings
 
-import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Size
@@ -55,6 +54,7 @@ import dev.icode.mobile.domain.ReportSending
 import dev.icode.mobile.domain.ReportState
 import dev.icode.mobile.domain.WebIntent
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.keepReadable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -80,8 +80,7 @@ internal fun ReportSheet(state: ReportState, modifier: Modifier, onClose: () -> 
     val maxFiles = (policy?.maxFiles ?: 3).coerceAtLeast(1)
     // PickMultipleVisualMedia asserts maxItems > 1; the callback trims to maxFiles.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxFiles.coerceAtLeast(2))) { uris ->
-        // Kept across restarts with the draft, so the grant has to outlive this activity.
-        uris.forEach { runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        uris.forEach(context::keepReadable)
         edit { copy(attachments = (attachments + uris.map(Uri::toString)).distinct().take(maxFiles)) }
     }
 
