@@ -60,9 +60,9 @@ import dev.icode.mobile.ui.LiveVoicePanelStrip
  * Floating panel composer pill matching States 2, 3, 4, 7, 8, 9, 12, 14, and 15:
  * - State 2 (Listening): glowing accent top line, Talk, "I'm listening…", Keyboard, +
  * - State 3 (Typing): text field with accent cursor, Mic, circular accent ↑ Send button
- * - State 4 (Add open): Talk, "Ask iCode anything…", Mic, × (Close add)
- * - State 7 (Thinking): Talk, "Ask iCode anything…", +, accent StopCircle
- * - State 9 (Asking you): Talk, "Or say your answer…", Mic, accent StopCircle (or ↑ Send when typed)
+ * - State 4 (Add open): Talk, "Ask iCode…", Mic, × (Close add)
+ * - State 7 (Thinking): Talk, "Ask iCode…", +, accent StopCircle
+ * - State 9 (Asking you): Talk, "Your answer…", Mic, accent StopCircle (or ↑ Send when typed)
  * - State 12 (Looking in while working): "Working on it…" + red-tinted Stop pill
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -137,7 +137,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
                 } else {
                     if (draft.isEmpty()) {
                         Text(
-                            text = if (state.replying) "Or say your answer…" else "Ask iCode anything…",
+                            text = if (state.replying) "Your answer…" else "Ask iCode…",
                             style = floatingText(17f, color = IcodeColors.TextMuted),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

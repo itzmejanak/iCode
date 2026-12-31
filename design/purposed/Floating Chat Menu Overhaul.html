@@ -1464,7 +1464,7 @@
     const hasInput = state.draft.trim().length > 0 || state.attached.length > 0;
     comp.innerHTML = `
       ${hasInput ? '' : '<button class="ib sm pill-fill" title="Talk">≋</button>'}
-      <input id="draftInput" placeholder="Ask iCode anything…" value="${state.draft.replace(/"/g, '&quot;')}">
+      <input id="draftInput" placeholder="Ask iCode…" value="${state.draft.replace(/"/g, '&quot;')}">
       <button class="ib sm" title="Speak">🎤</button>
       <button class="ib sm ${hasInput ? 'accent' : ''}" id="btnSendOrAdd" title="${hasInput ? 'Send' : 'Add'}">${hasInput ? '↑' : '+'}</button>
     `;
