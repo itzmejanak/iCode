@@ -17,17 +17,17 @@ import androidx.core.content.ContextCompat
  * Manages `MODE_IN_COMMUNICATION` audio routing for live voice sessions (#80):
  * selects Bluetooth headset -> wired/USB headset -> speakerphone (never silently trapping audio on
  * the quiet earpiece), tracks live plug/unplug changes via [AudioDeviceCallback], and notifies
- * [onBecomingNoisy] when headphones disconnect.
+ * [onBecomingNoisy] when headphones disconnect, and [onCall] when a phone call begins or ends (API 31+).
  */
 internal class LiveAudioRouter(
     context: Context,
     private val onBecomingNoisy: () -> Unit = {},
+    private val onCall: (Boolean) -> Unit = {},
 ) : AutoCloseable {
     private val app = context.applicationContext
     private val audioManager = app.getSystemService(AudioManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lock = Any()
-    private var previousMode: Int = AudioManager.MODE_NORMAL
     private var previousSpeakerphone: Boolean = false
     private var active = false
 
@@ -49,14 +49,18 @@ internal class LiveAudioRouter(
         }
     }
 
+    @get:RequiresApi(Build.VERSION_CODES.S)
+    private val modes by lazy { AudioManager.OnModeChangedListener { mode -> onCall(mode in CALLS) } }
+
     fun start() {
         synchronized(lock) {
             if (active) return
             active = true
-            previousMode = runCatching { audioManager.mode }.getOrDefault(AudioManager.MODE_NORMAL)
             @Suppress("DEPRECATION")
             previousSpeakerphone = runCatching { audioManager.isSpeakerphoneOn }.getOrDefault(false)
+            if (audioManager.mode in CALLS) onCall(true)
             runCatching { audioManager.mode = AudioManager.MODE_IN_COMMUNICATION }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { audioManager.addOnModeChangedListener(app.mainExecutor, modes) }
             runCatching { audioManager.registerAudioDeviceCallback(deviceCallback, mainHandler) }
             runCatching {
                 ContextCompat.registerReceiver(
@@ -80,13 +84,15 @@ internal class LiveAudioRouter(
             active = false
             runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
             runCatching { app.unregisterReceiver(noisyReceiver) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { audioManager.removeOnModeChangedListener(modes) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 runCatching { audioManager.clearCommunicationDevice() }
             } else {
                 @Suppress("DEPRECATION")
                 runCatching { audioManager.isSpeakerphoneOn = previousSpeakerphone }
             }
-            runCatching { audioManager.mode = previousMode }
+            // Gives back only what this app asked for; another's, as a call's, stays.
+            runCatching { audioManager.mode = AudioManager.MODE_NORMAL }
         }
     }
 
@@ -107,6 +113,8 @@ internal class LiveAudioRouter(
     }
 
     private companion object {
+        /** It rings, or the user is on the phone. */
+        val CALLS = setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL)
         val BLUETOOTH_TYPES = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET)
         val WIRED_TYPES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET)
     }

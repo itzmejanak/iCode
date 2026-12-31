@@ -16,7 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -124,6 +128,21 @@ class RealtimeConversationTest {
     }
 
     @Test
+    fun `words cut off as the microphone closes do not hold the voice for ever`() {
+        answering("Tell me a story")
+        receive("input_audio_buffer.speech_started", "item_id" to "b")
+        assertTrue(output.held)
+        runBlocking { conversation.mute(true) }
+        assertFalse(output.held)
+        // While another app has the sound for a moment, it waits all the same.
+        runBlocking { conversation.pause(true) }
+        runBlocking { conversation.mute(true) }
+        assertTrue(output.held)
+        runBlocking { conversation.mute(false) }
+        assertEquals("what was begun is not sent", "input_audio_buffer.clear", sent.last())
+    }
+
+    @Test
     fun `over the socket it leaves turns to iCode, sends the microphone, and plays the answer`() = runBlocking {
         val received = Collections.synchronizedList(mutableListOf<JSONObject>())
         val answered = CompletableDeferred<Unit>()
@@ -150,18 +169,28 @@ class RealtimeConversationTest {
                 }
             }
         }
+        val muted = MutableStateFlow(true)
+        val open = MutableStateFlow(false)
         val microphone = object : LiveAudioSource {
             override fun frames(rate: Int, onAec: (Boolean) -> Unit) = flow {
+                open.value = true
                 emit(pcm(960, 500))
                 awaitCancellation()
-            }
+            }.onCompletion { open.value = false }
         }
         try {
-            val session = OpenAiRealtimeSession(server.http, "sk-test", microphone, { output }, baseUrl = "ws://127.0.0.1:${server.port}")
+            val session = OpenAiRealtimeSession(server.http, "sk-test", microphone, { output }, muted = muted, baseUrl = "ws://127.0.0.1:${server.port}")
             val job = scope.launch(Dispatchers.Default) { session.run(events) }
             withTimeout(8_000) {
+                while (received.isEmpty()) delay(5)
+                delay(100)
+                assertFalse("muted, the microphone is closed", open.value)
+                muted.value = false
                 answered.await()
                 events.completed.await()
+                assertTrue(open.value)
+                muted.value = true
+                open.first { !it }
             }
             job.cancel()
             val input = received.first().getJSONObject("session").getJSONObject("audio").getJSONObject("input")

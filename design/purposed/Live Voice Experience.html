@@ -249,6 +249,7 @@
   .c-btn:active { transform: scale(0.93); }
   .c-sub { width: 48px; height: 48px; background: var(--glass-hi); color: var(--text-primary); }
   .c-mic { width: 60px; height: 60px; background: var(--surface-elevated); color: var(--text-primary); border: 1px solid var(--hairline); }
+  .js-mute:not(.muted) .off { display: none; }
   .c-mic.muted { background: var(--text-primary); color: var(--bg); border-color: transparent; }
   .c-end { width: 60px; height: 60px; background: var(--error); color: #fff; }
 
@@ -431,7 +432,7 @@
                   <svg style="width:20px;height:20px" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
                 </button>
                 <button class="c-btn c-mic js-mute" title="Mute / Resume">
-                  <svg style="width:22px;height:22px" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>
+                  <svg style="width:22px;height:22px" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/><path class="off" d="M3 3l18 18"/></svg>
                 </button>
                 <button class="c-btn c-end" title="End live voice">
                   <svg style="width:22px;height:22px" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -469,7 +470,7 @@
             </div>
             <div class="f1-cluster">
               <button class="f1-sat js-mute" title="Mute / Resume">
-                <svg style="width:19px;height:19px" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>
+                <svg style="width:19px;height:19px" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/><path class="off" d="M3 3l18 18"/></svg>
               </button>
               <button class="f1-pear-btn interrupt-zone" title="Tap to interrupt or open the chat">
                 <span class="pear f1-pear"><img class="js-pear" alt=""></span>
@@ -501,6 +502,10 @@
       <div class="spec-item">
         <h4>Zero-Box Compact Overlay Window</h4>
         <p><code>PanelSurface.LiveVoice</code> uses <code>WRAP_CONTENT × WRAP_CONTENT</code> with <code>FLAG_NOT_FOCUSABLE</code> so ~95% of the host app and bottom dock remains directly touchable around the pear, Mute and End. Over iCode it stands above the page's bars.</p>
+      </div>
+      <div class="spec-item">
+        <h4>A Video Plays On</h4>
+        <p>There is no state for it: iCode listens on, and the phone's echo canceller keeps the video out. The video is quieter only while you or the assistant talk. Nothing to tap, nothing to read.</p>
       </div>
       <div class="spec-item">
         <h4>Isolated Live Transcript Pipeline</h4>

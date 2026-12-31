@@ -46,6 +46,9 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 - A phone job stopped from the notification no longer says "Done", and one that failed in another chat no longer looks finished: a tap opens that chat.
 - Live voice says that it listens only once the microphone is open, and says so when it did not catch a word.
+- A video or music no longer gets in the way of live voice: it plays on, iCode listens on, and it is quieter only while you or the assistant talk. Before, the first answer paused it until live voice ended.
+- During a phone call live voice is muted, and listens again when the call is over.
+- With offline listening, live voice no longer misses the start of a sentence said just as it began to listen again.
 - The floating assistant stays on the screen when the phone is turned, keeps off Android's three buttons, and its words no longer take touches meant for the app under them.
 - Dragging the floating assistant from a side edge is no longer taken for Android's Back.
 - A tool call with wrong field names is refused with the right ones before you are asked about it.

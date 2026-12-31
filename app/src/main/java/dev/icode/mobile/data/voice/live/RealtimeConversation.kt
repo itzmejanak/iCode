@@ -75,7 +75,8 @@ internal class RealtimeConversation(
     }
 
     suspend fun mute(on: Boolean) = lock.withLock {
-        if (!on) send(event("input_audio_buffer.clear"))
+        // Words cut off by it never end: the voice waits for them no longer.
+        if (on) goOn() else send(event("input_audio_buffer.clear"))
         rest()
     }
 
@@ -154,7 +155,7 @@ internal class RealtimeConversation(
 
     private suspend fun answer() {
         send(event("response.create"))
-        if (!muted()) events.onPhase(LiveVoicePhase.Thinking)
+        events.onPhase(LiveVoicePhase.Thinking)
     }
 
     private suspend fun stopTalking(byUser: Boolean) {
@@ -216,10 +217,10 @@ internal class RealtimeConversation(
 
     private fun rest() = events.onPhase(
         when {
-            muted() -> LiveVoicePhase.Muted
             over != null -> LiveVoicePhase.Listening
             speaking -> LiveVoicePhase.Speaking
             answering -> LiveVoicePhase.Thinking
+            muted() -> LiveVoicePhase.Muted
             else -> LiveVoicePhase.Listening
         },
     )

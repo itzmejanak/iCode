@@ -5,7 +5,6 @@ import dev.icode.mobile.domain.AssistantLiveState
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ICodeSnapshot
-import dev.icode.mobile.domain.voice.BargeInAction
 import dev.icode.mobile.domain.voice.DualStageBargeIn
 import dev.icode.mobile.domain.voice.Heard
 import dev.icode.mobile.domain.voice.LiveVoicePhase
@@ -25,7 +24,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -50,8 +48,8 @@ internal class PipelineLiveSession(
     private val listening: LiveListening,
     private val assistant: LiveAssistantBridge,
     private val speech: LiveSpeech,
-    private val microphone: () -> Flow<LiveAudioFrame>,
-    private val muted: () -> Boolean,
+    microphone: () -> Flow<LiveAudioFrame>,
+    private val muted: StateFlow<Boolean>,
 ) : LiveTransport {
     override val kind = LiveVoiceTransport.StreamingPipeline
 
@@ -60,6 +58,7 @@ internal class PipelineLiveSession(
     private class Failed(message: String) : Exception(message)
 
     private val signals = Channel<Signal>(Channel.CONFLATED)
+    private val ears = LiveEars(microphone, muted, speech)
 
     /** The words of someone who spoke over the assistant are being heard: what else is heard says nothing new. */
     @Volatile private var askingWho = false
@@ -76,7 +75,8 @@ internal class PipelineLiveSession(
         if (muted) listening.stop()
     }
 
-    override suspend fun run(events: LiveTransportEvents) {
+    override suspend fun run(events: LiveTransportEvents) = coroutineScope {
+        val open = launch { ears.stayOpen(snapshots.map(::shares)) }
         var next: String? = null
         try {
             while (true) {
@@ -89,9 +89,9 @@ internal class PipelineLiveSession(
                     }
                     // Already at work: this conversation began, or it was told to stop, a moment ago.
                     snapshots.value.assistant.running -> follow(ended, events)
-                    muted() -> {
+                    muted.value -> {
                         events.onPhase(LiveVoicePhase.Muted)
-                        snapshots.first { !muted() }
+                        muted.first { !it }
                         null
                     }
                     else -> listen(events)
@@ -100,6 +100,7 @@ internal class PipelineLiveSession(
         } catch (failed: Failed) {
             events.onError(failed.message.orEmpty())
         } finally {
+            open.cancel()
             listening.stop()
             withContext(NonCancellable) { speech.hush(turn = true) }
             speech.hold(false)
@@ -107,14 +108,18 @@ internal class PipelineLiveSession(
         }
     }
 
-    /** The user's next words; null when there were none. It says that it listens once it does. */
+    /** The user's next words; null when it was muted, or a turn began. It says that it listens once it does. */
     private suspend fun listen(events: LiveTransportEvents): String? {
-        events.onUserTranscript("")
-        val heard = hear(lead = false, patience = null, events)
-        heard?.sent?.let { return it }
-        val problem = heard?.problem ?: return null
-        if (!heard.wordless) throw Failed(problem)
-        delay(SILENCE_RETRY_MILLIS)
+        var again = false
+        while (!muted.value && !snapshots.value.assistant.running) {
+            events.onUserTranscript("")
+            // Words begun since the hearing before are heard from their start.
+            val heard = hear(lead = again, patience = null, events) ?: return null
+            heard.sent?.let { return it }
+            if (!heard.wordless) throw Failed(heard.problem ?: return null)
+            delay(SILENCE_RETRY_MILLIS)
+            again = true
+        }
         return null
     }
 
@@ -138,7 +143,7 @@ internal class PipelineLiveSession(
                     events.onUserTranscript(heard.text)
                     events.onPhase(LiveVoicePhase.Listening)
                 }
-                muted() || heard?.final == true
+                muted.value || heard?.final == true
             },
         )?.takeIf { it.final }
     }
@@ -165,7 +170,7 @@ internal class PipelineLiveSession(
                 if (signal == Signal.Tap) events.onCutIn()
                 if (signal == Signal.Tap) speech.hush(turn = true) else speech.hold(true)
                 // Another app's recognizer, or one with a microphone of its own, needs this one closed.
-                val shares = listener == SpeechProviderKind.Local
+                val shares = shares(snapshots.value)
                 if (!shares) watch.cancelAndJoin()
                 val said = askWho(shares, events)
                 val state = snapshots.value.assistant
@@ -220,19 +225,8 @@ internal class PipelineLiveSession(
     }
 
     /** Listens for someone talking over the assistant, and asks for their words. */
-    private fun CoroutineScope.watch(events: LiveTransportEvents): Job = launch {
-        val bargeIn = DualStageBargeIn()
-        microphone().catch { events.onAecState(false) }.collect { frame ->
-            events.onAecState(frame.aecActive)
-            if (muted() || askingWho) return@collect bargeIn.reset()
-            when (bargeIn.observe(frame.vadProb, frame.rms, speech.rms, frame.aecActive)) {
-                BargeInAction.Duck -> speech.setVolume(DualStageBargeIn.DUCK_VOLUME)
-                BargeInAction.RestoreVolume -> speech.setVolume(DualStageBargeIn.FULL_VOLUME)
-                BargeInAction.Listen -> signals.trySend(Signal.Voice)
-                BargeInAction.None -> Unit
-            }
-        }
-    }
+    private fun CoroutineScope.watch(events: LiveTransportEvents): Job =
+        launch { ears.watch(heard = { askingWho }, events::onAecState) { signals.trySend(Signal.Voice) } }
 
     /** The conversation's phase and the assistant's words as they come, and once, how long the first of them took. */
     private suspend fun mirror(since: Long, events: LiveTransportEvents) = coroutineScope {
@@ -250,7 +244,7 @@ internal class PipelineLiveSession(
                 times = times.copy(firstSound = elapsed())
                 BackendLog.d(TAG, "Live turn: $times")
             }
-            if (!muted() && !askingWho) events.onPhase(phase)
+            if (!askingWho) events.onPhase(phase)
         }
     }
 
@@ -265,6 +259,9 @@ internal class PipelineLiveSession(
     }
 
     private val listener get() = snapshots.value.voice.chosen(SpeechWay.Listening).kind
+
+    /** This phone's own recognizer listens through the same microphone. */
+    private fun shares(state: ICodeSnapshot) = state.voice.chosen(SpeechWay.Listening).kind == SpeechProviderKind.Local
 
     private fun phase(state: ICodeSnapshot) = if (state.voice.speaking) LiveVoicePhase.Speaking else LiveVoicePhase.Thinking
 

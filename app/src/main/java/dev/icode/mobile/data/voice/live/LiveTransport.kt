@@ -35,7 +35,7 @@ internal interface LiveTransport {
     /** The sound is gone for good, or would come out where it should not: the voice stops, the work goes on. */
     suspend fun quiet()
 
-    /** The user muted the microphone, or no longer does, while staying connected. */
+    /** The microphone is closed, by the user or for a phone call, or no longer, while staying connected. */
     fun onMuteChanged(muted: Boolean)
 }
 

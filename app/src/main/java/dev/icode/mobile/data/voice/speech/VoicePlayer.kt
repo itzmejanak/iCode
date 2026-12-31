@@ -225,7 +225,7 @@ internal class VoicePlayer(
 /**
  * Audio focus while the assistant speaks or a live conversation is open (docs/voice-and-phone-control.md).
  * Another app that needs the sound for a moment — a call, an alarm, a voice message — [pause]s the
- * speech, which goes on when it is given back; one that takes it for good silences it ([lost]). A
+ * speech, which goes on when it is given back; one that takes it for good is told by [lost]. A
  * notification's chime asks others only to be quieter, which Android does by itself.
  */
 internal class VoiceFocus(
@@ -238,13 +238,12 @@ internal class VoiceFocus(
     private var held = false
 
     private val listener = AudioManager.OnAudioFocusChangeListener { change ->
-        when (change) {
+        // What comes after it was let go says nothing any more.
+        val ours = synchronized(this) { held.also { if (change == AudioManager.AUDIOFOCUS_LOSS) held = false } }
+        when (change.takeIf { ours }) {
             AudioManager.AUDIOFOCUS_GAIN -> pause(false)
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pause(true)
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                synchronized(this) { held = false }
-                lost()
-            }
+            AudioManager.AUDIOFOCUS_LOSS -> lost()
         }
     }
 

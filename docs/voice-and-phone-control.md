@@ -70,7 +70,13 @@ While speech is playing, `VoiceFocus` requests transient audio focus with duckin
 | Anything else, while it has only talked | It stops, and answers that |
 | Anything else, once it has used a tool | The work goes on; the words are sent when it is done |
 
-`DualStageBargeIn` decides only whether to listen, and `SpokenOver` what the words mean. A tap while the voice speaks silences it and listens; a tap while it only thinks cancels. A phone call, another app's sound, or unplugged headphones quiet the voice and never stop the work.
+`DualStageBargeIn` decides only whether to listen, and `SpokenOver` what the words mean. A tap while the voice speaks silences it and listens; a tap while it only thinks cancels. A phone call or unplugged headphones quiet the voice and never stop the work.
+
+**A video or music ends nothing.** When another app starts to play during the conversation, iCode goes on listening and the video goes on playing (`OtherSound`). The phone's echo canceller takes what the phone plays out of what the microphone hears, so what is left is the user. From the user's first recognized word to the last, and while the assistant answers, iCode asks for the sound with ducking, and Android lowers the video for that long. How well a phone's canceller does this differs between phones and is **Needs Verification**; a debug build logs how loud speech and the rest were in each offline hearing, never the words.
+
+During a phone call the microphone is muted, since what is said there is not for the assistant, and opens again when the call is over (Android 12 and newer). A tap on the microphone opens it earlier.
+
+Between two hearings the microphone stays open when this phone's own recognizer listens, so the start of a sentence is not lost (`LiveEars`). A recognizer with a microphone of its own still closes it for a moment.
 
 With OpenAI Realtime the server is told neither to answer nor to interrupt by itself (`create_response` and `interrupt_response` are off) and to reduce background noise. `RealtimeConversation` pauses the sound when the server hears something, and decides once the transcript arrives. This path is tested against a local server only, never yet against OpenAI's.
 

@@ -19,7 +19,10 @@ import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,7 +42,7 @@ internal class OpenAiRealtimeSession(
     private val voice: String? = null,
     private val speed: Float? = null,
     private val instructions: String = DEFAULT_INSTRUCTIONS,
-    private val muted: () -> Boolean = { false },
+    private val muted: StateFlow<Boolean> = MutableStateFlow(false),
     private val baseUrl: String = DEFAULT_BASE,
 ) : LiveTransport {
     override val kind = LiveVoiceTransport.OpenAiRealtime
@@ -91,21 +94,23 @@ internal class OpenAiRealtimeSession(
             }
         }
 
-        val conversation = RealtimeConversation(outputFactory(), muted, events, ::sendJson)
+        val conversation = RealtimeConversation(outputFactory(), { muted.value }, events, ::sendJson)
         sendJson(sessionUpdate())
-        events.onPhase(if (muted()) LiveVoicePhase.Muted else LiveVoicePhase.Listening)
+        events.onPhase(if (muted.value) LiveVoicePhase.Muted else LiveVoicePhase.Listening)
         val jobs = listOf(
             launch { conversation.play() },
             launch { for (ask in asks) conversation.ask() },
             launch {
-                audio.frames(RATE, onAec = events::onAecState)
-                    .catch { failure ->
-                        if (failure is CancellationException) throw failure
-                        events.onError(failure.message ?: "Microphone error")
-                    }
-                    .collect { pcm ->
-                        if (!muted()) sendJson(JSONObject().put("type", "input_audio_buffer.append").put("audio", Base64.getEncoder().encodeToString(pcm)))
-                    }
+                // Muted, the microphone is closed.
+                muted.collectLatest { off ->
+                    if (off) return@collectLatest
+                    audio.frames(RATE, onAec = events::onAecState)
+                        .catch { failure ->
+                            if (failure is CancellationException) throw failure
+                            events.onError(failure.message ?: "Microphone error")
+                        }
+                        .collect { pcm -> sendJson(JSONObject().put("type", "input_audio_buffer.append").put("audio", Base64.getEncoder().encodeToString(pcm))) }
+                }
             },
         )
         try {

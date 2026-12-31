@@ -1,5 +1,6 @@
 package dev.icode.mobile.data.voice.local
 
+import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.data.voice.live.LiveAudioFrame
 import dev.icode.mobile.domain.voice.TurnEndRules
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,11 @@ internal class LocalHearing(
     private var firstSpeech = -1
     private var lastSpeech = 0
 
+    /** How loud speech and the rest were, summed over their frames: told in numbers, to see whether a video is taken for the user. */
+    private var speechLoudness = 0f
+    private var restLoudness = 0f
+    private var restFrames = 0
+
     @Volatile private var transcript: Transcript? = null
     @Volatile private var decodeMillis = 0L
     private var decoding: Job? = null
@@ -69,6 +75,11 @@ internal class LocalHearing(
             else -> backend.transcribe(clip())
         }
         coroutineContext.cancelChildren()
+        BackendLog.i(
+            "Voice",
+            "Hearing: $speechFrames frames of speech at ${speechLoudness / maxOf(speechFrames, 1)}, " +
+                "$restFrames without at ${restLoudness / maxOf(restFrames, 1)}, ${words.length} characters",
+        )
         words
     }
 
@@ -77,8 +88,13 @@ internal class LocalHearing(
         if (size + samples.size > audio.size) audio = audio.copyOf(maxOf(audio.size * 2, size + samples.size))
         samples.copyInto(audio, size)
         size += samples.size
-        if (frame.vadProb < SPEECH_PROBABILITY) return
+        if (frame.vadProb < SPEECH_PROBABILITY) {
+            restFrames++
+            restLoudness += frame.rms
+            return
+        }
         speechFrames++
+        speechLoudness += frame.rms
         if (firstSpeech < 0) firstSpeech = size - samples.size
         lastSpeech = size
     }

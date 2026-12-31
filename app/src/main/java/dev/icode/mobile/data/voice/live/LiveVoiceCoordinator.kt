@@ -20,12 +20,13 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
  * Owns the live conversation, one at a time (#67, #80): which [LiveTransport] it runs on, the sound's
- * route and focus while it lasts, mute, and what the screens show of it. Another app that takes the
- * sound, or headphones pulled out, quiet the voice; the assistant's work goes on.
+ * route and focus while it lasts, mute, and what the screens show of it. Another app that starts to play
+ * ends nothing ([OtherSound]); headphones pulled out quiet the voice; the assistant's work goes on.
  */
 internal class LiveVoiceCoordinator(
     private val context: Context,
@@ -41,14 +42,27 @@ internal class LiveVoiceCoordinator(
     private val microphone: () -> Flow<LiveAudioFrame>,
     private val onLevel: (Float) -> Unit,
 ) {
-    private val focus = VoiceFocus(context, communication = true, pause = { on -> current()?.pause(on) }, lost = ::quiet)
-    private val router = LiveAudioRouter(context, onBecomingNoisy = ::quiet)
+    private val focus = VoiceFocus(context, communication = true, pause = ::pause, lost = ::accompany)
+
+    /** Over what another app plays, which Android lowers meanwhile. */
+    private val over = VoiceFocus(context, pause = ::pause, lost = { pause(false) })
+    private val others = OtherSound { on ->
+        over.hold(on)
+        if (!on) pause(false)
+    }
+    private val router = LiveAudioRouter(context, onBecomingNoisy = ::quiet, onCall = ::called)
     private val lock = Any()
     private var job: Job? = null
     private var activeTransport: LiveTransport? = null
 
-    @Volatile var isMuted = false
-        private set
+    private val muted = MutableStateFlow(false)
+    val isMuted: Boolean get() = muted.value
+
+    /** The microphone was closed for a phone call, not by the user. */
+    @Volatile private var forCall = false
+
+    /** What goes on, muted or not. */
+    @Volatile private var phase = LiveVoicePhase.Connecting
 
     val active: Boolean get() = stateHolder.current.voice.live.active
 
@@ -63,10 +77,14 @@ internal class LiveVoiceCoordinator(
 
     private fun start(from: VoiceFrom, requested: LiveVoiceTransport?) {
         synchronized(lock) {
-            job?.cancel()
+            val before = job
+            before?.cancel()
             activeTransport = null
-            isMuted = false
-            job = scope.launch { converse(from, requested) }
+            job = scope.launch {
+                // The one before gives the sound and the microphone back first.
+                before?.join()
+                converse(from, requested)
+            }
         }
     }
 
@@ -79,6 +97,7 @@ internal class LiveVoiceCoordinator(
         }
         listening.stop()
         speech.hush(turn = false)
+        phase = LiveVoicePhase.Connecting
 
         val transport = transport(requested)
         synchronized(lock) { activeTransport = transport }
@@ -89,6 +108,10 @@ internal class LiveVoiceCoordinator(
             transport.run(eventsFor(transport.kind))
         } finally {
             synchronized(lock) { if (activeTransport === transport) activeTransport = null }
+            muted.value = false
+            forCall = false
+            others.phase(LiveVoicePhase.Idle)
+            others.plays(false)
             focus.hold(false)
             router.close()
             onLevel(0f)
@@ -99,9 +122,9 @@ internal class LiveVoiceCoordinator(
     private fun stop() {
         synchronized(lock) {
             activeTransport = null
-            isMuted = false
-            job.also { job = null }
-        }?.cancel()
+            job?.cancel()
+            muted.value = false
+        }
         listening.stop()
         scope.launch { speech.hush(turn = true) }
         onLevel(0f)
@@ -109,11 +132,32 @@ internal class LiveVoiceCoordinator(
     }
 
     private fun toggleMute() {
+        forCall = false
+        mute(!isMuted)
+    }
+
+    private fun mute(on: Boolean) {
         val transport = current() ?: return
-        val muted = !isMuted
-        isMuted = muted
-        update { it.copy(muted = muted, phase = if (muted) LiveVoicePhase.Muted else it.phase) }
-        transport.onMuteChanged(muted)
+        muted.value = on
+        update { it.copy(muted = on, phase = if (on) LiveVoicePhase.Muted else phase) }
+        transport.onMuteChanged(on)
+    }
+
+    /** What is said on the phone is not for the assistant: muted until the call is over, unless the user opens the microphone. */
+    private fun called(on: Boolean) {
+        if (on == forCall || (on && isMuted)) return
+        forCall = on
+        mute(on)
+    }
+
+    private fun pause(on: Boolean) {
+        current()?.pause(on)
+    }
+
+    /** Another app took the sound for good: it plays on, and iCode listens and talks over it. */
+    private fun accompany() {
+        pause(false)
+        others.plays(true)
     }
 
     private fun quiet() {
@@ -136,7 +180,7 @@ internal class LiveVoiceCoordinator(
             assistant = assistant,
             speech = speech,
             microphone = microphone,
-            muted = { isMuted },
+            muted = muted,
         )
     }
 
@@ -158,7 +202,7 @@ internal class LiveVoiceCoordinator(
             model = speaker?.voiceModelUsed ?: OpenAiRealtimeSession.DEFAULT_MODEL,
             voice = speaker?.let { VoiceRules.voiceUsed(it, Locale.getDefault().toLanguageTag()) },
             speed = speaker?.speed,
-            muted = { isMuted },
+            muted = muted,
         )
     }
 
@@ -166,13 +210,17 @@ internal class LiveVoiceCoordinator(
 
     private fun eventsFor(transport: LiveVoiceTransport) = object : LiveTransportEvents {
         override fun onPhase(phase: LiveVoicePhase) {
-            // Asked for again where another app took it for good since.
-            if (phase == LiveVoicePhase.Speaking) focus.hold(true)
-            update { it.copy(phase = phase, muted = isMuted) }
+            this@LiveVoiceCoordinator.phase = phase
+            others.phase(phase)
+            update { it.copy(phase = if (isMuted && phase != LiveVoicePhase.Error) LiveVoicePhase.Muted else phase, muted = isMuted) }
         }
 
         override fun onAecState(active: Boolean) = update { it.copy(bargeInReady = active) }
-        override fun onUserTranscript(text: String) = stateHolder.updateLiveTranscript { it.copy(user = text) }
+        override fun onUserTranscript(text: String) {
+            others.words(text)
+            stateHolder.updateLiveTranscript { it.copy(user = text) }
+        }
+
         override fun onAssistantTranscript(text: String) = stateHolder.updateLiveTranscript { it.copy(assistant = text) }
 
         /** The assistant's own turns are in the chat already. */

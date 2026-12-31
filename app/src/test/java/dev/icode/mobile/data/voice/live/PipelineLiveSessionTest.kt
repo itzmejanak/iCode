@@ -19,7 +19,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -43,6 +45,13 @@ class PipelineLiveSessionTest {
     private val cutIns = AtomicInteger()
     private var hearing = 0L
 
+    /** The microphone is closed. */
+    private val muted = MutableStateFlow(false)
+
+    /** How often the session closed the microphone, and how many keep it open while nobody listens to it. */
+    private val closed = AtomicInteger()
+    private var idle = 1
+
     /** The listener opens the microphone by itself; false: the test says when ([hear]). */
     private var opens = true
     private var turns = 0
@@ -57,7 +66,7 @@ class PipelineLiveSessionTest {
             start = { lead ->
                 hearing++
                 if (opens) hear("", final = false)
-                asked += if (lead) "ask who" else "listen"
+                asked += if (!lead) "listen" else if (state.current.assistant.running || state.current.voice.speaking) "ask who" else "listen on"
             },
             stop = {},
         ),
@@ -83,14 +92,15 @@ class PipelineLiveSessionTest {
                 speaking(false)
             }
         },
-        microphone = { microphone },
-        muted = { false },
+        microphone = { microphone.onCompletion { closed.incrementAndGet() } },
+        muted = muted,
     )
 
     @After
     fun tearDown() = scope.cancel()
 
     private fun start(listener: SpeechProviderKind = SpeechProviderKind.Local) {
+        idle = if (listener == SpeechProviderKind.Local) 1 else 0
         val provider = if (listener == SpeechProviderKind.Android) SpeechProvider.Android else SpeechProvider("l", listener, "Listener")
         state.update { it.copy(voice = it.voice.copy(providers = listOf(SpeechProvider.Android, provider).distinct(), inUse = provider.id)) }
         scope.launch {
@@ -127,7 +137,7 @@ class PipelineLiveSessionTest {
     private fun ask(words: String) {
         hear(words)
         until { "send $words" in asked }
-        until { microphone.subscriptionCount.value > 0 }
+        until { microphone.subscriptionCount.value > idle }
     }
 
     /** Someone or something sounds like speech for [frames] of 32 ms. */
@@ -157,11 +167,55 @@ class PipelineLiveSessionTest {
     fun `without a word it listens again, and a microphone that fails ends the talk`() {
         start()
         nothing()
-        until { asked.count { it == "listen" } == 2 }
+        until { asked.toList() == listOf("listen", "listen on") }
         assertEquals(emptyList<String>(), errors.toList())
         hear("", problem = "Microphone access is needed")
         until { errors.toList() == listOf("Microphone access is needed") }
         assertFalse("it never listened then", phases.size > 2)
+    }
+
+    @Test
+    fun `the phone's own microphone stays open from one hearing to the next`() {
+        start()
+        until { microphone.subscriptionCount.value == 1 }
+        repeat(2) { nothing(); until { asked.count { it == "listen on" } == it + 1 } }
+        ask("Hi")
+        reply("Hello!")
+        over()
+        until { completed.isNotEmpty() && asked.last() == "listen" }
+        assertEquals("only who watched for an interruption is gone", 1, closed.get())
+        assertEquals(1, microphone.subscriptionCount.value)
+    }
+
+    @Test
+    fun `a recognizer with a microphone of its own has it alone`() {
+        start(SpeechProviderKind.Android)
+        nothing()
+        until { "listen on" in asked }
+        assertEquals(0, microphone.subscriptionCount.value)
+    }
+
+    @Test
+    fun `with the microphone closed nobody is heard, the work goes on, and then it listens again`() {
+        start()
+        ask("Fix the build")
+        reply("Looking.", CALL)
+        muted.value = true
+        until { microphone.subscriptionCount.value == 0 }
+        speaking(true)
+        sound(12)
+        runBlocking { delay(150) }
+        assertFalse("ask who" in asked)
+        assertTrue(state.current.assistant.running)
+        assertEquals("that it talks is told all the same", LiveVoicePhase.Speaking, phases.last())
+        speaking(false)
+        reply("Fixed.")
+        over()
+        until { completed.toList() == listOf("Fixed.") && phases.last() == LiveVoicePhase.Muted }
+        assertEquals("not a hearing began meanwhile", 1, asked.count { it.startsWith("listen") })
+        muted.value = false
+        until { asked.count { it == "listen" } == 2 && phases.last() == LiveVoicePhase.Listening }
+        until { microphone.subscriptionCount.value == 1 }
     }
 
     @Test
