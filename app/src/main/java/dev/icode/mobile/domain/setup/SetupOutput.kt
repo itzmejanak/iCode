@@ -27,7 +27,7 @@ data class SetupOutput(
                     SetupPart.Linux -> DownloadsRules.RUNTIME
                     SetupPart.Tools -> DownloadsRules.TOOLS
                     SetupPart.Assistant -> now.agent?.let(DownloadsRules::agentId)
-                    SetupPart.Listening -> DownloadsRules.VOICE
+                    SetupPart.Listening -> snapshot.setup.wishes.listening?.let(DownloadsRules::voiceId)
                 }
                 entries[id]?.let { SetupOutput(it.title, it.terminalSubtitle, it.terminalLog) } ?: still(snapshot, now, part, before[part])
             }

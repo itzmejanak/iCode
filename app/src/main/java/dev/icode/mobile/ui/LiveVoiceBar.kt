@@ -53,21 +53,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.voice.LiveVoicePhase
-import dev.icode.mobile.domain.voice.LiveVoiceState
+import dev.icode.mobile.domain.voice.VoiceState
+import dev.icode.mobile.domain.voice.VoiceTrouble
+import dev.icode.mobile.domain.voice.phoneLanguage
 import kotlin.math.PI
 import kotlin.math.absoluteValue
 import kotlin.math.sin
 
 /** Compact live voice footer inside the open floating chat panel, matching the dome's tonal controls. */
 @Composable
-internal fun LiveVoicePanelStrip(live: LiveVoiceState, onCollapse: () -> Unit, modifier: Modifier = Modifier) {
+internal fun LiveVoicePanelStrip(voice: VoiceState, onHelp: (VoiceTrouble) -> Unit, onCollapse: () -> Unit, modifier: Modifier = Modifier) {
     val gateway = LocalICodeGateway.current
+    val live = voice.live
+    val trouble = VoiceTrouble.live(voice, phoneLanguage())
     val level by gateway.voiceLevel.collectAsState()
     val words by gateway.liveTranscript.collectAsState()
     val accent by animateColorAsState(livePhaseColor(live.phase), tween(260), label = "strip-accent")
@@ -96,7 +101,7 @@ internal fun LiveVoicePanelStrip(live: LiveVoiceState, onCollapse: () -> Unit, m
         ) {
             LiveWaveBars(accent, live.phase, level, count = 4, maxHeight = 18.dp, barWidth = 2.5.dp, gap = 3.dp)
             Text(
-                text = liveWords(live, words, doing = null, inChat = true)?.text ?: livePhaseWord(live.phase),
+                text = trouble?.line ?: liveWords(live, words, doing = null, inChat = true)?.text ?: livePhaseWord(live.phase),
                 style = IcodeType.Body.copy(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -106,7 +111,8 @@ internal fun LiveVoicePanelStrip(live: LiveVoiceState, onCollapse: () -> Unit, m
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        LiveActionCircle(
+        // Nothing is left to mute: what helps stands there.
+        if (trouble?.help != null) IcodeButton(trouble.help.label, { onHelp(trouble) }, mini = true) else LiveActionCircle(
             size = 40.dp,
             fill = if (live.muted) IcodeColors.TextPrimary else subtleBg,
             border = Color.Transparent,

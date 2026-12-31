@@ -56,12 +56,12 @@ internal fun MicButton(voice: VoiceState, from: VoiceFrom, dispatch: (ICodeInten
 
 /**
  * While the microphone listens for [from], the words heard so far, and nothing before the first: the pear and
- * the button show that it listens. After, why nothing was heard.
+ * the button show that it listens. After, that no word came; why it failed is [VoiceTroubleDock]'s.
  */
 @Composable
 internal fun HeardLine(voice: VoiceState, from: VoiceFrom, modifier: Modifier = Modifier) {
     val listening = voice.listening(from)
-    val line = (if (listening) voice.heard?.text?.ifBlank { null } else voice.problem(from)) ?: return
+    val line = (if (listening) voice.heard?.text?.ifBlank { null } else voice.heard?.takeIf { it.from == from && it.wordless }?.problem) ?: return
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
         if (listening) Icon(Icons.Outlined.GraphicEq, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconSm))
         Text(

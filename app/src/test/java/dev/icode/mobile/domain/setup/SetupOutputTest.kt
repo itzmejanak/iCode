@@ -36,7 +36,7 @@ class SetupOutputTest {
             at {
                 copy(
                     runtimeTools = RuntimeToolsState(work = RuntimeToolWork(RuntimeToolAction.Install, listOf(RuntimeTools.Git), log = listOf("Unpacking git"))),
-                    voice = voice.copy(localModels = LocalVoiceInventory(downloading = LocalModelDownloadState(english, 0.5f, totalMb = 40))),
+                    voice = voice.copy(localModels = LocalVoiceInventory(downloads = listOf(LocalModelDownloadState(english, 0.5f, totalMb = 40)))),
                 )
             },
         )
@@ -60,7 +60,7 @@ class SetupOutputTest {
 
     @Test
     fun `what was said stays once the part is done, and is said once`() {
-        val working = of(at { copy(voice = voice.copy(localModels = LocalVoiceInventory(downloading = LocalModelDownloadState(english, 0.9f, totalMb = 40)))) })
+        val working = of(at { copy(voice = voice.copy(localModels = LocalVoiceInventory(downloads = listOf(LocalModelDownloadState(english, 0.9f, totalMb = 40))))) })
         val done = at { copy(voice = voice.copy(localModels = LocalVoiceInventory(setOf(english, LocalModelCatalog.SMART_TURN_ID)))) }
         val once = of(done, working).getValue(SetupPart.Listening)
         assertEquals("Listening · Ready", once.title)

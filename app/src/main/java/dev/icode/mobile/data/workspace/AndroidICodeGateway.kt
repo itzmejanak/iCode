@@ -182,7 +182,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     )
 
     /** What was asked for while setting iCode up, brought in order by its owners (docs/first-start-and-setup.md). */
-    private val setup: SetupCoordinator = SetupCoordinator(stateHolder, scope, SetupStore(appContext), appContext.phoneNetwork(), hearWith = { model, language -> voice.providers.hearWith(model, language) }, listenHere = { voice.providers.listenHere() }, dispatch = ::route)
+    private val setup: SetupCoordinator = SetupCoordinator(stateHolder, scope, SetupStore(appContext), appContext.phoneNetwork(), hearWith = { model -> voice.providers.hearWith(model) }, listenHere = { voice.providers.listenHere() }, dispatch = ::route)
 
     override val snapshot: StateFlow<ICodeSnapshot> = stateHolder.snapshot
     override val effects: SharedFlow<ICodeEffect> = stateHolder.effects

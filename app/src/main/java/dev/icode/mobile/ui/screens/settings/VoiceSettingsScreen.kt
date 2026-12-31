@@ -1,188 +1,147 @@
 package dev.icode.mobile.ui.screens.settings
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.BottomBarItem
 import dev.icode.mobile.designsystem.Chevron
-import dev.icode.mobile.designsystem.IcodeBottomBar
-import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodeListRow
-import dev.icode.mobile.designsystem.IcodePageColumn
-import dev.icode.mobile.designsystem.IcodeSection
-import dev.icode.mobile.designsystem.IcodeSheetOverlay
-import dev.icode.mobile.designsystem.IcodeToggle
-import dev.icode.mobile.designsystem.IcodeTone
+import dev.icode.mobile.designsystem.IcodeChoice
+import dev.icode.mobile.designsystem.IcodeRowsBody
+import dev.icode.mobile.designsystem.IcodeRowsLabel
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeTopBar
-import dev.icode.mobile.designsystem.SettingRow
-import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.ICodeIntent
-import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.LocalModelIntent
 import dev.icode.mobile.domain.SpeechIntent
-import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.VoiceIntent
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.SpeakerVoices
 import dev.icode.mobile.domain.voice.SpeechProvider
-import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.SpeechWay
-import dev.icode.mobile.domain.voice.SpokenReplies
+import dev.icode.mobile.domain.voice.VoiceRows
+import dev.icode.mobile.domain.voice.VoiceRules
+import dev.icode.mobile.domain.voice.VoiceStanding
+import dev.icode.mobile.domain.voice.VoiceState
+import dev.icode.mobile.domain.voice.VoiceWho
+import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.setup.AddServiceSheet
+import dev.icode.mobile.ui.setup.LanguageRow
+import dev.icode.mobile.ui.setup.LanguageSheet
+import dev.icode.mobile.ui.setup.PlayKey
+import dev.icode.mobile.ui.setup.ReadAloudRow
+import dev.icode.mobile.ui.setup.RemoveModelSheet
+import dev.icode.mobile.ui.setup.VoiceWays
+import dev.icode.mobile.ui.setup.VoicesSheet
+import dev.icode.mobile.ui.setup.WhoRow
+import dev.icode.mobile.ui.setup.WhoSheet
+import dev.icode.mobile.ui.setup.of
 
-private enum class VoiceSettingsTab { Voice, Providers }
+private enum class VoiceSheet { Language, Listener, Speaker, Voices, AddListener, AddSpeaker }
 
 /**
- * Settings › Assistant › Voice (docs/voice-and-phone-control.md): who listens and who speaks, and the
- * providers they are chosen from.
+ * Settings › Assistant › Voice (docs/voice-and-phone-control.md; design/v2/Voice Settings Redesign.html): the one
+ * language, who listens and who speaks, each a row that says how it stands, and at the foot a place to try it.
  */
 @Composable
 fun VoiceSettingsScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
     val snapshot = LocalICodeSnapshot.current
     val voice = snapshot.voice
-    var tab by rememberSaveable { mutableStateOf(VoiceSettingsTab.Voice) }
-    var choosing by rememberSaveable { mutableStateOf<SpeechWay?>(null) }
-    var adding by rememberSaveable { mutableStateOf(false) }
-    RefreshOnResume { gateway.dispatch(VoiceIntent.Refresh) }
+    val phone = phoneLanguage()
+    val rows = VoiceRows(voice, phone, snapshot.setup.wishes.listening)
+    val speaker = SpeakerVoices.of(voice, phone)
+    var sheet by rememberSaveable { mutableStateOf<VoiceSheet?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    val close = { sheet = null }
+    val dispatch = gateway::dispatch
+    RefreshOnResume { dispatch(VoiceIntent.Refresh) }
+    // A service that lists its voices itself says how the one in use is called.
+    if (speaker?.asked == true) LaunchedEffect(speaker.provider.id, voice.language) { dispatch(SpeechIntent.Choices(speaker.provider.id)) }
 
-    fun openProvider(provider: SpeechProvider) {
-        adding = false
-        choosing = null
-        gateway.dispatch(SpeechIntent.Edit(provider))
+    fun account(provider: SpeechProvider, use: SpeechWay? = null) {
+        sheet = null
+        dispatch(SpeechIntent.Edit(provider, use))
         actions.navigate(Route.SpeechProvider)
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().behindSheet(choosing != null || adding)) {
-            IcodeTopBar(
-                title = "Voice",
-                subtitle = if (tab == VoiceSettingsTab.Voice) "Who hears you and reads aloud" else "Add one, or change one",
-                onBack = actions.back,
-                actions = {
-                    if (tab == VoiceSettingsTab.Providers) {
-                        IconButton(onClick = { adding = true }) {
-                            Icon(Icons.Outlined.Add, contentDescription = "Add provider", tint = IcodeColors.TextPrimary)
-                        }
-                    }
-                },
-            )
-            IcodePageColumn(Modifier.weight(1f)) {
-                when (tab) {
-                    VoiceSettingsTab.Voice -> VoiceTab(
-                        snapshot = snapshot,
-                        onChoose = { choosing = it },
-                        onReadAloud = { enabled ->
-                            gateway.dispatch(VoiceIntent.ChooseSpokenReplies(if (enabled) SpokenReplies.InBubble else SpokenReplies.Off))
-                        },
-                        onSample = { gateway.dispatch(if (voice.speaking) VoiceIntent.Silence else VoiceIntent.Sample) },
-                    )
-                    VoiceSettingsTab.Providers -> SpeechProvidersTab(voice, ::openProvider)
-                }
-            }
-            if (tab == VoiceSettingsTab.Voice && !voice.microphone) MicrophoneDock { gateway.dispatch(ICodeIntent.RequestSystemPermission(SystemPermission.Microphone)) }
-            IcodeBottomBar(
-                items = listOf(
-                    BottomBarItem("Voice", onClick = { tab = VoiceSettingsTab.Voice }, active = tab == VoiceSettingsTab.Voice),
-                    BottomBarItem(
-                        label = "Providers",
-                        onClick = { tab = VoiceSettingsTab.Providers },
-                        active = tab == VoiceSettingsTab.Providers,
-                        count = voice.providers.size,
-                        countTone = if (voice.failures.isEmpty()) IcodeTone.Neutral else IcodeTone.Error,
-                        alert = voice.failures.isNotEmpty(),
-                    ),
-                ),
-            )
+    Column(Modifier.fillMaxSize()) {
+        IcodeTopBar(title = "Voice", subtitle = "How you talk with iCode", onBack = actions.back)
+        IcodeRowsBody(Modifier.weight(1f)) {
+            IcodeRowsLabel("Listening")
+            LanguageRow(voice, phone) { sheet = VoiceSheet.Language }
+            WhoRow(SpeechWay.Listening, rows, dispatch, { sheet = VoiceSheet.Listener }, { account(it) })
+            IcodeRowsLabel("Speaking")
+            SpeakingRows(voice, phone, rows, speaker, dispatch, { account(it) }) { sheet = it }
+            ReadAloudRow(voice, dispatch)
         }
-        choosing?.let { way ->
-            IcodeSheetOverlay(onClose = { choosing = null }) {
-                SpeechChooserSheet(
-                    way = way,
-                    voice = voice,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    onClose = { choosing = null },
-                    onProviders = {
-                        choosing = null
-                        tab = VoiceSettingsTab.Providers
-                    },
-                )
+        VoiceTryDock(voice, phone, rows, dispatch)
+    }
+
+    when (val open = sheet) {
+        VoiceSheet.Language -> LanguageSheet(voice.languageUsed(phone), phone, rows, close) { tag ->
+            rows.speak(tag).forEach(dispatch)
+            close()
+        }
+        VoiceSheet.Listener, VoiceSheet.Speaker -> {
+            val way = if (open == VoiceSheet.Listener) SpeechWay.Listening else SpeechWay.Speaking
+            val ways = VoiceWays({ account(it) }, onAdd = { sheet = if (way == SpeechWay.Listening) VoiceSheet.AddListener else VoiceSheet.AddSpeaker }, onRemove = { removing = it.id })
+            WhoSheet(way, voice, phone, rows, dispatch, ways, close) { who ->
+                rows.choose(way, who).forEach(dispatch)
+                close()
             }
         }
-        if (adding) {
-            IcodeSheetOverlay(onClose = { adding = false }) {
-                SpeechKindSheet(Modifier.align(Alignment.BottomCenter), onClose = { adding = false }) { kind ->
-                    openProvider(SpeechProvider("", kind, kind.label))
-                }
-            }
+        VoiceSheet.AddListener, VoiceSheet.AddSpeaker -> {
+            val way = if (open == VoiceSheet.AddListener) SpeechWay.Listening else SpeechWay.Speaking
+            AddServiceSheet(way, voice, close) { kind -> account(SpeechProvider("", kind, kind.label), way) }
+        }
+        VoiceSheet.Voices -> if (speaker != null) VoicesSheet(
+            speaker, speaker.of((rows.who(SpeechWay.Speaking) as? VoiceWho.Here)?.model?.label), voice.speaking,
+            broken = rows.row(SpeechWay.Speaking).takeIf { it.standing == VoiceStanding.Broken }?.words, dispatch, { account(it) }, close,
+        )
+        null -> Unit
+    }
+    removing?.let(LocalModelCatalog::byId)?.let { model ->
+        RemoveModelSheet(model, { removing = null }) {
+            dispatch(LocalModelIntent.Remove(model.id))
+            removing = null
         }
     }
 }
 
+/** Who speaks; and where there is something to choose, the voice and how fast it reads. The ▶ stands with the voice it plays. */
 @Composable
-private fun VoiceTab(
-    snapshot: ICodeSnapshot,
-    onChoose: (SpeechWay) -> Unit,
-    onReadAloud: (Boolean) -> Unit,
-    onSample: () -> Unit,
+private fun SpeakingRows(
+    voice: VoiceState,
+    phone: String,
+    rows: VoiceRows,
+    speaker: SpeakerVoices?,
+    dispatch: (ICodeIntent) -> Unit,
+    onFix: (SpeechProvider) -> Unit,
+    onOpen: (VoiceSheet) -> Unit,
 ) {
-    val voice = snapshot.voice
-    IcodeSection("Listening") {
-        val listener = voice.chosen(SpeechWay.Listening)
-        ChoiceRow(listener.name, listener, listenerWords(snapshot, listener), onClick = { onChoose(SpeechWay.Listening) })
-        SmallerRecognizer(snapshot, LocalICodeGateway.current::dispatch)
+    val playing = "Playing a sample…".takeIf { voice.speaking }
+    WhoRow(SpeechWay.Speaking, rows, dispatch, { onOpen(VoiceSheet.Speaker) }, onFix, playing.takeIf { speaker == null }) {
+        if (speaker == null) PlayKey(voice.speaking, "a sample", dispatch, VoiceIntent.Sample)
     }
-    IcodeSection("Speaking") {
-        val reads = voice.spoken != SpokenReplies.Off
-        SettingRow(
-            title = "Read aloud",
-            modifier = Modifier.fillMaxWidth(),
-            subtitle = "Answers in the floating assistant",
-            leadingIcon = Icons.Outlined.RecordVoiceOver,
-            onClick = { onReadAloud(!reads) },
-        ) {
-            IcodeToggle(checked = reads, onCheckedChange = onReadAloud)
-        }
-        val speaker = voice.chosen(SpeechWay.Speaking)
-        ChoiceRow("Voice", speaker, if (voice.speaking) "Playing a sample…" else SpeechRules.where(speaker, SpeechWay.Speaking), onClick = { onChoose(SpeechWay.Speaking) }) {
-            IconButton(onClick = onSample) {
-                Icon(
-                    if (voice.speaking) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
-                    contentDescription = if (voice.speaking) "Stop the sample" else "Play a sample",
-                    tint = IcodeColors.Accent,
-                )
-            }
-        }
-    }
-}
-
-/** The provider chosen for one way, and where what it does goes. */
-@Composable
-private fun ChoiceRow(title: String, provider: SpeechProvider, words: String, onClick: () -> Unit, action: RowAction = {}) {
-    IcodeListRow(
-        card = true,
-        title = title,
-        subtitle = words,
-        onClick = onClick,
-        leading = { KindBadge(provider, highlighted = true) },
-        trailing = {
-            action()
+    if (speaker != null) {
+        IcodeChoice(Icons.Outlined.GraphicEq, speaker.chosen.name, playing ?: speaker.words, onClick = { onOpen(VoiceSheet.Voices) }) {
+            PlayKey(voice.speaking, speaker.chosen.name, dispatch, VoiceIntent.Sample)
             Chevron()
-        },
-    )
+        }
+    }
+    val speeds = SpeakerVoices.speeds(voice, phone)
+    if (speeds.isNotEmpty()) {
+        IcodeSegments(speeds, voice.chosen(SpeechWay.Speaking).speed ?: 1f, VoiceRules::speedLabel) { speed -> SpeakerVoices.pace(voice, phone, speed)?.let(dispatch) }
+    }
 }

@@ -108,7 +108,7 @@ class BackgroundWorkRulesTest {
 
     @Test fun `a place survives the notification that carries it`() {
         listOf(
-            BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools, BackgroundPlace.Voice,
+            BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools, BackgroundPlace.Voice, BackgroundPlace.VoiceService,
             BackgroundPlace.Downloads, BackgroundPlace.Assistant, BackgroundPlace.Processes, BackgroundPlace.AssistantProviders,
             BackgroundPlace.AssistantSettings, BackgroundPlace.PhoneControl, BackgroundPlace.Gpg, BackgroundPlace.Editor, BackgroundPlace.DiffView,
         ).forEach {
@@ -213,11 +213,11 @@ class BackgroundWorkRulesTest {
     @Test fun `a voice model on its way is carried with its share, and one that failed is not`() {
         val voice = empty.voice
         fun of(download: LocalModelDownloadState) =
-            BackgroundWorkRules.of(empty.copy(voice = voice.copy(localModels = voice.localModels.copy(downloading = download))))
+            BackgroundWorkRules.of(empty.copy(voice = voice.copy(localModels = voice.localModels.copy(downloads = listOf(download)))))
         val item = of(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, 0.25f, "Downloading TinyASR…", totalMb = 40)).single()
         assertEquals("Downloading TinyASR 25%", item.heading)
         assertEquals("10 of 40 MB", item.detail)
-        assertEquals(LocalModelIntent.CancelDownload, item.cancel)
+        assertEquals(LocalModelIntent.CancelDownload(LocalModelCatalog.ENGLISH_STT), item.cancel)
         assertEquals(BackgroundPlace.Voice, item.place)
         assertTrue(of(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, error = "No connection")).isEmpty())
     }

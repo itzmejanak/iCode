@@ -118,7 +118,7 @@ class VoiceSessionsTest {
         sessions.begin()
         sessions.say("Hello.")
         sessions.end()
-        until("ended Google Cloud refused the key: check it in Settings › Assistant › Voice")
+        until("ended Google Cloud refused the key")
         // What was said, and the provider's words, never reach the log: the failure's type alone.
         assertEquals(listOf("Speaking failed (ProviderFailed)"), logged)
     }
@@ -138,10 +138,10 @@ class VoiceSessionsTest {
 
     @Test
     fun `a provider that cannot speak says why, and no engine starts`() {
-        use = Result.failure(IllegalArgumentException("Enter Google Cloud's key in Settings › Assistant › Voice"))
+        use = Result.failure(IllegalArgumentException("Google Cloud needs its API key"))
         sessions.say("Hello.")
         sessions.end()
-        until("ended Enter Google Cloud's key in Settings › Assistant › Voice")
+        until("ended Google Cloud needs its API key")
         assertNull(voice.request)
     }
 

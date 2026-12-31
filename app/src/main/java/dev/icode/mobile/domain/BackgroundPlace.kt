@@ -41,6 +41,9 @@ sealed interface BackgroundPlace {
     /** Who listens and who speaks: a voice model coming to this phone. */
     data object Voice : BackgroundPlace
 
+    /** The page of one voice service: Fix, from the floating panel and live voice. */
+    data object VoiceService : BackgroundPlace
+
     /** The editor, showing a file opened from the floating panel's step details. */
     data object Editor : BackgroundPlace
 
@@ -65,6 +68,7 @@ sealed interface BackgroundPlace {
         PhoneControl -> "phone-control"
         CodingAgents -> "coding-agents"
         Voice -> "voice"
+        VoiceService -> "voice-service"
         Editor -> "editor"
         DiffView -> "diff"
         Gpg -> "gpg"
@@ -89,6 +93,7 @@ sealed interface BackgroundPlace {
             value == "phone-control" -> PhoneControl
             value == "coding-agents" -> CodingAgents
             value == "voice" -> Voice
+            value == "voice-service" -> VoiceService
             value == "editor" -> Editor
             value == "diff" -> DiffView
             value == "gpg" -> Gpg

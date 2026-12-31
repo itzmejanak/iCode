@@ -110,6 +110,19 @@ class SentenceVoicesTest {
     }
 
     @Test
+    fun `a Google voice named for a language is asked for in it, whatever is spoken`() {
+        answer = { call.respondText(JSONObject().put("audioContent", "AAAA").toString(), ContentType.Application.Json) }
+        fun asked(voice: String?): String {
+            say(GoogleVoice(server.http, "AIza-test", base), request = VoiceRequest(voice = voice, language = "en-GB"))
+            return JSONObject(body).getJSONObject("voice").getString("languageCode")
+        }
+        assertEquals("de-DE", asked("de-DE-Chirp3-HD-Achernar"))
+        assertEquals("cmn-CN", asked("cmn-CN-Wavenet-A"))
+        assertEquals("en-GB", asked("Achernar"))
+        assertEquals("en-GB", asked(null))
+    }
+
+    @Test
     fun `Google's voices are its list for the language, and a key it cannot read is refused as one`() {
         answer = { call.respondText("""{"voices":[{"name":"de-DE-Neural2-A","languageCodes":["de-DE"],"ssmlGender":"FEMALE"},{"name":"de-DE-Standard-B","ssmlGender":"MALE"}]}""", ContentType.Application.Json) }
         val choices = runBlocking { GoogleVoice.choices(server.http, "AIza-test", "de-DE", base) }

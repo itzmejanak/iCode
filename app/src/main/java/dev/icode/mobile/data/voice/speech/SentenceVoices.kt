@@ -3,6 +3,7 @@ package dev.icode.mobile.data.voice.speech
 import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.VoiceChoices
 import dev.icode.mobile.domain.voice.VoiceOption
+import dev.icode.mobile.domain.voice.phoneLanguage
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -31,11 +32,12 @@ import org.json.JSONObject
 /**
  * Google Cloud Text-to-Speech v1's `text:synthesize`: raw `PCM` at 24 kHz, base64, the key in
  * `X-Goog-Api-Key`. Google needs a language: the phone's when none is set; its voice by name, or the
- * one Google gives the language.
+ * one Google gives the language. A voice named for a language (`de-DE-…`) is asked for in that one: Google
+ * refuses it in another.
  */
 internal class GoogleVoice(private val http: HttpClient, private val key: String, private val base: String = BASE) : Synthesis {
     override suspend fun say(text: String, previous: String?, request: VoiceRequest, audio: suspend (pcm: ByteArray, rate: Int) -> Unit) {
-        val voice = JSONObject().put("languageCode", languageOf(request)).apply { request.voice?.let { put("name", it) } }
+        val voice = JSONObject().put("languageCode", request.voice?.let(VOICE_LANGUAGE::find)?.value ?: languageOf(request)).apply { request.voice?.let { put("name", it) } }
         val config = JSONObject().put("audioEncoding", "PCM").put("sampleRateHertz", RATE).apply { request.speed?.let { put("speakingRate", it.toDouble()) } }
         val body = JSONObject().put("input", JSONObject().put("text", text)).put("voice", voice).put("audioConfig", config)
         val url = "$base/v1/text:synthesize"
@@ -53,6 +55,7 @@ internal class GoogleVoice(private val http: HttpClient, private val key: String
 
     internal companion object {
         const val BASE = "https://texttospeech.googleapis.com"
+        private val VOICE_LANGUAGE = Regex("^[a-z]{2,3}-[A-Z]{2}(?=-)")
 
         /** Google's voices for the language — the phone's when none is set — each by its name. */
         suspend fun choices(http: HttpClient, key: String, language: String?, base: String = BASE): VoiceChoices {
@@ -272,7 +275,6 @@ internal fun refusal(status: Int, answer: JSONObject): ProviderFailed {
 /** The request's language, or the phone's. */
 private fun languageOf(request: VoiceRequest): String = request.language ?: phoneLanguage()
 
-private fun phoneLanguage(): String = Locale.getDefault().toLanguageTag()
 
 private fun JSONArray?.objects(): List<JSONObject> = this?.let { array -> (0 until array.length()).mapNotNull(array::optJSONObject) }.orEmpty()
 

@@ -4,6 +4,9 @@ import dev.icode.mobile.data.voice.speech.SpeechServer
 import dev.icode.mobile.data.voice.speech.VoiceOutput
 import dev.icode.mobile.data.voice.speech.pcm
 import dev.icode.mobile.domain.voice.LiveVoicePhase
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
@@ -18,6 +21,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
@@ -28,6 +32,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -198,8 +203,22 @@ class RealtimeConversationTest {
             assertFalse(input.getJSONObject("turn_detection").getBoolean("interrupt_response"))
             assertFalse(input.getJSONObject("turn_detection").getBoolean("create_response"))
             assertEquals("far_field", input.getJSONObject("noise_reduction").getString("type"))
+            assertNull(events.error)
             assertEquals(listOf("What time is it?" to "It is noon."), events.turns)
             assertTrue(output.played > 0)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `a key that is refused is said in iCode's words, not as a number`() = runBlocking {
+        val server = SpeechServer { routing { get("/v1/realtime") { call.respondText("no", status = HttpStatusCode.Unauthorized) } } }
+        val silent = object : LiveAudioSource { override fun frames(rate: Int, onAec: (Boolean) -> Unit) = emptyFlow<ByteArray>() }
+        try {
+            val session = OpenAiRealtimeSession(server.http, "sk-test", silent, { output }, baseUrl = "ws://127.0.0.1:${server.port}")
+            withTimeout(8_000) { session.run(events) }
+            assertEquals("OpenAI refused the key", events.error)
         } finally {
             server.close()
         }
@@ -232,7 +251,8 @@ class RealtimeConversationTest {
             turns += userText to assistantText
             completed.complete(Unit)
         }
-        override fun onError(message: String) = throw AssertionError(message)
+        var error: String? = null
+        override fun onError(message: String) { error = message }
     }
 
     private companion object {

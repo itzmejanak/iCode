@@ -5,10 +5,15 @@ import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AssistantProvider
 import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.SpeechIntent
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.LocalVoiceInventory
+import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechRules
+import dev.icode.mobile.domain.voice.SpeechTrouble
 import dev.icode.mobile.domain.voice.SpeechWay
+import dev.icode.mobile.domain.voice.VoiceChoices
 import dev.icode.mobile.domain.voice.VoiceRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,10 +45,42 @@ class SpeechProvidersTest {
     }
 
     @Test
-    fun `the on-device provider 1_3_0 saved goes by its new name, and one the user named keeps theirs`() {
+    fun `the on-device provider 1_3_0 saved goes by its new name, and a second one is refused`() {
         providers.save(SpeechProvider("", SpeechProviderKind.Local, "On-device (Local)"), key = null).getOrThrow()
-        providers.save(SpeechProvider("", SpeechProviderKind.Local, "Offline"), key = null).getOrThrow()
-        assertEquals(listOf("On this phone", "Offline"), store.providers().filter { it.kind == SpeechProviderKind.Local }.map { it.name })
+        assertEquals("On this phone is already there: change that one", providers.save(SpeechProvider("", SpeechProviderKind.Local, "Offline"), key = null).exceptionOrNull()?.message)
+        assertEquals(listOf("On this phone"), store.providers().filter { it.kind == SpeechProviderKind.Local }.map { it.name })
+    }
+
+    @Test
+    fun `several of this phone kept by 1_5_1 become one, which listens and speaks as they did`() {
+        val old = InMemoryPreferences()
+        old.edit()
+            .putString("providers", """[{"id":"s-1","kind":"Local","name":"On this phone","model":"stt-tiny-en-es-it-pt"},{"id":"s-2","kind":"Local","name":"Reader","voiceModel":"tts-piper","speed":1.25},{"id":"s-3","kind":"Deepgram","name":"Deepgram"}]""")
+            .putString("inUse", "s-1").putString("speaker", "s-2").commit()
+        SpeechProviderStore(old, { it }, { it }).run {
+            oneHere()
+            val here = providers().single { it.kind == SpeechProviderKind.Local }
+            assertEquals("s-1" to "s-1", inUse() to speaker())
+            assertEquals("stt-tiny-en-es-it-pt", here.model)
+            assertEquals("tts-piper" to 1.25f, here.voiceModel to here.speed)
+            assertTrue(providers().any { it.id == "s-3" })
+        }
+    }
+
+    @Test
+    fun `a model of this phone chosen makes its provider, and serves its way`() {
+        val (small, voice) = listOf(LocalModelCatalog.ENGLISH_STT, LocalModelCatalog.KOKORO_EN_TTS).map { LocalModelCatalog.byId(it)!! }
+        providers.useHere(small).getOrThrow()
+        providers.useHere(voice).getOrThrow()
+        val here = store.providers().single { it.kind == SpeechProviderKind.Local }
+        assertEquals(small.id to voice.id, here.model to here.voiceModel)
+        assertEquals(here.id to here.id, store.inUse() to store.speaker())
+        // Another model has voices of its own.
+        providers.save(here.copy(voice = "af_bella"), key = null).getOrThrow()
+        providers.useHere(voice).getOrThrow()
+        assertEquals("af_bella", store.providers().last().voice)
+        providers.useHere(LocalModelCatalog.byId(LocalModelCatalog.PIPER_TTS)!!).getOrThrow()
+        assertNull(store.providers().last().voice)
     }
 
     @Test
@@ -58,7 +95,7 @@ class SpeechProvidersTest {
     fun `a key this phone cannot decrypt is forgotten, and a hearing asks for it`() {
         val saved = providers.save(assembly, "aai-secret").getOrThrow()
         decryptable = false
-        assertEquals("Enter AssemblyAI's key in Settings › Assistant › Voice", providers.connection(saved.id, SpeechWay.Listening).exceptionOrNull()?.message)
+        assertEquals("AssemblyAI needs its API key", providers.connection(saved.id, SpeechWay.Listening).exceptionOrNull()?.message)
         assertFalse(store.providers().last().hasKey)
     }
 
@@ -68,7 +105,7 @@ class SpeechProvidersTest {
         assertEquals("Name the provider", providers.save(assembly.copy(name = " "), "k").exceptionOrNull()?.message)
         providers.save(assembly, "k").getOrThrow()
         assertEquals("Another provider is called AssemblyAI", providers.save(assembly, "k").exceptionOrNull()?.message)
-        assertEquals("Write the language as a tag: en, or en-US", providers.save(assembly.copy(name = "B", language = "English"), "k").exceptionOrNull()?.message)
+        assertEquals("Write the language as a tag: en, or en-US", providers.chooseLanguage("English").exceptionOrNull()?.message)
         assertEquals("There is no speech provider s-0", providers.save(assembly.copy(id = "s-0"), "k").exceptionOrNull()?.message)
         assertEquals("Android's recognizer and voice cannot be removed", providers.remove(SpeechProvider.ANDROID).exceptionOrNull()?.message)
         assertEquals(2, store.providers().size)
@@ -146,15 +183,75 @@ class SpeechProvidersTest {
     }
 
     @Test
-    fun `Android's keeps only its language`() {
-        providers.save(SpeechProvider.Android.copy(name = "Mine", language = "de-DE"), null).getOrThrow()
-        assertEquals(SpeechProvider.Android.copy(language = "de-DE"), store.providers().first())
-        assertEquals(SpeechProvider.Android.copy(language = "de-DE") to null, providers.connection(SpeechProvider.ANDROID, SpeechWay.Listening).getOrThrow())
+    fun `Android's has nothing to change`() {
+        assertEquals(SpeechProvider.Android, providers.save(SpeechProvider.Android.copy(name = "Mine"), null).getOrThrow())
+        assertEquals(listOf(SpeechProvider.Android), store.providers())
+        assertEquals(SpeechProvider.Android to null, providers.connection(SpeechProvider.ANDROID, SpeechWay.Listening).getOrThrow())
+    }
+
+    @Test
+    fun `the language is one for all, and stays when who listens changes`() {
+        providers.start()
+        assertNull(stateHolder.current.voice.language)
+        providers.handle(SpeechIntent.ChooseLanguage(" de-DE "))
+        assertEquals("de-DE", stateHolder.current.voice.language)
+        // As the microphone's question brings the phone's own recognizer: it once forgot the language.
+        providers.hearWith("stt-tiny-fr-de").getOrThrow()
+        providers.listenHere().getOrThrow()
+        providers.start()
+        assertEquals("de-DE", providers.language())
+        providers.chooseLanguage(null).getOrThrow()
+        assertNull(stateHolder.current.voice.language)
+    }
+
+    @Test
+    fun `the languages of 1_5_1 become one, once`() {
+        fun moved(phone: String = "en-US", vararg kept: Pair<String, String>): String? {
+            val old = InMemoryPreferences().apply { edit().apply { kept.forEach { (key, value) -> putString(key, value) } }.commit() }
+            return SpeechProviderStore(old, { it }, { it }).run {
+                oneLanguage(phone)
+                val first = language()
+                assertFalse(old.contains("androidLanguage"))
+                // Done once: the phone's language may change after it, and the user's choice stays.
+                oneLanguage("xx")
+                assertEquals(first, language())
+                first
+            }
+        }
+        val both = "providers" to """[{"id":"s-1","kind":"Local","name":"On this phone","language":"hi"},{"id":"s-2","kind":"Google","name":"Google Cloud","language":"de-DE"}]"""
+        val plain = "providers" to """[{"id":"s-1","kind":"Local","name":"On this phone"}]"""
+        assertNull("Nothing was set", moved())
+        assertEquals("fr", moved(kept = arrayOf("androidLanguage" to "fr")))
+        assertEquals("Who listens goes first", "hi", moved(kept = arrayOf(both, "inUse" to "s-1", "speaker" to "s-2", "androidLanguage" to "fr")))
+        assertEquals("then who speaks", "de-DE", moved(kept = arrayOf(both, "inUse" to "android", "speaker" to "s-2")))
+        assertEquals("Being brought, it is not chosen yet", "hi", moved(kept = arrayOf(both)))
+        assertNull("One who chose Android keeps the phone's", moved(kept = arrayOf(both, "inUse" to "android")))
+        assertEquals("The phone's own took Nepali for English", "en", moved("ne-NP", plain, "inUse" to "s-1"))
+        assertNull("Android knows more languages", moved("ne-NP", plain, "inUse" to "android"))
+        assertNull(moved("de-DE", plain, "inUse" to "s-1"))
+    }
+
+    @Test
+    fun `who listened removed, this phone listens where its recognizer is here, else Android`() {
+        val here = LocalModelCatalog.byId(LocalModelCatalog.ENGLISH_STT)!!
+        providers.chooseLanguage("en").getOrThrow()
+        providers.useHere(here).getOrThrow()
+        val local = providers.inUse()
+        val first = providers.save(assembly, "k").getOrThrow()
+        providers.use(first.id, SpeechWay.Listening).getOrThrow()
+        providers.remove(first.id).getOrThrow()
+        assertEquals("Its recognizer is not here", SpeechProvider.ANDROID, providers.inUse())
+        stateHolder.update { it.copy(voice = it.voice.copy(localModels = LocalVoiceInventory(setOf(LocalModelCatalog.SMART_TURN_ID, here.id)))) }
+        val second = providers.save(assembly, "k").getOrThrow()
+        providers.use(second.id, SpeechWay.Listening).getOrThrow()
+        providers.remove(second.id).getOrThrow()
+        assertEquals(local, providers.inUse())
     }
 
     @Test
     fun `a new provider saved from its page is the one its page shows`() {
-        providers.handle(SpeechIntent.Edit(assembly))
+        providers.handle(SpeechIntent.Edit(assembly, SpeechWay.Listening))
+        assertEquals(SpeechWay.Listening, stateHolder.current.voice.editingFor)
         providers.handle(SpeechIntent.Save(assembly, "k"))
         val shown = stateHolder.current.voice.editing
         assertTrue(shown?.id.orEmpty().startsWith("s-"))
@@ -163,10 +260,40 @@ class SpeechProvidersTest {
 
     @Test
     fun `a hearing's failure is kept for its page and the agent, and a good one clears it`() {
-        providers.heard("s-1", "AssemblyAI refused the key: check it in Settings › Assistant › Voice")
-        assertEquals(mapOf("s-1" to "AssemblyAI refused the key: check it in Settings › Assistant › Voice"), stateHolder.current.voice.failures)
-        providers.heard("s-1", null)
+        val busy = SpeechTrouble(SpeechFailure.Busy, "Speech recognition is busy: try again", SpeechWay.Listening)
+        providers.served("s-1", SpeechWay.Listening, busy)
+        assertEquals(mapOf("s-1" to busy), stateHolder.current.voice.failures)
+        providers.served("s-1", SpeechWay.Speaking, null)
+        assertEquals("That it speaks says nothing of its listening", mapOf("s-1" to busy), stateHolder.current.voice.failures)
+        providers.served("s-1", SpeechWay.Listening, null)
         assertTrue(stateHolder.current.voice.failures.isEmpty())
+        providers.served("s-1", SpeechWay.Listening, SpeechTrouble(SpeechFailure.KeyRefused, "AssemblyAI refused the key", SpeechWay.Listening))
+        providers.served("s-1", SpeechWay.Speaking, null)
+        assertTrue("An account serves both ways", stateHolder.current.voice.failures.isEmpty())
+    }
+
+    @Test
+    fun `a new key clears what the old one failed with`() {
+        val saved = providers.save(assembly, "wrong").getOrThrow()
+        providers.served(saved.id, SpeechWay.Listening, SpeechTrouble(SpeechFailure.KeyRefused, "AssemblyAI refused the key", SpeechWay.Listening))
+        providers.save(saved.copy(model = "universal-3-6"), key = null).getOrThrow()
+        assertEquals(setOf(saved.id), stateHolder.current.voice.failures.keys)
+        providers.save(saved, "right").getOrThrow()
+        assertTrue(stateHolder.current.voice.failures.isEmpty())
+    }
+
+    @Test
+    fun `voices a service listed are asked for again after another language or another key`() {
+        val saved = providers.save(assembly, "k").getOrThrow()
+        fun list() = stateHolder.update { it.copy(voice = it.voice.copy(choices = mapOf(saved.id to VoiceChoices(problem = "No answer")))) }
+        list()
+        providers.save(saved.copy(model = "universal-3-6"), key = null).getOrThrow()
+        assertEquals(setOf(saved.id), stateHolder.current.voice.choices.keys)
+        providers.save(saved, "new").getOrThrow()
+        assertTrue(stateHolder.current.voice.choices.isEmpty())
+        list()
+        providers.chooseLanguage("de").getOrThrow()
+        assertTrue(stateHolder.current.voice.choices.isEmpty())
     }
 
     @Test

@@ -39,22 +39,28 @@ sealed interface VoiceIntent : ICodeIntent {
 
 /** The speech providers (docs/voice-and-phone-control.md): the pages' operations, which the agent's tools share. */
 sealed interface SpeechIntent : VoiceIntent {
-    /** [provider]'s page opens: a new one has the ID "". */
-    data class Edit(val provider: SpeechProvider) : SpeechIntent
+    /** [provider]'s page opens: a new one has the ID "", and serves [use] once it is added. */
+    data class Edit(val provider: SpeechProvider, val use: SpeechWay? = null) : SpeechIntent
 
     /** Adds [provider] (ID "") or changes it; [key] null keeps the one saved. */
     data class Save(val provider: SpeechProvider, val key: String?) : SpeechIntent
 
     data class Remove(val id: String) : SpeechIntent
 
+    /** Every provider hears and speaks [tag] (BCP-47) from now on; null: the phone's language. */
+    data class ChooseLanguage(val tag: String?) : SpeechIntent
+
     /** [id] serves [way] from now on. */
     data class Use(val id: String, val way: SpeechWay) : SpeechIntent
+
+    /** [modelId] on this phone serves its way from now on, here or still to come: choosing brings nothing. */
+    data class UseHere(val modelId: String) : SpeechIntent
 
     /** Listens once with [id], from its page: what is heard shows there, and is sent nowhere. */
     data class Test(val id: String) : SpeechIntent
 
-    /** [id] says a sample, as saved, from its page. */
-    data class Hear(val id: String) : SpeechIntent
+    /** [id] says a sample, as saved, or in [voice], one of its own. */
+    data class Hear(val id: String, val voice: String? = null) : SpeechIntent
 
     /** [id]'s voices, and its models where it lists them, asked of its API for its page. */
     data class Choices(val id: String) : SpeechIntent
@@ -78,6 +84,8 @@ sealed interface LiveVoiceIntent : VoiceIntent {
 /** On-device voice model store actions (#80). */
 sealed interface LocalModelIntent : VoiceIntent {
     data class Download(val modelId: String) : LocalModelIntent
-    data object CancelDownload : LocalModelIntent
+
+    /** [modelId] is not to come after all; what has come of it is kept for another time. */
+    data class CancelDownload(val modelId: String) : LocalModelIntent
     data class Remove(val modelId: String) : LocalModelIntent
 }

@@ -47,9 +47,11 @@ internal class AndroidVoice(context: Context, private val scope: CoroutineScope)
         speech.setOnUtteranceProgressListener(queue)
         speech.setAudioAttributes(if (request.communication) VoicePlayer.COMMUNICATION else VoicePlayer.SPEECH)
         speech.setSpeechRate((request.speed ?: 1f).coerceIn(0.5f, 2.0f))
-        request.language?.takeIf { it.isNotBlank() }?.let { tag ->
-            runCatching { speech.language = Locale.forLanguageTag(tag) }
-        }
+        val language = request.language
+        // Told one language, it keeps to it until it is told to go back to its own.
+        if (language != null) runCatching { speech.language = Locale.forLanguageTag(language) }
+        else if (engine.told) runCatching { speech.voice = speech.defaultVoice }
+        engine.told = language != null
         this.queue = queue
         try {
             for (sentence in sentences) SpokenText.parts(sentence, TextToSpeech.getMaxSpeechInputLength() - 1).forEach(queue::say)
@@ -160,6 +162,9 @@ internal class AndroidVoice(context: Context, private val scope: CoroutineScope)
     private class Engine(context: Context) {
         val ready = CompletableDeferred<Boolean>()
         val speech = TextToSpeech(context) { status -> ready.complete(status == TextToSpeech.SUCCESS) }
+
+        /** The last session told it a language. */
+        var told = false
     }
 
     private companion object {

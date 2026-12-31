@@ -8,14 +8,13 @@ import dev.icode.mobile.domain.voice.LocalModelSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Downloads and removes the on-device voice models (#80), and publishes what is here. A model
- * is downloaded with everything it needs; one download runs at a time, and a new one takes its place.
+ * Downloads and removes the on-device voice models (#80), and publishes what is here. A model is downloaded
+ * with everything it needs; one comes at a time, and what is asked for meanwhile has its turn after it.
  */
 internal class LocalModelManager(
     private val store: LocalModelStore,
@@ -26,79 +25,108 @@ internal class LocalModelManager(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val install: suspend (LocalModelSpec, (Float?, String) -> Unit) -> Unit = store::install,
 ) {
-    private class Download(val modelId: String) { var job: Job? = null }
+    private class Download(val spec: LocalModelSpec, var state: LocalModelDownloadState) { var job: Job? = null }
 
     private val lock = Any()
-    private var current: Download? = null
+
+    /** What was asked for and is not here, in that order: the one coming, those after it, and those that failed. */
+    private val asked = LinkedHashMap<String, Download>()
+
+    /** The download that ran last: the next one begins once it has let go of its files. */
+    private var last: Job? = null
 
     fun start() {
         store.removeRetired()
-        publish(null)
+        synchronized(lock) { publish() }
     }
 
     fun handle(intent: LocalModelIntent) {
         when (intent) {
             is LocalModelIntent.Download -> LocalModelCatalog.byId(intent.modelId)?.let(::download)
-            LocalModelIntent.CancelDownload -> cancel()
+            is LocalModelIntent.CancelDownload -> cancel(intent.modelId)
             is LocalModelIntent.Remove -> remove(intent.modelId)
         }
     }
 
     private fun download(spec: LocalModelSpec) = synchronized(lock) {
-        val previous = current?.job?.also { it.cancel() }
-        val mine = Download(spec.id)
-        current = mine
-        /** Shown only while this download is the current one: a replaced one has nothing more to say. */
-        fun show(state: LocalModelDownloadState?) = synchronized(lock) { if (current === mine) publish(state) }
-        show(LocalModelDownloadState(spec.id, progress = 0f, status = "Starting ${spec.name}…"))
-        mine.job = scope.launch(io, CoroutineStart.LAZY) {
-            previous?.join()
-            val left = try {
-                installParts(spec, ::show)
+        if (coming(spec.id)) return@synchronized
+        // One that failed goes to the end: the user asked for it just now.
+        asked.remove(spec.id)
+        asked[spec.id] = Download(spec, LocalModelDownloadState(spec.id, waiting = true))
+        next()
+    }
+
+    /** [modelId] is on its way, or has its turn later. */
+    private fun coming(modelId: String): Boolean = asked[modelId]?.let { it.state.error == null } == true
+
+    /** Lets the first that waits begin, unless one is coming, and shows how they all stand. */
+    private fun next() {
+        val now = asked.values.firstOrNull { it.state.running } ?: asked.values.firstOrNull { it.state.waiting }?.also(::begin)
+        asked.values.filter { it.state.waiting }.forEach { it.state = it.state.copy(status = "After ${now?.spec?.label}") }
+        publish()
+    }
+
+    private fun begin(mine: Download) {
+        val before = last
+        mine.state = LocalModelDownloadState(mine.spec.id, progress = 0f, status = "Starting…")
+        mine.job = scope.launch(io) {
+            before?.join()
+            val failure = try {
+                installParts(mine)
                 null
             } catch (stopped: CancellationException) {
                 throw stopped
             } catch (failed: Exception) {
-                LocalModelDownloadState(spec.id, error = failed.message ?: "Download failed")
+                failed.message ?: "Download failed"
             }
-            show(left)
-        }.also { it.start() }
+            synchronized(lock) {
+                if (asked[mine.spec.id] !== mine) return@synchronized
+                if (failure == null) asked.remove(mine.spec.id) else mine.state = LocalModelDownloadState(mine.spec.id, mine.state.progress, error = failure)
+                next()
+            }
+        }
+        last = mine.job
     }
 
-    private suspend fun installParts(spec: LocalModelSpec, show: (LocalModelDownloadState?) -> Unit) {
-        val parts = LocalModelCatalog.partsOf(spec).filterNot(store::isInstalled)
+    private suspend fun installParts(mine: Download) {
+        val parts = LocalModelCatalog.partsOf(mine.spec).filterNot(store::isInstalled)
         val total = parts.sumOf { it.sizeMb }
         var before = 0
         parts.forEach { part ->
-            var shown: LocalModelDownloadState? = null
             install(part) { fraction, status ->
-                // By whole percents: bytes come thousands of times faster than a card can change.
+                // By whole percents: bytes come thousands of times faster than a row can change.
                 val progress = fraction?.let { ((before + it * part.sizeMb) / total * 100).toInt() / 100f }
-                val next = LocalModelDownloadState(spec.id, progress, status, total)
-                if (next != shown) show(next.also { shown = it })
+                show(mine, LocalModelDownloadState(mine.spec.id, progress, status, total))
             }
             before += part.sizeMb
         }
     }
 
-    private fun cancel() = synchronized(lock) {
-        current?.job?.cancel()
-        current = null
-        publish(null)
+    /** Only what is still asked for is shown: one that was cancelled has nothing more to say. */
+    private fun show(mine: Download, state: LocalModelDownloadState) = synchronized(lock) {
+        if (asked[mine.spec.id] !== mine || mine.state == state) return@synchronized
+        mine.state = state
+        publish()
+    }
+
+    /** [modelId] is not asked for any more; its job, when it had begun, which may still hold its files. */
+    private fun cancel(modelId: String): Job? = synchronized(lock) {
+        asked.remove(modelId)?.job.also {
+            it?.cancel()
+            next()
+        }
     }
 
     private fun remove(modelId: String) {
-        val running = synchronized(lock) { current?.takeIf { it.modelId == modelId }?.job }
-        if (running != null) cancel()
+        val running = cancel(modelId)
         scope.launch(io) {
             running?.join()
             delete(modelId)
             // As one step: a download that starts meanwhile finds Smart Turn here, or fetches it again.
             synchronized(lock) {
                 // Smart Turn serves the recognizers alone: it goes with the last one here or on its way.
-                val coming = current?.takeIf { it.job?.isActive == true }?.modelId
-                if (LocalModelCatalog.sttModels().none { it.id == coming || store.isInstalled(it) }) delete(LocalModelCatalog.SMART_TURN_ID)
-                publish(stateHolder.current.voice.localModels.downloading)
+                if (LocalModelCatalog.sttModels().none { coming(it.id) || store.isInstalled(it) }) delete(LocalModelCatalog.SMART_TURN_ID)
+                publish()
             }
         }
     }
@@ -109,6 +137,6 @@ internal class LocalModelManager(
         store.remove(modelId)
     }
 
-    private fun publish(downloading: LocalModelDownloadState?) =
-        store.inventory(downloading).let { inventory -> stateHolder.update { it.copy(voice = it.voice.copy(localModels = inventory)) } }
+    private fun publish() =
+        store.inventory(asked.values.map { it.state }).let { inventory -> stateHolder.update { it.copy(voice = it.voice.copy(localModels = inventory)) } }
 }

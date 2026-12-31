@@ -28,12 +28,10 @@ import dev.icode.mobile.domain.setup.ListenAsk
 import dev.icode.mobile.domain.setup.ListenRules
 import dev.icode.mobile.domain.setup.PartState
 import dev.icode.mobile.domain.setup.SetupPart
-import dev.icode.mobile.domain.voice.LocalModelCatalog
-import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.languageName
+import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
-import java.util.Locale
 
 /** The way to the microphone: what a tap was for waits here while the user is asked who listens, then it happens. */
 @Stable
@@ -72,8 +70,6 @@ internal fun ListenQuestion(ask: ListenAsk, snapshot: ICodeSnapshot, dispatch: (
     ListenWays(ask, dispatch)
 }
 
-internal fun phoneLanguage(): String = Locale.getDefault().toLanguageTag()
-
 @Composable
 private fun ListenFace() = Pear(PearState.Listening, Modifier.size(IcodeKit.PearHead))
 
@@ -84,7 +80,7 @@ private val ListenAsk.title: String
     }
 
 private fun ListenAsk.words(snapshot: ICodeSnapshot): String {
-    val language = languageName(LocalModelCatalog.languageHeard(snapshot.voice.chosen(SpeechWay.Listening).language, phoneLanguage()))
+    val language = languageName(snapshot.voice.languageUsed(phoneLanguage()))
     return when (this) {
         is ListenAsk.Offer -> "$language · $size · offline"
         is ListenAsk.Wait -> if (state is PartState.Failed) "$language · offline" else "It listens once this is here"
@@ -100,7 +96,7 @@ private fun ListenWays(ask: ListenAsk, dispatch: (ICodeIntent) -> Unit) {
             IcodeButton(if (ask.works) "Not Now" else "Use Android Instead", android, Modifier.fillMaxWidth(), tone = ButtonTone.Other)
         }
         is ListenAsk.Wait -> {
-            val name = ListenRules.shortName(ask.model)
+            val name = ask.model.label
             when (val state = ask.state) {
                 is PartState.Failed -> {
                     IcodeJob(Icons.Outlined.Download, name, state.words, state.fraction, tone = IcodeTone.Error)

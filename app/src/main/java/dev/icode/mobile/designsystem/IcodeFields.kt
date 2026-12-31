@@ -68,42 +68,58 @@ fun IcodeTextField(
                     modifier = Modifier.size(IcodeSizes.IconMd),
                 )
             }
-            Box(Modifier.weight(1f)) {
-                if (value.isEmpty() && placeholder != null) {
-                    Text(placeholder, style = textStyle.copy(color = IcodeColors.TextMuted))
-                }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    modifier = Modifier.fillMaxWidth().then(inputModifier),
-                    textStyle = textStyle,
-                    singleLine = singleLine,
-                    cursorBrush = SolidColor(IcodeColors.Accent),
-                    visualTransformation = if (secret) {
-                        PasswordVisualTransformation()
-                    } else {
-                        VisualTransformation.None
-                    },
-                    keyboardOptions = when {
-                        // A secret must not be learned, suggested or capitalised.
-                        secret -> KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                        )
-                        literal -> KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Uri,
-                        )
-                        else -> KeyboardOptions.Default
-                    },
-                )
-            }
+            TypedText(value, onValueChange, Modifier.weight(1f), placeholder, textStyle, singleLine, inputModifier, secret, literal)
             if (trailingText != null) {
                 Text(trailingText, style = IcodeType.Caption)
             }
             trailing?.invoke()
         }
+    }
+}
+
+/** What every text field types into, whatever is drawn around it. */
+@Composable
+internal fun TypedText(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier,
+    placeholder: String?,
+    textStyle: TextStyle,
+    singleLine: Boolean,
+    inputModifier: Modifier,
+    secret: Boolean,
+    literal: Boolean,
+) {
+    Box(modifier) {
+        if (value.isEmpty() && placeholder != null) {
+            Text(placeholder, style = textStyle.copy(color = IcodeColors.TextMuted))
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth().then(inputModifier),
+            textStyle = textStyle,
+            singleLine = singleLine,
+            cursorBrush = SolidColor(IcodeColors.Accent),
+            visualTransformation = if (secret) {
+                PasswordVisualTransformation()
+            } else {
+                VisualTransformation.None
+            },
+            keyboardOptions = when {
+                // A secret must not be learned, suggested or capitalised.
+                secret -> KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                )
+                literal -> KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Uri,
+                )
+                else -> KeyboardOptions.Default
+            },
+        )
     }
 }
 

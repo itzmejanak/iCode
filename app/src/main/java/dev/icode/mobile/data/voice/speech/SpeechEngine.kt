@@ -3,6 +3,7 @@ package dev.icode.mobile.data.voice.speech
 import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechRules
+import dev.icode.mobile.domain.voice.SpeechTrouble
 import dev.icode.mobile.domain.voice.SpeechWay
 import java.io.IOException
 import kotlinx.coroutines.Deferred
@@ -38,9 +39,10 @@ internal data class SpeechRequest(
 internal class ProviderFailed(val failure: SpeechFailure, val detail: String? = null) : IOException(failure.name)
 
 /** What [this] failure says, naming [provider], for the [way] it served: anything but a [ProviderFailed] is the provider failing. */
-internal fun Exception.words(provider: SpeechProvider, way: SpeechWay): String {
+internal fun Exception.trouble(provider: SpeechProvider, way: SpeechWay): SpeechTrouble {
     val known = this as? ProviderFailed
-    return SpeechRules.words(known?.failure ?: SpeechFailure.Failed, provider, known?.detail, way)
+    val failure = known?.failure ?: SpeechFailure.Failed
+    return SpeechTrouble(failure, SpeechRules.words(failure, provider, known?.detail, way), way)
 }
 
 /** What every engine answers, the same for all. */

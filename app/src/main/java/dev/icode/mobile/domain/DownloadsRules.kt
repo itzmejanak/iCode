@@ -38,7 +38,8 @@ data class DownloadEntry(
 object DownloadsRules {
     const val RUNTIME = "runtime"
     const val TOOLS = "runtime-tools"
-    const val VOICE = "voice"
+
+    fun voiceId(modelId: String): String = "voice:$modelId"
 
     fun agentId(kind: CodingAgentKind): String = "coding-agent:${kind.id}"
 
@@ -47,7 +48,7 @@ object DownloadsRules {
         runtimeEntry(snapshot)?.let(::add)
         runtimeToolsEntry(SetupTools.work(snapshot))?.let(::add)
         codingAgentEntries(snapshot.codingAgents).forEach(::add)
-        voiceEntry(snapshot.voice.localModels.downloading)?.let(::add)
+        snapshot.voice.localModels.downloads.mapNotNull(::voiceEntry).forEach(::add)
         appUpdateEntry(snapshot.web.update)?.let(::add)
         gitEntry(snapshot)?.let(::add)
         snapshot.tasks.filterNot { it.quiet }.forEach { add(taskEntry(it)) }
@@ -182,18 +183,18 @@ object DownloadsRules {
             )
         }
 
-    private fun voiceEntry(download: LocalModelDownloadState?): DownloadEntry? {
-        val spec = download?.let { LocalModelCatalog.byId(it.modelId) } ?: return null
+    private fun voiceEntry(download: LocalModelDownloadState): DownloadEntry? {
+        val spec = LocalModelCatalog.byId(download.modelId) ?: return null
         val failure = download.error
         return DownloadEntry(
-            id = VOICE,
+            id = voiceId(spec.id),
             kind = DownloadKind.Voice,
             status = if (failure != null) DownloadStatus.Failed else DownloadStatus.Active,
             title = if (failure != null) "${spec.name} failed" else "Downloading ${spec.name}",
             subtitle = failure ?: download.words,
             fraction = if (failure != null) 1f else download.progress,
             readout = if (failure != null) "Failed" else download.progress?.let(::percentOf) ?: "…",
-            cancelIntent = LocalModelIntent.CancelDownload,
+            cancelIntent = LocalModelIntent.CancelDownload(spec.id),
             actionLabel = if (failure != null) "Retry" else null,
             actionIntent = if (failure != null) LocalModelIntent.Download(spec.id) else null,
             openPlace = BackgroundPlace.Voice,

@@ -5,7 +5,10 @@ import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.InMemoryPreferences
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AssistantToolKind
+import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpeechProvider
+import dev.icode.mobile.domain.voice.SpeechTrouble
+import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.VoiceChoices
 import dev.icode.mobile.domain.voice.VoiceOption
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -47,8 +51,8 @@ class SpeechProviderToolsTest {
     @Test
     fun `a provider is added, listened with, listed as the page shows it, and its key never read back`() {
         assertEquals(
-            "android · Android · Android · listens now · speaks now\nlanguage: automatic\naudio: Android's speech service\n" +
-                "reads aloud: with the voice and language chosen in Android's settings",
+            "android · Android · Android · listens now · speaks now\naudio: Android's speech service\n" +
+                "reads aloud: with the voice chosen in Android's settings\n\nlanguage: the phone's",
             run(list, JSONObject()),
         )
         val added = run(save, assembly)
@@ -59,8 +63,8 @@ class SpeechProviderToolsTest {
         assertTrue(
             listed,
             listed.endsWith(
-                "$id · AssemblyAI · AssemblyAI · listens now\nmodel: universal-3-5-pro · language: automatic · key: set\naudio: streaming.assemblyai.com\n" +
-                    "reads aloud: voice: aai-jane · text to tts.us.assemblyai.com",
+                "$id · AssemblyAI · AssemblyAI · listens now\nmodel: universal-3-5-pro · key: set\naudio: streaming.assemblyai.com\n" +
+                    "reads aloud: voice: aai-jane · text to tts.us.assemblyai.com\n\nlanguage: the phone's",
             ),
         )
         assertFalse(listed.contains("aai-secret"))
@@ -75,14 +79,27 @@ class SpeechProviderToolsTest {
         run(save, assembly)
         val id = store.providers().last().id
         assertEquals(
-            "Changed Dictation ($id), key set; it hears the microphone; Android still reads the answers aloud.",
+            "Changed Dictation ($id), key set; it hears the microphone; Android still reads the answers aloud; language: de.",
             run(save, JSONObject().put("id", id).put("name", "Dictation").put("language", "de")),
         )
         val kept = store.providers().last()
         assertEquals("Dictation", kept.name)
-        assertEquals("de", kept.language)
+        assertEquals("de", providers.language())
         assertEquals("aai-secret", store.key(id))
         assertEquals("Change the speech provider Dictation", save.summary(JSONObject().put("id", id)))
+    }
+
+    @Test
+    fun `the language is changed alone, for everyone who listens and speaks`() {
+        val german = JSONObject().put("language", "de").put("id", "")
+        assertEquals("Change the voice settings", save.summary(german))
+        assertEquals("Speech: change\nlanguage: de, for all of voice", save.detail(german))
+        assertEquals("Changed for all of voice: language: de.", run(save, german))
+        assertEquals("de", stateHolder.current.voice.language)
+        assertEquals("Write the language as a tag: en, or en-US", refusal(save, JSONObject(assembly.toString()).put("language", "German")))
+        assertEquals("Nothing is saved when one part is refused", 1, store.providers().size)
+        assertEquals("Changed for all of voice: language: the phone's.", run(save, JSONObject().put("language", "phone")))
+        assertNull(providers.language())
     }
 
     @Test
@@ -142,8 +159,8 @@ class SpeechProviderToolsTest {
 
     @Test
     fun `a failed hearing shows in the list`() {
-        providers.heard(SpeechProvider.ANDROID, "Speech recognition is busy: try again")
-        assertTrue(run(list, JSONObject()).endsWith("\nlast failure: Speech recognition is busy: try again"))
+        providers.served(SpeechProvider.ANDROID, SpeechWay.Listening, SpeechTrouble(SpeechFailure.Busy, "Speech recognition is busy: try again", SpeechWay.Listening))
+        assertTrue(run(list, JSONObject()).contains("\nlast failure: Speech recognition is busy: try again\n"))
     }
 
     @Test

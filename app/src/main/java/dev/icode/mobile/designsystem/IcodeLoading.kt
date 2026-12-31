@@ -118,9 +118,10 @@ fun IcodeLoadingLine(text: String, modifier: Modifier = Modifier) {
 /**
  * Content not read yet, drawn as the [count] rows it will be — a badge and two lines each — pulsing
  * quietly, so the page keeps its shape and nothing jumps when they arrive. Said once as [description].
+ * [answers]: they are a sheet's answers ([IcodeOption]), with a ring to choose by.
  */
 @Composable
-fun IcodeSkeletonRows(count: Int, modifier: Modifier = Modifier, description: String = "Loading") {
+fun IcodeSkeletonRows(count: Int, modifier: Modifier = Modifier, description: String = "Loading", answers: Boolean = false) {
     val pulse = rememberInfiniteTransition(label = "skeleton")
     val alpha by pulse.animateFloat(
         initialValue = SKELETON_LOW,
@@ -130,15 +131,16 @@ fun IcodeSkeletonRows(count: Int, modifier: Modifier = Modifier, description: St
     )
     Column(
         modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(IcodeSpacing.ItemGap),
+        verticalArrangement = Arrangement.spacedBy(if (answers) IcodeKit.RowGap else IcodeSpacing.ItemGap),
     ) {
         repeat(count) { index ->
             Row(
-                Modifier.fillMaxWidth().alpha(alpha).background(IcodeColors.Surface, IcodeShapes.Small).padding(IcodeSpacing.CardPadding),
+                Modifier.fillMaxWidth().alpha(alpha).background(IcodeColors.Surface, if (answers) IcodeKit.Card else IcodeShapes.Small).padding(IcodeSpacing.CardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
             ) {
-                Box(Modifier.size(IcodeSizes.BadgeSm).background(IcodeColors.SurfaceTrack, IcodeShapes.Small))
+                if (answers) Box(Modifier.size(IcodeSizes.IconLg).background(IcodeColors.SurfaceTrack, IcodeShapes.Pill))
+                else Box(Modifier.size(IcodeSizes.BadgeSm).background(IcodeColors.SurfaceTrack, IcodeShapes.Small))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
                     // Each row a little different, as names are.
                     SkeletonLine(fraction = TITLE_WIDTHS[index % TITLE_WIDTHS.size])

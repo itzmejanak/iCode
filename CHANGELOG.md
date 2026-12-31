@@ -25,8 +25,32 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Remove a voice model you do not use, and see how much room it frees.
+- Every voice can be heard before you choose it, and has a name instead of a code.
+- "Try it" on the Voice page: say something, iCode shows what it heard and says it back.
+- The first start also asks who speaks.
+
+### Changed
+
+- Voice is one page with your choices: your language, who listens, who speaks, the voice and its speed. A choice counts at once. There is no list of providers to set up first, and no Save.
+- Voice has one language, for whoever listens or speaks. Until now each speech provider had its own. You find it by its name; the list shows what each takes on your phone.
+- The assistant can change that language when you ask for it.
+- Several voice models can be asked for: one downloads, the others wait their turn. Until now a second one stopped the first.
+- Until a voice you chose is downloaded, the phone's own voice reads. Until now nothing was read.
+- With larger text, the second line of a row or a bar goes on in another line. Until now it was cut.
+- A cloud service for voice has one page with its account, and one button that adds it and uses it. A key it refuses is said at the field, not on another tab.
+- When voice fails, a button helps: Fix opens the right place, Again tries once more. It is there in the chat, in the floating assistant and in live voice. Until now there was a path to read.
+- When you remove the service that listened, this phone listens again if it can. Until now it was always Android.
+
 ### Fixed
 
+- Live voice with OpenAI says what is wrong in words. Until now a refused key was "HTTP 401".
+- Deepgram hears your phone's language when you chose none. Until now it heard English. A language its model does not know is said as that.
+- In a language no recognizer on the phone knows, Android listens and the page says why. Until now listening failed.
+- A Deepgram voice of one language no longer reads another: one that speaks your language takes its place.
+- The language you chose for voice stays when you download the phone's own recognizer from the microphone's question. Until now it went back to the phone's.
 - Phone Control turns on again with Shizuku after Android has marked its service as crashed (#104, thanks to mdtawhidislamtg).
 - The assistant's reasoning shows its formatting, such as bold text and lists, not the raw marks (#105, thanks to mdtawhidislamtg).
 - In a new chat with a coding agent, your first message is on the page from the start. Until now it showed only later.

@@ -17,7 +17,7 @@ Listening and speaking are separate capabilities. One provider is selected for s
 | Android | **Done** | **Done** | **Needs Verification** | Check supported Android versions, installed recognizers, TTS engines, languages, and OEMs. |
 | AssemblyAI | **Done** | **Done** | **Needs Verification** | Check a real account and device. |
 | OpenAI | **Done** | **Done** | **Needs Verification** | Check a real account and device. |
-| OpenAI-compatible server | **Done** | **Done** | **Needs Verification** | Check each chosen compatible server. |
+| Your own server (OpenAI-compatible) | **Done** | **Done** | **Needs Verification** | Check each chosen compatible server. |
 | Deepgram | **Done** | **Done** | **Needs Verification** | Check a real account and device. |
 | Google Cloud | **Done** | **Done** | **Needs Verification** | Check a real account and device. |
 | Azure AI Speech | **Not Started** | **Done** | **Needs Verification** | Listening has no adapter; check speaking with a real account and device. |
@@ -25,7 +25,17 @@ Listening and speaking are separate capabilities. One provider is selected for s
 
 Azure and ElevenLabs cannot currently be selected for listening. Their implemented capability is speaking only.
 
-Provider failures do not silently fall back to another provider. iCode reports the selected provider's failure and leaves the other selection unchanged.
+**One language.** What the user speaks and is read to is one setting for all of voice (`VoiceState.language`), and no provider has its own. Nothing chosen means the phone's language. Whoever listens or speaks is told it (Deepgram would otherwise hear English), the first start and Voice settings set the same one, and the assistant's tool changes it for everyone at once. Up to 1.5.1 each provider had its own; the first start after the update keeps the one of who listens, else of who speaks (`SpeechProviderStore.oneLanguage`).
+
+**One page.** Settings › Assistant › Voice asks what the first start asked, with the same rows and sheets (`ui/setup/VoiceRowParts.kt`, `VoiceSheets.kt`, `VoicesSheet.kt`, `LanguageSheet.kt`): the language, who listens, who speaks, and, where there is something to choose, the voice and its speed. A choice counts at once and downloads nothing; the row then shows the size and **Download**. How a row stands (ready, to get, coming, failed, its account needs the user, not in this language) and what a choice does is one rule, `VoiceRows`; the voices and their names are `SpeakerVoices` and `VoiceNames`. This phone is one provider; the several that 1.5.1 allowed become one at the first start after the update (`SpeechProviderStore.oneHere`).
+
+**A cloud service's page** (`VoiceServiceScreen`) holds only its account: the key or the address, the region or servers, the models, and its name. It is reached from the sheets of who listens and who speaks, and **Add and Use** adds it and lets it do what the user came for. What is chosen there counts at once; only what is typed waits for **Save**. A refused key is said at its field. What the page says and allows is worked out in `ServiceAccount`, without a screen. When the service that listened is removed, this phone listens again where its recognizer is here, else Android (`VoiceState.listenerWithout`). A typed key stays in the page's memory and is never saved with its state.
+
+**When voice fails** where it is used, one rule (`domain/voice/VoiceTrouble.kt`) says what is wrong in a few words and gives the one button that helps (`ui/VoiceHelp.kt`): **Fix** for an account that is wrong opens that service's page, Fix for a listener that cannot do it here opens Voice, **Open** brings iCode to the screen where Android asks for that before it gives the microphone, and **Again** is there for what passes by itself. It is the same in the chat (a bar on the message field), in the floating panel, and in live voice: small, as a page and in the panel. Fix ends a live conversation first. The bar goes once the trouble is put right, or when the user types. That no word came is only said, and a notice about an answer that was not read aloud opens Voice.
+
+**Try it**, at the foot of the Voice page, shows what was heard and says it back. It asks for the microphone where that is missing, and waits while live voice is on. Until a chosen recognizer is downloaded, Android listens there, and the bar says so; the microphone in the chat asks first instead, so nobody's voice goes to Android unasked.
+
+**Who stands in.** Provider failures do not silently fall back to another provider: iCode reports the failure, and leaves the other selection unchanged. Only this phone's own gives way (`VoiceState.serving`): to Android's recognizer for a language no recognizer here knows, and to the phone's voice until the chosen one is downloaded. The rows say both. A failure is kept with its kind (`SpeechTrouble`), so that a row knows whether the user can mend it.
 
 ## Speech recognition
 

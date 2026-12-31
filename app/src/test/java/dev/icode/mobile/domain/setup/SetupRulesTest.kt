@@ -168,11 +168,11 @@ class SetupRulesTest {
         val only = SetupWishes(listening = english)
         val here = LocalVoiceInventory(setOf(english, LocalModelCatalog.SMART_TURN_ID))
         assertEquals(setOf(SetupStep.UseListening(english)), SetupRules.next(at(wishes = only, voice = here)))
-        val coming = LocalVoiceInventory(downloading = LocalModelDownloadState(english, 0.5f, totalMb = 40))
+        val coming = LocalVoiceInventory(downloads = listOf(LocalModelDownloadState(english, 0.5f, totalMb = 40)))
         assertEquals(PartState.Coming("20 of 40 MB", 0.5f), Readiness.of(at(wishes = only, voice = coming)).listening)
         assertEquals(PartState.Failed("It was stopped"), Readiness.of(at(wishes = only, ran = setOf(SetupPart.Listening))).listening)
-        // Another model on its way is let finish.
-        assertEquals(emptySet<SetupStep>(), SetupRules.next(at(wishes = only, voice = LocalVoiceInventory(downloading = LocalModelDownloadState("other", 0.5f)))))
+        // Another model on its way holds nothing up: this one is asked for, and has its turn after it.
+        assertEquals(setOf(SetupStep.DownloadListening(english)), SetupRules.next(at(wishes = only, voice = LocalVoiceInventory(downloads = listOf(LocalModelDownloadState("other", 0.5f))))))
     }
 
     @Test

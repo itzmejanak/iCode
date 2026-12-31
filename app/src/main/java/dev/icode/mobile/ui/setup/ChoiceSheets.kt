@@ -1,32 +1,16 @@
 package dev.icode.mobile.ui.setup
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import dev.icode.mobile.designsystem.IcodeAskList
 import dev.icode.mobile.designsystem.IcodeAskSheet
-import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeModalSheet
 import dev.icode.mobile.designsystem.IcodeOption
-import dev.icode.mobile.designsystem.IcodeTextField
-import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.AiIconResolver
 import dev.icode.mobile.domain.AssistantProviderKind
@@ -34,15 +18,10 @@ import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.setup.SetupDefaults
-import dev.icode.mobile.domain.voice.HeardLanguage
-import dev.icode.mobile.domain.voice.HeardLanguages
-import dev.icode.mobile.domain.voice.SpeechRules
-import dev.icode.mobile.domain.voice.languageName
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.CodingAgentBadge
-import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.screens.settings.CodingAgentHubSheet
 
@@ -98,39 +77,6 @@ internal fun SignInSheet(agent: CodingAgentKind, actions: NavigationActions, onC
     }
 }
 
-/** Every language that can be heard on the phone, the [phone]'s own first; found by any of its names. */
+/** The assistant beside a short question. */
 @Composable
-internal fun LanguageSheet(tag: String, phone: String, onClose: () -> Unit, onChoose: (String?) -> Unit) {
-    val others = remember(phone) { HeardLanguages.beside(phone) }
-    val own = SpeechRules.languageCode(phone)
-    val chosen = SpeechRules.languageCode(tag)
-    var query by rememberSaveable { mutableStateOf("") }
-    val phones = remember(phone) { HeardLanguage(own, languageName(phone), "Your phone's language") }
-    val found = remember(query, others) { HeardLanguages.find(query, listOf(phones) + others) }
-    // It opens where the chosen one is.
-    val list = rememberLazyListState(others.indexOfFirst { it.code == chosen }.coerceAtLeast(0))
-    IcodeAskSheet("Your language", "What you speak to iCode", onClose, face = { Face(PearState.Listening) }, tall = true) {
-        IcodeTextField(
-            query,
-            {
-                query = it
-                list.requestScrollToItem(0)
-            },
-            Modifier.fillMaxWidth(), placeholder = "Search languages", leadingIcon = Icons.Outlined.Search, textStyle = IcodeType.Body,
-        )
-        if (found.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("Not found.\nAndroid may know it.", style = IcodeType.Body.copy(color = IcodeColors.TextSecondary), textAlign = TextAlign.Center)
-            }
-        } else {
-            LazyColumn(Modifier.weight(1f), list, verticalArrangement = Arrangement.spacedBy(IcodeKit.Gap)) {
-                items(found, key = { it.code }) { language ->
-                    IcodeOption(language.name, language.known.takeIf { it != language.name }.orEmpty(), language.code == chosen, { onChoose(language.code.takeIf { it != own }) })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Face(state: PearState) = Pear(state, Modifier.size(IcodeKit.PearHead))
+internal fun Face(state: PearState) = Pear(state, Modifier.size(IcodeKit.PearHead))

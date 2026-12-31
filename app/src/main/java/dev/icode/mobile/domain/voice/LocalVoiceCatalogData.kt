@@ -81,6 +81,7 @@ internal object LocalVoiceCatalogData {
         ),
         LocalModelSpec(
             id = LocalModelCatalog.KOKORO_EN_TTS,
+            short = "Kokoro",
             name = "Kokoro-82M EN INT8",
             role = LocalModelRole.Tts,
             url = "$SHERPA_TTS/kokoro-int8-en-v0_19.tar.bz2",
@@ -98,6 +99,7 @@ internal object LocalVoiceCatalogData {
         ),
         LocalModelSpec(
             id = LocalModelCatalog.KOKORO_MULTI_TTS,
+            short = "Kokoro Multi",
             name = "Kokoro-82M Multi INT8",
             role = LocalModelRole.Tts,
             url = "$SHERPA_TTS/kokoro-int8-multi-lang-v1_0.tar.bz2",
@@ -115,6 +117,7 @@ internal object LocalVoiceCatalogData {
         ),
         LocalModelSpec(
             id = LocalModelCatalog.PIPER_TTS,
+            short = "Piper",
             name = "Piper LJSpeech EN INT8",
             role = LocalModelRole.Tts,
             url = "$SHERPA_TTS/vits-piper-en_US-ljspeech-medium-int8.tar.bz2",

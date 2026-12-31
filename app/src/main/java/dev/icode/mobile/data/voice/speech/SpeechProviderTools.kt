@@ -18,7 +18,7 @@ import dev.icode.mobile.domain.voice.SpokenReplies
 import dev.icode.mobile.domain.voice.VoiceChoices
 import dev.icode.mobile.domain.voice.VoiceRules
 import dev.icode.mobile.domain.voice.Voices
-import java.util.Locale
+import dev.icode.mobile.domain.voice.phoneLanguage
 import org.json.JSONObject
 
 // The agent's hold on the speech providers (docs/voice-and-phone-control.md): what the Speech
@@ -58,9 +58,9 @@ internal class ListSpeechProvidersTool(
 ) : AssistantTool {
     override val name = AssistantToolName.ListSpeechProviders.id
     override val description = "Lists the speech providers that hear the user's microphone, in the floating assistant and the chat, and that read the " +
-        "answers aloud — Android's own and the ones the user added: each one's id, name, kind, model, language, whether its API key is " +
+        "answers aloud — Android's own and the ones the user added: each one's id, name, kind, model, whether its API key is " +
         "set (never the key), where its audio goes, how it reads aloud (voice, voice model, speed, where the text goes), its last " +
-        "failure, and which one listens and which one speaks now. Pass choices_for with a provider id to fetch its live remote voices/models."
+        "failure, and which one listens and which one speaks now; and the one language of them all. Pass choices_for with a provider id to fetch its live remote voices/models."
     override val parameters = listOf(
         AssistantParameter("choices_for", "Optional provider id to fetch live remote voices and voice models from its API", required = false),
     )
@@ -88,7 +88,6 @@ internal class ListSpeechProvidersTool(
                 if (provider.id == speaker) append(" · speaks now")
                 val details = listOfNotNull(
                     provider.modelUsed?.let { "model: $it" },
-                    "language: ${provider.language ?: "automatic"}",
                     provider.address?.let { "address: $it" },
                     when {
                         provider.keyFrom != null -> "key: the assistant's ${providers.assistantKeys().firstOrNull { it.first == provider.keyFrom }?.second ?: "provider"} (${provider.keyFrom})"
@@ -96,16 +95,20 @@ internal class ListSpeechProvidersTool(
                         else -> null
                     },
                 )
-                append("\n").append(details.joinToString(" · "))
+                if (details.isNotEmpty()) append("\n").append(details.joinToString(" · "))
                 append("\n").append(if (provider.kind.hears) "audio: ${SpeechRules.where(provider)}" else "listens: no, it only reads aloud")
-                append("\n").append(reading(provider))
-                failures[provider.id]?.let { append("\nlast failure: ").append(it) }
+                append("\n").append(reading(provider, providers.language() ?: phoneLanguage()))
+                failures[provider.id]?.let { append("\nlast failure: ").append(it.words) }
             }
         }
-        val mode = spokenReplies?.invoke()?.let { "\n\nspoken_replies: ${it.name}" }.orEmpty()
-        return body + mode
+        val mode = spokenReplies?.invoke()?.let { "\nspoken_replies: ${it.name}" }.orEmpty()
+        return "$body\n\nlanguage: ${providers.language() ?: PHONES}$mode"
     }
 }
+
+/** The language is the phone's: how the model says it, and is told it. */
+private const val PHONE = "phone"
+private const val PHONES = "the phone's"
 
 /** What a provider does in [this] way, as the model is told it. */
 private val SpeechWay.task: String
@@ -115,18 +118,18 @@ private val SpeechWay.task: String
     }
 
 /** How [provider] reads aloud, as the agent is told it. */
-private fun reading(provider: SpeechProvider): String {
+private fun reading(provider: SpeechProvider, language: String): String {
     val speaking = provider.kind.speaking ?: return "reads aloud: no, it only listens"
-    if (speaking.voices == Voices.Android) return "reads aloud: with the voice and language chosen in Android's settings"
+    if (speaking.voices == Voices.Android) return "reads aloud: with the voice chosen in Android's settings"
     return "reads aloud: " + listOfNotNull(
-        "voice: ${VoiceRules.voiceUsed(provider, Locale.getDefault().toLanguageTag()) ?: "its default"}",
+        "voice: ${VoiceRules.voiceUsed(provider, language) ?: "its default"}",
         provider.voiceModelUsed?.let { "voice model: $it" },
         provider.speed?.let { "speed: ${VoiceRules.speedLabel(it)}" },
         "text to ${SpeechRules.where(provider, SpeechWay.Speaking)}",
     ).joinToString(" · ")
 }
 
-/** A provider added, or one changed, or spoken-replies mode updated; asked about each time. */
+/** A provider added, or one changed, or what is one for all of them: the language, and when answers are read aloud; asked about each time. */
 internal class SaveSpeechProviderTool(
     private val providers: SpeechProviders,
     private val setSpokenReplies: ((SpokenReplies) -> Unit)? = null,
@@ -134,8 +137,8 @@ internal class SaveSpeechProviderTool(
     override val name = AssistantToolName.SaveSpeechProvider.id
     override val description = "Adds a speech provider or changes one, as the Speech Providers page does; the user is asked first, every " +
         "time. To add, give kind, then what it needs: key (an API key the user gave), address for a server of its own, region for Azure, " +
-        "model, language. To read aloud: voice, voice_model, speed — only where its kind takes them. To change one, give its id " +
-        "(${SetupCall.SpeechList}) and only what changes; Android's changes only its language. use: listening makes it the one that hears " +
+        "model. To read aloud: voice, voice_model, speed — only where its kind takes them. To change one, give its id " +
+        "(${SetupCall.SpeechList}) and only what changes. language and spoken_replies are one for all of voice: give them alone to change nothing else. use: listening makes it the one that hears " +
         "the microphone, speaking the one that reads the answers aloud, both both. A key is saved and never shown again; an OpenAI " +
         "provider may instead use the key of the assistant's own OpenAI provider (key_from, its id in the assistant's providers). The " +
         "user can test it, and hear it, on its page."
@@ -147,7 +150,7 @@ internal class SaveSpeechProviderTool(
         AssistantParameter("key_from", "OpenAI only: the id of the assistant's OpenAI provider whose key it uses instead", required = false),
         AssistantParameter("address", "Its server's address, for a kind that asks one", required = false),
         AssistantParameter("model", "The model to ask for; its kind's default when absent", required = false),
-        AssistantParameter("language", "The language spoken, as a tag (en, en-US); the phone's when absent", required = false),
+        AssistantParameter("language", "The language the user speaks and is read to, whoever listens or speaks: a tag (en, en-GB), or phone for the phone's own", required = false),
         AssistantParameter("region", "Where its servers are: Azure's region (eastus), or AssemblyAI's or ElevenLabs' server host", required = false),
         AssistantParameter("voice", "The voice that reads aloud, by its provider's name for it; its kind's default when absent", required = false),
         AssistantParameter("voice_model", "The model that reads aloud, where its kind has one to choose", required = false),
@@ -158,25 +161,28 @@ internal class SaveSpeechProviderTool(
     override val kind = AssistantToolKind.Change
     override val asksAlways = true
 
-    override fun summary(arguments: JSONObject): String =
-        existing(arguments)?.let { "Change the speech provider ${it.name}" } ?: "Add the speech provider ${drafted(arguments)?.name ?: arguments.textOrNull("kind").orEmpty()}"
+    override fun summary(arguments: JSONObject): String = when {
+        ofAll(arguments) -> "Change the voice settings"
+        else -> existing(arguments)?.let { "Change the speech provider ${it.name}" } ?: "Add the speech provider ${drafted(arguments)?.name ?: arguments.textOrNull("kind").orEmpty()}"
+    }
 
     /** What the user is asked about: the key named, never shown. */
     override fun detail(arguments: JSONObject): String {
         val provider = runCatching { existing(arguments)?.let { changed(it, arguments) } ?: drafted(arguments) }.getOrNull()
         return listOfNotNull(
-            "Speech: ${if (existing(arguments) != null) "change" else "add"}",
+            "Speech: ${if (ofAll(arguments) || existing(arguments) != null) "change" else "add"}",
             provider?.let { "“${it.name}” · ${it.kind.label} · audio to ${SpeechRules.where(it)}" },
             listOfNotNull(
                 "key: given".takeIf { arguments.textOrNull("key") != null },
                 provider?.keyFrom?.let { from -> "key: the assistant's ${providers.assistantKeys().firstOrNull { it.first == from }?.second ?: from}" },
                 provider?.modelUsed?.let { "model: $it" },
-                provider?.language?.let { "language: $it" },
                 provider?.region?.let { "region: $it" },
                 provider?.voice?.let { "voice: $it" },
                 provider?.voiceModel?.let { "voice model: $it" },
                 provider?.speed?.let { "speed: ${VoiceRules.speedLabel(it)}" },
             ).joinToString(" · ").ifEmpty { null },
+            arguments.textOrNull("language")?.let { "language: ${if (it == PHONE) PHONES else it}, for all of voice" },
+            arguments.textOrNull("spoken_replies")?.let { "spoken replies: $it" },
             runCatching { uses(arguments) }.getOrDefault(emptyList()).joinToString("\n") { way -> "it ${way.task} from now on" }.ifEmpty { null },
         ).joinToString("\n")
     }
@@ -187,12 +193,16 @@ internal class SaveSpeechProviderTool(
             SpokenReplies.entries.firstOrNull { it.name.equals(word, ignoreCase = true) }
                 ?: throw AssistantToolException("spoken_replies is ${SpokenReplies.entries.joinToString { it.name }}, not $word")
         }
-        val providerKeys = listOf("id", "kind", "name", "key", "key_from", "address", "model", "language", "region", "voice", "voice_model", "speed", "use")
-        if (spokenMode != null && providerKeys.none { arguments.has(it) }) {
-            val setter = setSpokenReplies ?: throw AssistantToolException("Changing spoken_replies is unavailable here")
-            setter(spokenMode)
-            return "Spoken replies set to ${spokenMode.label}."
+        if (spokenMode != null && setSpokenReplies == null) throw AssistantToolException("Changing spoken_replies is unavailable here")
+        val spoken = arguments.textOrNull("language")
+        val language = spoken?.takeUnless { it == PHONE }
+        SpeechRules.languageProblem(language)?.let { throw AssistantToolException(it.words) }
+        val changeForAll = {
+            if (spoken != null) providers.chooseLanguage(language).getOrElse { throw AssistantToolException(it.message ?: "Not saved") }
+            spokenMode?.let { setSpokenReplies?.invoke(it) }
+            listOfNotNull("language: ${language ?: PHONES}".takeIf { spoken != null }, spokenMode?.let { "spoken replies: ${it.label}" })
         }
+        if (ofAll(arguments)) return "Changed for all of voice: ${changeForAll().joinToString("; ")}."
         val existing = arguments.textOrNull("id")?.let { id -> existing(arguments) ?: throw AssistantToolException("There is no speech provider $id: ${SetupCall.SpeechList} lists them") }
         val provider = existing?.let { changed(it, arguments) } ?: drafted(arguments) ?: throw AssistantToolException("Give kind, to add one: ${KINDS.joinToString { it.name }}")
         val ways = uses(arguments)
@@ -200,15 +210,18 @@ internal class SaveSpeechProviderTool(
         ways.firstNotNullOfOrNull { SpeechRules.wayProblem(provider, it) }?.let { throw AssistantToolException(it) }
         val kept = providers.save(provider, arguments.textOrNull("key")).getOrElse { throw AssistantToolException(it.message ?: "Not saved") }
         ways.forEach { way -> providers.use(kept.id, way).getOrElse { throw AssistantToolException(it.message ?: "Not chosen") } }
-        spokenMode?.let { setSpokenReplies?.invoke(it) }
+        val forAll = changeForAll().joinToString("") { "; $it" }
         val all = providers.list()
         val serving = SpeechWay.entries.filter { kept.kind.serves(it) }.joinToString("") { way ->
             val chosen = all.firstOrNull { it.id == if (way == SpeechWay.Listening) providers.inUse() else providers.speaker() }
             if (chosen?.id == kept.id) "; it ${way.task}" else "; ${chosen?.name ?: "Android"} still ${way.task}"
         }
-        val spokenSuffix = spokenMode?.let { "; spoken replies: ${it.label}" }.orEmpty()
-        return "${if (existing == null) "Added" else "Changed"} ${kept.name} (${kept.id})" + (if (kept.hasKey) ", key set" else "") + serving + spokenSuffix + "."
+        return "${if (existing == null) "Added" else "Changed"} ${kept.name} (${kept.id})" + (if (kept.hasKey) ", key set" else "") + serving + forAll + "."
     }
+
+    /** Only what is one for all of voice is given: no provider is added or changed. */
+    private fun ofAll(arguments: JSONObject): Boolean =
+        arguments.keys().asSequence().filter { !arguments.isNull(it) && arguments.get(it) != "" }.toSet().let { it.isNotEmpty() && FOR_ALL.containsAll(it) }
 
     /** The ways `use` chooses it for; `true`, as before, is listening. */
     private fun uses(arguments: JSONObject): List<SpeechWay> = when (val use = arguments.opt("use")) {
@@ -238,7 +251,6 @@ internal class SaveSpeechProviderTool(
             name = arguments.textOrNull("name") ?: provider.name,
             address = arguments.textOrNull("address") ?: provider.address,
             model = arguments.textOrNull("model") ?: provider.model,
-            language = arguments.textOrNull("language") ?: provider.language,
             keyFrom = arguments.textOrNull("key_from") ?: provider.keyFrom.takeIf { arguments.textOrNull("key") == null },
             region = arguments.textOrNull("region") ?: provider.region,
             voice = arguments.textOrNull("voice") ?: provider.voice,
@@ -252,6 +264,8 @@ internal class SaveSpeechProviderTool(
         val KINDS = SpeechProviderKind.entries.filter { it != SpeechProviderKind.Android }
 
         val USES = listOf("listening", "speaking", "both")
+
+        val FOR_ALL = setOf("language", "spoken_replies")
     }
 }
 
@@ -259,7 +273,7 @@ internal class SaveSpeechProviderTool(
 internal class RemoveSpeechProviderTool(private val providers: SpeechProviders) : AssistantTool {
     override val name = AssistantToolName.RemoveSpeechProvider.id
     override val description = "Removes one of the user's speech providers, by its id (${SetupCall.SpeechList}): its key is forgotten. " +
-        "If it heard the microphone, Android's recognizer does from now on; if it read the answers aloud, Android's voice does. The user " +
+        "If it heard the microphone, this phone's own recognizer does from now on where it is downloaded, else Android's; if it read the answers aloud, Android's voice does. The user " +
         "is asked first, every time. Android's cannot be removed."
     override val parameters = listOf(AssistantParameter("id", "The provider's id"))
     override val kind = AssistantToolKind.Change
@@ -274,7 +288,7 @@ internal class RemoveSpeechProviderTool(private val providers: SpeechProviders) 
         val listened = providers.inUse() == id
         val spoke = providers.speaker() == id
         val removed = providers.remove(id).getOrElse { throw AssistantToolException(it.message ?: "Not removed") }
-        return "Removed ${removed.name}." + (if (listened) " Android's recognizer hears the microphone from now on." else "") +
+        return "Removed ${removed.name}." + (if (listened) " ${if (providers.inUse() == SpeechProvider.ANDROID) "Android's" else "This phone's own"} recognizer hears the microphone from now on." else "") +
             if (spoke) " Android's voice reads the answers aloud from now on." else ""
     }
 
