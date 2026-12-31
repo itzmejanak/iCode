@@ -1,6 +1,5 @@
 package dev.icode.mobile.domain
 
-import dev.icode.mobile.domain.setup.SetupAssistant
 import dev.icode.mobile.domain.setup.SetupDefaults
 import dev.icode.mobile.domain.setup.SetupPage
 import dev.icode.mobile.domain.setup.SetupPart
@@ -13,8 +12,11 @@ sealed interface SetupIntent : ICodeIntent {
     /** Bring [agent], with Linux and its tools where they are missing, and let it answer. */
     data class SetUpAgent(val agent: CodingAgentKind = SetupDefaults.AGENT) : SetupIntent
 
-    /** Bring Linux; the user chooses the agent, or the model, themselves. */
-    data class SetUpLinux(val choose: SetupAssistant) : SetupIntent
+    /** Bring Linux and its tools; a model of [provider] answers once the user has added it. */
+    data class SetUpModel(val provider: AssistantProviderKind) : SetupIntent
+
+    /** Bring [tools] too, once what is on its way is here; [licences] are those the user accepted for them. */
+    data class AddTools(val tools: Set<String>, val licences: Set<String> = emptySet()) : SetupIntent
 
     /** "Later": Home's bar says once more how it begins. [all]: the other pages wait too, there being no internet. */
     data class Later(val all: Boolean = false) : SetupIntent

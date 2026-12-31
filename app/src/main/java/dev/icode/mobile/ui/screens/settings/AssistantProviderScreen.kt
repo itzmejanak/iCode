@@ -27,10 +27,10 @@ import dev.icode.mobile.designsystem.Chevron
 import dev.icode.mobile.designsystem.DangerButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
+import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
-import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
@@ -53,6 +53,8 @@ import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.setup.ProviderSheet
+import dev.icode.mobile.ui.setup.description
 
 /**
  * One provider: its kind (chosen when it is added), its name, its server's address
@@ -94,7 +96,7 @@ fun AssistantProviderScreen(actions: NavigationActions) {
     fun knownOf(model: String) = catalogue.firstOrNull { it.id == model }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().behindSheet(adding || options != null || kinds)) {
+        Column(Modifier.fillMaxSize().behindSheet(adding || options != null)) {
             IcodeTopBar(saved?.name ?: "Add Provider", subtitle = saved?.kind?.label, onBack = { if (changed) leaving = true else actions.back() })
             IcodePageColumn(Modifier.weight(1f)) {
                 if (saved == null) {
@@ -184,14 +186,6 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                 }
             }
         }
-        if (kinds) {
-            IcodeSheetOverlay(onClose = { kinds = false }) {
-                ProviderKindSheet(selected = kind, modifier = Modifier.align(Alignment.BottomCenter), onClose = { kinds = false }) {
-                    kind = it
-                    kinds = false
-                }
-            }
-        }
         if (adding || options != null) {
             val close = {
                 adding = false
@@ -230,6 +224,12 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                     )
                 }
             }
+        }
+    }
+    if (kinds) {
+        ProviderSheet(kind, onClose = { kinds = false }) {
+            kind = it
+            kinds = false
         }
     }
     if (leaving) {

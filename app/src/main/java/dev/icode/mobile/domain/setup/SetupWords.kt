@@ -4,17 +4,30 @@ import dev.icode.mobile.domain.AgentInstallJob
 import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.CodingAgentKind
 
-/** What the setup's rows and bars say: one line each. The whole output stays on the Downloads page. */
+/** What the setup's rows and bars say: one line each. The whole output is a tap away ([SetupOutput]), and on the Downloads page. */
 internal object SetupWords {
     const val STOPPED = "It was stopped"
     const val NOT_STARTED = "It could not be started"
 
-    /** An agent's download as "122 of 255 MB" where it can be counted, else the step it is at. */
+    /** An agent's download as "116 of 243 MB": as its installer counts it, or by the share it says; else the step it is at. */
     fun download(job: AgentInstallJob, agent: CodingAgentKind): String {
-        val total = SetupDefaults.sizeMb(agent)
+        val last = job.logLines.lastOrNull()
+        if (last != null && COUNTED in last) counted(job, agent)?.let { (done, all) -> return "$done of ${ByteSize.fromMegabytes(all)}" }
         val fraction = job.fraction
-        if (total != null && fraction != null && fraction < 1f) return "${(fraction * total).toInt()} of ${ByteSize.fromMegabytes(total)}"
+        val total = SetupDefaults.offer(agent).mb
+        if (fraction != null && fraction < 1f && (last == null || '%' in last)) return "${(fraction * total).toInt()} of ${ByteSize.fromMegabytes(total)}"
         return job.phase.trim().ifEmpty { "Installing…" }
+    }
+
+    /** How much of the agent is here, over all its files. */
+    fun share(job: AgentInstallJob, agent: CodingAgentKind): Float? = counted(job, agent)?.let { (done, all) -> done.toFloat() / all } ?: job.fraction
+
+    /** The MB that came, of all: an installer counts each file from 0, and Codex, for one, comes as two. */
+    private fun counted(job: AgentInstallJob, agent: CodingAgentKind): Pair<Int, Int>? {
+        val counts = job.logLines.mapNotNull(COUNTED::find).map { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+        val (done, size) = counts.lastOrNull() ?: return null
+        val before = counts.zipWithNext().sumOf { (one, next) -> if (next.second != one.second || next.first < one.first) one.second else 0 }
+        return before + done to maxOf(before + size, SetupDefaults.offer(agent).mb)
     }
 
     /** An agent's job on its card and on Downloads: the step it is at, or why it stopped, short where that is known. */
@@ -39,6 +52,9 @@ internal object SetupWords {
             else -> null
         }
     }
+
+    /** "  48% (58 / 122 MB)", "58 of 63 MB". */
+    private val COUNTED = Regex("(\\d+) (?:/|of) (\\d+) MB")
 
     private val NO_ROOM = listOf("no space left", "enospc", "free space", "not enough space", "mb needed", "gb needed")
     private val OFFLINE = listOf("no such host", "unable to resolve", "temporary failure resolving", "temporary failure in name", "network is unreachable", "unknownhost", "no internet")

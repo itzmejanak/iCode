@@ -36,8 +36,8 @@ import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.RuntimeToolsState
 import dev.icode.mobile.domain.percentOf
+import dev.icode.mobile.domain.setup.SetupTools
 import dev.icode.mobile.navigation.NavigationActions
-import dev.icode.mobile.navigation.OnboardingRoute
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
@@ -47,8 +47,8 @@ import dev.icode.mobile.ui.TerminalOutputSheet
 /**
  * Runtime tools wizard (Set Up Tools during onboarding) and SDK Manager (from Settings).
  *
- * Installs progress 1-by-1 with the active tool highlighted in a Calm Glass Wash liquid card and
- * full live output available in the slide-up [TerminalOutputSheet].
+ * Installs progress one by one, each tool a row that fills as on Getting ready, and the
+ * full live output in the slide-up [TerminalOutputSheet].
  */
 @Composable
 fun RuntimeToolsScreen(actions: NavigationActions) {
@@ -68,7 +68,7 @@ fun RuntimeToolsScreen(actions: NavigationActions) {
     val initial = installed?.let(RuntimeToolRules::initialChoice).orEmpty()
     val choice = if (setup && !custom) initial else chosen ?: initial
     val plan = installed?.let { RuntimeToolRules.plan(choice, it) }
-    val work = tools.work
+    val work = SetupTools.work(state)
     val steps = RuntimeToolRules.steps(setup, custom, licences = plan?.licences?.isNotEmpty() == true)
     val step = steps[stepIndex.coerceIn(steps.indices)]
     val done = applied != null && work == null && plan?.isEmpty == true
@@ -99,7 +99,7 @@ fun RuntimeToolsScreen(actions: NavigationActions) {
     val page: @Composable ColumnScope.() -> Unit = {
         IcodePageColumn(Modifier.weight(1f)) {
             when {
-                work != null -> ToolProgressQueue(work)
+                work != null -> ToolProgressQueue(work, state) { showTerminal = true }
                 done -> applied?.let { ToolsApplied(it) }
                 applied != null -> ToolsStarting(tools.measuring)
                 else -> {
@@ -227,7 +227,7 @@ fun RuntimeToolsScreen(actions: NavigationActions) {
 private fun workSubtitle(work: RuntimeToolWork): String {
     if (work.failure != null) return "Stopped · Tap Logs below"
     val parts = buildList {
-        if (work.tools.size > 1) add("${work.activeIndex + 1} of ${work.tools.size}")
+        work.place?.let(::add)
         work.overallFraction?.let { add(percentOf(it)) }
         add("Safe to run in background")
     }

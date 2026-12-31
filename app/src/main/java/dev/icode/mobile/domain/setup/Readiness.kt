@@ -2,6 +2,7 @@ package dev.icode.mobile.domain.setup
 
 import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.RuntimeState
 import dev.icode.mobile.domain.RuntimeToolRules
@@ -32,6 +33,8 @@ data class Readiness(
     val listening: PartState,
     /** The agent [assistant] is about; null where the user's own model answers, or none is meant yet. */
     val agent: CodingAgentKind?,
+    /** The agent that is here and answers only once the user has signed in; null where nothing is in the way. */
+    val signIn: CodingAgentKind?,
     /** What was asked for, in the order it comes. */
     val wanted: List<SetupPart>,
 ) {
@@ -60,18 +63,23 @@ data class Readiness(
             val setup = snapshot.setup
             val wishes = setup.wishes
             val linux = linux(snapshot)
-            val tools = tools(snapshot, linux)
+            val asked = tools(snapshot, linux)
             val agent = agent(snapshot)
+            // What was added to the standard tools comes after the agent: it may be large, and one installer at a time writes Linux's packages.
+            val added = (asked as? PartState.Coming)?.due == true && RuntimeTools.all.none { it.recommended && it.id in wishes.tools.orEmpty() && !snapshot.runtimeTools.isInstalled(it) }
+            val assistant = assistant(snapshot, agent, linux, asked.takeUnless { added })
+            val tools = if (added && wishes.agent != null && assistant is PartState.Coming) added(snapshot, wishes.agent) else asked
             return Readiness(
                 linux = linux,
                 tools = tools,
-                assistant = assistant(snapshot, agent, linux, tools),
+                assistant = assistant,
                 listening = listening(snapshot),
                 agent = agent,
+                signIn = agent?.takeIf { assistant == PartState.Ready && signedOut(snapshot.codingAgents.statusOf(it)) },
                 wanted = buildList {
                     if (wishes.needsLinux) add(SetupPart.Linux)
                     if (wishes.tools != null) add(SetupPart.Tools)
-                    if (wishes.agent != null || wishes.choose != null) add(SetupPart.Assistant)
+                    if (wishes.agent != null || wishes.model != null) add(SetupPart.Assistant)
                     if (wishes.listening != null) add(SetupPart.Listening)
                 },
             )
@@ -89,19 +97,33 @@ data class Readiness(
         }
 
         private fun tools(snapshot: ICodeSnapshot, linux: PartState): PartState {
-            val work = snapshot.runtimeTools.work
+            val work = SetupTools.work(snapshot)
             if (work != null) {
                 return work.failure?.let { PartState.Failed(SetupWords.failure(it), work.overallFraction) } ?: PartState.Coming(work.headline, work.overallFraction)
             }
             val wanted = snapshot.setup.wishes.tools ?: return if (linux == PartState.Ready) PartState.Ready else PartState.Missing()
             if (linux != PartState.Ready) return PartState.Coming("After Linux", waiting = true)
             val installed = snapshot.runtimeTools.installed ?: return PartState.Coming(STARTING)
+            val asked = RuntimeTools.all.filter { it.id in wanted }
+            val here = asked.count { RuntimeToolRules.isInstalled(it, installed) }
             return when {
-                RuntimeTools.all.filter { it.id in wanted }.all { RuntimeToolRules.isInstalled(it, installed) } -> PartState.Ready
+                here == asked.size -> PartState.Ready
                 SetupPart.Tools in snapshot.setup.ran -> PartState.Failed(SetupWords.STOPPED)
-                else -> DUE
+                else -> DUE.copy(fraction = here.toFloat() / asked.size)
             }
         }
+
+        /** What was added to the tools waits for [agent]: "3 of 5 · after Codex". */
+        private fun added(snapshot: ICodeSnapshot, agent: CodingAgentKind): PartState {
+            val asked = SetupTools.asked(snapshot)
+            val here = asked.count { (_, standing) -> standing == ToolStanding.Here }
+            val after = "fter ${agent.displayName}"
+            return PartState.Coming(if (here == 0) "A$after" else "$here of ${asked.size} · a$after", here.toFloat() / asked.size, waiting = true)
+        }
+
+        /** It needs an account and has none, nor a provider of iCode's; one not asked about yet has none so far. */
+        private fun signedOut(status: CodingAgentStatus): Boolean =
+            status.installed && SetupDefaults.offer(status.kind).needs != null && status.signedIn != true && status.providerCount == 0
 
         /** The agent asked for, else the one that answers, else one being installed. */
         private fun agent(snapshot: ICodeSnapshot): CodingAgentKind? {
@@ -110,7 +132,7 @@ data class Readiness(
                 ?: agents.statuses.values.firstOrNull { it.installJob?.running == true && !it.installed && !snapshot.assistant.settings.ready }?.kind
         }
 
-        private fun assistant(snapshot: ICodeSnapshot, agent: CodingAgentKind?, linux: PartState, tools: PartState): PartState {
+        private fun assistant(snapshot: ICodeSnapshot, agent: CodingAgentKind?, linux: PartState, tools: PartState?): PartState {
             val wished = snapshot.setup.wishes.agent != null
             if (agent == null) return if (snapshot.assistant.settings.ready) PartState.Ready else PartState.Missing()
             val agents = snapshot.codingAgents
@@ -121,7 +143,7 @@ data class Readiness(
                 linux is PartState.Coming && !wished -> PartState.Coming("After Linux", waiting = true)
                 linux != PartState.Ready -> if (wished) PartState.Coming(waits(SetupPart.Linux, agent), waiting = true) else PartState.Missing(gone = true)
                 status.installed -> PartState.Ready
-                job?.running == true -> PartState.Coming(SetupWords.download(job, agent), job.fraction)
+                job?.running == true -> PartState.Coming(SetupWords.download(job, agent), SetupWords.share(job, agent))
                 // Nobody has asked yet whether it is there: not a reason to say it is gone, nor to bring it again.
                 !agents.checked && !wished -> PartState.Ready
                 !agents.checked -> if (agents.hostError != null && !agents.checking) PartState.Failed(SetupWords.NOT_STARTED) else PartState.Coming(STARTING)
@@ -148,10 +170,8 @@ data class Readiness(
             }
         }
 
-        private fun waits(first: SetupPart, agent: CodingAgentKind): String = listOfNotNull(
-            if (first == SetupPart.Linux) "After Linux" else "After the tools",
-            SetupDefaults.sizeMb(agent)?.let(ByteSize::fromMegabytes),
-        ).joinToString(" · ")
+        private fun waits(first: SetupPart, agent: CodingAgentKind): String =
+            "${if (first == SetupPart.Linux) "After Linux" else "After the tools"} · ${ByteSize.fromMegabytes(SetupDefaults.offer(agent).mb)}"
     }
 }
 

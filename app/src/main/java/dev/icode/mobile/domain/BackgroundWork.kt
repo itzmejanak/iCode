@@ -1,5 +1,6 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.setup.SetupTools
 import dev.icode.mobile.domain.setup.SetupWords
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 
@@ -144,7 +145,7 @@ object BackgroundWorkRules {
         snapshot.tasks.filterNot { it.quiet || it.failure != null }.forEach { add(task(it)) }
         git(snapshot)?.let(::add)
         runtime(snapshot)?.let(::add)
-        snapshot.runtimeTools.work?.takeIf { it.failure == null }?.let { add(runtimeTools(it)) }
+        SetupTools.work(snapshot)?.takeIf { it.failure == null }?.let { add(runtimeTools(it)) }
         codingAgents(snapshot.codingAgents).forEach(::add)
         voice(snapshot)?.let(::add)
         appUpdate(snapshot)?.let(::add)

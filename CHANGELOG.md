@@ -32,7 +32,9 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - While Phone Control is off, the floating chat says so and turns it on from there: in one tap with Shizuku, else on the page with the steps.
 - A job that needs the screen while Phone Control is off asks you to turn it on, and goes on once it is. This works with every assistant and coding agent.
 - The first start asks what you want in four short pages, then brings Linux, its tools, the assistant and the voice by itself. You can leave it at any time: a bar on Home shows how far it is, and it goes on after a restart.
-- LarpCode is the assistant a new setup starts with: free to start, no account. Another coding agent or your own model is one tap away.
+- LarpCode is the assistant a new setup starts with: free to start, no account. Another coding agent or your own model is one tap away, and one that needs an account asks you to sign in once it is here.
+- While it is set up, **Choose** beside Git and tools lists what else can be added, such as the Android SDK or Node.js, also while something installs.
+- While it is set up, a tap on Linux, the tools, the assistant or the voice shows what its installer says.
 - Listening on this phone in 73 languages with TinyASR: small, offline, and quick. It is offered at the first tap on the microphone, and a voice you already use stays.
 - Live voice answers questions: say "yes" or "no", in English or Hindi, or tap. Anything else you say takes the question's place and is sent at once. Removing an app and its like still need a tap.
 - Where no assistant is set up, the chat, the floating assistant and the commit message button offer it on the spot.

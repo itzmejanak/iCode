@@ -2,6 +2,7 @@ package dev.icode.mobile.data.setup
 
 import dev.icode.mobile.data.assistant.InMemoryPreferences
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentStatus
@@ -13,12 +14,13 @@ import dev.icode.mobile.domain.LocalModelIntent
 import dev.icode.mobile.domain.RuntimeInstallReason
 import dev.icode.mobile.domain.RuntimeInventory
 import dev.icode.mobile.domain.RuntimeState
+import dev.icode.mobile.domain.RuntimeToolAction
+import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.RuntimeToolsState
 import dev.icode.mobile.domain.SetupIntent
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.SystemAccess
-import dev.icode.mobile.domain.setup.SetupAssistant
 import dev.icode.mobile.domain.setup.SetupNetwork
 import dev.icode.mobile.domain.setup.SetupNews
 import dev.icode.mobile.domain.setup.SetupPage
@@ -141,9 +143,48 @@ class SetupCoordinatorTest {
     }
 
     @Test
-    fun `who has their own agent gets Linux and its tools only`() {
+    fun `who has their own model gets Linux and its tools, and is asked for it after a restart too`() {
         val (holder, setup) = begin()
-        setup.handle(SetupIntent.SetUpLinux(SetupAssistant.OtherAgent))
-        assertEquals(SetupWishes(linux = true, tools = RuntimeTools.standard, choose = SetupAssistant.OtherAgent), holder.current.setup.wishes)
+        setup.handle(SetupIntent.SetUpModel(AssistantProviderKind.Ollama))
+        val wished = SetupWishes(linux = true, tools = RuntimeTools.standard, model = AssistantProviderKind.Ollama)
+        assertEquals(wished, holder.current.setup.wishes)
+        assertEquals(wished, begin().first.current.setup.wishes)
+        setup.handle(SetupIntent.SetUpAgent(CodingAgentKind.Codex))
+        assertEquals(SetupWishes(tools = RuntimeTools.standard, agent = CodingAgentKind.Codex), holder.current.setup.wishes)
+    }
+
+    @Test
+    fun `tools added while others install have their turn after them`() {
+        val standard = RuntimeTools.all.filter { it.id in RuntimeTools.standard }
+        val none = RuntimeToolsState(installed = RuntimeInventory(emptySet()))
+        val (holder, setup) = begin { copy(runtime = RuntimeState.Ready("Ubuntu"), runtimeTools = none) }
+        setup.handle(SetupIntent.AddTools(RuntimeTools.standard))
+        assertEquals(RuntimeTools.standard, (sent.single() as ICodeIntent.ApplyRuntimeTools).chosen)
+        holder.update { it.copy(runtimeTools = none.copy(work = RuntimeToolWork(RuntimeToolAction.Install, standard))) }
+        setup.handle(SetupIntent.AddTools(setOf("cmake"), setOf("android-sdk-license")))
+        assertEquals(RuntimeTools.standard + setOf("cmake", "android-sdk"), holder.current.setup.wishes.tools)
+        assertEquals(1, sent.size)
+        // Kept through a restart, with the licence the user accepted.
+        assertEquals(setOf("android-sdk-license"), SetupStore(preferences).read()?.wishes?.licences)
+        // The run says it goes on, then it is over: first the work is gone, then what it brought is known.
+        holder.update { it.copy(runtimeTools = none.copy(work = RuntimeToolWork(RuntimeToolAction.Install, standard, completedIds = setOf("git")))) }
+        holder.update { it.copy(runtimeTools = none) }
+        holder.update { it.copy(runtimeTools = RuntimeToolsState(installed = RuntimeInventory(standard.flatMap { tool -> tool.packages }.toSet()))) }
+        val next = sent.last() as ICodeIntent.ApplyRuntimeTools
+        assertTrue("cmake" in next.chosen && "git" in next.chosen)
+        assertEquals(setOf("android-sdk-license"), next.accepted)
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `a run that was stopped is not begun again by itself`() {
+        val none = RuntimeToolsState(installed = RuntimeInventory(emptySet()))
+        val (holder, setup) = begin { copy(runtime = RuntimeState.Ready("Ubuntu"), runtimeTools = none) }
+        setup.handle(SetupIntent.AddTools(setOf("curl")))
+        holder.update { it.copy(runtimeTools = none.copy(work = RuntimeToolWork(RuntimeToolAction.Install, listOf(RuntimeTools.Curl)))) }
+        holder.update { it.copy(runtimeTools = none) }
+        assertEquals(1, sent.size)
+        setup.handle(SetupIntent.Retry(SetupPart.Tools))
+        assertTrue(sent.last() is ICodeIntent.ApplyRuntimeTools)
     }
 }

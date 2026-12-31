@@ -26,7 +26,15 @@ data class RuntimeToolWork(
     val activeToolId: String? = null,
     /** Tool ids in [tools] that have finished within this run. */
     val completedIds: Set<String> = emptySet(),
+    /** Asked for with [tools], and here before this run began; or having their turn after it. */
+    val before: Int = 0,
+    val after: Int = 0,
 ) {
+    private val all: Int get() = before + tools.size + after
+
+    /** "4 of 5": where the active tool stands among all that were asked for; null for one alone. */
+    val place: String? get() = "${before + activeIndex + 1} of $all".takeIf { all > 1 }
+
     private val verb: String get() = if (action == RuntimeToolAction.Install) "Installing" else "Removing"
 
     /** "Installing Git, SSH client" — full list summary. */
@@ -49,8 +57,7 @@ data class RuntimeToolWork(
     val headline: String
         get() = when {
             tools.isEmpty() -> verb
-            tools.size == 1 -> "$verb ${tools.first().name}"
-            else -> "$verb ${activeTool?.name ?: tools.first().name} · ${activeIndex + 1} of ${tools.size}"
+            else -> listOfNotNull("$verb ${activeTool?.name ?: tools.first().name}", place).joinToString(" · ")
         }
 
     /**
@@ -69,12 +76,12 @@ data class RuntimeToolWork(
     /** "4 / 6" while dpkg works; a setup says its share by [fraction] alone. */
     val counts: String? get() = if (setup != null) null else progress.counts
 
-    /** Combined progress across [tools] (`0f..1f`), or null while waiting for the first measure. */
+    /** Combined progress across all that were asked for (`0f..1f`), or null while waiting for the first measure. */
     val overallFraction: Float?
         get() = when {
-            tools.size <= 1 -> fraction
-            completedIds.isEmpty() && fraction == null -> null
-            else -> ((completedIds.size.toFloat() + (fraction ?: 0f)) / tools.size.toFloat()).coerceIn(0f, 1f)
+            all <= 1 -> fraction
+            before == 0 && completedIds.isEmpty() && fraction == null -> null
+            else -> ((before + completedIds.size + (fraction ?: 0f)) / all).coerceIn(0f, 1f)
         }
 
     fun includes(tool: RuntimeTool): Boolean = tools.any { it.id == tool.id }

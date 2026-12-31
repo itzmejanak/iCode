@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import dev.icode.mobile.designsystem.ButtonTone
+import dev.icode.mobile.designsystem.Chevron
 import dev.icode.mobile.designsystem.IcodeAskSheet
 import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeChoice
@@ -39,7 +41,9 @@ import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.KitIcon
 import dev.icode.mobile.designsystem.pear.Pear
+import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.ByteSize
+import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.DeviceInfoConsent
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
@@ -47,7 +51,6 @@ import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.SetupIntent
 import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.WebIntent
-import dev.icode.mobile.domain.setup.SetupAssistant
 import dev.icode.mobile.domain.setup.SetupDefaults
 import dev.icode.mobile.domain.setup.SetupNetwork
 import dev.icode.mobile.domain.setup.SetupPage
@@ -57,6 +60,8 @@ import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.screens.settings.openFirst
+import dev.icode.mobile.ui.setup.AgentSheet
+import dev.icode.mobile.ui.setup.ProviderSheet
 
 /**
  * The first start (docs/first-start-and-setup.md; design/purposed/First Start and Setup.html): four short pages,
@@ -79,26 +84,36 @@ fun FirstStartScreen(actions: NavigationActions) {
 internal val SetupPage.step: Int get() = ordinal + 1
 internal val SETUP_STEPS = SetupPage.entries.size
 
-/** Who does the work: iCode's default, chosen already, brings Linux with it, so one yes covers both. */
+/** Under a choice made from a sheet: the same row opens it again. */
+internal const val ANOTHER = "Tap for another"
+
+private enum class AssistantSheet { Agent, Provider }
+
+/** Who does the work: iCode's default, chosen already, another coding agent, or a model of their own. Each brings Linux with it, so one yes covers all. */
 @Composable
 private fun AssistantPage(snapshot: ICodeSnapshot, dispatch: (ICodeIntent) -> Unit, onHome: () -> Unit) {
-    var chosen by rememberSaveable { mutableStateOf(SetupAssistant.Agent) }
+    var agent by rememberSaveable { mutableStateOf(SetupDefaults.AGENT) }
+    // Chosen, a model of this provider answers in place of [agent].
+    var provider by rememberSaveable { mutableStateOf<AssistantProviderKind?>(null) }
+    var sheet by rememberSaveable { mutableStateOf<AssistantSheet?>(null) }
     // Android does not know a network it cannot test: Try Again goes on all the same.
     var anyway by rememberSaveable { mutableStateOf(false) }
     if (snapshot.setup.network == SetupNetwork.None && !anyway) {
         NoInternetPage(onHome = { dispatch(SetupIntent.Later(all = true)); onHome() }, onAgain = { anyway = true })
         return
     }
+    val own = provider
+    val brought = agent.takeIf { own == null }
     val linux = SetupRules.hasLinux(snapshot)
     val size = when {
-        chosen == SetupAssistant.Agent -> ByteSize.fromMegabytes(SetupRules.sizeMb(snapshot, SetupDefaults.AGENT)) + if (linux) "" else " with Linux"
+        brought != null -> ByteSize.fromMegabytes(SetupRules.sizeMb(snapshot, brought)) + if (linux) "" else " with Linux"
         linux -> "No download"
         else -> "${ByteSize.fromMegabytes(SetupDefaults.LINUX_MB)} for Linux"
     }
     val free = snapshot.storage?.availableBytes
-    val needed = SetupRules.neededBytes(snapshot, SetupDefaults.AGENT.takeIf { chosen == SetupAssistant.Agent })
+    val needed = SetupRules.neededBytes(snapshot, brought)
     val full = free != null && free < needed
-    val metered = snapshot.setup.network == SetupNetwork.Metered && !(linux && chosen != SetupAssistant.Agent)
+    val metered = snapshot.setup.network == SetupNetwork.Metered && !(linux && brought == null)
     val context = LocalContext.current
     IcodeStepPage(
         SetupPage.Assistant.step, SETUP_STEPS,
@@ -112,7 +127,7 @@ private fun AssistantPage(snapshot: ICodeSnapshot, dispatch: (ICodeIntent) -> Un
                     IcodeButton("Free Up", { context.openFirst(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS), Intent(Settings.ACTION_SETTINGS)) })
                 } else {
                     IcodeButton("Set Up", {
-                        dispatch(if (chosen == SetupAssistant.Agent) SetupIntent.SetUpAgent() else SetupIntent.SetUpLinux(chosen))
+                        dispatch(if (own != null) SetupIntent.SetUpModel(own) else SetupIntent.SetUpAgent(agent))
                         dispatch(SetupIntent.Answered(SetupPage.Assistant))
                     })
                 }
@@ -120,31 +135,36 @@ private fun AssistantPage(snapshot: ICodeSnapshot, dispatch: (ICodeIntent) -> Un
         },
     ) {
         IcodeStateHead("Meet your assistant", "It codes, runs commands and uses your phone.") { Pear(PearState.Hello, Modifier.size(IcodeKit.PearHello)) }
-        SetupAssistant.entries.forEach { each ->
-            IcodeOption(each.title, each.words, chosen == each, { chosen = each })
+        val other = brought?.takeIf { it != SetupDefaults.AGENT }
+        IcodeOption(SetupDefaults.AGENT.displayName, "Free to start, no account", brought == SetupDefaults.AGENT, {
+            agent = SetupDefaults.AGENT
+            provider = null
+        })
+        IcodeOption(other?.displayName ?: "Another coding agent", if (other != null) ANOTHER else "Codex, Claude Code, OpenCode…", other != null, { sheet = AssistantSheet.Agent }) { Chevron() }
+        IcodeOption(own?.label ?: "My own model", if (own != null) ANOTHER else "OpenAI, Anthropic, Ollama…", own != null, { sheet = AssistantSheet.Provider }) { Chevron() }
+        Text(questionsGo(agent, own), style = IcodeType.Small.copy(color = IcodeColors.TextMuted), textAlign = TextAlign.Center)
+    }
+    when (sheet) {
+        AssistantSheet.Agent -> AgentSheet(agent.takeIf { own == null }, onClose = { sheet = null }) {
+            agent = it
+            provider = null
+            sheet = null
         }
-        Text(
-            if (chosen == SetupAssistant.Agent) "Questions go to ${SetupDefaults.AGENT_HOST}" else "Questions go to the provider you choose",
-            style = IcodeType.Small.copy(color = IcodeColors.TextMuted),
-        )
+        AssistantSheet.Provider -> ProviderSheet(own, onClose = { sheet = null }) {
+            provider = it
+            sheet = null
+        }
+        null -> Unit
     }
     // Freed on Android's page, the room is read again on the way back.
     LaunchedEffect(Unit) { dispatch(ICodeIntent.RefreshStorage) }
 }
 
-internal val SetupAssistant.title: String
-    get() = when (this) {
-        SetupAssistant.Agent -> SetupDefaults.AGENT.displayName
-        SetupAssistant.OtherAgent -> "Another coding agent"
-        SetupAssistant.OwnModel -> "My own model"
-    }
-
-private val SetupAssistant.words: String
-    get() = when (this) {
-        SetupAssistant.Agent -> "Free to start, no account"
-        SetupAssistant.OtherAgent -> "Codex, Claude Code, OpenCode…"
-        SetupAssistant.OwnModel -> "OpenAI, Anthropic, Ollama…"
-    }
+private fun questionsGo(agent: CodingAgentKind, own: AssistantProviderKind?): String {
+    if (own != null) return if (own.asksBaseUrl) "Questions go to your own server" else "Questions go to ${own.label}. You add the key later."
+    val offer = SetupDefaults.offer(agent)
+    return "Questions go to ${offer.host}" + if (offer.needs != null) ". You sign in later." else ""
+}
 
 @Composable
 private fun NoInternetPage(onHome: () -> Unit, onAgain: () -> Unit) = IcodeStepPage(

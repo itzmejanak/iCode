@@ -16,20 +16,22 @@ import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.ByteSize
+import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.SetupIntent
 import dev.icode.mobile.domain.setup.PartState
 import dev.icode.mobile.domain.setup.Readiness
+import dev.icode.mobile.domain.setup.SetupDefaults
 import dev.icode.mobile.domain.setup.SetupPart
 import dev.icode.mobile.domain.setup.SetupRules
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 
 /** The words a set-up button carries: what it takes, before it is tapped. */
-internal fun setUpLabel(snapshot: ICodeSnapshot, verb: String = "Set Up"): String {
-    val mb = SetupRules.sizeMb(snapshot)
+internal fun setUpLabel(snapshot: ICodeSnapshot, verb: String = "Set Up", agent: CodingAgentKind = Readiness.of(snapshot).offered): String {
+    val mb = SetupRules.sizeMb(snapshot, agent)
     return if (mb > 0) "$verb · ${ByteSize.fromMegabytes(mb)}" else verb
 }
 
@@ -61,7 +63,7 @@ private fun setUpTitle(now: Readiness) = now.failed?.let { "${now.name(it.first)
 
 private fun setUpWords(now: Readiness) = now.failed?.second?.words ?: when (now.assistant) {
     is PartState.Coming, is PartState.Failed -> "It goes on while you do something else"
-    is PartState.Missing -> if (now.gone) "It was removed with Linux" else "${now.offered.displayName}, free to start"
+    is PartState.Missing -> if (now.gone) "It was removed with Linux" else now.offered.let { "${it.displayName}, ${SetupDefaults.offer(it).needs?.let { needs -> "with your $needs" } ?: "free to start"}" }
     PartState.Ready -> "Ask something, or say it"
 }
 

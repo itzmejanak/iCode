@@ -4,7 +4,6 @@ import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelSpec
-import dev.icode.mobile.domain.voice.LocalSttKind
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechWay
@@ -53,5 +52,5 @@ object ListenRules {
     }
 
     /** A recognizer by what people know it as: "TinyASR", whichever its languages. */
-    fun shortName(model: LocalModelSpec): String = if (model.sttKind == LocalSttKind.TinyAsr) "TinyASR" else model.name
+    fun shortName(model: LocalModelSpec): String = model.sttKind?.label ?: model.name
 }

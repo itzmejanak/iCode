@@ -8,6 +8,10 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.ButtonTone
 import dev.icode.mobile.designsystem.IcodeButton
@@ -20,6 +24,7 @@ import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.KitIcon
 import dev.icode.mobile.designsystem.pear.Pear
+import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.FreeLimit
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.PearState
@@ -31,6 +36,9 @@ import dev.icode.mobile.domain.setup.SetupPart
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.setup.AgentSheet
+import dev.icode.mobile.ui.setup.ProviderSheet
+import dev.icode.mobile.ui.setup.addProvider
 import dev.icode.mobile.ui.setup.setUpLabel
 
 // The chat where nothing can answer yet (docs/first-start-and-setup.md): what is missing, how large it is, one button.
@@ -39,7 +47,9 @@ import dev.icode.mobile.ui.setup.setUpLabel
 @Composable
 internal fun AssistantNotReady(snapshot: ICodeSnapshot, now: Readiness, actions: NavigationActions, modifier: Modifier) {
     val gateway = LocalICodeGateway.current
-    val agent = now.offered
+    var picked by rememberSaveable { mutableStateOf<CodingAgentKind?>(null) }
+    var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
+    val agent = picked ?: now.offered
     val setUp = { gateway.dispatch(SetupIntent.SetUpAgent(agent)) }
     val others = { actions.navigate(Route.CodingAgents) }
     val failed = now.failed
@@ -56,15 +66,32 @@ internal fun AssistantNotReady(snapshot: ICodeSnapshot, now: Readiness, actions:
                 IcodeButton("Use Something Else", others, Modifier.fillMaxWidth(), tone = ButtonTone.Other)
             }
             else -> {
-                IcodeStateHead("Set up the assistant", "${agent.displayName} is free to start\nand needs no account.") { Face(PearState.Hello) }
-                IcodeButton(setUpLabel(snapshot), setUp, Modifier.fillMaxWidth())
-                IcodeButton("Use My Own Model", { actions.navigate(Route.AssistantProviders) }, Modifier.fillMaxWidth(), tone = ButtonTone.Other)
-                IcodeButton("Other coding agents", others, tone = ButtonTone.Quiet)
-                Text("Questions go to ${SetupDefaults.AGENT_HOST}", style = IcodeType.Small.copy(color = IcodeColors.TextMuted))
+                val offer = SetupDefaults.offer(agent)
+                val words = offer.needs?.let { "${agent.displayName} works with\nyour $it." } ?: "${agent.displayName} is free to start\nand needs no account."
+                IcodeStateHead("Set up the assistant", words) { Face(PearState.Hello) }
+                IcodeButton(setUpLabel(snapshot, agent = agent), setUp, Modifier.fillMaxWidth())
+                // One added already is chosen on its page.
+                val own = { if (snapshot.assistant.settings.providers.isEmpty()) asking = Asking.Provider else actions.navigate(Route.AssistantProviders) }
+                IcodeButton("Use My Own Model", own, Modifier.fillMaxWidth(), tone = ButtonTone.Other)
+                IcodeButton("Another coding agent", { asking = Asking.Agent }, tone = ButtonTone.Quiet)
+                Text("Questions go to ${offer.host}", style = IcodeType.Small.copy(color = IcodeColors.TextMuted))
             }
         }
     }
+    when (asking) {
+        Asking.Agent -> AgentSheet(agent, onClose = { asking = null }) {
+            picked = it
+            asking = null
+        }
+        Asking.Provider -> ProviderSheet(null, onClose = { asking = null }) {
+            asking = null
+            actions.addProvider(it, gateway::dispatch)
+        }
+        null -> Unit
+    }
 }
+
+private enum class Asking { Agent, Provider }
 
 /** It is on its way: what is written waits in the field, and Send wakes up with it. */
 @Composable

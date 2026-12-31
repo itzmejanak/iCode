@@ -11,9 +11,12 @@ Only the user's answers are stored (`SetupStore`: pages answered, what they aske
 | Linux | first | the runtime is installed |
 | Git and tools | after Linux | none of the standard tools is missing |
 | Assistant | after the tools | the agent is installed and chosen |
+| Tools added to them | after the assistant, which does not wait for a large one | all of them are installed |
 | Listening | beside the others | the recognizer is on the phone and chosen |
 
 A part that failed waits for **Retry**; the others go on. What a download has already brought is kept: the voice models and LarpCode go on where they stopped.
+
+The tools may come in more than one run of the installer. They are counted as one (`SetupTools.work`): "Installing Node.js · 4 of 5" stands the same on the page, on Home, in Downloads, in the notification and in Runtime Tools.
 
 `SetupCoordinator` is the only one who starts parts. A choice the user makes elsewhere, such as another agent or another speech provider, ends that part of the setup (`heed`).
 
@@ -21,12 +24,28 @@ A part that failed waits for **Retry**; the others go on. What a download has al
 
 | Page | Asks |
 |---|---|
-| 1 Assistant | who does the work: LarpCode, another coding agent, or a model of their own |
-| 2 Voice | the language, and whether iCode listens on this phone; reads answers aloud |
+| 1 Assistant | who does the work: LarpCode, another coding agent, or a model of their own; each of the last two from a sheet |
+| 2 Voice | the language, from a sheet with a search; who listens; whether answers are read aloud |
 | 3 Keep it running | notifications, background work, device info: all optional |
-| 4 Getting ready | nothing: it shows the parts, and can be left at any time |
+| 4 Getting ready | nothing: it shows the parts, and can be left at any time. A tap on a part shows what its installer says |
 
 Every page can be put off. A page answered does not come back, also when iCode was closed in the middle.
+
+## The sheets
+
+A question with more answers than a page shows opens a sheet (`ui/setup/ChoiceSheets.kt`), the same one wherever it is asked. Choosing closes it and starts nothing.
+
+| Sheet | Lists | Also in |
+|---|---|---|
+| Another coding agent | the agents beside the default, with what each needs and its size (`SetupDefaults.offer`) | the chat |
+| Your own model | the kinds of provider; the key or address is asked on its form, later | the chat, Settings › Assistant › Providers |
+| Your language | the phone's first, then every other; found by its own name, by the user's, by the English one or by its code (`HeardLanguages`) | |
+| Git and tools | every runtime tool: what can be added first, then what is here or on its way (`SetupTools`). **Choose** opens it, also while something installs; one with a licence shows its text before it is added | |
+| Who listens | every recognizer that knows the language (`LocalModelCatalog.knowing`), then Android | |
+
+**What a part says** is worked out from its installer's own lines (`SetupOutput`), and stays there once the part is done.
+
+**An agent that needs an account** is not ready once it is installed: the last page and Home's bar say "Sign in to Codex" until it has one, or until a provider of iCode's answers in its place (`Readiness.signIn`).
 
 ## Where it shows
 
@@ -48,6 +67,6 @@ Every page can be put off. A page answered does not come back, also when iCode w
 
 ## Defaults
 
-They are in one place, `SetupDefaults`, and reach only people who never chose: LarpCode as the agent, TinyASR as the recognizer for the languages it knows. A language it does not know stays with Android, or a larger model ([local voice engine](local-voice-engine.md)). To change a default, change it there; the pages, bar and sheets take their words and sizes from it.
+They are in one place, `SetupDefaults`, and reach only people who never chose: LarpCode as the agent, TinyASR as the recognizer for the languages it knows. A language it does not know stays with Android, or a larger model ([local voice engine](local-voice-engine.md)). To change a default, change it there; the pages, bar and sheets take their words and sizes from it. The sizes are those of the installers' downloads: change them when an agent grows.
 
 LarpCode's free models share one pool with a limit, so iCode says "Free to start", never "unlimited".

@@ -1,5 +1,6 @@
 package dev.icode.mobile.ui.screens.entry
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,21 +25,27 @@ import dev.icode.mobile.designsystem.IcodeStateHead
 import dev.icode.mobile.designsystem.IcodeStepPage
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.pear.Pear
+import dev.icode.mobile.domain.AssistantProviderKind
+import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.SetupIntent
 import dev.icode.mobile.domain.setup.PartState
 import dev.icode.mobile.domain.setup.Readiness
-import dev.icode.mobile.domain.setup.SetupAssistant
+import dev.icode.mobile.domain.setup.SetupDefaults
+import dev.icode.mobile.domain.setup.SetupOutput
 import dev.icode.mobile.domain.setup.SetupPage
 import dev.icode.mobile.domain.setup.SetupPart
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.SpeechWay
+import dev.icode.mobile.domain.voice.languageName
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
-import dev.icode.mobile.ui.setup.languageName
-import dev.icode.mobile.ui.setup.page
+import dev.icode.mobile.ui.TerminalOutputSheet
+import dev.icode.mobile.ui.setup.SignInSheet
+import dev.icode.mobile.ui.setup.ToolSheet
+import dev.icode.mobile.ui.setup.addProvider
 import dev.icode.mobile.ui.setup.phoneLanguage
 
 /** All that was asked for at once, each part with its progress. Nobody need wait here: it goes on in iCode, and while iCode is away. */
@@ -58,9 +66,10 @@ internal fun GettingReadyPage(snapshot: ICodeSnapshot, actions: NavigationAction
     }
     if (nothing) return
     val failed = now.wanted.any { now.of(it) is PartState.Failed }
-    val choose = snapshot.setup.wishes.choose?.takeIf { now.assistant != PartState.Ready }
+    val adding = snapshot.setup.wishes.model?.takeIf { now.assistant != PartState.Ready }
     if (now.wanted.isEmpty() && now.assistant == PartState.Ready) {
-        ReadyPage(onHome = home) {
+        val signIn = now.signIn
+        if (signIn != null) SignInPage(signIn, actions, home) else ReadyPage(onHome = home) {
             // Back from the chat leads Home, never to this page.
             if (!actions.canGoBack) actions.replace(Route.LauncherHome)
             if (actions.canGoBack) actions.replace(Route.Assistant) else actions.navigate(Route.Assistant)
@@ -68,6 +77,10 @@ internal fun GettingReadyPage(snapshot: ICodeSnapshot, actions: NavigationAction
         return
     }
     val language = languageName(LocalModelCatalog.languageHeard(snapshot.voice.chosen(SpeechWay.Listening).language, phoneLanguage()))
+    var open by rememberSaveable { mutableStateOf<SetupPart?>(null) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var output by remember { mutableStateOf(emptyMap<SetupPart, SetupOutput>()) }
+    LaunchedEffect(snapshot, seen) { output = SetupOutput.of(snapshot, now, shown, output) }
     IcodeStepPage(
         SetupPage.GettingReady.step, SETUP_STEPS,
         foot = { IcodeFoot("") { IcodeButton("Open iCode", home) } },
@@ -78,33 +91,57 @@ internal fun GettingReadyPage(snapshot: ICodeSnapshot, actions: NavigationAction
             IcodeStateHead("Getting ready", "You need not wait here.") { Pear(PearState.Working, Modifier.size(IcodeKit.PearWork)) }
         }
         shown.forEach { part ->
-            if (part == SetupPart.Assistant && choose != null) ChooseRow(choose) { actions.navigate(choose.page) } else PartRow(now, part, language, dispatch) { actions.navigate(Route.RuntimeTools) }
+            if (part == SetupPart.Assistant && adding != null) {
+                AddModelRow(adding) { actions.addProvider(adding, dispatch) }
+            } else {
+                PartRow(now, part, language, dispatch, onOutput = { open = part }) { choosing = true }
+            }
         }
+    }
+    if (choosing) ToolSheet(snapshot, dispatch) { choosing = false }
+    val part = open ?: return
+    output[part]?.let { said ->
+        val inTerminal = { dispatch(ICodeIntent.OpenOutputInTerminal("setup:${part.name}", said.title, said.lines)) }.takeIf { snapshot.runtimeHealthy }
+        TerminalOutputSheet(said.title, said.subtitle, said.lines, onClose = { open = null }, onOpenTerminal = inTerminal)
     }
 }
 
+/** A part and how far it is; a tap shows what its installer says. */
 @Composable
-private fun PartRow(now: Readiness, part: SetupPart, language: String, dispatch: (ICodeIntent) -> Unit, onChooseTools: () -> Unit) {
+private fun PartRow(now: Readiness, part: SetupPart, language: String, dispatch: (ICodeIntent) -> Unit, onOutput: () -> Unit, onChooseTools: () -> Unit) {
     val name = now.name(part)
+    val choose: @Composable RowScope.() -> Unit = { if (part == SetupPart.Tools) IcodeButton("Choose", onChooseTools, tone = ButtonTone.Quiet, mini = true) }
     when (val state = now.of(part)) {
-        PartState.Ready -> IcodeJob(Icons.Outlined.Check, name, if (part == SetupPart.Listening) "Ready · $language" else "Ready", 1f, tone = IcodeTone.Success)
-        is PartState.Failed -> IcodeJob(Icons.Outlined.WarningAmber, name, state.words, state.fraction, tone = IcodeTone.Error) {
+        PartState.Ready -> IcodeJob(Icons.Outlined.Check, name, if (part == SetupPart.Listening) "Ready · $language" else "Ready", 1f, tone = IcodeTone.Success, onClick = onOutput, end = choose)
+        is PartState.Failed -> IcodeJob(Icons.Outlined.WarningAmber, name, state.words, state.fraction, tone = IcodeTone.Error, onClick = onOutput) {
             IcodeButton("Retry", { dispatch(SetupIntent.Retry(part)) }, mini = true)
         }
-        is PartState.Coming -> IcodeJob(if (state.waiting) Icons.Outlined.Schedule else Icons.Outlined.Download, name, state.words, state.fraction ?: 0f) {
-            if (part == SetupPart.Tools) IcodeButton("Choose", onChooseTools, tone = ButtonTone.Quiet, mini = true)
-        }
+        is PartState.Coming -> IcodeJob(if (state.waiting) Icons.Outlined.Schedule else Icons.Outlined.Download, name, state.words, state.fraction ?: 0f, onClick = onOutput, end = choose)
         is PartState.Missing -> IcodeJob(Icons.Outlined.Schedule, name, "Not asked for", null, tone = IcodeTone.Neutral)
     }
 }
 
-/** Linux is on its way or here; who works in it is the user's to choose. */
+/** The provider of their own model: its key, or its address, is the user's to add, now or later. */
 @Composable
-private fun ChooseRow(choose: SetupAssistant, onChoose: () -> Unit) {
-    val own = choose == SetupAssistant.OwnModel
-    IcodeJob(Icons.Outlined.SmartToy, if (own) "Your model" else "Your agent", if (own) "Add it with its key" else "Codex, Claude Code…", null) {
-        IcodeButton("Choose", onChoose, mini = true)
+private fun AddModelRow(provider: AssistantProviderKind, onAdd: () -> Unit) =
+    IcodeJob(Icons.Outlined.SmartToy, provider.label, if (provider.asksBaseUrl) "Add its address" else "Add its key", null) { IcodeButton("Add", onAdd, mini = true) }
+
+/** All is here, and [agent] answers once the user has signed in: that is the next step, not a chat that fails. */
+@Composable
+private fun SignInPage(agent: CodingAgentKind, actions: NavigationActions, onHome: () -> Unit) {
+    var signing by rememberSaveable { mutableStateOf(false) }
+    IcodeStepPage(
+        SetupPage.GettingReady.step, SETUP_STEPS, centred = true,
+        foot = {
+            IcodeFoot(null) {
+                IcodeButton("Open iCode", onHome, Modifier.weight(1f), tone = ButtonTone.Other)
+                IcodeButton("Sign In", { signing = true }, Modifier.weight(1f))
+            }
+        },
+    ) {
+        IcodeStateHead("Sign in to ${agent.displayName}", "It is installed. It works with\nyour ${SetupDefaults.offer(agent).needs}.") { Pear(PearState.Asking, Modifier.size(IcodeKit.PearReady)) }
     }
+    if (signing) SignInSheet(agent, actions) { signing = false }
 }
 
 @Composable

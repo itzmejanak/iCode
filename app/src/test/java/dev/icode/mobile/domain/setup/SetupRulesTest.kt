@@ -2,6 +2,7 @@ package dev.icode.mobile.domain.setup
 
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.AgentInstallJob
+import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.CodingAgentsState
@@ -17,6 +18,7 @@ import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelDownloadState
 import dev.icode.mobile.domain.voice.LocalVoiceInventory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,7 +53,7 @@ class SetupRulesTest {
         val now = Readiness.of(at(RuntimeState.Downloading(12L * MB, 30L * MB, "Downloading Ubuntu")))
         assertEquals(PartState.Coming("12 of 30 MB", 0.4f), now.linux)
         assertEquals(PartState.Coming("After Linux", waiting = true), now.tools)
-        assertEquals(PartState.Coming("After Linux · 255 MB", waiting = true), now.assistant)
+        assertEquals(PartState.Coming("After Linux · 243 MB", waiting = true), now.assistant)
     }
 
     @Test
@@ -61,7 +63,7 @@ class SetupRulesTest {
         assertEquals(setOf(SetupStep.InstallTools(RuntimeTools.standard)), SetupRules.next(at(wishes = only, tools = none)))
         val working = none.copy(work = RuntimeToolWork(RuntimeToolAction.Install, listOf(RuntimeTools.Git)))
         assertEquals(emptySet<SetupStep>(), SetupRules.next(at(wishes = only, tools = working)))
-        assertEquals(PartState.Coming("After the tools · 255 MB", waiting = true), Readiness.of(at(wishes = only, tools = working)).assistant)
+        assertEquals(PartState.Coming("After the tools · 243 MB", waiting = true), Readiness.of(at(wishes = only, tools = working)).assistant)
         assertEquals(setOf(SetupStep.Done(SetupPart.Tools), SetupStep.InstallAgent(larp)), SetupRules.next(at(wishes = only)))
     }
 
@@ -85,7 +87,7 @@ class SetupRulesTest {
 
     @Test
     fun `a download that was cut off says so and waits for Retry`() {
-        val cut = AgentInstallJob("install", running = false, exitCode = 1, logLines = listOf("  158 / 255 MB", "download: unexpected EOF"), fraction = 0.62f)
+        val cut = AgentInstallJob("install", running = false, exitCode = 1, logLines = listOf("  151 / 243 MB", "download: unexpected EOF"), fraction = 0.62f)
         val snapshot = at(wishes = SetupWishes(agent = larp), agents = larpcode(cut), ran = setOf(SetupPart.Assistant))
         assertEquals(PartState.Failed("The download was cut off", 0.62f), Readiness.of(snapshot).assistant)
         assertEquals(emptySet<SetupStep>(), SetupRules.next(snapshot))
@@ -107,20 +109,58 @@ class SetupRulesTest {
     fun `the bar says how far the whole is, and which part is at work`() {
         val half = AgentInstallJob("install", running = true, fraction = 0.48f)
         val bar = SetupRules.bar(at(wishes = SetupWishes(agent = larp), agents = larpcode(half)))
-        assertEquals("LarpCode, 122 of 255 MB", bar?.words)
+        assertEquals("LarpCode, 116 of 243 MB", bar?.words)
         assertTrue(bar!!.title.startsWith("Getting ready · "))
         assertEquals(SetupBar.Ready, SetupRules.bar(at(wishes = SetupWishes(), agents = larpcode(installed = true, active = larp), news = SetupNews.Ready)))
-        assertEquals("Free to start, 285 MB", SetupRules.bar(at(absent, SetupWishes(), news = SetupNews.Offer))?.words)
+        assertEquals("Free to start, 273 MB", SetupRules.bar(at(absent, SetupWishes(), news = SetupNews.Offer))?.words)
         assertNull(SetupRules.bar(at(absent, SetupWishes())))
     }
 
     @Test
-    fun `who chooses for themselves is asked once Linux is there, a model at once`() {
-        val agent = SetupWishes(linux = true, choose = SetupAssistant.OtherAgent)
-        assertTrue(SetupRules.bar(at(RuntimeState.Downloading(1, 2, ""), agent)) is SetupBar.Coming)
-        assertEquals("Choose your agent", SetupRules.bar(at(wishes = agent))?.title)
-        assertEquals("Add your model", SetupRules.bar(at(RuntimeState.Downloading(1, 2, ""), agent.copy(choose = SetupAssistant.OwnModel)))?.title)
-        assertEquals(setOf(SetupStep.Done(SetupPart.Linux), SetupStep.Done(SetupPart.Assistant)), SetupRules.next(at(wishes = agent, agents = larpcode(installed = true, active = larp))))
+    fun `a model of their own is asked for at once, and Linux comes meanwhile`() {
+        val own = SetupWishes(linux = true, model = AssistantProviderKind.Anthropic)
+        val coming = SetupRules.bar(at(RuntimeState.Downloading(1, 2, ""), own))
+        assertEquals(SetupBar.AddModel(AssistantProviderKind.Anthropic), coming)
+        assertEquals("With its API key", coming?.words)
+        assertEquals("With its address", SetupBar.AddModel(AssistantProviderKind.Ollama).words)
+        assertEquals(setOf(SetupStep.Done(SetupPart.Linux), SetupStep.Done(SetupPart.Assistant)), SetupRules.next(at(wishes = own, agents = larpcode(installed = true, active = larp))))
+    }
+
+    @Test
+    fun `an agent that needs an account is ready once it has one`() {
+        val codex = CodingAgentKind.Codex
+        fun here(signedIn: Boolean?, providers: Int = 0) = at(
+            wishes = SetupWishes(), news = SetupNews.Ready,
+            agents = CodingAgentsState(checked = true, activeAgent = codex, statuses = mapOf(codex to CodingAgentStatus(codex, installed = true, signedIn = signedIn, providerCount = providers))),
+        )
+        assertEquals(SetupBar.SignIn(codex), SetupRules.bar(here(signedIn = false)))
+        assertEquals("With your OpenAI account", SetupRules.bar(here(signedIn = null))?.words)
+        assertEquals(SetupBar.Ready, SetupRules.bar(here(signedIn = true)))
+        // A provider of iCode's answers in its place.
+        assertEquals(SetupBar.Ready, SetupRules.bar(here(signedIn = false, providers = 1)))
+        // Who had it before is told nothing on Home.
+        assertNull(SetupRules.bar(here(signedIn = false).run { copy(setup = setup.copy(news = null)) }))
+        assertNull(Readiness.of(at(agents = larpcode(installed = true, active = larp))).signIn)
+    }
+
+    @Test
+    fun `any agent is brought like the default, its size said before`() {
+        val claude = CodingAgentKind.Claude
+        val snapshot = at(absent, SetupWishes(agent = claude))
+        assertEquals("After Linux · 334 MB", (Readiness.of(snapshot).assistant as PartState.Coming).words)
+        assertEquals(364, SetupRules.sizeMb(snapshot, claude))
+        assertEquals("Anthropic account · 334 MB", SetupDefaults.offer(claude).words)
+        assertEquals("Free to start · 122 MB", SetupDefaults.offer(CodingAgentKind.OpenCode).words)
+        assertFalse(SetupDefaults.AGENT in SetupDefaults.otherAgents)
+    }
+
+    @Test
+    fun `a download is counted as its installer counts it`() {
+        fun said(line: String, fraction: Float? = 0.42f) = SetupWords.download(AgentInstallJob("install", running = true, logLines = listOf("Downloading…", line), phase = "Downloading release…", fraction = fraction), CodingAgentKind.Codex)
+        assertEquals("51 of 145 MB", said("  42% (51 / 122 MB)"))
+        assertEquals("25 of 145 MB", said("  40% (25 of 63 MB)"))
+        assertEquals("60 of 145 MB", said("Downloading 42%"))
+        assertEquals("Downloading release…", said("Checksum verified. Extracting..."))
     }
 
     @Test

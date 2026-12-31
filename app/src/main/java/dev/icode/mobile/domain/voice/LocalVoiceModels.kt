@@ -17,7 +17,15 @@ data class LocalModelFile(
 )
 
 /** What runs a recognizer: iCode's own TinyASR, or an architecture of `sherpa-onnx` 2.0.2. */
-enum class LocalSttKind { TinyAsr, ParakeetNeMo, SenseVoice, Qwen3Asr }
+enum class LocalSttKind(
+    /** What people know it as, whichever its languages. */
+    val label: String,
+) {
+    TinyAsr("TinyASR"),
+    ParakeetNeMo("Parakeet"),
+    SenseVoice("SenseVoice"),
+    Qwen3Asr("Qwen3-ASR"),
+}
 
 /** Runtime synthesizer architecture backing a local TTS model in `sherpa-onnx` 2.0.2. */
 enum class LocalTtsKind { Kokoro, PiperVits }

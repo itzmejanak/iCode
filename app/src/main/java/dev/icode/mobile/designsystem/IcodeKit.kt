@@ -10,17 +10,22 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -56,6 +61,7 @@ object IcodeKit {
     val Card = RoundedCornerShape(13.dp)
     val Button = RoundedCornerShape(9.dp)
     val Sheet = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+    val TallSheet = 560.dp
 
     /** The assistant's face: on a page that only says something, greeting, working or asking above a page's rows, in a sheet's head, in the bar. */
     val PearState = 140.dp
@@ -122,20 +128,35 @@ fun IcodeSwitch(checked: Boolean, modifier: Modifier = Modifier, onChange: (Bool
     }
 }
 
-/** One of a few answers, one of them chosen. */
+/** One of a few answers, one of them chosen, or [many]; [lead] is its mark, a ring or a tick where it has none of its own, and [end] says that it opens more. */
 @Composable
-fun IcodeOption(title: String, words: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun IcodeOption(
+    title: String,
+    words: String,
+    chosen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    many: Boolean = false,
+    lead: @Composable () -> Unit = { if (many) IcodeCheckbox(chosen, null, Modifier.size(20.dp)) else OptionRing(chosen) },
+    end: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         modifier.fillMaxWidth().clip(IcodeKit.Card).background(IcodeColors.Surface)
             .border(1.5.dp, if (chosen) IcodeColors.Accent else Color.Transparent, IcodeKit.Card)
-            .selectable(chosen, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp),
+            .then(if (many) Modifier.toggleable(chosen, role = Role.Checkbox) { onClick() } else Modifier.selectable(chosen, role = Role.RadioButton, onClick = onClick))
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        Box(Modifier.size(20.dp).border(if (chosen) 6.dp else 2.dp, if (chosen) IcodeColors.Accent else IcodeColors.TextMuted, IcodeShapes.Pill))
+        lead()
         Words(title, words)
+        end()
     }
 }
+
+@Composable
+private fun OptionRing(chosen: Boolean) =
+    Box(Modifier.size(20.dp).border(if (chosen) 6.dp else 2.dp, if (chosen) IcodeColors.Accent else IcodeColors.TextMuted, IcodeShapes.Pill))
 
 /** A setting or a choice as a card: what it is, how it stands, and at its [end] what changes it. */
 @Composable
@@ -152,17 +173,28 @@ fun IcodeChoice(icon: ImageVector, title: String, words: String, modifier: Modif
     }
 }
 
-/** A part at work: its row fills from the left as it comes, in its [tone]. */
+/** A part at work: its row fills from the left as it comes, in its [tone]; a tap on it ([onClick]) shows its output. */
 @Composable
-fun IcodeJob(icon: ImageVector, title: String, words: String, fraction: Float?, modifier: Modifier = Modifier, tone: IcodeTone = IcodeTone.Accent, end: @Composable RowScope.() -> Unit = {}) {
+fun IcodeJob(
+    icon: ImageVector,
+    title: String,
+    words: String,
+    fraction: Float?,
+    modifier: Modifier = Modifier,
+    tone: IcodeTone = IcodeTone.Accent,
+    onClick: (() -> Unit)? = null,
+    end: @Composable RowScope.() -> Unit = {},
+) {
     Row(
-        modifier.fillMaxWidth().clip(IcodeKit.Card).background(IcodeColors.Surface).filled(fraction, tone).padding(horizontal = 14.dp, vertical = 13.dp),
+        modifier.fillMaxWidth().clip(IcodeKit.Card).background(IcodeColors.Surface).filled(fraction, tone)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(icon, contentDescription = null, tint = tone.tint(), modifier = Modifier.size(IcodeSizes.IconLg))
         Words(title, words, bad = tone == IcodeTone.Error)
         end()
+        if (onClick != null) Chevron()
     }
 }
 
@@ -218,20 +250,29 @@ fun IcodeFoot(words: String?, modifier: Modifier = Modifier, wordsColor: Color =
     }
 }
 
-/** A short question over the page: its face and words, then its ways on, each as wide as the sheet. */
+/**
+ * A short question over the page: its face and words, then its ways on, each as wide as the sheet. One with a
+ * list to search is [tall]: it keeps its height however short the list gets, and only the keyboard lifts it.
+ */
 @Composable
-fun IcodeAskSheet(title: String, words: String, onClose: () -> Unit, face: @Composable () -> Unit, ways: @Composable () -> Unit) {
+fun IcodeAskSheet(title: String, words: String, onClose: () -> Unit, face: @Composable () -> Unit, tall: Boolean = false, ways: @Composable ColumnScope.() -> Unit) {
     IcodeModalSheet(onClose = onClose) {
-        IcodeAskBody(onClose, Modifier.align(Alignment.BottomCenter)) {
+        val height = if (tall) Modifier.padding(top = IcodeKit.Edge).heightIn(max = IcodeKit.TallSheet).fillMaxHeight() else Modifier
+        IcodeAskBody(onClose, Modifier.align(Alignment.BottomCenter).then(height)) {
             IcodeAskHead(title, words, face = face)
             ways()
         }
     }
 }
 
+/** The answers of a sheet, one under the other; they scroll where the phone is small or the text large. */
+@Composable
+fun ColumnScope.IcodeAskList(modifier: Modifier = Modifier.weight(1f, fill = false), content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(13.dp), content = content)
+
 /** The sheet itself, a swipe down closing it: in iCode, and in the floating panel's window. */
 @Composable
-fun IcodeAskBody(onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun IcodeAskBody(onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val swipe = rememberSheetSwipe(onClose)
     CompositionLocalProvider(LocalIcodeCardRaised provides true) {
         Column(
@@ -261,7 +302,7 @@ fun IcodeAskHead(title: String, words: String, modifier: Modifier = Modifier, fa
 private fun RowScope.Words(title: String, words: String, bad: Boolean = false) {
     Column(Modifier.weight(1f)) {
         Text(title, style = IcodeType.Name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(words, style = IcodeType.Small.copy(color = if (bad) IcodeColors.Error else IcodeColors.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (words.isNotEmpty()) Text(words, style = IcodeType.Small.copy(color = if (bad) IcodeColors.Error else IcodeColors.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

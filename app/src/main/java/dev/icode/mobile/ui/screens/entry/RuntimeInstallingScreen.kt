@@ -28,6 +28,7 @@ import dev.icode.mobile.designsystem.PageHeading
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.ByteSize
+import dev.icode.mobile.domain.DownloadsRules
 import dev.icode.mobile.domain.RuntimeInstallReason
 import dev.icode.mobile.domain.RuntimeState
 import dev.icode.mobile.navigation.NavigationActions
@@ -136,7 +137,7 @@ fun RuntimeInstallingScreen(actions: NavigationActions) {
         TerminalOutputSheet(
             title = "Linux Runtime · ${runtimeStepLabel(runtime)}",
             subtitle = "Ubuntu 24.04 · ARM64",
-            lines = runtimeLogLines(runtime),
+            lines = DownloadsRules.runtimeLog(runtime),
             onClose = { showSheet = false },
         )
     }

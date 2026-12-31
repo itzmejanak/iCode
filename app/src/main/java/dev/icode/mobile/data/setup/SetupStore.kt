@@ -3,8 +3,8 @@ package dev.icode.mobile.data.setup
 import android.content.Context
 import android.content.SharedPreferences
 import dev.icode.mobile.data.io.commitOrFail
+import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.CodingAgentKind
-import dev.icode.mobile.domain.setup.SetupAssistant
 import dev.icode.mobile.domain.setup.SetupNews
 import dev.icode.mobile.domain.setup.SetupPage
 import dev.icode.mobile.domain.setup.SetupState
@@ -24,8 +24,9 @@ internal class SetupStore(private val preferences: SharedPreferences) {
             wishes = SetupWishes(
                 linux = preferences.getBoolean(LINUX, false),
                 tools = preferences.getStringSet(TOOLS, null)?.toSet(),
+                licences = preferences.getStringSet(LICENCES, null).orEmpty().toSet(),
                 agent = preferences.getString(AGENT, null)?.let(CodingAgentKind::of),
-                choose = named(CHOOSE, SetupAssistant.entries),
+                model = named(MODEL, AssistantProviderKind.entries),
                 listening = preferences.getString(LISTENING, null),
             ),
             news = named(NEWS, SetupNews.entries),
@@ -38,8 +39,9 @@ internal class SetupStore(private val preferences: SharedPreferences) {
         putStringSet(ANSWERED, state.answered.mapTo(mutableSetOf()) { it.name })
         putBoolean(LINUX, state.wishes.linux)
         putStringSet(TOOLS, state.wishes.tools)
+        putStringSet(LICENCES, state.wishes.licences)
         putString(AGENT, state.wishes.agent?.id)
-        putString(CHOOSE, state.wishes.choose?.name)
+        putString(MODEL, state.wishes.model?.name)
         putString(LISTENING, state.wishes.listening)
         putString(NEWS, state.news?.name)
         putBoolean(LISTENING_ANSWERED, state.listeningAnswered)
@@ -51,8 +53,9 @@ internal class SetupStore(private val preferences: SharedPreferences) {
         const val ANSWERED = "answered"
         const val LINUX = "linux"
         const val TOOLS = "tools"
+        const val LICENCES = "licences"
         const val AGENT = "agent"
-        const val CHOOSE = "choose"
+        const val MODEL = "model"
         const val LISTENING = "listening"
         const val NEWS = "news"
         const val LISTENING_ANSWERED = "listeningAnswered"

@@ -30,6 +30,7 @@ import dev.icode.mobile.domain.setup.PartState
 import dev.icode.mobile.domain.setup.SetupPart
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.SpeechWay
+import dev.icode.mobile.domain.voice.languageName
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import java.util.Locale
@@ -72,9 +73,6 @@ internal fun ListenQuestion(ask: ListenAsk, snapshot: ICodeSnapshot, dispatch: (
 }
 
 internal fun phoneLanguage(): String = Locale.getDefault().toLanguageTag()
-
-/** A language as its speakers write it. */
-internal fun languageName(tag: String): String = Locale.forLanguageTag(tag).let { locale -> locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) } }
 
 @Composable
 private fun ListenFace() = Pear(PearState.Listening, Modifier.size(IcodeKit.PearHead))

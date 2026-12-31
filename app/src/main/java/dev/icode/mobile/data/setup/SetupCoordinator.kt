@@ -6,10 +6,10 @@ import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.LocalModelIntent
 import dev.icode.mobile.domain.RuntimeState
 import dev.icode.mobile.domain.RuntimeToolRules
+import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.SetupIntent
 import dev.icode.mobile.domain.SpeechIntent
-import dev.icode.mobile.domain.setup.SetupAssistant
 import dev.icode.mobile.domain.setup.SetupNetwork
 import dev.icode.mobile.domain.setup.SetupNews
 import dev.icode.mobile.domain.setup.SetupPage
@@ -59,7 +59,18 @@ internal class SetupCoordinator(
         scope.launch { network.collect { way -> stateHolder.update { it.copy(setup = it.setup.copy(network = way)) } } }
         // A run of the tools that ends without them was stopped, or failed: it is not begun again by itself.
         scope.launch {
-            stateHolder.snapshot.map { it.runtimeTools.work != null && it.setup.wishes.tools != null }.distinctUntilChanged().collect { if (it) ran(SetupPart.Tools) }
+            var run: RuntimeToolWork? = null
+            stateHolder.snapshot.map { it.runtimeTools }.distinctUntilChanged().collect { tools ->
+                tools.work?.let {
+                    run = it
+                    if (setup.wishes.tools != null && SetupPart.Tools !in setup.ran) ran(SetupPart.Tools)
+                }
+                // It brought all it was to bring: what was added meanwhile has its turn.
+                if (tools.work == null && run?.tools?.all(tools::isInstalled) == true) {
+                    run = null
+                    stateHolder.update { it.copy(setup = it.setup.copy(ran = it.setup.ran - SetupPart.Tools)) }
+                }
+            }
         }
     }
 
@@ -77,7 +88,7 @@ internal class SetupCoordinator(
                 // What is there already stays.
                 val installed = stateHolder.current.runtimeTools.installed ?: return
                 val here = RuntimeTools.all.filter { RuntimeToolRules.isInstalled(it, installed) }.map { it.id }
-                dispatch(ICodeIntent.ApplyRuntimeTools(RuntimeToolRules.withRequirements(step.tools + here)))
+                dispatch(ICodeIntent.ApplyRuntimeTools(RuntimeToolRules.withRequirements(step.tools + here), step.licences))
             }
             is SetupStep.InstallAgent -> {
                 dispatch(CodingAgentIntent.InstallAgent(step.agent, update = false))
@@ -95,8 +106,8 @@ internal class SetupCoordinator(
             is SetupStep.Done -> wish {
                 when (step.part) {
                     SetupPart.Linux -> it.copy(linux = false)
-                    SetupPart.Tools -> it.copy(tools = null)
-                    SetupPart.Assistant -> it.copy(agent = null, choose = null)
+                    SetupPart.Tools -> it.copy(tools = null, licences = emptySet())
+                    SetupPart.Assistant -> it.copy(agent = null, model = null)
                     SetupPart.Listening -> it.copy(listening = null)
                 }
             }
@@ -106,9 +117,13 @@ internal class SetupCoordinator(
     fun handle(intent: SetupIntent) {
         when (intent) {
             is SetupIntent.Answered -> keep { it.copy(answered = it.answered + intent.page) }
-            is SetupIntent.SetUpAgent -> begin(SetupPart.Assistant, SetupPart.Tools) { it.copy(linux = false, tools = toolsToBring(it), agent = intent.agent, choose = null) }
-            is SetupIntent.SetUpLinux -> begin(SetupPart.Tools) {
-                it.copy(linux = !SetupRules.hasLinux(stateHolder.current), tools = toolsToBring(it), agent = null, choose = intent.choose.takeIf { how -> how != SetupAssistant.Agent })
+            is SetupIntent.SetUpAgent -> begin(SetupPart.Assistant, SetupPart.Tools) { it.copy(linux = false, tools = toolsToBring(it), agent = intent.agent, model = null) }
+            is SetupIntent.SetUpModel -> begin(SetupPart.Tools) {
+                it.copy(linux = !SetupRules.hasLinux(stateHolder.current), tools = toolsToBring(it), agent = null, model = intent.provider)
+            }
+            is SetupIntent.AddTools -> keep {
+                val tools = RuntimeToolRules.withRequirements(it.wishes.tools.orEmpty() + intent.tools)
+                it.copy(wishes = it.wishes.copy(tools = tools, licences = it.wishes.licences + intent.licences), ran = it.ran - SetupPart.Tools)
             }
             is SetupIntent.Later -> keep {
                 it.copy(answered = if (intent.all) SetupPage.entries.toSet() else it.answered + SetupPage.Assistant, news = SetupNews.Offer)

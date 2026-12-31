@@ -200,22 +200,3 @@ internal fun runtimeDetailOf(runtime: RuntimeState): String? = when (runtime) {
     is RuntimeState.Installing -> runtime.counts?.let { "$it files" }
     else -> null
 }
-
-internal fun runtimeLogLines(runtime: RuntimeState): List<String> = buildList {
-    add("$ icode-runtime install --base ubuntu-24.04-arm64")
-    when (runtime) {
-        is RuntimeState.Downloading -> {
-            add(runtime.label)
-            add("Transferred: ${runtime.transferred}")
-        }
-        is RuntimeState.Installing -> {
-            add("✓ archive SHA-256 verified")
-            add(runtime.label)
-            runtime.counts?.let { add("Progress: $it files") }
-        }
-        is RuntimeState.Failed -> add("Error: ${runtime.reason}")
-        is RuntimeState.Ready -> add("✓ ${runtime.release}")
-        is RuntimeState.NotInstalled -> add(runtime.reason)
-        RuntimeState.Unknown -> add("Checking runtime state…")
-    }
-}

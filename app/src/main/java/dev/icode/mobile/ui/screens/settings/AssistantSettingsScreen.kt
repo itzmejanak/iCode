@@ -21,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.Chevron
@@ -31,7 +30,6 @@ import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
-import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTopBar
@@ -40,7 +38,6 @@ import dev.icode.mobile.designsystem.MissingPage
 import dev.icode.mobile.designsystem.MonoLine
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.StatusLabel
-import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AiIconResolver
@@ -54,6 +51,7 @@ import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.setup.ProviderSheet
 
 /**
  * Settings › Assistant: its pages — Providers, MCP Servers, Voice, Phone Control — as Settings lists its categories
@@ -174,7 +172,7 @@ fun AssistantProvidersScreen(actions: NavigationActions) {
         actions.navigate(Route.AssistantProvider)
     }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().behindSheet(picking)) {
+        Column(Modifier.fillMaxSize()) {
             IcodeTopBar(
                 "Providers",
                 subtitle = "Models and API keys",
@@ -204,12 +202,8 @@ fun AssistantProvidersScreen(actions: NavigationActions) {
                 }
             }
         }
-        if (picking) {
-            IcodeSheetOverlay(onClose = { picking = false }) {
-                ProviderKindSheet(selected = null, modifier = Modifier.align(Alignment.BottomCenter), onClose = { picking = false }) { open("", it) }
-            }
-        }
     }
+    if (picking) ProviderSheet(chosen = null, onClose = { picking = false }) { open("", it) }
 }
 
 @Composable

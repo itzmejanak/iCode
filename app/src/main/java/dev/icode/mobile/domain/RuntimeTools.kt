@@ -41,18 +41,18 @@ object RuntimeTools {
         "git", "Git", "Version control", "Source Control, Clone, Pull and Push", listOf("git", "ca-certificates"), recommended = true,
     )
     val SshClient = RuntimeTool(
-        "ssh-client", "SSH client", "OpenSSH: ssh, scp and ssh-keygen", "SSH keys and git@ remotes",
+        "ssh-client", "SSH client", "ssh, scp and ssh-keygen", "SSH keys and git@ remotes",
         listOf("openssh-client"), recommended = true,
     )
     val GnuPg = RuntimeTool(
-        "gnupg", "GnuPG", "gpg and its agent: OpenPGP keys and signatures", "Signed commits, the passphrase asked in iCode",
+        "gnupg", "GnuPG", "Signed commits", "Signed commits, the passphrase asked in iCode",
         listOf("gpg", "gpg-agent"),
     )
     val Ripgrep = RuntimeTool(
         "ripgrep", "ripgrep", "Fast text search", "Workspace search", listOf("ripgrep"), recommended = true,
     )
     val AndroidSdk = RuntimeTool(
-        "android-sdk", "Android SDK", "JDK 17, SDK Platform 36 and Build-Tools 36, with build tools that run on ARM64",
+        "android-sdk", "Android SDK", "JDK 17 and Platform 36",
         "Build & Run for Android apps", listOf("openjdk-17-jdk-headless"), setup = "android-sdk", licence = "android-sdk-license",
     )
 
@@ -70,20 +70,20 @@ object RuntimeTools {
     )
 
     val Cmake = RuntimeTool(
-        "cmake", "CMake $CMAKE_VERSION", "CMake and Ninja for C and C++ builds, built for ARM64", NATIVE_USE, emptyList(),
+        "cmake", "CMake $CMAKE_VERSION", "CMake and Ninja", NATIVE_USE, emptyList(),
         setup = "cmake", licence = AndroidSdk.licence, requires = listOf(AndroidSdk.id), within = AndroidSdk.id,
     )
 
     /** Android Studio's NDK (Side by side): revisions installed side by side, each a row beneath it. */
-    val Ndk = RuntimeToolFamily("android-ndk", "NDK (Side by side)", "C and C++ for Android apps, built for ARM64")
+    val Ndk = RuntimeToolFamily("android-ndk", "NDK (Side by side)", "C and C++ for Android")
 
     /** The NDKs' rows by revision, newest first: a build with C or C++ needs one of them. */
     val ndks: Map<String, RuntimeTool> = ndkRevisions.associate { it.revision to ndk(it) }
 
-    val Curl = RuntimeTool("curl", "curl", "Downloads over HTTP and HTTPS", null, listOf("curl", "ca-certificates"))
-    val Python = RuntimeTool("python", "Python 3", "The interpreter, pip and venv", null, listOf("python3", "python3-pip", "python3-venv", "ca-certificates"))
+    val Curl = RuntimeTool("curl", "curl", "Downloads over HTTPS", null, listOf("curl", "ca-certificates"))
+    val Python = RuntimeTool("python", "Python 3", "With pip and venv", null, listOf("python3", "python3-pip", "python3-venv", "ca-certificates"))
     val BuildTools = RuntimeTool(
-        "build-tools", "Build tools", "gcc, g++ and make: native npm and pip modules compile with them", null,
+        "build-tools", "Build tools", "gcc, g++ and make", null,
         listOf("build-essential"),
     )
 
@@ -91,7 +91,7 @@ object RuntimeTools {
     const val NODE_VERSION = "26.13.0"
     const val UV_VERSION = "0.13.7"
     val NodeJs = RuntimeTool("nodejs", "Node.js $NODE_VERSION", "node, npm and npx", "MCP servers that start with npx", emptyList(), setup = "nodejs")
-    val Uv = RuntimeTool("uv", "uv $UV_VERSION", "Python's package runner: uv and uvx", "MCP servers that start with uvx", emptyList(), setup = "uv")
+    val Uv = RuntimeTool("uv", "uv $UV_VERSION", "uv and uvx, for Python", "MCP servers that start with uvx", emptyList(), setup = "uv")
 
     /** In the order the page lists them: iCode's own first, and what a tool requires before it, so an install sets that up first. */
     val all: List<RuntimeTool> = listOf(Git, SshClient, GnuPg, Ripgrep, AndroidSdk, Cmake) + ndks.values + listOf(NodeJs, Uv, Curl, Python, BuildTools)

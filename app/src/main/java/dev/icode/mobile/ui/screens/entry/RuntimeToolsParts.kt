@@ -13,9 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,18 +25,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.Divider
 import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodeLiquidCard
+import dev.icode.mobile.designsystem.IcodeJob
+import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodeOptionRow
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeSpinner
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.LiquidTone
 import dev.icode.mobile.designsystem.PageHeading
 import dev.icode.mobile.domain.ByteSize
+import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.RuntimeToolAction
 import dev.icode.mobile.domain.RuntimeToolMeasuring
 import dev.icode.mobile.domain.RuntimeToolPlan
@@ -44,7 +45,10 @@ import dev.icode.mobile.domain.RuntimeToolRules
 import dev.icode.mobile.domain.RuntimeToolStatus
 import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.RuntimeToolsState
-import dev.icode.mobile.domain.percentOf
+import dev.icode.mobile.domain.setup.SetupTools
+import dev.icode.mobile.domain.setup.SetupWords
+import dev.icode.mobile.domain.setup.ToolStanding
+import dev.icode.mobile.ui.setup.ToolJob
 
 /** Install Type: Standard (core tools with live size) or Custom (full tool catalog). */
 @Composable
@@ -126,86 +130,18 @@ internal fun VerifyChanges(plan: RuntimeToolPlan?, tools: RuntimeToolsState) {
     }
 }
 
-/**
- * 1-by-1 tool progress queue: done and queued tools stay flat hairline rows while ONLY the active
- * tool lifts into a Calm Glass Wash [IcodeLiquidCard] (no duplicated active-tool header box).
- */
+/** The tools of the run in hand, each a row as on Getting ready; a tap on one shows the output. */
 @Composable
-internal fun ToolProgressQueue(work: RuntimeToolWork) {
+internal fun ToolProgressQueue(work: RuntimeToolWork, snapshot: ICodeSnapshot, onOutput: () -> Unit) {
     val failure = work.failure
-    if (failure != null) {
-        val verb = if (work.action == RuntimeToolAction.Install) "Installation Failed" else "Removal Failed"
-        PageHeading(verb)
-        IcodeLiquidCard(progress = 1f, tone = LiquidTone.Error, modifier = Modifier.fillMaxWidth()) {
-            Text(work.activeTool?.name ?: work.title, style = IcodeType.Title.copy(color = IcodeColors.Error))
-            Text(failure, style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary))
-        }
-        return
-    }
-
-    val activeId = work.activeTool?.id
-    val stepDetail = listOfNotNull(work.step, work.item).joinToString(" · ")
-    val activeReadout = work.fraction?.let(::percentOf) ?: work.counts ?: "…"
-
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
-        work.tools.forEachIndexed { index, tool ->
-            val isDone = tool.id in work.completedIds
-            val isActive = !isDone && (tool.id == activeId || (activeId == null && index == work.activeIndex))
-            if (isActive) {
-                IcodeLiquidCard(
-                    progress = work.fraction,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = IcodeSpacing.Space1),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
-                    ) {
-                        IcodeSpinner(size = IcodeSizes.IconSm)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(tool.name, style = IcodeType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text(activeReadout, style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent))
-                            }
-                            Text(
-                                stepDetail.ifBlank { "Preparing…" },
-                                style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = IcodeSpacing.Space3),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
-                ) {
-                    Box(Modifier.size(IcodeSizes.PhaseDot), contentAlignment = Alignment.Center) {
-                        if (isDone) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = IcodeColors.Green, modifier = Modifier.size(IcodeSizes.IconSm))
-                        } else {
-                            Icon(Icons.Outlined.RadioButtonUnchecked, contentDescription = null, tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.DotMd))
-                        }
-                    }
-                    Text(
-                        tool.name,
-                        style = IcodeType.Body.copy(color = if (isDone) IcodeColors.TextSecondary else IcodeColors.TextMuted),
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (isDone) "Done" else "Queued",
-                        style = IcodeType.MonoSmall.copy(color = if (isDone) IcodeColors.Green else IcodeColors.TextMuted),
-                    )
-                }
-                if (index < work.tools.lastIndex) Divider()
+    val rows = if (failure == null && work.action == RuntimeToolAction.Install) SetupTools.asked(snapshot) else work.tools.map { it to SetupTools.within(work, it) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(IcodeKit.Gap)) {
+        rows.forEach { (tool, standing) ->
+            if (failure != null && standing == ToolStanding.Working) {
+                val why = if (work.action == RuntimeToolAction.Install) SetupWords.failure(failure) else "It could not be removed"
+                IcodeJob(Icons.Outlined.WarningAmber, tool.name, why, 1f, tone = IcodeTone.Error, onClick = onOutput)
+            } else if (failure == null || standing == ToolStanding.Here) {
+                ToolJob(tool.name, standing, work, onOutput)
             }
         }
     }
@@ -237,28 +173,10 @@ internal fun LicenceAgreement(plan: RuntimeToolPlan, tools: RuntimeToolsState, a
     }
 }
 
-/** Starting phase before apt publishes its first run, rendered in a Calm Glass Wash liquid card. */
+/** Before apt says anything of its run. */
 @Composable
-internal fun ToolsStarting(measuring: RuntimeToolMeasuring?) {
-    IcodeLiquidCard(progress = null, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
-        ) {
-            IcodeSpinner(size = IcodeSizes.IconSm)
-            Column(verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro)) {
-                Text(
-                    if (measuring == RuntimeToolMeasuring.Lists) "Reading package lists…" else "Preparing package manager…",
-                    style = IcodeType.Title,
-                )
-                Text(
-                    if (measuring == RuntimeToolMeasuring.Lists) "apt reads lists once before installing." else "Starting the Linux package run.",
-                    style = IcodeType.Caption,
-                )
-            }
-        }
-    }
-}
+internal fun ToolsStarting(measuring: RuntimeToolMeasuring?) =
+    IcodeJob(Icons.Outlined.Schedule, "Starting…", if (measuring == RuntimeToolMeasuring.Lists) "Reading the package lists" else "Starting the package installer", 0f)
 
 /** Finish: what changed, by name. */
 @Composable
