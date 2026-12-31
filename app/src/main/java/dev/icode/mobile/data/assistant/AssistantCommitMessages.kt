@@ -5,8 +5,10 @@ import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.domain.AssistantCommitMessage
 import dev.icode.mobile.domain.CodingAgentKind
+import dev.icode.mobile.domain.CommitMessageIntent
 import dev.icode.mobile.domain.CommitMessageRules
 import dev.icode.mobile.domain.ModelInUse
+import dev.icode.mobile.domain.notices.AssistantNotices
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,8 +37,15 @@ internal class AssistantCommitMessages(
     /** Which writing is the latest: an earlier one, stopped or not, never shows its result. */
     private val latest = AtomicLong()
 
+    /** [workspace]: the one open, null without one. */
+    fun handle(intent: CommitMessageIntent, workspace: String?) = when (intent) {
+        CommitMessageIntent.Write -> if (workspace != null) write(workspace) else page.tell(AssistantNotices.openWorkspaceFirst())
+        CommitMessageIntent.Stop -> stop()
+        CommitMessageIntent.Taken -> taken()
+    }
+
     /** [workspace]'s staged changes described; the one being written before is stopped. */
-    fun write(workspace: String) {
+    private fun write(workspace: String) {
         writing?.cancel()
         val id = latest.incrementAndGet()
         page.state { it.copy(commitMessage = AssistantCommitMessage(workspace)) }
@@ -56,8 +65,15 @@ internal class AssistantCommitMessages(
         }
     }
 
+    /** A message that was written before the stop came stays: it is on its way into the field. */
+    private fun stop() {
+        writing?.cancel()
+        latest.incrementAndGet()
+        page.state { it.copy(commitMessage = it.commitMessage?.takeUnless { message -> message.writing }) }
+    }
+
     /** The message is in the commit field, or its failure was read: it is not offered again. */
-    fun taken() = page.state { it.copy(commitMessage = it.commitMessage?.takeIf { message -> message.writing }) }
+    private fun taken() = page.state { it.copy(commitMessage = it.commitMessage?.takeIf { message -> message.writing }) }
 
     private suspend fun written(workspace: String): String {
         val writer = writer() ?: throw AssistantTurnException(NOT_SET_UP)

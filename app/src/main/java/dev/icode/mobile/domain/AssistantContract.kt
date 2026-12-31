@@ -280,3 +280,12 @@ data class AssistantCommitMessage(
 ) {
     val writing: Boolean get() = message == null && failure == null
 }
+
+/** What the commit field asks for, about the open workspace's staged changes. */
+enum class CommitMessageIntent : ICodeIntent.AssistantIntent {
+    Write,
+    /** The writing ends, and nothing of it is shown. */
+    Stop,
+    /** The written message is in the field, or its failure was read: it is not offered again. */
+    Taken,
+}

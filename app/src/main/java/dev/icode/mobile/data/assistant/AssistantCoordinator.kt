@@ -24,6 +24,7 @@ import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.CodingAgentIntent
+import dev.icode.mobile.domain.CommitMessageIntent
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.McpIntent
@@ -128,8 +129,7 @@ internal class AssistantCoordinator(
             is ICodeIntent.SaveAssistantProvider -> settings.save(intent)
             is ICodeIntent.RemoveAssistantProvider -> settings.remove(intent.id)
             is ICodeIntent.ListAssistantModels -> settings.list(intent)
-            ICodeIntent.WriteCommitMessage -> activeRoot()?.let(commitMessages::write) ?: page.tell(AssistantNotices.openWorkspaceFirst())
-            ICodeIntent.CommitMessageTaken -> commitMessages.taken()
+            is CommitMessageIntent -> commitMessages.handle(intent, activeRoot())
             is ICodeIntent.ChooseCommitModel -> settings.remember { providers.chooseCommitModel(intent.choice) }
             is McpIntent -> mcp?.handle(intent)
         }

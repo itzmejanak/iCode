@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -26,8 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
@@ -44,7 +43,9 @@ import dev.icode.mobile.designsystem.MonoLine
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.behindSheet
+import dev.icode.mobile.designsystem.busySemantics
 import dev.icode.mobile.domain.BusyAction
+import dev.icode.mobile.domain.CommitMessageIntent
 import dev.icode.mobile.domain.GitChangeTree
 import dev.icode.mobile.domain.GitInProgress
 import dev.icode.mobile.domain.GitStatusCodes
@@ -95,7 +96,7 @@ fun SourceControlScreen(actions: NavigationActions) {
     LaunchedEffect(written?.message) {
         // Into the field once; a failure leaves what was typed as it was.
         commitMessage = written?.message ?: return@LaunchedEffect
-        gateway.dispatch(ICodeIntent.CommitMessageTaken)
+        gateway.dispatch(CommitMessageIntent.Taken)
     }
     // Folders closed in each section's tree, as the user left them.
     var closedStaged by rememberSaveable(repository.workTreePath) { mutableStateOf(emptySet<String>()) }
@@ -138,16 +139,14 @@ fun SourceControlScreen(actions: NavigationActions) {
                             value = commitMessage,
                             onValueChange = {
                                 commitMessage = it
-                                if (written?.failure != null) gateway.dispatch(ICodeIntent.CommitMessageTaken)
+                                if (written?.failure != null) gateway.dispatch(CommitMessageIntent.Taken)
                             },
                             placeholder = "Commit message",
                             modifier = Modifier.fillMaxWidth(),
                             // A written message may have a body under its subject.
                             singleLine = false,
                             trailing = {
-                                WriteMessageButton(writing = written?.writing == true, enabled = staged.isNotEmpty()) {
-                                    gateway.dispatch(ICodeIntent.WriteCommitMessage)
-                                }
+                                WriteMessageButton(writing = written?.writing == true, enabled = staged.isNotEmpty(), gateway::dispatch)
                             },
                         )
                         written?.failure?.let { failure ->
@@ -232,20 +231,21 @@ fun SourceControlScreen(actions: NavigationActions) {
     }
 }
 
-/** The assistant in the commit field: the staged changes described by its model; a spinner while it writes. */
+/** The assistant in the commit field: the staged changes described by its model. While it writes, the same button stops it. */
 @Composable
-private fun WriteMessageButton(writing: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    if (writing) {
-        IcodeSpinner(Modifier.padding(IcodeSpacing.Space2).semantics { contentDescription = "Writing a commit message" })
-    } else {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(IcodeSizes.BadgeSm)) {
-            Icon(
-                IcodeIcons.Assistant,
-                contentDescription = "Write a commit message",
-                tint = if (enabled) IcodeColors.Accent else IcodeColors.TextMuted,
-                modifier = Modifier.size(IcodeSizes.IconMd),
-            )
-        }
+private fun WriteMessageButton(writing: Boolean, enabled: Boolean, dispatch: (ICodeIntent) -> Unit) {
+    IconButton(
+        onClick = { dispatch(if (writing) CommitMessageIntent.Stop else CommitMessageIntent.Write) },
+        enabled = writing || enabled,
+        modifier = Modifier.size(IcodeSizes.BadgeSm).busySemantics(writing),
+    ) {
+        if (writing) IcodeSpinner(Modifier.fillMaxSize().padding(IcodeSpacing.Micro), size = null)
+        Icon(
+            if (writing) Icons.Outlined.Stop else IcodeIcons.Assistant,
+            contentDescription = if (writing) "Stop writing the commit message" else "Write a commit message",
+            tint = if (writing || enabled) IcodeColors.Accent else IcodeColors.TextMuted,
+            modifier = Modifier.size(IcodeSizes.IconMd),
+        )
     }
 }
 

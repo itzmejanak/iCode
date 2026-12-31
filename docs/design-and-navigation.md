@@ -196,7 +196,7 @@ Each state goes by a fact the app knows. What a coding agent does not report is 
 
 ## Loading and action vocabulary
 
-User-started work makes the action itself busy immediately and blocks accidental repeat activation. The control keeps its label and tone. A spinner appears only after 150 ms, which avoids flashing for work that finishes quickly. Busy semantics announce “Working.” Coordinators clear busy state in `finally`, including failures and cancellation.
+User-started work makes the action itself busy immediately and blocks accidental repeat activation. The control keeps its label and tone. A spinner appears only after 150 ms, which avoids flashing for work that finishes quickly. Busy semantics announce “Working.” Work that can be stopped from the same button shows a stop icon inside the turning ring, as the commit message does. Coordinators clear busy state in `finally`, including failures and cancellation.
 
 Other waits use a consistent vocabulary:
 

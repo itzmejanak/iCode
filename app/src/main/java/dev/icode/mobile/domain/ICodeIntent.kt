@@ -278,10 +278,6 @@ sealed interface ICodeIntent {
     }
     /** Forgets a provider, its key and its models. */
     data class RemoveAssistantProvider(val id: String) : AssistantIntent
-    /** The open workspace's staged changes described by the model, for the commit field (docs/assistant-and-mcp.md). */
-    data object WriteCommitMessage : AssistantIntent
-    /** The written message is in the commit field, or its failure was read: it is not offered again. */
-    data object CommitMessageTaken : AssistantIntent
     /** The model that writes commit messages; null: the chat's. */
     data class ChooseCommitModel(val choice: ModelChoice?) : AssistantIntent
     /** Asks a provider's server for its models, with the address and key as typed ([key] null: the saved one of [provider]). */

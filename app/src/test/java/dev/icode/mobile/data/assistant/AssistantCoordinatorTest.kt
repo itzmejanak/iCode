@@ -31,6 +31,7 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantTurnEnd
+import dev.icode.mobile.domain.CommitMessageIntent
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.LineChanges
@@ -853,7 +854,7 @@ class AssistantCoordinatorTest {
     }
 
     @Test fun `a commit message is written from the staged changes by the chat's model, and taken once`() {
-        coordinator.handle(ICodeIntent.WriteCommitMessage)
+        coordinator.handle(CommitMessageIntent.Write)
         until { state().commitMessage?.message != null }
         assertEquals(AssistantCommitMessage(app, message = "feat: add login"), state().commitMessage)
         val (model, request) = answers.single()
@@ -861,7 +862,7 @@ class AssistantCoordinatorTest {
         assertTrue(request, "- feat: first\n- fix: second" in request)
         assertTrue(request, "3\t1\tsrc/a.kt" in request)
         assertTrue(request, "+fun a() = 1" in request)
-        coordinator.handle(ICodeIntent.CommitMessageTaken)
+        coordinator.handle(CommitMessageIntent.Taken)
         until { state().commitMessage == null }
     }
 
@@ -869,11 +870,11 @@ class AssistantCoordinatorTest {
         coordinator.handle(ICodeIntent.ChooseCommitModel(AssistantChoice(openAI, "o3")))
         until { state().settings.commitChoice != null }
         assertEquals("o3 · iCode", ModelChoices.commitLabel(state().settings, stateHolder.current.codingAgents))
-        coordinator.handle(ICodeIntent.WriteCommitMessage)
+        coordinator.handle(CommitMessageIntent.Write)
         until { state().commitMessage?.message != null }
         assertEquals("o3", answers.single().first)
         staged = ""
-        coordinator.handle(ICodeIntent.WriteCommitMessage)
+        coordinator.handle(CommitMessageIntent.Write)
         until { state().commitMessage?.failure != null }
         assertEquals("Nothing is staged: stage the changes to describe first", state().commitMessage?.failure)
         assertEquals(1, answers.size)
@@ -882,12 +883,12 @@ class AssistantCoordinatorTest {
     @Test fun `a model's refusal is said, and a repository without commits follows no style`() {
         log = CliGitService.CommandResult(128, "", "fatal: your current branch 'main' does not have any commits yet")
         answer = { throw AssistantTurnException("The provider refused the API key — check it in the provider's settings") }
-        coordinator.handle(ICodeIntent.WriteCommitMessage)
+        coordinator.handle(CommitMessageIntent.Write)
         until { state().commitMessage?.failure != null }
         assertEquals("The provider refused the API key — check it in the provider's settings", state().commitMessage?.failure)
         assertTrue(answers.single().second.startsWith("This repository has no commits yet."))
         // Read, the failure goes; the next tap tries again.
-        coordinator.handle(ICodeIntent.CommitMessageTaken)
+        coordinator.handle(CommitMessageIntent.Taken)
         until { state().commitMessage == null }
     }
 

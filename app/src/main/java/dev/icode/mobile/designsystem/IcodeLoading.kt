@@ -38,7 +38,7 @@ import kotlinx.coroutines.delay
 
 // iCode's one loading vocabulary (docs/design-and-navigation.md). Every wait is one of three:
 // - an action the user started: its own control says it is working — a button's spinner (busy),
-//   a row's spinner — from the tap, and refuses a second tap;
+//   a row's spinner — from the tap, and refuses a second tap, or stops it where the ring holds a stop;
 // - content not read yet: its place drawn as it will be (IcodeSkeletonRows), never an empty state
 //   that reads as "there is none";
 // - a wait with words: IcodeLoadingLine, the spinner beside what is happening ("Asking pylsp…").
