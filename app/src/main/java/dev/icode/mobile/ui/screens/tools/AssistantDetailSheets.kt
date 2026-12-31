@@ -65,7 +65,7 @@ internal fun AssistantEntrySheet(
     when (entry) {
         is AssistantEntry.Steps -> AssistantStepsSheet(entry, step, approval, workspace, modifier, onClose, onDiff)
         is AssistantEntry.Step -> AssistantStepsSheet(AssistantEntry.Steps(entry.key, listOf(entry)), step, approval, workspace, modifier, onClose, onDiff)
-        is AssistantEntry.Reasoning -> AssistantTextSheet("Reasoning", wordCount(entry.text), entry.text, modifier, onClose)
+        is AssistantEntry.Reasoning -> AssistantReasoningSheet(entry, workspace, modifier, onClose)
         is AssistantEntry.Compacted -> AssistantTextSheet("Chat compacted", "The model goes on from this summary", entry.summary, modifier, onClose)
         // A message opens its actions' sheet; an answer is selectable where it is, and copied under its turn.
         is AssistantEntry.Said, is AssistantEntry.Answer -> Unit

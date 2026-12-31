@@ -28,6 +28,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 ### Fixed
 
 - Phone Control turns on again with Shizuku after Android has marked its service as crashed (#104, thanks to mdtawhidislamtg).
+- The assistant's reasoning shows its formatting, such as bold text and lists, not the raw marks (#105, thanks to mdtawhidislamtg).
 
 ## [1.5.1] - 2026-12-31
 

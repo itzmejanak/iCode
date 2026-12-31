@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSpacing
@@ -118,11 +119,20 @@ fun MarkdownPreview(text: String, place: MarkdownPlace?, fontSizeSp: Int, modifi
  * An assistant's answer, at the chat's pinched size, selectable; its links lead from [place]
  * ([MarkdownPlace.ofAnswer]). While it streams ([streaming]) it is read off the main thread, only what
  * is new each time ([MarkdownStream]); once whole it is read once, and kept for when it is scrolled back to.
+ * [style] sets the base type and [muted] the quiet colour, as the reasoning keeps beside its rule.
  */
 @Composable
-fun MarkdownAnswer(text: String, streaming: Boolean, place: MarkdownPlace?, modifier: Modifier = Modifier, selectable: Boolean = true) {
+fun MarkdownAnswer(
+    text: String,
+    streaming: Boolean,
+    place: MarkdownPlace?,
+    modifier: Modifier = Modifier,
+    selectable: Boolean = true,
+    style: TextStyle? = null,
+    muted: Boolean = false,
+) {
     val document = if (streaming) streamedAnswer(text) else remember(text) { wholeAnswer(text) }
-    val type = markdownType(IcodeType.Body.scaledBy(LocalCodeTextScale.current))
+    val type = markdownType((style ?: IcodeType.Body).scaledBy(LocalCodeTextScale.current), muted)
     val requesters = remember { mutableMapOf<Int, BringIntoViewRequester>() }
     val scope = rememberCoroutineScope()
     val context = rememberContext(place, remoteImages = false) { index -> scope.launch { requesters[index]?.bringIntoView() } }
