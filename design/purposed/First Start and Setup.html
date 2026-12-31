@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · First Start and Setup</title>
+<style>
+:root { --page-bg:#f5f4ef; --page-ink:#1f1e1d; --page-sub:#6b6a68; --line:rgba(31,30,29,.12); --card:#fff; --accent:#ff6b2c; --on:#000; --green:#43d9a3; --amber:#ffc24b; --red:#ff5449; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--page-bg); color:var(--page-ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; padding:26px 28px 80px; }
+.wrap { max-width:1240px; margin:0 auto; }
+h1 { font:700 23px/1.2 "Chakra Petch",sans-serif; } h2 { font:600 17px/1.3 "Chakra Petch",sans-serif; margin:46px 0 4px; }
+.sub { color:var(--page-sub); max-width:780px; }
+.pills { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
+.pills button { font:600 12.5px system-ui,sans-serif; border:1px solid var(--line); background:var(--card); color:var(--page-ink); border-radius:8px; padding:8px 12px; min-height:36px; cursor:pointer; }
+.pills button[aria-pressed=true] { background:var(--page-ink); color:#fff; } button:focus-visible { outline:3px solid #2f84fb; outline-offset:2px; }
+.stage { display:grid; grid-template-columns:376px 1fr; gap:36px; margin-top:20px; align-items:start; } @media (max-width:900px) { .stage { grid-template-columns:1fr; } }
+.sets { display:flex; flex-wrap:wrap; gap:24px; margin-top:16px; align-items:flex-start; } .sets figure { width:282px; }
+figcaption { font-size:12.5px; line-height:1.4; color:var(--page-sub); padding:9px 4px 0; } figcaption b { display:block; color:var(--page-ink); font:600 14px "Chakra Petch",sans-serif; }
+table { border-collapse:collapse; width:100%; margin-top:14px; background:var(--card); border-radius:12px; overflow:hidden; } th,td { text-align:left; vertical-align:top; padding:9px 13px; border-bottom:1px solid var(--line); font-size:13px; } th { font-weight:650; background:#ebe9e2; } td:first-child { font-weight:600; width:24%; } tr:last-child td { border-bottom:0; }
+code { font:500 12px "IBM Plex Mono",ui-monospace,monospace; background:rgba(31,30,29,.07); padding:1px 5px; border-radius:5px; }
+.flow { display:grid; grid-template-columns:1fr 34px 1fr 34px 1fr; align-items:center; margin-top:16px; gap:6px; } .flow > div { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:13px 15px; font-size:13px; } .flow > div b { display:block; margin-bottom:4px; } .flow > i { text-align:center; font-style:normal; color:var(--page-sub); font-size:20px; } @media (max-width:900px) { .flow { grid-template-columns:1fr; } .flow > i { transform:rotate(90deg); } }
+/* iCode's own screens, in dp: 360 wide. The live one is full size, the others three quarters. */
+.app { position:relative; width:360px; height:720px; border:8px solid #17191a; box-sizing:content-box; border-radius:40px; overflow:hidden; background:#121212; color:#ececec; font:400 14px/1.4 "Chakra Petch",sans-serif; display:flex; flex-direction:column; }
+.sets .app { zoom:.75; }
+.app button { font:600 14px "Chakra Petch",sans-serif; border:0; border-radius:9px; height:44px; padding:0 18px; cursor:pointer; } .app .go { background:var(--accent); color:var(--on); } .app .no { background:#2b2b2d; color:#ececec; } .app .txt { background:none; color:var(--accent); padding:0 8px; } .app .wide { width:100%; } .app .mini { height:34px; padding:0 13px; font-size:13px; flex:none; }
+.app .i { width:22px; height:22px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.app .dim { color:#a5a5a5; } .app .low { color:#767676; } .app .acc { color:var(--accent); } .app .ok { color:var(--green); } .app .bad { color:var(--red); } .app .warn { color:var(--amber); } .app small { font-size:12.5px; line-height:1.35; }
+.seg { display:flex; gap:5px; padding:18px 18px 0; } .seg i { flex:1; height:3px; border-radius:2px; background:#333335; } .seg i.on { background:var(--accent); } .seg i.was { background:color-mix(in srgb,var(--accent) 45%,transparent); }
+.body { flex:1; min-height:0; padding:18px 18px 0; display:flex; flex-direction:column; gap:14px; } .mid { align-items:center; text-align:center; justify-content:center; }
+.app h3 { font:600 21px/1.25 "Chakra Petch",sans-serif; } .app .pear { display:block; }
+.opt { display:flex; align-items:center; gap:13px; width:100%; background:#202021; border:1.5px solid transparent; border-radius:13px; padding:13px 14px; text-align:left; cursor:pointer; } .opt.on { border-color:var(--accent); } .opt span { flex:1; min-width:0; } .opt b { display:block; font-weight:600; font-size:15px; }
+.dot { width:20px; height:20px; border-radius:50%; border:2px solid #6a6a6a; flex:none; } .on .dot { border:6px solid var(--accent); }
+.foot { padding:12px 18px 18px; display:flex; align-items:center; gap:10px; } .foot small { flex:1; }
+.tog { width:44px; height:25px; border-radius:13px; background:#3a3a3c; position:relative; flex:none; cursor:pointer; } .tog::after { content:""; position:absolute; left:3px; top:3px; width:19px; height:19px; border-radius:50%; background:#cfcfcf; transition:left .15s; } .tog.on { background:var(--accent); } .tog.on::after { left:22px; background:#fff; }
+.job { text-align:left; position:relative; overflow:hidden; background:#202021; border-radius:13px; padding:13px 14px; display:flex; align-items:center; gap:12px; } .job::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--p,0%); background:color-mix(in srgb,var(--tone,var(--accent)) 17%,transparent); transition:width .5s; } .job > * { position:relative; } .job span { flex:1; min-width:0; } .job b { display:block; font-weight:600; }
+.dock { position:relative; flex:none; display:flex; align-items:center; gap:12px; min-height:64px; padding:9px 14px; background:#202021; border-top:1px solid #333335; text-align:left; } .dock::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--p,0%); background:color-mix(in srgb,var(--tone,var(--accent)) 17%,transparent); transition:width .5s; } .dock > * { position:relative; } .dock span { flex:1; min-width:0; } .dock b { display:block; font-weight:600; } .dock + .floor { border-top:1px solid #333335; } .dock + .write { margin-top:12px; }
+.bar { display:flex; align-items:center; gap:14px; height:60px; padding:0 16px; flex:none; } .bar b { font-size:20px; font-weight:700; flex:1; } .bar b small { display:block; font-weight:400; font-size:11.5px; color:#a5a5a5; }
+.lab { font:600 11.5px "Chakra Petch",sans-serif; letter-spacing:.05em; color:#a5a5a5; padding:12px 18px 4px; } .ln { display:flex; align-items:center; gap:13px; padding:0 18px; height:46px; }
+.floor { height:48px; background:#202021; display:flex; align-items:center; flex:none; } .floor > * { width:48px; height:48px; display:grid; place-items:center; } .floor .run { background:var(--accent); color:var(--on); }
+.sheet { position:absolute; left:0; right:0; bottom:0; background:#2b2b2d; border-radius:22px 22px 0 0; padding:9px 18px 20px; display:flex; flex-direction:column; gap:13px; } .grab { width:34px; height:4px; border-radius:2px; background:#6a6a6a; margin:0 auto 4px; } .sheet .no { background:#3a3a3c; }
+.shade { position:absolute; inset:0; background:#0009; } .write { margin:0 14px 14px; background:#202021; border-radius:14px; padding:13px 14px; display:flex; align-items:center; gap:12px; color:#767676; flex:none; } .write span { flex:1; }
+.railed { flex:1; display:flex; min-height:0; } .rail { width:48px; background:#202021; flex:none; } .rail > * { height:48px; display:grid; place-items:center; color:#a5a5a5; } .rail .on { color:var(--accent); } .page { flex:1; background:#121212; display:flex; flex-direction:column; min-width:0; }
+.tap { outline:2px dashed var(--accent); outline-offset:-5px; border-radius:12px; }
+@media (prefers-reduced-motion:reduce) { .job::before,.dock::before,.tog::after { transition:none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>First start and setup</h1>
+<p class="sub">Four short pages, each with a good answer already chosen. Nothing large is downloaded before its size was shown and you said yes. What is skipped asks again where it is needed, never before.</p>
+
+<h2>1. The first start, to try out</h2>
+<p class="sub">The buttons in the phone work. Today: Linux downloads unasked, then up to five more pages, and at the end there is still no assistant and no voice.</p>
+<section class="stage">
+  <div class="app" id="live"></div>
+  <div>
+    <b>Go to</b><div class="pills" id="steps"></div>
+    <br><b>What if</b><div class="pills" id="cases"></div>
+    <table>
+      <tr><th>Page</th><th>What it settles</th></tr>
+      <tr><td>1 · Assistant</td><td>Who does the work. LarpCode is chosen: free to start, no account. Linux comes with it, so one yes covers both.</td></tr>
+      <tr><td>2 · Voice</td><td>Your language, who listens, who speaks. TinyASR is chosen: small, offline, private. The sample plays before you decide.</td></tr>
+      <tr><td>3 · Keep it running</td><td>Notifications, background work and device info on one page instead of three. The microphone is asked at the first tap on it, as today.</td></tr>
+      <tr><td>4 · Getting ready</td><td>Everything at once, each with its progress. You need not wait: Open iCode goes on, the work does too.</td></tr>
+    </table>
+  </div>
+</section>
+
+<h2>2. Not set up yet: the same help everywhere</h2>
+<p class="sub">Whoever skipped a page meets one card where the thing is needed: what is missing, how large it is, one button. Afterwards iCode does what you had tapped.</p>
+<div class="sets" id="empty"></div>
+
+<h2>3. Progress and news sit at the bottom</h2>
+<p class="sub">One bar, right above the bottom bar or the message field, where copied files and a selection already are. The page above never jumps, and the bar stays while you scroll.</p>
+<div class="sets" id="news"></div>
+<table>
+  <tr><th>Rule</th><th>Why</th></tr>
+  <tr><td>One bar at a time</td><td>What needs you comes first, then what failed, then what is running. Copied files and a selection go before all: you are using them.</td></tr>
+  <tr><td>One line, one action</td><td>Tapping the bar opens the whole page, such as Getting ready.</td></tr>
+  <tr><td>Never two pears</td><td>While the pear is in the bar it does not float beside itself, as in the chat. When the bar goes, it floats again.</td></tr>
+  <tr><td>"Ready" goes by itself</td><td>After a tap on it, or when you leave Home once.</td></tr>
+  <tr><td>Stays in the page</td><td>What the page is about: a form's mistake, a list's own rows, the Downloads page.</td></tr>
+</table>
+
+<h2>4. iCode was already installed</h2>
+<p class="sub">An update changes no choice and shows no setup pages. New defaults are for people who never chose; others find them where they would look.</p>
+<div class="sets" id="known"></div>
+<table>
+  <tr><th>Who</th><th>After the update</th></tr>
+  <tr><td>Assistant and voice work</td><td>Nothing changes and nothing is asked.</td></tr>
+  <tr><td>Uses Android's listening, never chose</td><td>It stays. Offered once, at the next tap on the microphone. "Not now" is final.</td></tr>
+  <tr><td>Has a larger voice model</td><td>It stays in use. Voice settings show the small one beside it, and the space it would free.</td></tr>
+  <tr><td>Uses a cloud voice or another agent</td><td>It stays. LarpCode and TinyASR are not downloaded.</td></tr>
+  <tr><td>Never set up an assistant</td><td>The new card in the chat, with LarpCode first.</td></tr>
+  <tr><td>Closed iCode in the middle of it</td><td>Home opens with the bar, and it goes on where it stopped. Answered pages do not come back.</td></tr>
+  <tr><td>Reset Linux</td><td>LarpCode was in it: the card offers to install it again. Chats, voice and choices stay.</td></tr>
+  <tr><td>Speaks a language TinyASR has not got</td><td>Android listens, or the larger model that knows it. The page says which and why.</td></tr>
+</table>
+
+<h2>5. No surprises at one tap</h2>
+<p class="sub">The Git icon in the workspace makes a repository at one tap. It should open Source Control, which already has the right page for it. The hexagon on Home and Abort during a merge surprise in the same way.</p>
+<div class="sets" id="git"></div>
+<table>
+  <tr><th>Tap</th><th>Today</th><th>New</th></tr>
+  <tr><td>Git icon, folder without Git</td><td>Creates a repository at once</td><td>Source Control opens and asks. The icon is always called Source Control.</td></tr>
+  <tr><td>Git icon, Git not installed</td><td>Tries to create one and fails</td><td>Source Control opens with Install Git.</td></tr>
+  <tr><td>Git icon, repository cannot be read</td><td>Only says there is one already</td><td>Source Control opens with what Git said, and Check again.</td></tr>
+  <tr><td>Hexagon, Linux not installed</td><td>Starts the download</td><td>The page says what it is and how large, and has an Install button.</td></tr>
+  <tr><td>Abort, during a merge</td><td>Throws away the conflicts you already solved, at once</td><td>A sheet asks: "Abort the merge? What you solved so far is lost."</td></tr>
+</table>
+
+<h2>6. The two new defaults, honestly</h2>
+<table>
+  <tr><th>TinyASR</th><th>Today's Parakeet, English</th><th>TinyASR</th></tr>
+  <tr><td>Download</td><td>478 MB</td><td>32 MB, plus 9 MB for hearing the end of a sentence as today</td></tr>
+  <tr><td>Languages</td><td>One model each for a few groups</td><td>75 languages and scripts, about 30 to 40 MB each group</td></tr>
+  <tr><td>Accuracy</td><td>Larger, so probably better</td><td>7.8 % wrong words in English in its own test; Android's ML Kit 11.6 %. To be measured on your phone.</td></tr>
+  <tr><td>Known fault</td><td></td><td>Speech it cannot write, such as a video in another language, lets its memory grow without end (its issue 127). iCode cuts what it hears into short pieces, so this cannot happen.</td></tr>
+</table>
+<table>
+  <tr><th>LarpCode</th><th>As a default</th></tr>
+  <tr><td>Good</td><td>Works without an account, speaks the same language as OpenCode, which iCode knows well, and is already built in.</td></tr>
+  <tr><td>Size</td><td>255 MB. Said before it is downloaded, with a warning on mobile data.</td></tr>
+  <tr><td>"Unlimited"</td><td>Not true on a direct connection: the free models share one pool with a limit. iCode says "Free to start" instead.</td></tr>
+  <tr><td>Changing the address at the limit</td><td>Off, as after a new install today. It gets around the provider's limit, so it stays the user's own step in LarpCode's settings.</td></tr>
+  <tr><td>"Auto JB"</td><td>Sends a model instructions meant to break its rules. It is already off for the free models. iCode leaves the list out altogether, because with someone's own key it could cost them the account.</td></tr>
+</table>
+
+<h2>7. How it is built</h2>
+<p class="sub">Only your answers are stored. What is ready is worked out each time from what iCode already knows, so it is right after a crash or an update too.</p>
+<div class="flow">
+  <div><b>What iCode knows</b>Linux, tools, assistant, listening, speaking, permissions, network, free space</div><i>→</i>
+  <div><b>One rule: ready, coming, missing, failed</b><code>domain/setup/Readiness.kt</code>, plain and tested on the computer</div><i>→</i>
+  <div><b>One card, everywhere</b>First start, Home, chat, floating panel, microphone, commit message, settings</div>
+</div>
+<table>
+  <tr><th>Part</th><th>What makes it last</th></tr>
+  <tr><td>Defaults in one place</td><td>A later default is one changed line. It reaches only people who never chose.</td></tr>
+  <tr><td>A choice is stored as a choice</td><td>Today choosing Android and never choosing look the same. That ends.</td></tr>
+  <tr><td>Recognizers behind one door</td><td>TinyASR is one more engine behind the interface the others use. The next one is too.</td></tr>
+  <tr><td>One order for downloads</td><td>Linux, tools, assistant; the voice beside them. All on the Downloads page, all go on when you leave. Voice models do neither today.</td></tr>
+</table>
+<table>
+  <tr><th>Step</th><th>What</th></tr>
+  <tr><td>1</td><td>Git icon, hexagon and Abort ask first</td></tr>
+  <tr><td>2</td><td>Measure TinyASR on the phone: speed, memory, accuracy, a video in the background. It becomes the default only if it holds.</td></tr>
+  <tr><td>3</td><td>TinyASR in iCode; voice downloads on the Downloads page and safe in the background</td></tr>
+  <tr><td>4</td><td>The rule and the card: chat, panel, microphone, commit message. The bar: Home, chat, Source Control, Voice</td></tr>
+  <tr><td>5</td><td>The four first pages, LarpCode as the default</td></tr>
+  <tr><td>6</td><td>People who already have iCode; documents and changelog</td></tr>
+</table>
+</div>
+
+<script>
+const I = { // one path set for all small icons
+  mic:'<path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>', play:'<path d="M8 5v14l11-7Z"/>', next:'<path d="m9 6 6 6-6 6"/>', globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>', voice:'<path d="M4 10v4h4l5 4V6L8 10Z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+  bell:'<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15Z"/><path d="M10.500 21h3"/>', power:'<path d="M7 7h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM20 11v3"/>', info:'<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6Z"/>', ok:'<path d="m5 12.500 4.500 4.500L19 7.500"/>', wait:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', bad:'<path d="M12 4 21 20H3Z"/><path d="M12 10v4M12 17v.1"/>',
+  back:'<path d="M20 12H5M11 6l-6 6 6 6"/>', gear:'<circle cx="12" cy="12" r="3.200"/><circle cx="12" cy="12" r="8" stroke-dasharray="3.500 2.780"/>', term:'<path d="M4 5h16v14H4Z"/><path d="m7.500 9.500 3 2.500-3 2.500M13 15h4"/>', down:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', folder:'<path d="M3 6h6l2 2h10v11H3Z"/>', git:'<circle cx="6" cy="6" r="2.500"/><circle cx="18" cy="6" r="2.500"/><circle cx="12" cy="18" r="2.500"/><path d="M6 8.500V12h12V8.500M12 12v3.500"/>', find:'<circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/>', hex:'<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9Z"/>', send:'<path d="M12 19V6M6.500 11 12 5.500 17.500 11"/>', x:'<path d="M6 6l12 12M18 6 6 18"/>', key:'<circle cx="8" cy="14" r="4"/><path d="m11 11 8-8M16 6l2.500 2.500"/>', bot:'<path d="M4 5h16v14H4Z"/><path d="m9 10-2 2 2 2M15 10l2 2-2 2"/>',
+  pear:'<path d="M11.600 7.200C13.400 7.200 14.900 8.400 15.600 9.700C16.500 11.200 17.200 12.700 17.800 14.400C18.200 15.500 18.200 16.800 17.600 17.900C16.500 20 13.800 21.100 11.400 21.100C8.300 21.100 4.700 19.200 4.400 16.200C4.200 14.400 5.200 12.800 6.300 11.200C7 10.100 7.800 8.900 8.900 8.100C9.700 7.500 10.700 7.200 11.600 7.200Z"/><path d="M11.900 7C11.900 5.300 11.500 4.300 10.300 3.500M8.900 13v1.600M13.500 13v1.600"/><path fill="currentColor" stroke="none" d="M13.300 7C13.100 6.200 14.100 5.700 15.200 5.600C17.300 5.400 18.500 4.600 19.200 3.300C19.900 1.900 20 .7 19.200.6C16.500.4 14.200 1 13.300 3.100C12.800 4.300 13 6 13.100 7Z"/>' };
+const i = (n, c='') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const pear = (s, w=120) => `<img class="pear" alt="Pear, ${s}" src="../bubble/states/pear-${s}.svg" width="${w}" height="${w}">`;
+const seg = n => `<div class="seg">${[1,2,3,4].map(k => `<i class="${k===n?'on':k<n?'was':''}"></i>`).join('')}</div>`;
+const row = (ic, t, s, end='') => `<div class="opt" style="cursor:default">${i(ic,'dim')}<span><b>${t}</b><small class="dim">${s}</small></span>${end}</div>`;
+const job = (t, s, p, tone, ic, end='') => `<div class="job" style="--p:${p}%;--tone:var(--${tone})">${i(ic, tone==='green'?'ok':tone==='red'?'bad':'acc')}<span><b>${t}</b><small class="${tone==='red'?'bad':'dim'}">${s}</small></span>${end}</div>`;
+const chev = i('next','low');
+
+const S = { step:1, agent:0, lang:0, aloud:true, note:false, batt:false, info:false, how:'normal', done:0 };
+const AGENTS = [['LarpCode','Free to start, no account','255 MB'],['Another coding agent','Codex, Claude Code, OpenCode…',''],['My own model','OpenAI, Anthropic, Ollama…','']];
+const LANGS = [['English (US)','TinyASR · 41 MB · offline','On this phone'],['हिन्दी','TinyASR · 41 MB · offline','On this phone'],['Filipino','TinyASR has not got Filipino yet','Android']];
+
+function assistantPage(s) {
+  const off = s.how==='offline', full = s.how==='space', data = s.how==='data';
+  if (off) return seg(1)+`<div class="body mid">${pear('sad',132)}<h3>No internet</h3><p class="dim">The assistant needs one download.<br>Editing files works without it.</p></div><div class="foot"><button class="no" style="flex:1" data-to="home">Open iCode</button><button class="go" style="flex:1" data-how="normal">Try Again</button></div>`;
+  const size = s.agent===0 ? '285 MB with Linux' : '30 MB for Linux';
+  const note = full ? '<small class="bad">1.1 GB free, 1.9 GB needed</small>' : data ? `<small class="warn">${size}<br>on mobile data</small>` : `<small class="dim">${size}</small>`;
+  return seg(1)+`<div class="body"><div style="display:grid;place-items:center;padding-top:6px">${pear('hello',128)}</div><div style="text-align:center"><h3>Meet your assistant</h3><p class="dim">It codes, runs commands and uses your phone.</p></div>
+  ${AGENTS.map((a,k)=>`<div class="opt ${s.agent===k?'on':''}" role="radio" aria-checked="${s.agent===k}" tabindex="0" data-agent="${k}"><i class="dot"></i><span><b>${a[0]}</b><small class="dim">${a[1]}</small></span></div>`).join('')}
+  <small class="low" style="text-align:center">${s.agent===0?'Questions go to opencode.ai':'Questions go to the provider you choose'}</small></div>
+  <div class="foot">${note}<button class="no" data-to="2">Later</button>${full?'<button class="go">Free Up</button>':'<button class="go" data-to="2" data-start>Set Up</button>'}</div>`;
+}
+function voicePage(s) {
+  const l = LANGS[s.lang];
+  return seg(2)+`<div class="body"><div style="display:grid;place-items:center">${pear('listening',112)}</div><div style="text-align:center"><h3>Talk to it</h3><p class="dim">${s.lang===2?'Android may send your voice to Google.':'Your voice stays on this phone.'}</p></div>
+  <div data-lang style="cursor:pointer">${row('globe',l[0],s.lang?'Tap for another':'Your phone\'s language',chev)}</div>
+  ${row('mic',l[2],l[1],chev)}
+  ${row('voice','Phone\'s voice','Ready, no download',`<button class="no mini" aria-label="Play a sample" style="padding:0 10px">${i('play','acc')}</button>${chev}`)}
+  <div class="ln" style="padding:0 14px"><span style="flex:1">Read answers aloud</span><i class="tog ${s.aloud?'on':''}" data-flip="aloud"></i></div></div>
+  <div class="foot"><small class="dim">${s.lang===2?'No download':'41 MB'}</small><button class="no" data-to="3">Later</button><button class="go" data-to="3">Use This</button></div>`;
+}
+function permitPage(s) {
+  const allow = k => s[k] ? i('ok','ok') : `<button class="go mini" data-flip="${k}">Allow</button>`;
+  return seg(3)+`<div class="body"><div style="display:grid;place-items:center">${pear('happy',112)}</div><div style="text-align:center"><h3>Keep it running</h3><p class="dim">All optional. Change them in Settings.</p></div>
+  ${row('bell','Notifications','Downloads and answers',allow('note'))}${row('power','Background work','Long work is not paused',allow('batt'))}
+  ${row('info','Share device info','Phone model and version, no files',`<i class="tog ${s.info?'on':''}" data-flip="info"></i>`)}
+  <button class="txt" style="align-self:center">What is shared</button></div><div class="foot"><small></small><button class="go" data-to="4">Next</button></div>`;
+}
+function readyPage(s) {
+  if (s.how==='fail') return seg(4)+`<div class="body"><div style="display:grid;place-items:center">${pear('confused',120)}</div><div style="text-align:center"><h3>One part is missing</h3><p class="dim">The rest is ready to use.</p></div>
+    ${job('Linux','Ready',100,'green','ok')}${job('Git and tools','Ready',100,'green','ok')}${job('LarpCode','The download was cut off',62,'red','bad','<button class="go mini" data-how="normal">Retry</button>')}${job('Listening','Ready · English',100,'green','ok')}</div><div class="foot"><small></small><button class="go" data-to="home">Open iCode</button></div>`;
+  if (s.done) return seg(4)+`<div class="body mid">${pear('excited',150)}<h3>Ready</h3><p class="dim">Ask something, or say it.</p></div><div class="foot"><button class="no" style="flex:1" data-to="home">Open iCode</button><button class="go" style="flex:1" data-to="chat">Start a Chat</button></div>`;
+  return seg(4)+`<div class="body"><div style="display:grid;place-items:center">${pear('working',120)}</div><div style="text-align:center"><h3>Getting ready</h3><p class="dim">You need not wait here.</p></div>
+    ${job('Linux','Ready',100,'green','ok')}${job('Git and tools','Installing Git · 1 of 3',40,'accent','down','<button class="txt mini">Choose</button>')}${s.agent===0?job('LarpCode','After the tools · 255 MB',0,'accent','wait'):''}${s.lang===2?'':job('Listening','23 of 41 MB',56,'accent','down')}</div><div class="foot"><small></small><button class="go" data-to="home">Open iCode</button></div>`;
+}
+const top_ = (t, s='', end='') => `<div class="bar">${i('back')}<b>${t}${s?`<small>${s}</small>`:''}</b>${end}</div>`;
+const floor = (run='run') => `<div class="floor"><span class="${run}" ${run?'':'style="background:var(--amber);color:#000"'}>${i('hex')}</span>${['term','pear','down'].map(n=>`<span>${i(n,'dim')}</span>`).join('')}<span style="margin-left:auto">${i('bell','dim')}</span></div>`;
+const home = card => `<div class="bar"><b>iCode</b>${i('gear')}</div><div class="lab">START</div>${[['folder','Import…'],['git','Clone Repository…'],['folder','Workspaces']].map(x=>`<div class="ln acc">${i(x[0])}${x[1]}</div>`).join('')}<div class="lab" style="padding-top:22px">RECENT</div><div style="flex:1;display:grid;place-content:center;text-align:center;padding:0 40px"><b>No workspaces yet</b><small class="dim">Import a folder, clone a repository, or make a new workspace.</small></div>${card||''}${floor()}`;
+const face = s => `<img alt="Pear, ${s}" src="../bubble/states/pear-${s}.svg" width="44" height="44">`;
+const dock = (lead, title, sub, p=0, tone='accent', end=chev) => `<div class="dock" style="--p:${p}%;--tone:var(--${tone})">${lead}<span><b>${title}</b><small class="${tone==='red'?'bad':'dim'}">${sub}</small></span>${end}</div>`;
+const homeBar = s => s.done ? dock(face('excited'),'Ready','Ask something, or say it',100,'green','<button class="go mini" data-to="chat">Start a Chat</button>')
+  : s.how==='fail' ? dock(face('confused'),'LarpCode is missing','The download was cut off',62,'red','<button class="go mini" data-how="normal">Retry</button>')
+  : dock(face('working'),'Getting ready · 48 %','LarpCode, 122 of 255 MB',48);
+const lateCard = dock(face('hello'),'No assistant yet','Free to start, 285 MB',0,'accent',`<button class="go mini">Set Up</button>${i('x','low')}`);
+const chat = body => top_('Assistant','Test')+body;
+const setUp = `<div class="body mid">${pear('hello',140)}<h3>Set up the assistant</h3><p class="dim">LarpCode is free to start<br>and needs no account.</p><button class="go wide">Set Up · 255 MB</button><button class="no wide">Use My Own Model</button><button class="txt">Other coding agents</button><small class="low">Questions go to opencode.ai</small></div>`;
+const greet = `<div class="body mid">${pear('excited',140)}<h3>Build with the assistant</h3><p class="dim">It changes files and runs commands in ~.</p></div><div class="write"><span>Ask iCode…</span>${i('mic')}${i('send')}</div>`;
+
+const live = document.querySelector('#live');
+function draw() {
+  live.innerHTML = { 1:assistantPage, 2:voicePage, 3:permitPage, 4:readyPage, home:()=>home(homeBar(S)), chat:()=>chat(greet) }[S.step](S);
+  document.querySelectorAll('#steps button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.to==S.step));
+  document.querySelectorAll('#cases button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.how===S.how && (b.dataset.lang!==undefined)===(S.lang===2) && (b.dataset.done!==undefined)===!!S.done));
+}
+document.querySelector('#steps').innerHTML = [[1,'1 · Assistant'],[2,'2 · Voice'],[3,'3 · Keep it running'],[4,'4 · Getting ready'],['home','Home']].map(x=>`<button data-to="${x[0]}">${x[1]}</button>`).join('');
+document.querySelector('#cases').innerHTML = [['normal','All is well',1],['offline','No internet',1],['data','Mobile data',1],['space','Little space',1],['fail','A download fails',4]].map(x=>`<button data-how="${x[0]}" data-at="${x[2]}">${x[1]}</button>`).join('')+'<button data-how="normal" data-at="2" data-lang="2">Another language</button><button data-how="normal" data-at="4" data-done>All finished</button>';
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-to],[data-how],[data-agent],[data-flip],[data-lang],[data-done]'); if (!b || !(live.contains(b) || b.closest('.pills'))) return;
+  const d = b.dataset;
+  if (d.agent!==undefined) S.agent = +d.agent;
+  if (d.flip) S[d.flip] = !S[d.flip];
+  if (d.how) { S.how = d.how; S.done = 0; if (d.at) { S.step = +d.at; S.lang = d.lang===undefined ? 0 : 2; } }
+  else if (d.lang!==undefined) S.lang = (S.lang+1)%3;
+  if (d.done!==undefined) S.done = 1;
+  if (d.to) { S.step = isNaN(d.to) ? d.to : +d.to; if (b.closest('#steps') && d.to!=='home') S.done = 0; }
+  draw();
+});
+live.addEventListener('keydown', e => { if ((e.key==='Enter'||e.key===' ') && e.target.dataset.agent) { e.preventDefault(); e.target.click(); } });
+draw();
+
+const fig = (html, t, s) => `<figure><div class="app">${html}</div><figcaption><b>${t}</b>${s}</figcaption></figure>`;
+const sheet = html => `<div class="shade"></div><div class="sheet"><div class="grab"></div>${html}</div>`;
+const head = (s, t, d) => `<div style="display:flex;align-items:center;gap:12px">${pear(s,58)}<span><b style="font-size:16px">${t}</b><br><small class="dim">${d}</small></span></div>`;
+document.querySelector('#empty').innerHTML =
+  fig(chat(setUp),'Chat','Today it only says to connect a provider. Now the free way is first, and both others stay.')+
+  fig(chat(`<div class="body mid">${pear('connecting',140)}<h3>Almost there</h3><p class="dim">You can write already.</p></div>${dock(i('down','acc'),'LarpCode','158 of 255 MB',62)}<div class="write"><span>Ask iCode…</span>${i('mic')}<span style="flex:none;opacity:.35">${i('send')}</span></div>`),'Chat, while it downloads','The download sits on the message field. Send wakes up when the assistant is there.')+
+  fig(`<div style="flex:1;background:linear-gradient(160deg,#28425c,#4c6a66 50%,#8a5b3d)"></div>`+sheet(head('hello','Set up the assistant','LarpCode, free to start')+`<button class="go wide">Set Up · 255 MB</button><button class="no wide">Other Ways</button>`),'The pear, over other apps','Today it opens the microphone, and what you say fails. Now it says what is missing first.')+
+  fig(chat(greet)+sheet(head('listening','Listen on this phone','English · 41 MB · offline')+`<button class="go wide">Download</button><button class="no wide">Use Android Instead</button>`),'The first tap on the microphone','Today an error sends you to Settings. Now it downloads here, then listens.')+
+  fig(home(lateCard),'Home, after "Later"','On the bottom bar, in reach of the thumb. × removes it for good; the chat still helps.')+
+  fig(chat(`<div class="body" style="justify-content:flex-end;padding-bottom:14px"><div style="background:#242426;border-radius:12px;padding:10px 13px;margin-left:54px">Add a README for this project</div></div>${dock(i('wait','warn'),'Free limit reached','It opens again later',0,'accent','<button class="go mini">Other Model</button>')}<div class="write"><span>Ask iCode…</span>${i('mic')}${i('send')}</div>`),'The free limit','No dead end: go on with another model, or send it again later. Your message stays.');
+
+const change = (n, c, col) => `<div class="ln" style="height:40px">${i('folder','dim')}<span style="flex:1">${n}</span><b class="${col}">${c}</b></div>`;
+document.querySelector('#news').innerHTML =
+  fig(home(homeBar({})),'Home, getting ready','Start and Recent keep their place. The bar fills as it downloads.')+
+  fig(home(homeBar({done:1})),'Home, ready','One tap starts the first chat.')+
+  fig(home(homeBar({how:'fail'})),'Home, a part failed','It says which part. Retry goes on where it stopped.')+
+  fig(`<div class="bar"><b>Source Control</b></div><div style="flex:1;min-height:0"><div style="margin:0 14px;background:#202021;border-radius:13px;padding:13px;display:grid;gap:11px"><div style="border:1px solid #444;border-radius:8px;padding:12px;color:#767676;display:flex">Commit message<span style="flex:1"></span>${i('pear','acc')}</div><button class="go wide">Commit</button></div><div class="lab">CONFLICTS</div>${change('cart.py','!','bad')}${change('totals.py','!','bad')}<div class="lab">CHANGES</div>${change('README.md','M','warn')}</div>`+dock(i('git','warn'),'Merge in progress','2 files still conflicted',0,'accent','<button class="no mini" style="background:#333335">Abort</button>'),'Source Control, during a merge','Today a tall card at the top that scrolls away. Abort asks first now.')+
+  fig(top_('Voice','Who hears you and reads aloud')+`<div style="flex:1"><div class="lab">LISTENING</div><div style="padding:0 14px">${row('mic','On this phone','TinyASR · offline',chev)}</div><div class="lab">SPEAKING</div><div style="padding:0 14px">${row('voice','Phone\'s voice','This phone',i('play','acc')+chev)}</div></div>`+dock(i('mic','warn'),'Microphone','Allow it to speak to iCode',0,'accent','<button class="go mini">Allow</button>')+`<div class="floor"><span style="flex:1;width:auto" class="acc">Voice</span><span style="flex:1;width:auto" class="dim">Providers</span></div>`,'Voice settings','Today a card at the top that pushes the page down, and up again once allowed.');
+
+document.querySelector('#known').innerHTML =
+  fig(top_('Voice','Who hears you and reads aloud')+`<div class="lab">LISTENING</div><div style="padding:0 14px;display:grid;gap:9px">${row('mic','On this phone','Parakeet · 487 MB · in use',chev)}<div class="job" style="flex-wrap:wrap">${i('down','acc')}<span><b>A smaller one: TinyASR</b><small class="dim">41 MB instead of 487</small></span><button class="go mini">Try It</button></div></div><div class="lab">SPEAKING</div><div style="padding:0 14px">${row('voice','Phone\'s voice','This phone',i('play','acc')+chev)}</div>`,'Has a larger voice model','It stays until you say otherwise. After trying, one tap keeps one and deletes the other.')+
+  fig(chat(greet)+sheet(head('listening','Keep your voice on the phone?','English · 41 MB · offline')+`<button class="go wide">Download</button><button class="no wide">Not Now</button>`),'Uses Android, never chose','Asked once, at the microphone. Android listens until then.')+
+  fig(chat(`<div class="body mid">${pear('confused',140)}<h3>LarpCode is gone</h3><p class="dim">It was removed when Linux was reset.<br>Your chats are still here.</p><button class="go wide">Install Again · 255 MB</button><button class="no wide">Use Something Else</button></div>`),'After Reset Linux','It says why it is gone, not "set up" as on the first day.');
+
+const tree = (on, page) => `<div class="railed"><div class="rail">${['folder','term','find','git','pear'].map(n=>`<div class="${n===on?'on ':''}${n==='git'&&on!=='git'?'tap':''}">${i(n)}</div>`).join('')}</div><div class="page">${page}</div></div>`;
+document.querySelector('#git').innerHTML =
+  fig(`<div class="bar"><b>Notes<small>/workspace/Notes</small></b></div>`+tree('folder',`<div class="lab">WORKSPACE EXPLORER</div><div class="ln">${i('folder','dim')}ideas</div><div class="ln">${i('folder','dim')}recipes</div>`),'One tap on the Git icon','A folder that is not a repository.')+
+  fig(`<div style="flex:1;display:flex;flex-direction:column"><div class="bar"><b>Source Control</b></div><div class="body mid"><div style="width:64px;height:64px;border-radius:50%;background:#202021;display:grid;place-items:center">${i('git','dim')}</div><h3 style="font-size:19px">This folder is not a Git repository</h3><p class="dim">Start Git here to track changes, commit and branch.</p><small class="low">Creates a local .git folder only. Your files stay where they are.</small><button class="go wide">Initialize Git</button></div></div>`,'New: Source Control asks','The page iCode already has. Only its button creates the repository. Back leaves everything as it was.')+
+  fig(top_('Linux Runtime')+`<div class="body mid"><div style="width:64px;height:64px;border-radius:50%;background:var(--amber);color:#000;display:grid;place-items:center">${i('hex')}</div><h3>Linux is not installed</h3><p class="dim">The terminal, Git and coding agents run in it.</p><small class="low">Ubuntu 24.04 · 30 MB · needs 1.6 GB free</small><button class="go wide">Install</button></div>`,'New: the hexagon asks too','The same page as after a skipped first start.');
+</script>
+</body>
+</html>
