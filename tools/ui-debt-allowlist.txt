@@ -3,7 +3,7 @@
 # Format: rule|path|max
 #
 # capture-fork entries below are capture-timing gates only: they stop the
-# screen's own auto-advance so tools/capture-figma-screens.sh gets a stable
+# screen's own auto-advance so tools/capture-screens.py gets a stable
 # frame. They never select content -- that lives in the debug-only CaptureFixtures.
 #
 # orphan-route entries and why each is accepted:

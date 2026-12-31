@@ -1,0 +1,34 @@
+# What stands in front of a workspace. How a line is read: tools/capture-screens.py.
+[start/splash] Splash
+default
+[start/runtime-installing] RuntimeInstalling
+default
+[start/first-start] FirstStart
+assistant | start-Assistant
+running | start-Running
+getting-ready | start-GettingReady
+[start/first-start/voice] FirstStart
+default | first-skipped
+already-here | first-ready
+german | first-chosen
+large-text | first-ready | large
+who-listens | first-skipped | | tap 120 367
+who-speaks | first-skipped | | tap 120 444
+[start/runtime-tools] RuntimeTools
+default
+[home/launcher] LauncherHome
+default
+[home/launcher-empty] LauncherEmpty
+default
+[home/notifications] Notifications
+default
+[home/downloads] Downloads
+default
+[workspaces/workspaces] Workspaces
+default
+[workspaces/choose-where] ChooseDestination
+default
+[workspaces/clone-repository] CloneRepository
+default
+[workspaces/clone-progress] CloneProgress
+default

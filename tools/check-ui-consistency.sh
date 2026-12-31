@@ -27,6 +27,8 @@
 #                as eight: it says one short thing, and the docs explain (design/v2/Text That Fits.html)
 #   pear         not a count: assets/pear/pear.json and the design page are what
 #                design/bubble/build.py draws (needs python3)
+#   screens      not a count: every Route has a picture in tools/screens, and every picture
+#                a document shows is one of them (tools/capture-screens.py)
 
 set -euo pipefail
 
@@ -177,6 +179,11 @@ done < "$report_file"
 
 # The pear is drawn in one place; the app's file and the design page only follow it.
 if ! python3 -B "$repo_root/design/bubble/build.py" --check; then
+    fail=1
+fi
+
+# Every page has its picture, and no document shows one that is gone.
+if ! python3 -B "$repo_root/tools/capture-screens.py" --check; then
     fail=1
 fi
 

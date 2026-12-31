@@ -1,0 +1,53 @@
+# What works on a workspace. How a line is read: tools/capture-screens.py.
+[assistant/chat] Assistant
+default
+[assistant/chat/voice-fails] Assistant
+key-refused | chat-refused
+no-connection | chat-unreachable
+another-language | chat-language
+[assistant/live-voice/fails] Assistant
+key-refused | live-refused
+no-connection | live-unreachable
+# What floats is pictured over a blurred page.
+[assistant/floating-panel] LauncherHome
+default | panel-ready
+live-voice | panel-live
+[assistant/floating-panel/voice-fails] LauncherHome
+key-refused | panel-chat-refused
+no-connection | panel-chat-unreachable
+open-icode | panel-away
+[assistant/floating-panel/live-voice-fails] LauncherHome
+key-refused | panel-live-refused
+no-connection | panel-live-unreachable
+[git/source-control] SourceControl
+default
+[git/diff] DiffView
+default
+[git/commit-and-push] CommitPush
+default
+[git/pull-progress] PullFetchProgress
+default | pulling
+[git/branches] BranchSelector
+default
+[git/repositories] RepositorySelector
+default | repositories
+[git/history] GitHistory
+default | history
+loading
+[git/conflict] ConflictResolution
+default
+[git/credentials] GitAuth
+default
+[terminal/terminal] TerminalExpanded
+default
+# A tab of the terminal, and Files of Find, are a tap away.
+[terminal/problems] ProblemsPanel
+default | | | tap 193 64
+[terminal/output] OutputPanel
+default | | | tap 293 64
+[find/quick-open] QuickOpen
+default | | | tap 34 789
+[find/command-palette] CommandPalette
+default | | | back
+[find/in-the-editor] EditorFind
+default

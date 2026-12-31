@@ -347,7 +347,7 @@ Not part of it: 32-bit ARM phones (#77), and designs that are not approved yet.
 
 **Status:** **Needs Verification**
 
-**Current implementation:** `data/workspace/ActionTracker.kt` and domain loading state provide common busy semantics; `navigation/Route.kt` and command-palette UI expose current destinations/actions; debug capture code and `tools/capture-figma-screens.sh` render route fixtures.
+**Current implementation:** `data/workspace/ActionTracker.kt` and domain loading state provide common busy semantics; `navigation/Route.kt` and command-palette UI expose current destinations/actions; debug capture code and `tools/capture-screens.py` render route fixtures.
 
 **Remaining scope:** Validate that actions publish busy state at the tap, reject duplicate work, keep questions open until completion, and never show stale/empty success while loading. Validate command search/execution, keyboard behavior, disabled reasons, arrival routes, and the current route capture count derived from `Route.kt` rather than old numeric claims.
 

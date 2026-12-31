@@ -20,6 +20,7 @@ __pycache__/
 # Gradle-fetched verified AAR caches (app/build.gradle.kts).
 app/libs/*.aar
 
-# Screenshots: only the canonical set that tools/capture-figma-screens.sh writes is versioned.
-
 .agent/
+
+# The pictures of the pages: a repository of its own, cloned here (tools/capture-screens.py).
+/screens/

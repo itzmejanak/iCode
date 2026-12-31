@@ -1,0 +1,5 @@
+# What iCode asks when a file changed or was not saved. How a line is read: tools/capture-screens.py.
+[files/changed-outside] ExternalFileChange
+default
+[files/unsaved-work] DocumentRecovery
+default
