@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/itzmejanak/iCode/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/itzmejanak/iCode/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/itzmejanak/iCode/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/itzmejanak/iCode/compare/v1.3.0...v1.4.0
@@ -23,6 +24,19 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 [0.1.0]: https://github.com/itzmejanak/iCode/releases/tag/v0.1.0
 
 ## [Unreleased]
+
+## [1.5.1] - 2026-12-31
+
+### Fixed
+
+- Linux installs on Android 11 and 12. Until now the setup always ended there with "The runtime did not answer a health check" (#100, #101, #103).
+- Where Linux does not start, the message says why.
+- An answer, an install or a clone goes on with the screen off. Until now the phone could fall asleep in the middle of it (#96).
+- Installing a coding agent tries again when the connection drops for a moment, and LarpCode's download goes on by itself where it was cut off (#99).
+- A photo or file picked for a message can still be sent after iCode was closed in between (#102).
+- Web search works in LarpCode and OpenCode. The first search waited one minute for a second yes, and failed without it (#98).
+- A coding agent that needs a phone folder now asks for All Files Access. Until now the folder just looked empty (#97).
+- "Not now" to a permission holds for the rest of the answer.
 
 ## [1.5.0] - 2026-12-31
 
