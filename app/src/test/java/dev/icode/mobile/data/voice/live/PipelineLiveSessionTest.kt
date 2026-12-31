@@ -13,7 +13,7 @@ import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.VoiceFrom
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,11 +39,14 @@ class PipelineLiveSessionTest {
     private val state = ICodeStateHolder()
     private val microphone = MutableSharedFlow<LiveAudioFrame>(extraBufferCapacity = 256)
 
-    /** What the session asked of the assistant, the voice and the listener, in order. */
-    private val asked = Collections.synchronizedList(mutableListOf<String>())
-    private val phases = Collections.synchronizedList(mutableListOf<LiveVoicePhase>())
-    private val completed = Collections.synchronizedList(mutableListOf<String>())
-    private val errors = Collections.synchronizedList(mutableListOf<String>())
+    /**
+     * What the session asked of the assistant, the voice and the listener, in order. Like the lists
+     * below it is walked here while the session writes it from its own thread.
+     */
+    private val asked = CopyOnWriteArrayList<String>()
+    private val phases = CopyOnWriteArrayList<LiveVoicePhase>()
+    private val completed = CopyOnWriteArrayList<String>()
+    private val errors = CopyOnWriteArrayList<String>()
     private val cutIns = AtomicInteger()
     private var hearing = 0L
 
@@ -59,7 +62,7 @@ class PipelineLiveSessionTest {
     private var turns = 0
 
     /** Each time the user was said to speak, or no longer to. */
-    private val voices: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
+    private val voices: MutableList<Boolean> = CopyOnWriteArrayList()
 
     /** What the assistant does with words sent: by default it starts to work. */
     private var onSend: () -> Unit = {}
