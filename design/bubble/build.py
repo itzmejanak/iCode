@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the pear: every state, both sheets, the parts, the rig in design/purposed/Pear Assistant.html, and the app's pear.json.
+"""Draws the pear: every state, both sheets, the parts, the rig in design/v1/Pear Assistant.html, and the app's pear.json.
 
 One pear, one size, one place (240 x 240, feet on y=230). A state is only a pose of it: change a part or a
 pose here and run `python3 design/bubble/build.py`; no picture is edited by hand. Nothing has a background.
@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).parent
-PAGE = HERE.parent / "purposed" / "Pear Assistant.html"
+PAGE = HERE.parent / "v1" / "Pear Assistant.html"
 APP = HERE.parents[1] / "app/src/main/assets/pear/pear.json"
 ACCENTS = HERE.parents[1] / "app/src/test/resources/pear/accents.json"
 

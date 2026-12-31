@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /**
- * iCode's design kit (design/purposed/First Start and Setup.html): every part that page draws, once, in the
+ * iCode's design kit (design/v2/First Start and Setup.html): every part that page draws, once, in the
  * measures it draws them. A page is put together from these; it never measures for itself.
  */
 object IcodeKit {

@@ -96,7 +96,7 @@ fun EmptyState(
 }
 
 /**
- * The page of something that is not there yet (design/purposed/First Start and Setup.html): in its
+ * The page of something that is not there yet (design/v2/First Start and Setup.html): in its
  * middle the [icon], on amber when other things wait for it ([needed]), or a [mark]; what is missing,
  * what it is for, a quiet [note], and under them the [actions], as wide as the page.
  */

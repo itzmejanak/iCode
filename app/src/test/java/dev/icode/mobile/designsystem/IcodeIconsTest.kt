@@ -11,7 +11,7 @@ import org.w3c.dom.Element
 
 class IcodeIconsTest {
     @Test fun `the runtime's icon is the hexagon the design draws`() {
-        val page = File("../design/purposed/Onboarding Screens Redesign.html").readText()
+        val page = File("../design/v1/Onboarding Screens Redesign.html").readText()
         val drawn = Regex("""cube: '<svg[^>]*><path d="([^"]+)"/></svg>'""").find(page)!!.groupValues[1]
         assertEquals(addPathNodes(drawn), (IcodeIcons.Runtime.root.single() as VectorPath).pathData)
     }

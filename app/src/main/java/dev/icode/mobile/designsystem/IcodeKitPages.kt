@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-// The kit's whole pages (design/purposed/First Start and Setup.html).
+// The kit's whole pages (design/v2/First Start and Setup.html).
 
 /** One short page of a few: how far along on top, its [content], and its [foot], which stays in reach. [centred]: a page that only says something. */
 @Composable

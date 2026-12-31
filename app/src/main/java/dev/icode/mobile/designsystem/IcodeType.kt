@@ -44,7 +44,7 @@ object IcodeType {
     val Label: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Bold, fontSize = scaled(12f), color = IcodeColors.TextSecondary)
     val Caption: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Normal, fontSize = scaled(11f), color = IcodeColors.TextSecondary)
 
-    /** The kit's own (design/purposed/First Start and Setup.html): a state's title, a row's name, a small button, and the words under a name. */
+    /** The kit's own (design/v2/First Start and Setup.html): a state's title, a row's name, a small button, and the words under a name. */
     val StateTitle: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(21f), color = IcodeColors.TextPrimary)
     val Name: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(15f), color = IcodeColors.TextPrimary)
     val Action: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(14f), color = IcodeColors.TextPrimary)

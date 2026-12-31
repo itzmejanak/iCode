@@ -1,6 +1,6 @@
 # First start and setup
 
-What iCode asks at its first start, what it brings to the phone, and what it shows while something is missing. The drawings are in [`design/purposed/First Start and Setup.html`](../design/purposed/First%20Start%20and%20Setup.html).
+What iCode asks at its first start, what it brings to the phone, and what it shows while something is missing. The drawings are in [`design/v2/First Start and Setup.html`](../design/v2/First%20Start%20and%20Setup.html).
 
 ## The rule
 

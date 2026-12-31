@@ -64,7 +64,7 @@ import dev.icode.mobile.ui.setup.AgentSheet
 import dev.icode.mobile.ui.setup.ProviderSheet
 
 /**
- * The first start (docs/first-start-and-setup.md; design/purposed/First Start and Setup.html): four short pages,
+ * The first start (docs/first-start-and-setup.md; design/v2/First Start and Setup.html): four short pages,
  * each with an answer already chosen. An answered page does not come back; the last one, Getting ready, is also
  * what Home's bar opens.
  */

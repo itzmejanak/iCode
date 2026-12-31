@@ -62,7 +62,7 @@ object IcodeIcons {
         }.build()
     }
 
-    /** The Linux runtime, wherever it is meant: a rounded hexagon, as `design/purposed/Onboarding Screens Redesign.html` draws it. */
+    /** The Linux runtime, wherever it is meant: a rounded hexagon, as `design/v1/Onboarding Screens Redesign.html` draws it. */
     val Runtime: ImageVector by lazy {
         ImageVector.Builder("Runtime", 24.dp, 24.dp, 24f, 24f)
             .line("M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z", width = 2f)
