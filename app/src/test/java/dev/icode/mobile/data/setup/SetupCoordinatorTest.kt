@@ -52,7 +52,7 @@ class SetupCoordinatorTest {
     private fun begin(first: ICodeSnapshot.() -> ICodeSnapshot = { this }): Pair<ICodeStateHolder, SetupCoordinator> {
         val holder = ICodeStateHolder()
         holder.update { it.copy(runtime = RuntimeState.NotInstalled("missing"), systemAccess = SystemAccess(notifications = false, unrestrictedBattery = false), workspacesLoaded = true).first() }
-        val setup = SetupCoordinator(holder, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), SetupStore(preferences), flowOf(SetupNetwork.Free), { model, language -> heard += "$model/$language" }, { heard += "now" }) { sent += it }
+        val setup = SetupCoordinator(holder, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), SetupStore(preferences), flowOf(SetupNetwork.Free), { heard += it }, { heard += "now" }) { sent += it }
         setup.start()
         return holder to setup
     }
@@ -100,10 +100,10 @@ class SetupCoordinatorTest {
     @Test
     fun `the voice is brought beside it, and listens once it is here`() {
         val (holder, setup) = begin()
-        setup.handle(SetupIntent.ListenHere(english, "hi"))
+        setup.handle(SetupIntent.ListenHere(english))
         assertEquals(listOf<ICodeIntent>(LocalModelIntent.Download(english)), sent)
-        assertEquals(listOf("$english/hi"), heard)
-        holder.update { it.copy(voice = it.voice.copy(localModels = LocalVoiceInventory(downloading = LocalModelDownloadState(english, error = "timeout")))) }
+        assertEquals(listOf(english), heard)
+        holder.update { it.copy(voice = it.voice.copy(localModels = LocalVoiceInventory(downloads = listOf(LocalModelDownloadState(english, error = "timeout"))))) }
         assertEquals(1, sent.size)
         setup.handle(SetupIntent.Retry(SetupPart.Listening))
         assertEquals(2, sent.size)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.icode.mobile.data.io.KeystoreCipher
 import dev.icode.mobile.data.io.commitOrFail
+import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechWay
@@ -12,8 +13,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The speech providers the user added, which one listens and which one speaks (docs/voice-and-phone-control.md,
- * docs/voice-and-phone-control.md): the preferences `icode.speech`. Each key is encrypted by a Keystore key of iCode's own and is in no
+ * The speech providers the user added, which one listens and which one speaks, and the one language of them
+ * all (docs/voice-and-phone-control.md): the preferences `icode.speech`. Each key is encrypted by a Keystore key of iCode's own and is in no
  * provider this returns: [key] alone decrypts it, for a hearing.
  */
 internal class SpeechProviderStore(
@@ -30,9 +31,50 @@ internal class SpeechProviderStore(
 
     private val lock = Any()
 
-    /** Android's recognizer, with its language as saved, then the user's providers. */
-    fun providers(): List<SpeechProvider> = synchronized(lock) {
-        listOf(SpeechProvider.Android.copy(language = preferences.getString(KEY_ANDROID_LANGUAGE, null))) + stored()
+    /** Android's, then the user's providers. */
+    fun providers(): List<SpeechProvider> = synchronized(lock) { listOf(SpeechProvider.Android) + stored() }
+
+    /** The language every provider hears and speaks, a BCP-47 tag; null: the phone's. */
+    fun language(): String? = preferences.getString(KEY_LANGUAGE, null)?.ifEmpty { null }
+
+    fun chooseLanguage(tag: String?) = preferences.commitOrFail("Unable to save the language") { putString(KEY_LANGUAGE, tag?.trim().orEmpty()) }
+
+    /**
+     * Up to 1.5.1 each provider kept a language of its own. Once, theirs becomes the one for all, on a phone
+     * set to [phone]: the one of who listens, else of who speaks. The phone's own recognizer took a phone in a
+     * language it does not know for an English one; there English stays, now as the user's choice.
+     */
+    fun oneLanguage(phone: String) = synchronized(lock) {
+        if (preferences.contains(KEY_LANGUAGE)) return@synchronized
+        val before = runCatching {
+            JSONArray(preferences.getString(KEY_PROVIDERS, null) ?: "[]").let { all -> (0 until all.length()).map(all::getJSONObject) }
+                .associate { it.getString("id") to it.optString("language").ifBlank { null } }
+        }.getOrDefault(emptyMap()) + (SpeechProvider.ANDROID to preferences.getString(KEY_ANDROID_LANGUAGE, null)?.ifBlank { null })
+        val here = stored().filter { it.kind == SpeechProviderKind.Local }.map { it.id }
+        // Still being brought, the phone's own recognizer is set up and not chosen yet.
+        val listener = if (hasChosen(SpeechWay.Listening)) inUse() else here.firstOrNull() ?: SpeechProvider.ANDROID
+        val language = before[listener] ?: "en".takeIf { inUse() in here && LocalModelCatalog.knowing(phone).isEmpty() } ?: before[speaker()]
+        preferences.commitOrFail("Unable to save the language") {
+            putString(KEY_LANGUAGE, language.orEmpty())
+            remove(KEY_ANDROID_LANGUAGE)
+        }
+    }
+
+    /**
+     * This phone is one provider. Up to 1.5.1 several could be added: they become the one that listens, reading
+     * with the voice of the one that speaks.
+     */
+    fun oneHere() = synchronized(lock) {
+        val all = stored()
+        val here = all.filter { it.kind == SpeechProviderKind.Local }
+        if (here.size < 2) return@synchronized
+        val speaks = here.firstOrNull { it.id == speaker() }
+        val kept = here.firstOrNull { it.id == inUse() } ?: speaks ?: here.first()
+        val one = kept.copy(name = SpeechProviderKind.Local.label).let { if (speaks == null) it else it.copy(voice = speaks.voice, voiceModel = speaks.voiceModel, speed = speaks.speed) }
+        preferences.commitOrFail("Unable to save the speech provider") {
+            putString(KEY_PROVIDERS, encode((all - here.toSet()) + one))
+            if (speaks != null) putString(KEY_SPEAKER, one.id)
+        }
     }
 
     /** The one that listens: Android's when the one chosen is gone. */
@@ -51,15 +93,9 @@ internal class SpeechProviderStore(
     /**
      * Adds [provider] (ID "") or replaces it, and returns it as kept. [key] null keeps the saved one;
      * a key goes with the kind it was made for. A key given unlinks the assistant's; linked to it, the
-     * provider's own is forgotten. Android's keeps only its language.
+     * provider's own is forgotten.
      */
     fun save(provider: SpeechProvider, key: String?): SpeechProvider = synchronized(lock) {
-        if (provider.id == SpeechProvider.ANDROID) {
-            preferences.commitOrFail("Unable to save the speech provider") {
-                provider.language?.trim()?.takeIf { it.isNotEmpty() }?.let { putString(KEY_ANDROID_LANGUAGE, it) } ?: remove(KEY_ANDROID_LANGUAGE)
-            }
-            return@synchronized providers().first()
-        }
         val existing = stored()
         val saved = existing.firstOrNull { it.id == provider.id }
         val id = saved?.id ?: "s-" + UUID.randomUUID().toString().take(8)
@@ -117,7 +153,6 @@ internal class SpeechProviderStore(
                     name = json.getString("name").let { if (it in OLD_LOCAL_NAMES) kind.label else it },
                     address = json.optString("address").ifEmpty { null },
                     model = json.optString("model").ifEmpty { null },
-                    language = json.optString("language").ifEmpty { null },
                     hasKey = preferences.contains(keyOf(id)),
                     keyFrom = json.optString("keyFrom").ifEmpty { null },
                     voice = json.optString("voice").ifEmpty { null },
@@ -135,7 +170,6 @@ internal class SpeechProviderStore(
                 .apply {
                     provider.address?.let { put("address", it) }
                     provider.model?.let { put("model", it) }
-                    provider.language?.let { put("language", it) }
                     provider.keyFrom?.let { put("keyFrom", it) }
                     provider.voice?.let { put("voice", it) }
                     provider.voiceModel?.let { put("voiceModel", it) }
@@ -158,6 +192,9 @@ internal class SpeechProviderStore(
         const val KEY_PROVIDERS = "providers"
         const val KEY_IN_USE = "inUse"
         const val KEY_SPEAKER = "speaker"
+        const val KEY_LANGUAGE = "language"
+
+        /** Android's own, before there was one for all. */
         const val KEY_ANDROID_LANGUAGE = "androidLanguage"
 
         /** What earlier versions called the on-device kind. */

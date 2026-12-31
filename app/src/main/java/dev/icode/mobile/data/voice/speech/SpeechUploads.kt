@@ -2,6 +2,7 @@ package dev.icode.mobile.data.voice.speech
 
 import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpeechRules
+import dev.icode.mobile.domain.voice.phoneLanguage
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
@@ -19,7 +20,6 @@ import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.util.Base64
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -68,7 +68,7 @@ internal class GoogleRecognition(private val http: HttpClient, private val key: 
         val config = JSONObject()
             .put("encoding", "LINEAR16")
             .put("sampleRateHertz", rate)
-            .put("languageCode", request.language ?: Locale.getDefault().toLanguageTag())
+            .put("languageCode", request.language ?: phoneLanguage())
             .put("enableAutomaticPunctuation", true)
             .apply { request.model?.let { put("model", it) } }
         val body = JSONObject().put("config", config).put("audio", JSONObject().put("content", Base64.getEncoder().encodeToString(pcm)))

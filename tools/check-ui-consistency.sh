@@ -24,7 +24,7 @@
 #   dialog       a Compose or Android dialog anywhere: iCode asks and confirms in sheets
 #                (IcodeConfirmSheet, IcodeModalSheet; owner's request, 2026-11-04)
 #   long-text    a text of more than 100 letters on a screen, its parts joined and a value counted
-#                as eight: it says one short thing, and the docs explain (design/purposed/Text That Fits.html)
+#                as eight: it says one short thing, and the docs explain (design/v2/Text That Fits.html)
 #   pear         not a count: assets/pear/pear.json and the design page are what
 #                design/bubble/build.py draws (needs python3)
 

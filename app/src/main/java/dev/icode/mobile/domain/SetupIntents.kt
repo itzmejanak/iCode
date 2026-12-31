@@ -21,8 +21,8 @@ sealed interface SetupIntent : ICodeIntent {
     /** "Later": Home's bar says once more how it begins. [all]: the other pages wait too, there being no internet. */
     data class Later(val all: Boolean = false) : SetupIntent
 
-    /** Bring [model] and listen with it, to [language] (a BCP-47 tag) or the phone's own. */
-    data class ListenHere(val model: String, val language: String? = null) : SetupIntent
+    /** Bring [model] and listen with it. */
+    data class ListenHere(val model: String) : SetupIntent
 
     /** Android listens: a choice, not the lack of one. */
     data object ListenWithAndroid : SetupIntent

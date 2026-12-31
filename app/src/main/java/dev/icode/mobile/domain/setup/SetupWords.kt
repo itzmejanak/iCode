@@ -56,7 +56,7 @@ internal object SetupWords {
     /** "  48% (58 / 122 MB)", "58 of 63 MB". */
     private val COUNTED = Regex("(\\d+) (?:/|of) (\\d+) MB")
 
-    private val NO_ROOM = listOf("no space left", "enospc", "free space", "not enough space", "mb needed", "gb needed")
+    private val NO_ROOM = listOf("free up", "no space left", "enospc", "free space", "not enough space", "mb needed", "gb needed")
     private val OFFLINE = listOf("no such host", "unable to resolve", "temporary failure resolving", "temporary failure in name", "network is unreachable", "unknownhost", "no internet")
     private val UNTRUSTED = listOf("x509", "certificate", "tls: ")
     private val CUT_OFF = listOf("download", "connection", "timeout", "timed out", "reset by peer", "eof", "fetch", "stream", "http ")

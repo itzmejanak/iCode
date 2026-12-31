@@ -71,7 +71,7 @@ class FloatingChatScrollDeviceTest {
         allow = {},
         dismissPermission = {},
         turnOnPhone = {},
-        answer = {},
+        answer = {}, helpVoice = { _, _ -> },
         pickers = AssistantPickers({}, {}, null, null),
     )
 

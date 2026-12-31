@@ -73,6 +73,7 @@ internal class PanelControl(
         dismissPermission = ::dismissPermission,
         turnOnPhone = { host.turnOnPhone(now()?.phone ?: PhoneAccess()) },
         answer = host::answer,
+        helpVoice = host::helpVoice,
         pickers = host.pickers,
     )
 
@@ -249,9 +250,7 @@ internal class PanelControl(
         show()
     }
 
-    private fun cancelListeningIfActive() {
-        if (now()?.voice?.listening(VoiceFrom.Bubble) == true) gateway.dispatch(VoiceIntent.CancelListening)
-    }
+    private fun cancelListeningIfActive() { if (now()?.voice?.listening(VoiceFrom.Bubble) == true) gateway.dispatch(VoiceIntent.CancelListening) }
 
     private fun send(text: String) {
         val snapshot = now() ?: return

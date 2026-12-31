@@ -143,9 +143,9 @@ object BackgroundWorkRules {
         }
 
     private fun voice(snapshot: ICodeSnapshot): BackgroundItem? {
-        val download = snapshot.voice.localModels.downloading?.takeIf { it.running } ?: return null
+        val download = snapshot.voice.localModels.downloading ?: return null
         val title = "Downloading ${LocalModelCatalog.byId(download.modelId)?.name ?: "a voice model"}"
-        return BackgroundItem("voice", title, download.words, fraction = download.progress, cancel = LocalModelIntent.CancelDownload, place = BackgroundPlace.Voice)
+        return BackgroundItem("voice", title, download.words, fraction = download.progress, cancel = LocalModelIntent.CancelDownload(download.modelId), place = BackgroundPlace.Voice)
     }
 
     private fun appUpdate(snapshot: ICodeSnapshot): BackgroundItem? {

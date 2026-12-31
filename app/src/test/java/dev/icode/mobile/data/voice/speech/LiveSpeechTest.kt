@@ -1,6 +1,10 @@
 package dev.icode.mobile.data.voice.speech
 
 import dev.icode.mobile.domain.voice.SpeechFailure
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import java.util.Locale
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.webSocket
@@ -26,6 +30,7 @@ class LiveSpeechTest {
     private val heard = ClientSaid()
     private val server = SpeechServer {
         routing {
+            get("/v1/refused") { call.respond(HttpStatusCode.BadRequest) }
             listOf("/v1/realtime", "/v1/listen").forEach { path ->
                 webSocket(path) {
                     query = call.request.queryParameters.entries().associate { it.key to it.value.single() }
@@ -46,10 +51,10 @@ class LiveSpeechTest {
         }
     }
 
-    private fun deepgram(done: CompletableDeferred<Unit> = CompletableDeferred()) = runBlocking {
+    private fun deepgram(done: CompletableDeferred<Unit> = CompletableDeferred(), language: String? = "en-US") = runBlocking {
         withTimeout(10_000) {
             DeepgramSpeech("dg-test", frames(2, 3_200), server.http, "ws://127.0.0.1:${server.port}/v1/listen")
-                .hear(SpeechRequest("en-US", "nova-3"), done).toList()
+                .hear(SpeechRequest(language, "nova-3"), done).toList()
         }
     }
 
@@ -148,6 +153,33 @@ class LiveSpeechTest {
             with(heard) { until("CloseStream") }
         }
         assertEquals(SpeechEvent.Words("open the door", final = true), deepgram(done).last())
+    }
+
+    @Test
+    fun `Deepgram is told the phone's language where none is chosen, as it would hear English`() {
+        val before = Locale.getDefault()
+        try {
+            script = { say(results("hallo", final = true, speechFinal = true)) }
+            listOf("de-LI" to "de", "nb-NO" to "no", "en-IN" to "en").forEach { (phone, told) ->
+                Locale.setDefault(Locale.forLanguageTag(phone))
+                deepgram(language = null)
+                assertEquals(told, query["language"])
+            }
+            deepgram(language = "en-GB")
+            assertEquals("A chosen one goes as it is", "en-GB", query["language"])
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    @Test
+    fun `a language Deepgram's model does not hear is said as that`() {
+        val events = runBlocking {
+            withTimeout(10_000) {
+                DeepgramSpeech("dg-test", frames(2, 3_200), server.http, "ws://127.0.0.1:${server.port}/v1/refused").hear(SpeechRequest("ne", "nova-3"), CompletableDeferred()).toList()
+            }
+        }
+        assertEquals(listOf(SpeechEvent.Failed(SpeechFailure.Language)), events)
     }
 
     @Test

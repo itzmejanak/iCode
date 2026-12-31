@@ -51,11 +51,11 @@ class DownloadsRulesTest {
 
     @Test fun `a voice model is a download like the others, and can be tried again`() {
         val voice = empty.voice
-        fun with(download: LocalModelDownloadState) = empty.copy(voice = voice.copy(localModels = voice.localModels.copy(downloading = download)))
+        fun with(download: LocalModelDownloadState) = empty.copy(voice = voice.copy(localModels = voice.localModels.copy(downloads = listOf(download))))
         val coming = DownloadsRules.of(with(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, 0.5f, "Downloading TinyASR…", totalMb = 40))).single()
         assertEquals("Downloading TinyASR", coming.title)
         assertEquals("20 of 40 MB", coming.subtitle)
-        assertEquals(LocalModelIntent.CancelDownload, coming.cancelIntent)
+        assertEquals(LocalModelIntent.CancelDownload(LocalModelCatalog.ENGLISH_STT), coming.cancelIntent)
         val failed = DownloadsRules.of(with(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, error = "No connection"))).single()
         assertEquals(DownloadStatus.Failed, failed.status)
         assertEquals("No connection", failed.subtitle)

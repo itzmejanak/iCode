@@ -2,6 +2,8 @@
 
 iCode currently uses a phone-first interface. One app page or workspace tool is dominant at a time, and global sheets and floating controls sit above that surface. This page documents the current product; future wider-screen layouts remain in the canonical roadmap.
 
+The drawings are in two folders: `design/v2` has the new look, drawn with the design kit: the first start, which is built, and what is built next. `design/v1` has the pages from before it. A page that is drawn anew keeps its name, so the two stand side by side. What every new page follows, and why, is in [`design/v2/Rules.md`](../design/v2/Rules.md). The pear, the brand and the icons both use are beside them, in `design/`.
+
 ## Status at a glance
 
 | Area | Status | Scope |
@@ -188,7 +190,7 @@ Each state goes by a fact the app knows. What a coding agent does not report is 
 
 ### Changing it
 
-`design/bubble/build.py` is the only source of the drawing. It writes `assets/pear/pear.json` for the app, the pictures in `design/bubble/`, and the live parts of the design page, [Pear Assistant](../design/purposed/Pear%20Assistant.html). Change it there, run `python3 design/bubble/build.py`, and never edit what it writes: the UI check fails when a file does not follow. `PearFileTest` holds the app to the file, `IcodeIconsTest` the small icon to the drawing.
+`design/bubble/build.py` is the only source of the drawing. It writes `assets/pear/pear.json` for the app, the pictures in `design/bubble/`, and the live parts of the design page, [Pear Assistant](../design/v1/Pear%20Assistant.html). Change it there, run `python3 design/bubble/build.py`, and never edit what it writes: the UI check fails when a file does not follow. `PearFileTest` holds the app to the file, `IcodeIconsTest` the small icon to the drawing.
 
 - The body stays blue. Leaf, signs and laptop take the user's accent through `Oklch.vivid`, which keeps a strong color strong. What is drawn on a sign is black or white, by the same rule as text on the accent.
 - AndroidSVG makes the pictures once for each accent, off the main thread. After that only positions change: movement and light draw, and compose or lay out nothing.

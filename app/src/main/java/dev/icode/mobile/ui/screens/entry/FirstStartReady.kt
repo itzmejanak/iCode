@@ -37,16 +37,14 @@ import dev.icode.mobile.domain.setup.SetupDefaults
 import dev.icode.mobile.domain.setup.SetupOutput
 import dev.icode.mobile.domain.setup.SetupPage
 import dev.icode.mobile.domain.setup.SetupPart
-import dev.icode.mobile.domain.voice.LocalModelCatalog
-import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.languageName
+import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.TerminalOutputSheet
 import dev.icode.mobile.ui.setup.SignInSheet
 import dev.icode.mobile.ui.setup.ToolSheet
 import dev.icode.mobile.ui.setup.addProvider
-import dev.icode.mobile.ui.setup.phoneLanguage
 
 /** All that was asked for at once, each part with its progress. Nobody need wait here: it goes on in iCode, and while iCode is away. */
 @Composable
@@ -76,7 +74,7 @@ internal fun GettingReadyPage(snapshot: ICodeSnapshot, actions: NavigationAction
         }
         return
     }
-    val language = languageName(LocalModelCatalog.languageHeard(snapshot.voice.chosen(SpeechWay.Listening).language, phoneLanguage()))
+    val language = languageName(snapshot.voice.languageUsed(phoneLanguage()))
     var open by rememberSaveable { mutableStateOf<SetupPart?>(null) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var output by remember { mutableStateOf(emptyMap<SetupPart, SetupOutput>()) }

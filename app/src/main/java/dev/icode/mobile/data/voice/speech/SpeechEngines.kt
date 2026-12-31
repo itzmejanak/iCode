@@ -103,11 +103,11 @@ internal class SpeechEngines(
         }
     }
 
-    /** What [provider]'s API lists for its page: its voices, and its models where it lists them. */
-    suspend fun choicesOf(provider: SpeechProvider, key: String?): VoiceChoices = when (provider.kind) {
-        SpeechProviderKind.Google -> GoogleVoice.choices(http, requireNotNull(key), provider.language)
+    /** What [provider]'s API lists for its page: its voices, for [language] (null: the phone's) where it sorts them so, and its models where it lists them. */
+    suspend fun choicesOf(provider: SpeechProvider, key: String?, language: String?): VoiceChoices = when (provider.kind) {
+        SpeechProviderKind.Google -> GoogleVoice.choices(http, requireNotNull(key), language)
         SpeechProviderKind.ElevenLabs -> ElevenLabsVoice.choices(http, requireNotNull(key), base(provider))
-        SpeechProviderKind.Azure -> AzureVoice.choices(http, requireNotNull(key), provider.language, base(provider))
+        SpeechProviderKind.Azure -> AzureVoice.choices(http, requireNotNull(key), language, base(provider))
         else -> VoiceChoices()
     }
 

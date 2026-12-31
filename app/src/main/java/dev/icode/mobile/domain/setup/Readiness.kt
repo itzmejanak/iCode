@@ -8,6 +8,7 @@ import dev.icode.mobile.domain.RuntimeState
 import dev.icode.mobile.domain.RuntimeToolRules
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.ModelStanding
 
 /** How far a part of iCode is (docs/first-start-and-setup.md). */
 sealed interface PartState {
@@ -158,15 +159,12 @@ data class Readiness(
         }
 
         private fun listening(snapshot: ICodeSnapshot): PartState {
-            val models = snapshot.voice.localModels
             val wanted = snapshot.setup.wishes.listening?.let(LocalModelCatalog::byId) ?: return PartState.Ready
-            val download = models.downloading?.takeIf { it.modelId == wanted.id }
-            return when {
-                models.ready(wanted) -> PartState.Ready
-                download?.running == true -> PartState.Coming(download.words, download.progress)
-                download?.error != null -> PartState.Failed(SetupWords.failure(download.error), download.progress)
-                SetupPart.Listening in snapshot.setup.ran -> PartState.Failed(SetupWords.STOPPED)
-                else -> DUE
+            return when (val standing = snapshot.voice.localModels.standing(wanted)) {
+                ModelStanding.Here -> PartState.Ready
+                is ModelStanding.Coming -> PartState.Coming(standing.words, standing.fraction)
+                is ModelStanding.Failed -> PartState.Failed(SetupWords.failure(standing.reason), standing.fraction)
+                is ModelStanding.ToGet -> if (SetupPart.Listening in snapshot.setup.ran) PartState.Failed(SetupWords.STOPPED) else DUE
             }
         }
 

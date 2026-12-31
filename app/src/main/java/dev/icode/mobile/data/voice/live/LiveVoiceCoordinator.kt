@@ -13,11 +13,14 @@ import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceState
 import dev.icode.mobile.domain.voice.LiveVoiceTransport
 import dev.icode.mobile.domain.voice.SpeechProviderKind
+import dev.icode.mobile.domain.voice.SpeechRules
+import dev.icode.mobile.domain.voice.SpeechTrouble
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.domain.voice.VoiceRules
+import dev.icode.mobile.domain.voice.VoiceTrouble
+import dev.icode.mobile.domain.voice.phoneLanguage
 import io.ktor.client.HttpClient
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -231,9 +234,14 @@ internal class LiveVoiceCoordinator(
             audio = AndroidLiveMicrophone(muted = { isMuted }, onLevel = { if (!speaking) onLevel(it) }),
             outputFactory = { VoicePlayer(communication = true) { if (speaking) onLevel(it) } },
             model = speaker?.voiceModelUsed ?: OpenAiRealtimeSession.DEFAULT_MODEL,
-            voice = speaker?.let { VoiceRules.voiceUsed(it, Locale.getDefault().toLanguageTag()) },
+            voice = speaker?.let { VoiceRules.voiceUsed(it, stateHolder.current.voice.languageUsed(phoneLanguage())) },
             speed = speaker?.speed,
             muted = muted,
+            failed = { failure, detail ->
+                val words = SpeechRules.words(failure, speaker ?: VoiceTrouble.ASSISTANTS, detail, SpeechWay.Speaking)
+                speaker?.let { providers.served(it.id, SpeechWay.Speaking, SpeechTrouble(failure, words, SpeechWay.Speaking)) }
+                words
+            },
         )
     }
 

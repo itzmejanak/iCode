@@ -95,7 +95,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
     val pillFill = IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_PILL)
     if (lookingWhileWorking) return LookingFooter(pillFill, actions.stop)
     if (voice.live.active) {
-        LiveVoicePanelStrip(voice.live, onCollapse = actions.close)
+        LiveVoicePanelStrip(voice, { actions.helpVoice(it, true) }, onCollapse = actions.close)
         return
     }
 

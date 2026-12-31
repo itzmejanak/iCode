@@ -28,29 +28,14 @@ object ListenRules {
         val models = snapshot.voice.localModels
         setup.wishes.listening?.let(LocalModelCatalog::byId)?.let { return ListenAsk.Wait(it, Readiness.of(snapshot).listening) }
         val listener = snapshot.voice.chosen(SpeechWay.Listening)
+        val language = snapshot.voice.languageUsed(phone)
         val model = when {
             // Chosen, but its model was removed: it is brought again here, not on a page of settings.
-            listener.kind == SpeechProviderKind.Local -> models.hearingModel(listener.model, listener.language, phone)
+            listener.kind == SpeechProviderKind.Local -> models.hearingModel(listener.model, language)
             // Nobody chose who listens, and nobody was asked.
-            listener.id == SpeechProvider.ANDROID && setup.loaded && !snapshot.voice.listenerChosen && !setup.listeningAnswered -> SetupDefaults.listening(listener.language ?: phone)
+            listener.id == SpeechProvider.ANDROID && setup.loaded && !snapshot.voice.listenerChosen && !setup.listeningAnswered -> SetupDefaults.listening(language)
             else -> null
         }?.takeUnless(models::ready) ?: return null
         return ListenAsk.Offer(model, models.missingMb(model), works = setup.known && listener.kind != SpeechProviderKind.Local)
     }
-
-    /** The small recognizer beside a larger one that hears the same language; null where there is nothing to gain. */
-    data class Smaller(val small: LocalModelSpec, val large: LocalModelSpec, val inUse: Boolean, val language: String?)
-
-    fun smaller(snapshot: ICodeSnapshot, phone: String): Smaller? {
-        val models = snapshot.voice.localModels
-        val listener = snapshot.voice.chosen(SpeechWay.Listening).takeIf { it.kind == SpeechProviderKind.Local } ?: return null
-        val heard = LocalModelCatalog.languageHeard(listener.language, phone)
-        val small = SetupDefaults.listening(heard) ?: return null
-        val used = models.hearingModel(listener.model, listener.language, phone) ?: return null
-        val large = (if (used.id == small.id) LocalModelCatalog.knowing(heard).firstOrNull { it.id != small.id && it.id in models.installedIds } else used.takeIf(models::ready)) ?: return null
-        return Smaller(small, large, inUse = used.id == small.id && models.ready(small), listener.language).takeIf { small.sizeMb < large.sizeMb && (it.inUse || used.id != small.id) }
-    }
-
-    /** A recognizer by what people know it as: "TinyASR", whichever its languages. */
-    fun shortName(model: LocalModelSpec): String = model.sttKind?.label ?: model.name
 }

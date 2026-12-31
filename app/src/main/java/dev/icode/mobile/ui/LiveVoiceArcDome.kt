@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.domain.Asked
@@ -52,7 +53,9 @@ import dev.icode.mobile.domain.LiveVoiceIntent
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.LiveVoicePhase
-import dev.icode.mobile.domain.voice.LiveVoiceState
+import dev.icode.mobile.domain.voice.VoiceState
+import dev.icode.mobile.domain.voice.VoiceTrouble
+import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.ui.phone.floatingText
 
 /**
@@ -61,8 +64,10 @@ import dev.icode.mobile.ui.phone.floatingText
  * it takes its place, and grows. A question ([asked]) stands where the words do, and there its [answer] is given.
  */
 @Composable
-internal fun LiveVoiceArcDome(live: LiveVoiceState, overlay: PhoneOverlay, flash: PearState?, onOpenChat: () -> Unit, modifier: Modifier = Modifier, come: Boolean = true, inChat: Boolean = false, asked: Asked? = null, answer: (Asked.Does) -> Unit = {}) {
+internal fun LiveVoiceArcDome(voice: VoiceState, overlay: PhoneOverlay, flash: PearState?, onOpenChat: () -> Unit, modifier: Modifier = Modifier, come: Boolean = true, inChat: Boolean = false, asked: Asked? = null, onHelp: (VoiceTrouble) -> Unit = {}, answer: (Asked.Does) -> Unit = {}) {
     val gateway = LocalICodeGateway.current
+    val live = voice.live
+    val trouble = VoiceTrouble.live(voice, phoneLanguage())
     // While it asks, a tap is for the question: the chat has it whole.
     val interrupts = live.canInterrupt && !overlay.asking
     val onPear = { if (interrupts) gateway.dispatch(LiveVoiceIntent.Interrupt) else onOpenChat() }
@@ -87,7 +92,7 @@ internal fun LiveVoiceArcDome(live: LiveVoiceState, overlay: PhoneOverlay, flash
             enter = fadeIn(tween(180)) + expandVertically(tween(180), expandFrom = Alignment.Bottom),
             exit = fadeOut(tween(160)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom),
         ) {
-            said.value?.let { LiveCaptionPill(it, live.phase == LiveVoicePhase.Error, onPear) }
+            said.value?.let { LiveCaptionPill(it, live.phase == LiveVoicePhase.Error, onPear, trouble, onHelp) }
         }
 
         Row(
@@ -128,28 +133,30 @@ internal fun LiveVoiceArcDome(live: LiveVoiceState, overlay: PhoneOverlay, flash
 }
 
 @Composable
-private fun LiveCaptionPill(words: LiveWords, trouble: Boolean, onClick: () -> Unit) {
+private fun LiveCaptionPill(words: LiveWords, failed: Boolean, onClick: () -> Unit, trouble: VoiceTrouble?, onHelp: (VoiceTrouble) -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Row(
         modifier = Modifier
             .padding(horizontal = 16.dp)
-            .widthIn(max = 286.dp)
+            .widthIn(max = 300.dp)
             .shadow(6.dp, shape)
             .clip(shape)
             .background(IcodeColors.SurfaceElevated.copy(alpha = LIVE_BUBBLE_FILL))
-            .border(1.dp, if (trouble) IcodeColors.Error.copy(alpha = 0.45f) else IcodeColors.TextPrimary.copy(alpha = LIVE_BUBBLE_LINE), shape)
+            .border(1.dp, if (failed) IcodeColors.Error.copy(alpha = 0.45f) else IcodeColors.TextPrimary.copy(alpha = LIVE_BUBBLE_LINE), shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 10.dp),
+            .padding(start = 15.dp, top = 10.dp, end = if (trouble?.help == null) 15.dp else 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         words.act?.let { Icon(it.icon, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(19.dp)) }
         LiveAutoScrollCaption(
-            text = words.text,
-            style = floatingText(14f, FontWeight.Medium, if (trouble) IcodeColors.Error else IcodeColors.TextPrimary, lineHeightRatio = 1.36f),
+            text = trouble?.line ?: words.text,
+            style = floatingText(14f, FontWeight.Medium, if (failed) IcodeColors.Error else IcodeColors.TextPrimary, lineHeightRatio = 1.36f),
             maxHeight = 66.dp,
-            align = if (words.act == null) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.weight(1f, fill = false),
+            align = if (words.act == null && trouble == null) TextAlign.Center else TextAlign.Start,
         )
+        trouble?.help?.let { IcodeButton(it.label, { onHelp(trouble) }, mini = true) }
     }
 }
 

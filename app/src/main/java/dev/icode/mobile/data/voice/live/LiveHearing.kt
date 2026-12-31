@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.voice.Heard
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.VoiceFrom
+import dev.icode.mobile.domain.voice.phoneLanguage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -35,7 +36,7 @@ internal class LiveHearing(
     /** The words of someone who spoke over the assistant, if there were any; with [shares], over the microphone that heard them. */
     suspend fun over(shares: Boolean, events: LiveTransportEvents): String? = meanwhile {
         // This phone's own recognizer ends by itself when no one speaks; the others are given only so long.
-        val live = snapshots.value.voice.chosen(SpeechWay.Listening).kind.live
+        val live = snapshots.value.voice.serving(SpeechWay.Listening, phoneLanguage()).kind.live
         hear(lead = true, patience = if (shares) null else if (live) WORDS_MILLIS else UPLOAD_MILLIS, events, shown = "")?.sent
     }
 

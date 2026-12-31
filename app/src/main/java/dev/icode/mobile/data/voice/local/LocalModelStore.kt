@@ -43,11 +43,8 @@ internal class LocalModelStore(
             .forEach { it.deleteRecursively() }
     }
 
-    fun inventory(downloading: LocalModelDownloadState? = null): LocalVoiceInventory =
-        LocalVoiceInventory(
-            installedIds = installedIds(),
-            downloading = downloading,
-        )
+    /** What is here, beside the [downloads] asked for. */
+    fun inventory(downloads: List<LocalModelDownloadState> = emptyList()): LocalVoiceInventory = LocalVoiceInventory(installedIds(), downloads)
 
     suspend fun install(spec: LocalModelSpec, onProgress: (Float?, String) -> Unit) = withContext(Dispatchers.IO) {
         rootDir.mkdirs()

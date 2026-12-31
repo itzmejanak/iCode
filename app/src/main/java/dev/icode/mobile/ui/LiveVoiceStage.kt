@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
@@ -71,6 +72,9 @@ import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.LiveTranscript
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceState
+import dev.icode.mobile.domain.voice.VoiceState
+import dev.icode.mobile.domain.voice.VoiceTrouble
+import dev.icode.mobile.domain.voice.phoneLanguage
 
 /**
  * Live voice as a whole page of iCode's chat (docs/voice-and-phone-control.md): the pear in its light over what is said,
@@ -78,8 +82,10 @@ import dev.icode.mobile.domain.voice.LiveVoiceState
  * middle interrupts. A question ([asked]) stands in place of the words, and there its [answer] is given.
  */
 @Composable
-internal fun LiveVoiceStage(live: LiveVoiceState, overlay: PhoneOverlay, flash: PearState?, onMinimize: () -> Unit, modifier: Modifier = Modifier, asked: Asked? = null, answer: (Asked.Does) -> Unit = {}) {
+internal fun LiveVoiceStage(voice: VoiceState, overlay: PhoneOverlay, flash: PearState?, onMinimize: () -> Unit, modifier: Modifier = Modifier, asked: Asked? = null, onHelp: (VoiceTrouble) -> Unit = {}, answer: (Asked.Does) -> Unit = {}) {
     val gateway = LocalICodeGateway.current
+    val live = voice.live
+    val trouble = VoiceTrouble.live(voice, phoneLanguage())
     val loud = rememberLoudness()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -142,7 +148,8 @@ internal fun LiveVoiceStage(live: LiveVoiceState, overlay: PhoneOverlay, flash: 
                 )
                 Spacer(Modifier.height(22.dp))
                 if (asked != null) AskedBubble(asked, answer, listens = !live.muted, heard = if (live.phase == LiveVoicePhase.Listening) words.user else "", talks = true)
-                else StageWords(live, if (captionsOn || live.phase == LiveVoicePhase.Error) stageCaption(live, words, doing, flash) else "", stageHint(live, flash), accent)
+                else StageWords(live, if (captionsOn || live.phase == LiveVoicePhase.Error) trouble?.line ?: stageCaption(live, words, doing, flash) else "", stageHint(live, flash), accent)
+                trouble?.help?.let { IcodeButton(it.label, { onHelp(trouble) }) }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -172,8 +179,9 @@ private fun ColumnScope.StageWords(live: LiveVoiceState, caption: String, hint: 
     )
     Spacer(Modifier.height(12.dp))
     val quiet = live.phase == LiveVoicePhase.Muted || live.phase == LiveVoicePhase.Thinking || live.phase == LiveVoicePhase.Connecting
-    // Room for three lines from the start: a new one does not move the pear.
-    Box(Modifier.heightIn(min = 90.dp), contentAlignment = Alignment.TopCenter) {
+    val ended = live.phase == LiveVoicePhase.Error
+    // Room for three lines from the start: a new one does not move the pear. After the end there is none, and what helps follows.
+    Box(Modifier.heightIn(min = if (ended) 0.dp else 90.dp), contentAlignment = Alignment.TopCenter) {
         LiveAutoScrollCaption(
             text = caption,
             style = IcodeType.Title.copy(
@@ -181,7 +189,7 @@ private fun ColumnScope.StageWords(live: LiveVoiceState, caption: String, hint: 
                 lineHeight = if (quiet) 26.sp else 30.sp,
                 fontWeight = FontWeight.Medium,
                 color = when {
-                    live.phase == LiveVoicePhase.Error -> IcodeColors.Error
+                    ended -> IcodeColors.Error
                     quiet -> IcodeColors.TextSecondary
                     else -> IcodeColors.TextPrimary
                 },
@@ -190,7 +198,7 @@ private fun ColumnScope.StageWords(live: LiveVoiceState, caption: String, hint: 
         )
     }
     Spacer(Modifier.height(14.dp))
-    Text(hint, style = IcodeType.Caption.copy(color = IcodeColors.TextMuted), textAlign = TextAlign.Center)
+    if (!ended) Text(hint, style = IcodeType.Caption.copy(color = IcodeColors.TextMuted), textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -245,6 +253,5 @@ private fun stageHint(live: LiveVoiceState, flash: PearState?): String = when (l
     LiveVoicePhase.Thinking -> "Tap anywhere to cancel"
     LiveVoicePhase.Muted -> "Tap the mic to resume"
     LiveVoicePhase.Awaiting, LiveVoicePhase.Listening -> if (flash == PearState.Confused) "Say it again" else ""
-    LiveVoicePhase.Error -> "Tap × to close"
     else -> ""
 }

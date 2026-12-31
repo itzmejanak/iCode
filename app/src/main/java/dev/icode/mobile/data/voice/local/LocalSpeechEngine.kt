@@ -31,8 +31,8 @@ internal class LocalSpeechEngine(
 ) : SpeechEngine {
 
     override fun hear(request: SpeechRequest, done: Deferred<Unit>): Flow<SpeechEvent> = channelFlow {
-        val phone = phoneLanguage()
-        val spec = LocalModelCatalog.hearingFor(request.model, request.language, phone, store::isInstalled)
+        val language = request.language ?: phoneLanguage()
+        val spec = LocalModelCatalog.hearingFor(request.model, language, store::isInstalled)
         if (spec == null) {
             send(SpeechEvent.Failed(SpeechFailure.Language))
             return@channelFlow
@@ -41,7 +41,6 @@ internal class LocalSpeechEngine(
             send(SpeechEvent.Failed(SpeechFailure.NoModel))
             return@channelFlow
         }
-        val language = LocalModelCatalog.languageHeard(request.language, phone)
         val english = SpeechRules.languageCode(language) == "en"
         try {
             val words = LocalHearing(backend(spec, language), smartTurn, english) { send(SpeechEvent.Words(it, final = false)) }

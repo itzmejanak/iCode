@@ -1,6 +1,8 @@
 package dev.icode.mobile.data.voice.speech
 
+import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.domain.voice.SpeechFailure
+import dev.icode.mobile.domain.voice.SpeechRules
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
@@ -32,8 +34,7 @@ internal class DeepgramSpeech(
             parameters.append("interim_results", "true")
             parameters.append("smart_format", "true")
             parameters.append("punctuate", "true")
-            // Deepgram takes the tag as it is: `en`, or `en-US`.
-            request.language?.let { parameters.append("language", it) }
+            parameters.append("language", request.language ?: spoken(phoneLanguage()))
         }.buildString()
         val outcome = SpeechSocket.run(http, url, { headers.append(HttpHeaders.Authorization, "Token $key") }, audio, RATE, done, emit = { send(it) }) {
             // The segments Deepgram has made final, and the one it still hears.
@@ -64,13 +65,18 @@ internal class DeepgramSpeech(
             onClosed { code, reason -> if (code == null || code == NORMAL) SpeechEvent.Words(said(), final = true) else closed(code, reason) }
             onEnd { sendText(CLOSE_STREAM) }
         }
-        send(outcome)
+        // All it is asked is fixed but the language: a request it calls bad is one its model does not hear.
+        send(if (outcome == BAD_REQUEST) SpeechEvent.Failed(SpeechFailure.Language) else outcome)
     }
 
     private fun closed(code: Int, reason: String?): SpeechEvent.Failed =
         SpeechEvent.Failed(if (code == SERVER_ERROR) SpeechFailure.Server else SpeechFailure.Failed, reason?.ifBlank { null } ?: "Closed ($code)")
 
+    /** The phone's own language as Deepgram names it, without its country: told none, it hears English. A chosen one goes as it is. */
+    private fun spoken(phone: String): String = SpeechRules.languageCode(phone).let { if (it == "nb" || it == "nn") "no" else it }
+
     internal companion object {
+        private val BAD_REQUEST = SpeechEvent.Failed(SpeechFailure.Failed, "HTTP 400")
         const val ENDPOINT = "wss://api.deepgram.com/v1/listen"
         const val RATE = 16_000
         const val NORMAL = 1000

@@ -36,6 +36,8 @@ import dev.icode.mobile.domain.setup.SetupPart
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeGateway
+import dev.icode.mobile.ui.VoiceTroubleDock
+import dev.icode.mobile.ui.help
 import dev.icode.mobile.ui.setup.AgentSheet
 import dev.icode.mobile.ui.setup.ProviderSheet
 import dev.icode.mobile.ui.setup.addProvider
@@ -99,9 +101,9 @@ internal fun AssistantComing(modifier: Modifier) = IcodeStateBody(modifier, cent
     IcodeStateHead("Almost there", "You can write already.") { Face(PearState.Connecting) }
 }
 
-/** The one bar on the message field: what keeps the assistant from answering, and the way on. */
+/** The one bar on the message field: what keeps the assistant from answering, else from hearing, and the way on. */
 @Composable
-internal fun AssistantDock(snapshot: ICodeSnapshot, now: Readiness, actions: NavigationActions, onModels: () -> Unit) {
+internal fun AssistantDock(snapshot: ICodeSnapshot, now: Readiness, actions: NavigationActions, draft: String, onModels: () -> Unit) {
     val gateway = LocalICodeGateway.current
     val state = snapshot.assistant
     val talked = state.opened && state.messages.isNotEmpty()
@@ -130,6 +132,8 @@ internal fun AssistantDock(snapshot: ICodeSnapshot, now: Readiness, actions: Nav
             IcodeDock("Free limit reached", "It opens again later", lead = { KitIcon(Icons.Outlined.Schedule, IcodeColors.Amber) }) {
                 IcodeButton("Other Model", onModels, mini = true)
             }
+        } else if (!snapshot.voice.live.active) {
+            VoiceTroubleDock(snapshot.voice, draft) { actions.help(it, live = false, gateway::dispatch) }
         }
     }
 }

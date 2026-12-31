@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposed · Voice</title>
+<style>
+@font-face { font-family:"Chakra Petch"; font-weight:400; src:url("../../app/src/main/res/font/chakra_petch_regular.ttf"); }
+@font-face { font-family:"Chakra Petch"; font-weight:500; src:url("../../app/src/main/res/font/chakra_petch_medium.ttf"); }
+@font-face { font-family:"Chakra Petch"; font-weight:600; src:url("../../app/src/main/res/font/chakra_petch_semibold.ttf"); }
+@font-face { font-family:"Chakra Petch"; font-weight:700; src:url("../../app/src/main/res/font/chakra_petch_bold.ttf"); }
+:root { --page-bg:#f5f4ef; --page-ink:#1f1e1d; --page-sub:#6b6a68; --line:rgba(31,30,29,.12); --card:#fff; --accent:#ff6b2c; --on:#000; --green:#43d9a3; --amber:#ffc24b; --red:#ff5449; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--page-bg); color:var(--page-ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; padding:26px 28px 80px; }
+.wrap { max-width:1240px; margin:0 auto; }
+h1 { font:700 23px/1.2 "Chakra Petch",sans-serif; } h2 { font:600 17px/1.3 "Chakra Petch",sans-serif; margin:46px 0 4px; }
+.sub { color:var(--page-sub); max-width:780px; }
+.pills { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
+.pills button { font:600 12.5px system-ui,sans-serif; border:1px solid var(--line); background:var(--card); color:var(--page-ink); border-radius:8px; padding:8px 12px; min-height:36px; cursor:pointer; }
+.pills button[aria-pressed=true] { background:var(--page-ink); color:#fff; } button:focus-visible { outline:3px solid #2f84fb; outline-offset:2px; }
+.stage { display:grid; grid-template-columns:376px 1fr; gap:36px; margin-top:20px; align-items:start; } @media (max-width:900px) { .stage { grid-template-columns:1fr; } }
+.sets { display:flex; flex-wrap:wrap; gap:24px; margin-top:16px; align-items:flex-start; } .sets figure { width:282px; }
+figcaption { font-size:12.5px; line-height:1.4; color:var(--page-sub); padding:9px 4px 0; } figcaption b { display:block; color:var(--page-ink); font:600 14px "Chakra Petch",sans-serif; }
+table { border-collapse:collapse; width:100%; margin-top:14px; background:var(--card); border-radius:12px; overflow:hidden; } th,td { text-align:left; vertical-align:top; padding:9px 13px; border-bottom:1px solid var(--line); font-size:13px; } th { font-weight:650; background:#ebe9e2; } td:first-child { font-weight:600; width:24%; } tr:last-child td { border-bottom:0; }
+code { font:500 12px "IBM Plex Mono",ui-monospace,monospace; background:rgba(31,30,29,.07); padding:1px 5px; border-radius:5px; }
+.flow { display:grid; grid-template-columns:1fr 34px 1fr 34px 1fr; align-items:center; margin-top:16px; gap:6px; } .flow > div { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:13px 15px; font-size:13px; } .flow > div b { display:block; margin-bottom:4px; } .flow > i { text-align:center; font-style:normal; color:var(--page-sub); font-size:20px; } @media (max-width:900px) { .flow { grid-template-columns:1fr; } .flow > i { transform:rotate(90deg); } }
+/* iCode's own screens, in dp: 360 wide. The live one is full size, the others three quarters. */
+.app { position:relative; width:360px; height:720px; border:8px solid #17191a; box-sizing:content-box; border-radius:40px; overflow:hidden; background:#121212; color:#ececec; font:400 14px/1.4 "Chakra Petch",sans-serif; display:flex; flex-direction:column; }
+.sets .app { zoom:.75; }
+.app button { font:600 14px "Chakra Petch",sans-serif; border:0; border-radius:9px; height:44px; padding:0 18px; cursor:pointer; } .app .go { background:var(--accent); color:var(--on); } .app .no { background:#2b2b2d; color:#ececec; } .app .txt { background:none; color:var(--accent); padding:0 8px; } .app .wide { width:100%; } .app .mini { height:34px; padding:0 13px; font-size:13px; flex:none; }
+.app .i { width:22px; height:22px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.app .dim { color:#a5a5a5; } .app .low { color:#767676; } .app .acc { color:var(--accent); } .app .ok { color:var(--green); } .app .bad { color:var(--red); } .app .warn { color:var(--amber); } .app small { font-size:12.5px; line-height:1.35; }
+.seg { display:flex; gap:5px; padding:18px 18px 0; } .seg i { flex:1; height:3px; border-radius:2px; background:#333335; } .seg i.on { background:var(--accent); } .seg i.was { background:color-mix(in srgb,var(--accent) 45%,transparent); }
+.body { flex:1; min-height:0; padding:18px 18px 0; display:flex; flex-direction:column; gap:14px; } .mid { align-items:center; text-align:center; justify-content:center; }
+.app h3 { font:600 21px/1.25 "Chakra Petch",sans-serif; } .app .pear { display:block; }
+.opt { display:flex; align-items:center; gap:13px; width:100%; background:#202021; border:1.5px solid transparent; border-radius:13px; padding:13px 14px; text-align:left; cursor:pointer; } .opt.on { border-color:var(--accent); } .opt span { flex:1; min-width:0; } .opt b { display:block; font-weight:600; font-size:15px; }
+.dot { width:20px; height:20px; border-radius:50%; border:2px solid #6a6a6a; flex:none; } .on .dot { border:6px solid var(--accent); }
+.foot { padding:12px 18px 18px; display:flex; align-items:center; gap:10px; } .foot small { flex:1; }
+.tog { width:44px; height:25px; border-radius:13px; background:#3a3a3c; position:relative; flex:none; cursor:pointer; } .tog::after { content:""; position:absolute; left:3px; top:3px; width:19px; height:19px; border-radius:50%; background:#cfcfcf; transition:left .15s; } .tog.on { background:var(--accent); } .tog.on::after { left:22px; background:#fff; }
+.job { text-align:left; position:relative; overflow:hidden; background:#202021; border-radius:13px; padding:13px 14px; display:flex; align-items:center; gap:12px; } .job::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--p,0%); background:color-mix(in srgb,var(--tone,var(--accent)) 17%,transparent); transition:width .5s; } .job > * { position:relative; } .job span { flex:1; min-width:0; } .job b { display:block; font-weight:600; }
+.dock { position:relative; flex:none; display:flex; align-items:center; gap:12px; min-height:64px; padding:9px 14px; background:#202021; border-top:1px solid #333335; text-align:left; } .dock::before { content:""; position:absolute; inset:0 auto 0 0; width:var(--p,0%); background:color-mix(in srgb,var(--tone,var(--accent)) 17%,transparent); transition:width .5s; } .dock > * { position:relative; } .dock span { flex:1; min-width:0; } .dock b { display:block; font-weight:600; } .dock + .floor { border-top:1px solid #333335; } .dock + .write { margin-top:12px; }
+.bar { display:flex; align-items:center; gap:14px; height:60px; padding:0 16px; flex:none; } .bar b { font-size:20px; font-weight:700; flex:1; } .bar b small { display:block; font-weight:400; font-size:11.5px; color:#a5a5a5; }
+.lab { font:600 11.5px "Chakra Petch",sans-serif; letter-spacing:.05em; color:#a5a5a5; padding:12px 18px 4px; } .ln { display:flex; align-items:center; gap:13px; padding:0 18px; height:46px; }
+.floor { height:48px; background:#202021; display:flex; align-items:center; flex:none; } .floor > * { width:48px; height:48px; display:grid; place-items:center; } .floor .run { background:var(--accent); color:var(--on); }
+.sheet { position:absolute; left:0; right:0; bottom:0; background:#2b2b2d; border-radius:22px 22px 0 0; padding:9px 18px 20px; display:flex; flex-direction:column; gap:13px; } .grab { width:34px; height:4px; border-radius:2px; background:#6a6a6a; margin:0 auto 4px; } .sheet .no { background:#3a3a3c; }
+.tall { height:560px; } .list { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:14px; scrollbar-width:none; } .sheet .opt { background:#202021; flex:none; } .badge { width:38px; height:38px; border-radius:9px; background:#333335; display:grid; place-items:center; flex:none; font:700 13px "Chakra Petch",sans-serif; }
+.tick { width:20px; height:20px; flex:none; border-radius:6px; border:2px solid #7d7d80; display:grid; place-items:center; } .on .tick { background:var(--accent); border-color:transparent; } .tick svg { width:15px; height:15px; color:#111; } .licence { flex:1; min-height:0; overflow:hidden; background:#111; border-radius:9px; padding:12px; margin:0; font:11px/1.55 monospace; color:#a5a5a5; white-space:pre-wrap; } .ends { display:flex; align-items:center; gap:10px; } .ends small { flex:1; }
+.search { display:flex; align-items:center; gap:10px; border:1px solid #454547; border-radius:5px; padding:0 14px; height:44px; flex:none; color:#a5a5a5; } .search input { flex:1; min-width:0; background:none; border:0; outline:0; color:#ececec; font:400 14px "Chakra Petch",sans-serif; } .search input::placeholder { color:#767676; }
+.keys { position:absolute; left:0; right:0; bottom:0; height:236px; background:#1b1b1d; display:grid; place-items:center; color:#767676; font-size:12.5px; }
+.term { position:absolute; left:0; right:0; bottom:0; background:#0a0a0b; border-radius:12px 12px 0 0; padding-top:9px; } .term .th { display:flex; align-items:center; gap:10px; padding:2px 16px 10px; border-bottom:1px solid #333335; font:500 12.5px "IBM Plex Mono",ui-monospace,monospace; } .term .th > span { flex:1; min-width:0; } .term .th small { display:block; font:400 11.5px "Chakra Petch",sans-serif; color:#a5a5a5; } .term pre { height:400px; overflow:auto; padding:12px 16px; font:400 12px/1.6 "IBM Plex Mono",ui-monospace,monospace; color:#d5d5d5; white-space:pre-wrap; }
+.job[data-sheet] { cursor:pointer; } .shade { position:absolute; inset:0; background:#0009; } .write { margin:0 14px 14px; background:#202021; border-radius:14px; padding:13px 14px; display:flex; align-items:center; gap:12px; color:#767676; flex:none; } .write span { flex:1; }
+.railed { flex:1; display:flex; min-height:0; } .rail { width:48px; background:#202021; flex:none; } .rail > * { height:48px; display:grid; place-items:center; color:#a5a5a5; } .rail .on { color:var(--accent); } .page { flex:1; background:#121212; display:flex; flex-direction:column; min-width:0; }
+.tap { outline:2px dashed var(--accent); outline-offset:-5px; border-radius:12px; }
+@media (prefers-reduced-motion:reduce) { .job::before,.dock::before,.tog::after { transition:none; } }
+/* What this page adds */
+/* New for the kit: a row that is still coming from a server */
+.soon { cursor:default; } .soon i { width:20px; height:20px; border-radius:50%; background:#333335; flex:none; } .app .soon b,.app .soon small { height:11px; border-radius:4px; background:#333335; width:44%; margin:5px 0; } .app .soon small { width:28%; height:9px; } .soon { animation:soon 1.4s ease-in-out infinite alternate; } @keyframes soon { from { opacity:1; } to { opacity:.5; } } @media (prefers-reduced-motion:reduce) { .soon { animation:none; } }
+.opt b,.opt small,.job b,.job small,.dock b,.dock small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .opt small,.job small,.dock small { display:block; }
+.app .key { width:44px; height:44px; padding:0; margin:-8px -8px -8px 0; background:none; color:inherit; display:grid; place-items:center; flex:none; } .app .key + .i { margin-left:-4px; }
+.volume { flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; padding:4px 18px 18px; display:flex; flex-direction:column; gap:10px; } .volume .lab,.list .lab { padding:12px 0 0; } .list .lab { padding-top:4px; } .list { gap:10px; }
+.line { display:flex; align-items:center; gap:13px; min-height:48px; padding:0 14px; cursor:pointer; } .line span { flex:1; }
+.segs { display:flex; gap:4px; background:#202021; border-radius:13px; padding:5px; } .app .segs button { flex:1; height:38px; padding:0; background:none; color:#a5a5a5; } .app .segs button[aria-pressed=true] { background:#3a3a3c; color:#ececec; }
+.app .opt .end { flex:none; font-size:12.5px; color:#a5a5a5; } .dock.last { padding-bottom:18px; } .fld { display:block; } .fld small { display:block; color:#a5a5a5; margin-bottom:5px; } .fld input { width:100%; height:46px; border:1px solid #454547; border-radius:9px; background:none; color:#ececec; padding:0 13px; font:400 14px "Chakra Petch",sans-serif; outline:0; } .fld input:focus { border-color:var(--accent); } .fld.wrong input { border-color:var(--red); }
+.num { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:16px; } .num > div { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; } .num b { font:700 21px "Chakra Petch",sans-serif; display:block; } .num span { color:var(--page-sub); font-size:13px; } @media (max-width:900px) { .num { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Voice</h1>
+<p class="sub">One page with your choices: your language, who listens, who speaks. No providers page, no tabs, no Save. It uses the rows and sheets of the first start, so what you learn there you know here.</p>
+<div class="num">
+  <div><b>6 taps and a code → 3 taps</b><span>Hear German on this phone</span></div>
+  <div><b>5 pages and tabs → 2</b><span>Voice, and one page for a cloud account</span></div>
+  <div><b>1 language</b><span>Today every provider keeps its own</span></div>
+</div>
+
+<h2>1. The page, to try out</h2>
+<p class="sub">Everything in the phone works. Try Language › Deutsch › Download.</p>
+<section class="stage">
+  <div class="app" id="live"></div>
+  <div>
+    <b>What if</b><div class="pills" id="cases"></div>
+    <table>
+      <tr><th>Row</th><th>What it does</th></tr>
+      <tr><td>Language</td><td>A list with a search, not a code to type. It says at once what is here already and what a language would take.</td></tr>
+      <tr><td>Who listens</td><td>This phone, Android or a cloud service, in one sheet. The model is chosen there too.</td></tr>
+      <tr><td>Who speaks</td><td>The same sheet for the voice. ▶ reads today's date in your language.</td></tr>
+      <tr><td>Voice and speed</td><td>Only there when the one who speaks has several voices, or takes a speed.</td></tr>
+      <tr><td>The bar at the bottom</td><td>Try it: say something, iCode shows what it heard and says it back. If the microphone is off, it asks for that instead. The floating pear waits meanwhile.</td></tr>
+    </table>
+  </div>
+</section>
+
+<h2>2. The sheets</h2>
+<p class="sub">One question, one sheet. Choosing downloads nothing: the row then shows the size and a Download button.</p>
+<div class="sets" id="sheets"></div>
+
+<h2>3. From not set up to ready</h2>
+<p class="sub">The row itself tells how far it is. It never stops you: on this page Android listens until the download is here, and the bar says so. In the chat the microphone asks first.</p>
+<div class="sets" id="life"></div>
+
+<h2>4. A cloud service</h2>
+<p class="sub">Only its account is here. Whoever comes from "Who listens" adds it and uses it with one button.</p>
+<div class="sets" id="cloud"></div>
+
+<h2>5. The same everywhere</h2>
+<p class="sub">First start, the microphone's question and the chat use the same words and lead to the same sheets.</p>
+<div class="sets" id="same"></div>
+
+<h2>6. Where everything goes</h2>
+<table>
+  <tr><th>Today</th><th>New</th></tr>
+  <tr><td>Providers tab with "On this phone" to add</td><td>Gone. This phone and Android are always there, in both sheets.</td></tr>
+  <tr><td>Language as a code, for each provider</td><td>One language, on the page. A region is found by the search: "en-GB" or "United Kingdom".</td></tr>
+  <tr><td>Provider page with three tabs</td><td>One page with key, server, models, name and Remove. Only for cloud services.</td></tr>
+  <tr><td>Add, then "Use for listening"</td><td>Add and Use.</td></tr>
+  <tr><td>Test and Play on a provider's page</td><td>Try it on the page, ▶ on every voice, and Try it on the service's page for one you do not use yet.</td></tr>
+  <tr><td>"A smaller one", Keep, Go Back</td><td>Both stand in the sheet with their size. The one you do not use has a bin.</td></tr>
+  <tr><td>A downloaded voice cannot be removed</td><td>The bin again. It says how much room it frees and asks once.</td></tr>
+  <tr><td>On-phone voices speak only English or Chinese, and nothing says so</td><td>They say it, and stand last when you speak another language.</td></tr>
+  <tr><td>Your own server's model and voice, typed</td><td>Still typed, on its page</td></tr>
+  <tr><td>ElevenLabs' and AssemblyAI's servers, ElevenLabs' model</td><td>A row each on their page</td></tr>
+  <tr><td>Your own AssemblyAI voice</td><td>Last in the Voice sheet</td></tr>
+  <tr><td>Android's settings for voice input and for its voice</td><td>The gear on Android's row, in both sheets</td></tr>
+  <tr><td>Two accounts of one service, two servers</td><td>Still possible: Add offers it again</td></tr>
+  <tr><td>"Check it in Settings › Assistant › Voice"</td><td>A Fix button that opens the right place, in the chat, the floating panel and live voice. A notice opens Voice.</td></tr>
+</table>
+
+<h2>7. How it is built</h2>
+<table>
+  <tr><th>Part</th><th>What makes it last</th></tr>
+  <tr><td>One language</td><td>Kept with the voice, no longer with each provider. The update takes the language of the one who listens now, so nobody has to choose again.</td></tr>
+  <tr><td>One rule for the rows</td><td>Ready, to get, coming, failed, not in this language: worked out in one place, tested on the computer.</td></tr>
+  <tr><td>One set of rows and sheets</td><td>First start and Voice use the same code. A new recognizer or voice appears in both by itself.</td></tr>
+  <tr><td>The assistant too</td><td>When you ask it to change the voice, it sets the same choices.</td></tr>
+</table>
+<table>
+  <tr><th>Step</th><th>What</th></tr>
+  <tr><td>1, built</td><td>One language and the rule for the rows. Nothing looks different yet.</td></tr>
+  <tr><td>2, built</td><td>The page and its sheets, also on the first start</td></tr>
+  <tr><td>3, built</td><td>The cloud service's page. The old pages are deleted.</td></tr>
+  <tr><td>4, built</td><td>Fix in the chat, the floating panel and live voice</td></tr>
+</table>
+</div>
+<script>
+const I = { // one path set for all small icons
+  mic:'<path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>', play:'<path d="M8 5v14l11-7Z"/>', next:'<path d="m9 6 6 6-6 6"/>', globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>', voice:'<path d="M4 10v4h4l5 4V6L8 10Z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+  bell:'<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15Z"/><path d="M10.500 21h3"/>', power:'<path d="M7 7h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM20 11v3"/>', info:'<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6Z"/>', ok:'<path d="m5 12.500 4.500 4.500L19 7.500"/>', wait:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', bad:'<path d="M12 4 21 20H3Z"/><path d="M12 10v4M12 17v.1"/>',
+  back:'<path d="M20 12H5M11 6l-6 6 6 6"/>', gear:'<circle cx="12" cy="12" r="3.200"/><circle cx="12" cy="12" r="8" stroke-dasharray="3.500 2.780"/>', term:'<path d="M4 5h16v14H4Z"/><path d="m7.500 9.500 3 2.500-3 2.500M13 15h4"/>', down:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', folder:'<path d="M3 6h6l2 2h10v11H3Z"/>', git:'<circle cx="6" cy="6" r="2.500"/><circle cx="18" cy="6" r="2.500"/><circle cx="12" cy="18" r="2.500"/><path d="M6 8.500V12h12V8.500M12 12v3.500"/>', find:'<circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/>', hex:'<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9Z"/>', send:'<path d="M12 19V6M6.500 11 12 5.500 17.500 11"/>', x:'<path d="M6 6l12 12M18 6 6 18"/>', key:'<circle cx="8" cy="14" r="4"/><path d="m11 11 8-8M16 6l2.500 2.500"/>', bot:'<path d="M4 5h16v14H4Z"/><path d="m9 10-2 2 2 2M15 10l2 2-2 2"/>',
+  pear:'<path d="M11.600 7.200C13.400 7.200 14.900 8.400 15.600 9.700C16.500 11.200 17.200 12.700 17.800 14.400C18.200 15.500 18.200 16.800 17.600 17.900C16.500 20 13.800 21.100 11.400 21.100C8.300 21.100 4.700 19.200 4.400 16.200C4.200 14.400 5.200 12.800 6.300 11.200C7 10.100 7.800 8.900 8.900 8.100C9.700 7.500 10.700 7.200 11.600 7.200Z"/><path d="M11.900 7C11.900 5.300 11.500 4.300 10.300 3.500M8.900 13v1.600M13.500 13v1.600"/><path fill="currentColor" stroke="none" d="M13.300 7C13.100 6.200 14.100 5.700 15.200 5.600C17.300 5.400 18.500 4.600 19.200 3.300C19.900 1.900 20 .7 19.200.6C16.500.4 14.200 1 13.300 3.100C12.800 4.300 13 6 13.100 7Z"/>',
+  chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>', bin:'<path d="M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13"/>', plus:'<path d="M12 5v14M5 12h14"/>', stop:'<rect x="7" y="7" width="10" height="10" rx="1.500"/>', server:'<path d="M4 5h16v6H4ZM4 13h16v6H4ZM7.500 8v.1M7.500 16v.1"/>', wave:'<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>', droid:'<path d="M5 17a7 7 0 0 1 14 0ZM8 6.500l1.500 3M16 6.500l-1.500 3M9.500 14v.1M14.500 14v.1"/>' };
+const i = (n, c='') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const pear = (s, w=58) => `<img class="pear" alt="Pear, ${s}" src="../bubble/states/pear-${s}.svg" width="${w}" height="${w}">`;
+const chev = i('next','low');
+const SMART = 9; // what hears the end of a sentence, once for every recognizer on the phone
+// its own name, English name, code, TinyASR's pack and MB; none: not on the phone yet
+const LANGS = [['English','English','en','en-es-it-pt',31],['العربية','Arabic','ar','ar',30],['বাংলা','Bangla','bn','bn',34],['Català','Catalan','ca'],['中文','Chinese','zh','zh',36],['Čeština','Czech','cs','pl-cs-sk',30],['Dansk','Danish','da','nl-sv',37],['Nederlands','Dutch','nl','nl-sv',37],['Filipino','Filipino','fil'],['Suomi','Finnish','fi','hu-fi-et',36],['Français','French','fr','fr-de',31],['Deutsch','German','de','fr-de',31],['Ελληνικά','Greek','el','el',34],['हिन्दी','Hindi','hi','hi-mr-ur',30],['Bahasa Indonesia','Indonesian','id','id-ms',30],['Italiano','Italian','it','en-es-it-pt',31],['日本語','Japanese','ja','ja',37],['한국어','Korean','ko','ko',36],['नेपाली','Nepali','ne'],['Polski','Polish','pl','pl-cs-sk',30],['Português','Portuguese','pt','en-es-it-pt',31],['Русский','Russian','ru','en-ru-uk',32],['Español','Spanish','es','en-es-it-pt',31],['Svenska','Swedish','sv','nl-sv',37],['ไทย','Thai','th','th-lo',35],['Türkçe','Turkish','tr','tr-az',30],['Українська','Ukrainian','uk','en-ru-uk',32],['Tiếng Việt','Vietnamese','vi','vi',35]];
+const BIG = c => c==='en' ? ['Parakeet','parakeet-en',478] : ['zh','ja','ko'].includes(c) ? ['SenseVoice','sensevoice',155] : ['hi','id','ar','th','vi','tr','fil'].includes(c) ? ['Qwen3-ASR','qwen3',838] : ['bn','ca','ne'].includes(c) ? null : ['Parakeet','parakeet-v3',466];
+const SPEAK = { kokoro:['Kokoro','English',104,['Standard','Bella','Nicole','Sarah','Sky','Adam','Michael','Emma','Isabella','George','Lewis']], kokoro2:['Kokoro Multi','English, Chinese',126,['Alloy','Aoede','Bella','Heart','Jessica','Kore','Nicole','Nova','River','Sarah','Sky']], piper:['Piper','English',26,[]] };
+const WHO = { ...Object.fromEntries('Standard Alloy Aoede Bella Heart Jessica Kore Nicole Nova River Sarah Sky'.split(' ').map(n => [n,'American, female'])), Adam:'American, male', Michael:'American, male', Emma:'British, female', Isabella:'British, female', George:'British, male', Lewis:'British, male' };
+// name, badge, hears, speaks, what it needs, where it goes, listening models, voices
+const CLOUD = { openai:['OpenAI','O',1,1,'key','api.openai.com',['gpt-live-transcribe','gpt-transcribe'],['Marin','Cedar','Alloy','Coral','Sage'],'gpt-realtime-2.1-mini'], deepgram:['Deepgram','D',1,1,'key','api.deepgram.com',['nova-3','nova-2'],['Asteria','Thalia','Apollo','Luna']], google:['Google Cloud','G',1,1,'key','speech.googleapis.com',['latest_short','latest_long'],['Default']], assembly:['AssemblyAI','A',1,1,'key','streaming.assemblyai.com',['universal-3-5-pro','whisper-rt'],['Jane','Alba','Charles']], eleven:['ElevenLabs','E',0,1,'key','api.elevenlabs.io',[],['Rachel','Adam','Bella','Charlotte'],'Eleven Multilingual v2'], azure:['Azure AI Speech','Z',0,1,'key and region','Microsoft Azure',[],['Default']], own:['Your own server','{ }',1,1,'address','Your server',[],[]] };
+
+const SERVERS = { eleven:['Worldwide','United States','European Union','India','Singapore'], assembly:['United States','European Union'] };
+const LISTED = ['google','azure','eleven']; // the service itself says which voices it has
+const PACED = ['openai','deepgram','google','own'];
+const base = { page:'voice', lang:'en', ear:'tiny', have:['smart','en-es-it-pt'], get:null, aloud:true, say:'phone', voice:'', speed:1, mic:true, cloud:[], bad:'', region:'', ask:'', added:'', sheet:'', find:'', tryit:'', svc:'', way:'', key:'', del:'' };
+const L = s => LANGS.find(l => l[2]===s.lang), has = (s, id) => s.have.includes(id);
+// what is still to come for a recognizer
+const ears = s => { const l = L(s), b = BIG(s.lang), out = []; if (l[3]) out.push({ id:'tiny', name:'TinyASR', file:l[3], mb:l[4] }); if (b) out.push({ id:'big', name:b[0], file:b[1], mb:b[2] }); return out.map(e => ({ ...e, here:has(s,e.file), take:e.mb+(has(s,'smart')?0:SMART) })); };
+const ear = s => ears(s).find(e => e.id===s.ear);
+const listens = s => CLOUD[s.ear] ? s.ear : ear(s) ? 'here' : 'android';
+const opt = (o) => `<div class="opt ${o.on?'on':''}" ${o.d||''} role="button" tabindex="0">${o.radio?'<i class="dot"></i>':i(o.ic,'dim')}<span><b>${o.t}</b><small class="${o.tone||'dim'}">${o.s}</small></span>${o.end||''}</div>`;
+const job = (ic, t, s, p, tone, end='', d='') => `<div class="job" ${d} style="--p:${p}%;--tone:var(--${tone})">${i(ic, tone==='red'?'bad':'acc')}<span><b>${t}</b><small class="${tone==='red'?'bad':'dim'}">${s}</small></span>${end}</div>`;
+const key = (ic, label, d, c='acc') => `<button class="key" aria-label="${label}" ${d}>${i(ic,c)}</button>`;
+const go = (t, d) => `<button class="go mini" ${d}>${t}</button>`;
+const lab = t => `<div class="lab">${t}</div>`;
+const bar = (t, s, end='') => `<div class="bar">${key('back','Back','data-back','')}<b>${t}<small>${s}</small></b>${end}</div>`;
+const dock = (lead, t, s, end, p=0, tone='accent') => `<div class="dock last" style="--p:${p}%;--tone:var(--${tone})">${lead}<span><b>${t}</b><small class="${tone==='red'?'bad':'dim'}">${s}</small></span>${end}</div>`;
+
+function listenRow(s) {
+  const d = 'data-sheet="ears"', w = listens(s), e = ear(s);
+  if (s.bad===s.ear && CLOUD[s.ear]) return job('wave', CLOUD[s.ear][0], 'Refused the key', 100, 'red', go('Fix', `data-svc="${s.ear}"`)+chev, d);
+  if (w==='here') {
+    if (s.get && s.get.id===e.file) return s.get.bad ? job('mic','On this phone','The download was cut off',s.get.p,'red',go('Retry','data-get')+chev,d) : job('mic','On this phone',`${e.name} · ${Math.round(e.take*s.get.p/100)} of ${e.take} MB`,s.get.p,'accent',key('x','Cancel the download','data-stop','dim'),d);
+    return opt({ ic:'mic', t:'On this phone', s:e.here ? `${e.name} · offline` : `${e.name} · ${e.take} MB`, d, end:(e.here?'':go('Download','data-get'))+chev });
+  }
+  if (w==='android') return opt({ ic:'droid', t:'Android', s:ears(s).length ? 'May send your voice to Google' : `${L(s)[1]} is not on the phone yet`, d, end:chev });
+  return opt({ ic:'wave', t:CLOUD[w][0], s:CLOUD[w][5], d, end:chev });
+}
+const voicesOf = s => SPEAK[s.say] ? SPEAK[s.say][3] : CLOUD[s.say] ? CLOUD[s.say][7] : [];
+const knows = (v, s) => SPEAK[v][1].includes(L(s)[1]);
+function speakRows(s) {
+  const v = SPEAK[s.say], c = CLOUD[s.say], many = voicesOf(s).length>1, d = 'data-sheet="mouths"', play = key(s.playing?'stop':'play', s.playing?'Stop':'Play a sample', 'data-play'), here = v && has(s,s.say);
+  let first;
+  if (v && s.get && s.get.id===s.say && s.get.bad) first = job('voice','On this phone','The download was cut off',s.get.p,'red',go('Retry','data-getv')+chev,d);
+  else if (v && s.get && s.get.id===s.say) first = job('voice','On this phone',`${v[0]} · ${Math.round(v[2]*s.get.p/100)} of ${v[2]} MB`,s.get.p,'accent',key('x','Cancel the download','data-stop','dim'),d);
+  else if (v) first = opt({ ic:'voice', t:'On this phone', s:!here ? `${v[0]} · ${v[2]} MB` : knows(s.say,s) ? `${v[0]} · offline` : `${v[0]} · speaks no ${L(s)[1]}`, tone:here&&!knows(s.say,s)?'warn':'dim', d, end:(here?many?'':play:go('Download','data-getv'))+chev });
+  else if (c) first = opt({ ic:'voice', t:c[0], s:c[5], d, end:(many?'':play)+chev });
+  else first = opt({ ic:'voice', t:"Phone's voice", s:s.playing?'Playing a sample…':'Ready, no download', d, end:play+chev });
+  const name = s.voice||voicesOf(s)[0];
+  return first+(many && (c||here) ? opt({ ic:'wave', t:name, s:s.playing?'Playing a sample…':WHO[name]||`1 of ${voicesOf(s).length} voices`, d:'data-sheet="voices"', end:play+chev }) : '')+
+    (here||PACED.includes(s.say) ? `<div class="segs" role="group" aria-label="Speed">${[[.75,'0.75×'],[1,'Normal'],[1.25,'1.25×'],[1.5,'1.5×']].map(x=>`<button data-speed="${x[0]}" aria-pressed="${s.speed===x[0]}">${x[1]}</button>`).join('')}</div>` : '');
+}
+function foot(s) {
+  if (!s.mic) return dock(i('mic','warn'),'Microphone','Allow it to speak to iCode',go('Allow','data-mic'));
+  const e = ear(s), until = listens(s)==='here' && !e.here ? 'Android listens until it is here' : SPEAK[s.say] && !has(s,s.say) ? "The phone's voice until it is here" : '';
+  if (s.tryit==='on') return dock(pear('listening',44),'Listening…','In '+L(s)[0],go('Done','data-try="heard"'));
+  if (s.tryit==='heard') return dock(pear('happy',44),'“Good morning, iCode”','That is what it heard',go('Again','data-try="on"'));
+  if (s.tryit==='nothing') return dock(pear('confused',44),'Nothing was heard','Try it a little closer',go('Again','data-try="on"'));
+  if (s.tryit==='bad') return dock(pear('sad',44),'It could not listen','No answer from Deepgram',go('Again','data-try="on"'));
+  if (s.tryit==='live') return dock(pear('hello',44),'Try it','Once live voice has ended','');
+  return dock(pear('hello',44),'Try it',until||'Say something, it says it back',go('Speak','data-try="on"'));
+}
+const voicePage = s => bar('Voice','How you talk with iCode')+`<div class="volume">${lab('LISTENING')}
+  ${opt({ ic:'globe', t:s.region||L(s)[0], s:s.lang==='en'&&!s.region?"Your phone's language":L(s)[1], d:'data-sheet="langs"', end:chev })}${listenRow(s)}
+  ${lab('SPEAKING')}${speakRows(s)}<div class="line" data-aloud><span>Read answers aloud</span><i class="tog ${s.aloud?'on':''}"></i></div></div>`+foot(s);
+
+function servicePage(s) {
+  const c = CLOUD[s.svc], fresh = !s.cloud.includes(s.svc), wrong = s.bad===s.svc, addr = c[4]==='address';
+  const field = (l, v, ph, d='', w='') => `<label class="fld ${w?'wrong':''}"><small class="${w?'bad':''}">${w||l}</small><input ${d} placeholder="${ph}" value="${v}" aria-label="${l}"></label>`;
+  return bar(c[0], fresh?(addr?'Add its address':'Add its account'):c[2]?'Listens and speaks':'Speaks')+`<div class="volume">${lab('ACCOUNT')}
+    ${addr ? field('Server address',fresh?s.key:'https://speech.example.org/v1','https://…','data-key') : ''}
+    ${fresh||wrong ? field(addr?'API key, if it needs one':'API key',addr?'':s.key,addr?'Optional':'Paste the key',addr?'':'data-key',wrong?`${c[0]} refused this key`:'') : opt({ ic:'key', t:'••••••••', s:'Saved, never shown again', end:'<button class="txt mini">Replace</button>' })}
+    ${c[4].includes('region') ? field('Region','','eastus') : ''}
+    ${s.svc==='openai'&&fresh ? '<button class="txt" style="align-self:flex-start">Use the assistant\'s OpenAI key</button>' : ''}
+    ${SERVERS[s.svc] ? opt({ ic:'globe', t:SERVERS[s.svc][0], s:'Its servers', d:'data-none', end:chev }) : ''}
+    ${addr ? (fresh&&s.way==='mouths'?'':lab('LISTENS')+field('Model',fresh?'':'whisper-large-v3',"The server's own"))+(fresh&&s.way!=='mouths'?'':lab('SPEAKS')+field('Voice',fresh?'':'af_heart',"The server's own")+field('Model',fresh?'':'kokoro',"The server's own")) : ''}
+    ${fresh ? '' : (c[6].length||c[8] ? lab('MODEL') : '')+(c[6].length ? opt({ ic:'mic', t:c[6][0], s:'Listens', end:chev }) : '')+(c[8] ? opt({ ic:'voice', t:c[8], s:s.svc==='openai'?'Speaks, and may change a word':'Speaks', end:chev }) : '')+lab('MORE')+opt({ ic:'info', t:'Name', s:c[0], end:chev })+(c[2]?opt({ ic:'wave', t:'Try it', s:'What it hears shows here', end:key('mic','Try listening','') }):'')+'<button class="txt bad" style="align-self:flex-start;color:var(--red)" data-remove>Remove</button>'}</div>
+    <div class="foot"><small class="dim">${fresh?(s.way==='mouths'?'Your answers go to ':'Your voice goes to ')+(addr?'your server':c[5]):''}</small>${fresh?`<button class="go" data-add ${s.key?'':'style="opacity:.4"'}>Add and Use</button>`:wrong?'<button class="go" data-saved>Save</button>':''}</div>`;
+}
+const sheet = (html, tall) => `<div class="shade"></div><div class="sheet ${tall?'tall':''}"><div class="grab"></div>${html}</div>`;
+const head = (f, t, d) => `<div style="display:flex;align-items:center;gap:12px">${pear(f)}<span><b style="font-size:16px">${t}</b><br><small class="dim">${d}</small></span></div>`;
+const REGIONS = [['English (United Kingdom)','English, United Kingdom','en-gb'],['Português (Brasil)','Portuguese, Brazil','pt-br']];
+const takes = (s, l) => !l[3] ? '<span class="end">Android</span>' : has(s,l[3]) ? '<span class="end ok">Ready</span>' : `<span class="end">${l[4]+(has(s,'smart')?0:SMART)} MB</span>`;
+function langRows(s) {
+  const q = s.find.trim().toLowerCase(), hit = l => [l[0],l[1]].some(n => n.toLowerCase().includes(q)) || l[2]===q;
+  const rows = LANGS.filter(l => !q || hit(l)).map(l => `<div class="opt ${s.lang===l[2]&&!s.region?'on':''}" data-lang="${l[2]}"><i class="dot"></i><span><b>${l[0]}</b><small class="dim">${l[2]==='en'?"Your phone's language":l[1]}</small></span>${takes(s,l)}</div>`);
+  if (q.length>2) REGIONS.filter(hit).forEach(r => rows.push(`<div class="opt ${s.region===r[0]?'on':''}" data-lang="${r[2].slice(0,2)}" data-region="${r[0]}"><i class="dot"></i><span><b>${r[0]}</b><small class="dim">${r[1]}</small></span></div>`));
+  return rows.join('') || '<div style="margin:auto;text-align:center"><b>Not found</b><br><small class="dim">Try its English name.</small></div>';
+}
+const langSheet = s => sheet(head('listening','Your language','What you speak to iCode')+`<label class="search">${i('find')}<input placeholder="Search languages" aria-label="Search languages" value="${s.find}"></label><div class="list">${langRows(s)}</div>`,1);
+const bin = (id, n, mb) => key('bin',`Remove ${n}`,`data-del="${id}|${n}|${mb}"`,'dim');
+const cloudRows = (s, way) => lab('CLOUD')+s.cloud.filter(k => CLOUD[k][way==='ears'?2:3]).map(k => opt({ radio:1, on:(way==='ears'?s.ear:s.say)===k, t:CLOUD[k][0], s:s.bad===k?'Refused the key':CLOUD[k][5], tone:s.bad===k?'bad':'dim', d:`data-${way==='ears'?'ear':'say'}="${k}"`, end:key('gear',`${CLOUD[k][0]}'s account`,`data-svc="${k}"`,'dim') })).join('')+opt({ ic:'plus', t:'Add a cloud service', s:way==='ears'?'Deepgram, OpenAI, Google Cloud…':'ElevenLabs, OpenAI, Azure…', d:`data-sheet="add" data-way="${way}"`, end:chev });
+// Left from another language: nobody listens with them now, and their room can be freed
+const LEFT = { 'en-es-it-pt':['TinyASR',31,'English and 3 more',['en','es','it','pt']], 'parakeet-en':['Parakeet',478,'English',['en']] };
+const leftRows = s => { const l = Object.entries(LEFT).filter(([k,m]) => has(s,k) && !m[3].includes(s.lang)); return l.length ? lab('FOR OTHER LANGUAGES')+l.map(([k,m]) => opt({ ic:'chip', t:m[0], s:`${m[1]} MB · ${m[2]}`, d:'data-none', end:bin(k,m[0],m[1]) })).join('') : ''; };
+const earSheet = s => sheet(head('listening','Who listens',L(s)[0])+`<div class="list">${lab('ON THIS PHONE')}${ears(s).map(e => opt({ radio:1, on:s.ear===e.id, t:e.name, s:e.here?`Ready · ${e.mb} MB`:`${e.take} MB · offline`, d:`data-ear="${e.id}"`, end:e.here&&s.ear!==e.id?bin(e.file,e.name,e.mb):'' })).join('')}${opt({ radio:1, on:listens(s)==='android', t:'Android', s:'May send your voice to Google', d:'data-ear="android"', end:key('gear',"Android's voice input settings",'data-none','dim') })}${cloudRows(s,'ears')}${leftRows(s)}</div>`,1);
+function mouthSheet(s) {
+  const own = Object.keys(SPEAK).sort((a,b) => knows(b,s)-knows(a,s));
+  return sheet(head('speaking','Who speaks',L(s)[0])+`<div class="list">${lab('ON THIS PHONE')}${opt({ radio:1, on:s.say==='phone', t:"Phone's voice", s:'Ready, no download', d:'data-say="phone"', end:key('gear',"Android's voice settings",'data-none','dim')+key('play','Play a sample','data-none') })}${own.map(k => { const v = SPEAK[k], h = has(s,k); return opt({ radio:1, on:s.say===k, t:v[0], s:`${h?'Ready':v[2]+' MB'} · ${knows(k,s)?(v[3].length?v[3].length+' voices':'1 voice'):v[1]+' only'}`, d:`data-say="${k}"`, end:h?(s.say!==k?bin(k,v[0],v[2]):''):'' }); }).join('')}${cloudRows(s,'mouths')}</div>`,1);
+}
+const voiceSheet = s => { const l = voicesOf(s), n = SPEAK[s.say]?'':CLOUD[s.say][0];
+  // The voice in use stays on top; the others come in their places, so nothing jumps
+  if (s.ask) return sheet(head(s.ask==='bad'?'sad':'connecting','Voice',s.ask==='bad'?n:`${n} · asking for its voices`)+`<div class="list">${opt({ radio:1, on:1, t:l[0], s:'In use', d:'data-none', end:key('play',`Play ${l[0]}`,'data-none') })}${s.ask==='bad'?job('wave',`${n} did not answer`,'Its other voices are missing',100,'red',go('Retry','data-none')):'<div class="opt soon" aria-hidden="true"><i></i><span><b></b><small></small></span></div>'.repeat(5)}</div>`,1);
+  return sheet(head('speaking','Voice',SPEAK[s.say]?`${SPEAK[s.say][0]} · on this phone`:CLOUD[s.say][0])+`<div class="list">${l.map(v => opt({ radio:1, on:(s.voice||l[0])===v, t:v, s:WHO[v]||'English', d:`data-voice="${v}"`, end:key('play',`Play ${v}`,'data-none') })).join('')}${s.say==='assembly'?opt({ radio:1, t:'A voice of your own', s:'By its name', d:'data-none', end:chev }):''}</div>`,1); };
+const addSheet = s => sheet(head('hello','Add a cloud service',s.way==='mouths'?'To speak':'To listen')+Object.entries(CLOUD).filter(([k,c]) => c[s.way==='mouths'?3:2]).map(([k,c]) => `<div class="opt" data-svc="${k}"><span class="badge" style="flex:none">${c[1]}</span><span><b>${c[0]}</b><small class="dim">${s.cloud.includes(k)?(k==='own'?'Another server':'Another account'):c[4]==='address'?'OpenAI-compatible, by its address':c[4]==='key'?'Needs an API key':'Needs a key and region'}</small></span>${chev}</div>`).join(''));
+const delSheet = s => { const [,n,mb] = s.del.split('|'); return sheet(head('asking',`Remove ${n}?`,`It frees ${mb} MB. You can get it again.`)+`<button class="go wide" data-gone>Remove</button><button class="no wide" data-close>Keep</button>`); };
+// Behind the rows of a service's page: a model, its servers, its name, and the question before it goes
+const oneLine = (t, on, end='') => `<div class="opt ${on?'on':''}"><i class="dot"></i><span><b>${t}</b></span>${end}</div>`;
+const modelSheet = s => { const c = CLOUD[s.svc], l = c[6]; return sheet(head('listening','Model',`${c[0]} · listens`)+l.map((m,k) => oneLine(m,!k,k?'':'<span class="end">Usual</span>')).join('')); };
+const HOSTS = ['api.elevenlabs.io','api.us.elevenlabs.io','api.eu.residency.elevenlabs.io','api.in.residency.elevenlabs.io','api.sg.residency.elevenlabs.io'];
+const serverSheet = s => sheet(head('asking','Servers',CLOUD[s.svc][0])+`<div class="list">${SERVERS[s.svc].map((n,k) => opt({ radio:1, on:!k, t:n, s:HOSTS[k], d:'data-none' })).join('')}</div>`);
+const nameSheet = s => sheet(head('asking','Name',CLOUD[s.svc][0])+`<label class="fld"><small>What you call it</small><input value="${CLOUD[s.svc][0]}" aria-label="What you call it"></label><button class="go wide">Use This</button>`);
+const goneSheet = s => sheet(head('asking',`Remove ${CLOUD[s.svc][0]}?`,'Its key is forgotten. This phone listens again.')+'<button class="go wide">Remove</button><button class="no wide">Keep</button>');
+const leaveSheet = () => sheet(head('asking','Leave without adding it?','What you typed is lost.')+'<button class="go wide">Leave</button><button class="no wide">Stay</button>');
+const over = s => ({ model:modelSheet, servers:serverSheet, name:nameSheet, gone:goneSheet, leave:leaveSheet, langs:langSheet, ears:earSheet, mouths:mouthSheet, voices:voiceSheet, add:addSheet, del:delSheet }[s.sheet]||(()=>''))(s);
+const screen = s => (s.page==='voice'?voicePage:servicePage)(s)+over(s);
+
+const CASES = { 'Ready':{}, 'Skipped at the start':{ ear:'android', have:[] }, 'Coming':{ lang:'de', get:{ id:'fr-de', p:45, still:1 } }, 'Download failed':{ lang:'de', get:{ id:'fr-de', p:62, bad:1 } }, 'Not on the phone yet':{ lang:'ne', ear:'android' }, 'Cloud, key refused':{ ear:'deepgram', cloud:['deepgram'], bad:'deepgram' }, 'Microphone off':{ mic:false }, 'Voice not here yet':{ say:'kokoro' }, 'A voice of its own':{ have:['smart','en-es-it-pt','kokoro'], say:'kokoro' } };
+let S = { ...base }, now = 'Ready', timer;
+const live = document.querySelector('#live');
+function draw() {
+  const at = live.querySelector('.list')?.scrollTop; live.innerHTML = screen(S); if (at && S.keep) live.querySelector('.list') && (live.querySelector('.list').scrollTop = at); S.keep = 0;
+  document.querySelectorAll('#cases button').forEach(b => b.setAttribute('aria-pressed', b.dataset.case===now));
+}
+const fetchIt = id => { clearInterval(timer); S.get = { id, p:0 }; timer = setInterval(() => { if (!S.get) return clearInterval(timer); S.get.p += 7; if (S.get.p>=100) { S.have = [...S.have,'smart',id]; S.get = null; clearInterval(timer); } if (!S.sheet && S.page==='voice') draw(); }, 220); };
+document.querySelector('#cases').innerHTML = Object.keys(CASES).map(k => `<button data-case="${k}">${k}</button>`).join('');
+document.addEventListener('click', e => {
+  const b = e.target.closest('button,[data-sheet],[data-lang],[data-ear],[data-say],[data-voice],[data-svc],[data-aloud],.shade'); if (!b || !(live.contains(b) || b.closest('#cases'))) return;
+  const d = b.dataset;
+  if (d.case) { clearInterval(timer); now = d.case; S = { ...base, ...structuredClone(CASES[now]) }; return draw(); }
+  if (d.none!==undefined || !Object.keys(d).length && !b.classList.contains('shade')) return;
+  const was = S.sheet; S.sheet = '';
+  if (d.sheet) { S.sheet = d.sheet; S.find = ''; if (d.way) S.way = d.way; S.tryit = ''; }
+  if (d.lang) { S.lang = d.lang; S.region = d.region||''; if (!CLOUD[S.ear] && !ear(S)) S.ear = ears(S)[0]?.id||'android'; S.get = null; S.tryit = ''; }
+  if (d.ear) { S.ear = d.ear; S.get = null; } if (d.say) { S.say = d.say; S.voice = ''; S.get = null; } if (d.voice) S.voice = d.voice;
+  if (d.get!==undefined) fetchIt(ear(S).file); if (d.getv!==undefined) fetchIt(S.say); if (d.stop!==undefined) S.get = null;
+  if (d.aloud!==undefined) S.aloud = !S.aloud; if (d.speed) S.speed = +d.speed; if (d.mic!==undefined) S.mic = true; if (d.try) S.tryit = d.try;
+  if (d.play!==undefined) { S.playing = !S.playing; setTimeout(() => { S.playing = 0; draw(); }, 1600); }
+  if (d.svc) { S.page = 'service'; S.svc = d.svc; S.key = ''; if (was!=='add') S.way = was; }
+  if (d.back!==undefined && S.page==='service') S.page = 'voice';
+  if (d.add!==undefined) { if (!S.key) return; S.cloud = [...S.cloud,S.svc]; if (S.way==='mouths') { S.say = S.svc; S.voice = ''; } else S.ear = S.svc; S.page = 'voice'; }
+  if (d.saved!==undefined) { S.bad = ''; S.page = 'voice'; }
+  if (d.remove!==undefined) { S.cloud = S.cloud.filter(k => k!==S.svc); if (S.ear===S.svc) S.ear = ears(S)[0]?.id||'android'; if (S.say===S.svc) S.say = 'phone'; S.bad = ''; S.page = 'voice'; }
+  if (d.del) { S.del = d.del; S.sheet = 'del'; } if (d.gone!==undefined) S.have = S.have.filter(h => h!==S.del.split('|')[0]);
+  draw();
+});
+live.addEventListener('input', e => { if (e.target.closest('.search')) { S.find = e.target.value; live.querySelector('.list').innerHTML = langRows(S); } else if (e.target.dataset.key!==undefined) { S.key = e.target.value; const a = live.querySelector('[data-add]'); if (a) a.style.opacity = S.key?1:.4; } });
+live.addEventListener('keydown', e => { if ((e.key==='Enter'||e.key===' ') && e.target.classList.contains('opt')) { e.preventDefault(); e.target.click(); } });
+draw();
+
+const at = o => ({ ...base, ...o });
+const fig = (html, t, s) => `<figure><div class="app">${html}</div><figcaption><b>${t}</b>${s}</figcaption></figure>`;
+const full = ['smart','en-es-it-pt','parakeet-en','kokoro'];
+document.querySelector('#sheets').innerHTML =
+  fig(screen(at({ sheet:'langs' })),'Language','Ready, its size, or Android. Spanish is ready too: it comes with English.')+
+  fig(screen(at({ sheet:'ears', have:full, cloud:['deepgram'] })),'Who listens','Parakeet is here but not used: the bin frees its 478 MB. The gear opens the account.')+
+  fig(screen(at({ sheet:'mouths', have:full, say:'kokoro' })),'Who speaks','Its size and how many voices it has, before you download.')+
+  fig(screen(at({ sheet:'mouths', lang:'de', have:full })),'The same, for German','What speaks no German stands last and says so.')+
+  fig(screen(at({ sheet:'voices', have:full, say:'kokoro' })),'Voice','Names, not codes such as af_bella. Each one plays. A long list has a search.')+
+  fig(screen(at({ sheet:'ears', lang:'de', have:full })),'Left from another language','You spoke English before. What is still here stands last, with a bin. Only there when there is something to free.')+
+  fig(screen(at({ sheet:'del', del:'parakeet-en|Parakeet|478', have:full })),'Remove','Asked once, with the room it frees.');
+document.querySelector('#life').innerHTML =
+  fig(screen(at(CASES['Skipped at the start'])),'Skipped at the start','Android listens. Nothing is asked here; TinyASR stands first in the sheet.')+
+  fig(screen(at({ lang:'de' })),'Chosen','Its size and Download. Until you tap it, nothing comes.')+
+  fig(screen(at(CASES.Coming)),'Coming','The row fills. Leave the page, it goes on.')+
+  fig(screen(at(CASES['Download failed'])),'Failed','What happened, and Retry. It goes on where it stopped.')+
+  fig(screen(at({ tryit:'heard' })),'Ready, tried','What it heard. Then it says it back with your voice.')+
+  fig(screen(at({ tryit:'nothing' })),'Nothing heard','It says so, and you try again.')+
+  fig(screen(at({ ear:'deepgram', cloud:['deepgram'], tryit:'bad' })),'It could not listen','Why, in a few words. When the account is wrong, the row above has Fix.')+
+  fig(screen(at({ tryit:'live' })),'Live voice is on','The microphone is taken. The bar says when you can try.')+
+  fig(screen(at(CASES['Not on the phone yet'])),'Not on the phone yet','Android takes over, and the row says why.')+
+  fig(screen(at({ mic:false })),'Microphone off','Asked here, at the bottom, where Try it was.')+
+  fig(screen(at({ lang:'de', have:full, say:'kokoro' })),'The voice does not fit','Amber: Kokoro would read German with English sounds.')+
+  fig(screen(at({ say:'kokoro' })),'A voice chosen, not here yet','The phone\'s voice speaks until it is here, and the bar says so.')+
+  fig(screen(at({ say:'kokoro', get:{ id:'kokoro', p:38, bad:1 } })),'The voice was cut off','The same words and the same Retry as for listening.')+
+  fig(screen(at({ region:'English (United Kingdom)' })),'A region','Found by the search. It stays with the language, for whoever listens or speaks.');
+document.querySelector('#cloud').innerHTML =
+  fig(screen(at({ sheet:'add', way:'ears' })),'Add a cloud service','Only those that can listen, as you come from there.')+
+  fig(screen(at({ page:'service', svc:'deepgram', way:'ears', key:'••••••••••••' })),'A new one','One field. It says where your voice will go.')+
+  fig(screen(at({ page:'service', svc:'deepgram', cloud:['deepgram'], ear:'deepgram' })),'Added','Save appears only when you changed something.')+
+  fig(screen(at(CASES['Cloud, key refused'])),'Something is wrong','The row is red and Fix opens the key.')+
+  fig(screen(at({ page:'service', svc:'deepgram', cloud:['deepgram'], ear:'deepgram', bad:'deepgram' })),'Fix','The problem stands at its field.')+
+  fig(screen(at({ page:'service', svc:'own', way:'ears', key:'https://speech.example.org/v1' })),'Your own server, new','Its address. A key and a model only if it needs them.')+
+  fig(screen(at({ page:'service', svc:'own', cloud:['own'], ear:'own' })),'Your own server, added','What it cannot list, you type, as today.')+
+  fig(screen(at({ page:'service', svc:'eleven', cloud:['eleven'], say:'eleven' })),'With servers to choose','ElevenLabs and AssemblyAI: where your voice or text goes.')+
+  fig(screen(at({ page:'service', svc:'deepgram', cloud:['deepgram'], ear:'deepgram', sheet:'model' })),'Its model','A choice counts at once, as on the Voice page. Only what you type waits for Save.')+
+  fig(screen(at({ page:'service', svc:'eleven', cloud:['eleven'], say:'eleven', sheet:'servers' })),'Its servers','AssemblyAI has them only for its voices, and its row says so.')+
+  fig(screen(at({ page:'service', svc:'deepgram', cloud:['deepgram'], ear:'deepgram', sheet:'name' })),'Its name','A second account is called "Deepgram 2" until you name it.')+
+  fig(screen(at({ page:'service', svc:'deepgram', cloud:['deepgram'], ear:'deepgram', sheet:'gone' })),'Remove','Asked once. It says who listens or speaks then: this phone where it can, else Android.')+
+  fig(screen(at({ page:'service', svc:'deepgram', way:'ears', key:'••••••', sheet:'leave' })),'Leave too early','Only when something is typed.')+
+  fig(screen(at({ sheet:'voices', cloud:['eleven'], say:'eleven', ask:'on' })),'Voices from the account','Google, Azure and ElevenLabs list theirs. New for the kit: rows that are still coming keep their place.')+
+  fig(screen(at({ sheet:'voices', cloud:['eleven'], say:'eleven', ask:'bad' })),'They did not come','The voice in use stays on top. Under it, what happened, and Retry.')+
+  fig(screen(at({ sheet:'add', way:'ears', cloud:['deepgram','own'] })),'A second one','Another account or server stays possible, with its own name.');
+const seg = n => `<div class="seg">${[1,2,3,4].map(k => `<i class="${k===n?'on':k<n?'was':''}"></i>`).join('')}</div>`;
+const first = seg(2)+`<div class="body"><div style="display:grid;place-items:center">${pear('listening',112)}</div><div style="text-align:center"><h3>Talk to it</h3><p class="dim">Your voice stays on this phone.</p></div>${opt({ ic:'globe', t:'English', s:"Your phone's language", end:chev })}${opt({ ic:'mic', t:'On this phone', s:'TinyASR · 40 MB · offline', end:chev })}${opt({ ic:'voice', t:"Phone's voice", s:'Ready, no download', end:key('play','Play a sample','')+chev })}<div class="line"><span>Read answers aloud</span><i class="tog on"></i></div></div><div class="foot"><small class="dim">40 MB</small><button class="no">Later</button><button class="go">Use This</button></div>`;
+const chat = `<div class="bar">${i('back')}<b>Assistant<small>Test</small></b></div><div class="body mid">${pear('hello',130)}<h3>Build with the assistant</h3><p class="dim">It changes files and runs commands.</p></div>`;
+const write = `<div class="write"><span>Ask iCode…</span>${i('mic')}${i('send')}</div>`;
+const other = '<div style="flex:1;min-height:0;background:linear-gradient(#20313f,#16202a);padding:26px 22px"><b style="font-size:20px;font-weight:600">Another app</b></div>';
+const ring = (n, c='#2c2c2e', k='') => `<span style="width:42px;height:42px;border-radius:50%;background:${c};display:grid;place-items:center" class="${k}">${i(n)}</span>`;
+const panel = row => `<div style="background:#1d1d1f;border-radius:26px 26px 0 0;padding:10px 16px 24px;display:flex;flex-direction:column;gap:14px;margin-top:-26px"><div style="width:36px;height:4px;border-radius:2px;background:#6a6a6a;margin:0 auto"></div>${row}<div style="display:flex;align-items:center;gap:10px;background:#2a2a2c;border-radius:28px;padding:6px 12px;height:56px">${i('voice')}<span class="low" style="flex:1;font-size:17px">Ask iCode…</span>${i('mic')}${i('plus')}</div></div>`;
+const dome = (words, help) => `<div style="position:absolute;inset:auto 0 22px;display:flex;flex-direction:column;align-items:center;gap:14px"><div style="display:flex;align-items:center;gap:12px;background:#232325;border:1px solid color-mix(in srgb,var(--red) 45%,transparent);border-radius:20px;padding:9px 9px 9px 15px;max-width:300px"><span class="bad" style="font-weight:500">${words}</span><button class="go mini">${help}</button></div><div style="display:flex;align-items:center;gap:12px">${ring('mic')}${pear('sad',112)}${ring('x','#4a2523','bad')}</div></div>`;
+const stagePage = (words, help) => `<div class="body mid" style="gap:16px">${pear('sad',200)}<small class="bad" style="letter-spacing:.09em;font-weight:600">VOICE ISSUE</small><p class="bad" style="font-size:21px;font-weight:500">${words}</p><button class="go">${help}</button></div><div style="display:flex;justify-content:center;gap:20px;padding:0 0 30px">${ring('mic')}${ring('x','var(--red)')}</div>`;
+document.querySelector('#same').innerHTML =
+  fig(first,'First start','As approved. Its sheets are now the ones above.')+
+  fig(chat+write+sheet(head('listening','Listen on this phone','English · 40 MB · offline')+'<button class="go wide">Download</button><button class="no wide">Use Android Instead</button>'),'At the microphone','As today, also while the model comes: your voice goes to Android only if you say so.')+
+  fig(chat+`<div class="dock" style="--p:100%;--tone:var(--red)">${i('mic','bad')}<span><b>Deepgram refused the key</b><small class="bad">It cannot listen now</small></span><button class="go mini">Fix</button></div>`+write,'When it fails in the chat','A button to the right place, not a path to read. Fix opens the key; once it is right, the bar is gone.')+
+  fig(chat+`<div class="dock" style="--p:100%;--tone:var(--red)">${i('mic','bad')}<span><b>It could not listen</b><small class="bad">Deepgram needs the network</small></span><button class="go mini">Again</button></div>`+write,'What passes by itself','Nothing to put right: once more is all there is to do. It goes when you type.')+
+  fig(other+panel(job('mic','Deepgram refused the key','It cannot listen now',100,'red','<button class="go mini">Fix</button>')),'In the floating panel','The same words and the same button, over any app. Fix opens iCode at the key. Where Android wants iCode on the screen first, it is Open.')+
+  fig(other+dome('Deepgram refused the key','Fix'),'Live voice, small','The button stands beside what went wrong.')+
+  fig(stagePage('Deepgram refused the key','Fix'),'Live voice, as a page','No "Tap × to close" any more: here is what helps.');
+</script>
+</body>
+</html>

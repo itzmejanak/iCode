@@ -18,6 +18,8 @@ import dev.icode.mobile.domain.setup.SetupRules
 import dev.icode.mobile.domain.setup.SetupState
 import dev.icode.mobile.domain.setup.SetupStep
 import dev.icode.mobile.domain.setup.SetupWishes
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.LocalModelRole
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechWay
 import kotlinx.coroutines.CoroutineScope
@@ -37,8 +39,8 @@ internal class SetupCoordinator(
     private val scope: CoroutineScope,
     private val store: SetupStore,
     private val network: Flow<SetupNetwork>,
-    /** The recognizer on this phone is to hear with this model, and this language where it is not the phone's. */
-    private val hearWith: (String, String?) -> Unit,
+    /** The recognizer on this phone is to hear with this model. */
+    private val hearWith: (String) -> Unit,
     /** It listens from now on. */
     private val listenHere: () -> Unit,
     /** Hands an intent to its owner, not read here as the user's own ([heed]). */
@@ -129,8 +131,10 @@ internal class SetupCoordinator(
                 it.copy(answered = if (intent.all) SetupPage.entries.toSet() else it.answered + SetupPage.Assistant, news = SetupNews.Offer)
             }
             is SetupIntent.ListenHere -> {
-                hearWith(intent.model, intent.language)
+                hearWith(intent.model)
                 keep { it.copy(wishes = it.wishes.copy(listening = intent.model), ran = it.ran - SetupPart.Listening, listeningAnswered = true) }
+                // One whose download stopped is asked for again: it goes on where it was.
+                if (stateHolder.current.voice.localModels.downloads.any { it.modelId == intent.model && it.error != null }) retry(SetupPart.Listening)
             }
             SetupIntent.ListenWithAndroid -> {
                 keep { it.copy(wishes = it.wishes.copy(listening = null), listeningAnswered = true) }
@@ -160,12 +164,15 @@ internal class SetupCoordinator(
             is CodingAgentIntent.ChooseAgentAndModel -> if (wishes.agent != null && intent.kind != wishes.agent) wish { it.copy(agent = null) }
             is CodingAgentIntent.UninstallAgent -> if (intent.kind == wishes.agent) wish { it.copy(agent = null) }
             is ICodeIntent.ApplyRuntimeTools, ICodeIntent.SkipRuntimeTools -> if (wishes.tools != null) wish { it.copy(tools = null) }
-            is SpeechIntent.Use -> if (intent.way == SpeechWay.Listening) keep { it.copy(wishes = it.wishes.copy(listening = null), listeningAnswered = true) }
-            LocalModelIntent.CancelDownload -> if (stateHolder.current.voice.localModels.downloading?.modelId == wishes.listening) wish { it.copy(listening = null) }
+            is SpeechIntent.Use -> if (intent.way == SpeechWay.Listening) listenerChosen()
+            is SpeechIntent.UseHere -> if (LocalModelCatalog.byId(intent.modelId)?.role == LocalModelRole.Stt) listenerChosen()
+            is LocalModelIntent.CancelDownload -> if (intent.modelId == wishes.listening) wish { it.copy(listening = null) }
             is LocalModelIntent.Remove -> if (intent.modelId == wishes.listening) wish { it.copy(listening = null) }
             else -> Unit
         }
     }
+
+    private fun listenerChosen() = keep { it.copy(wishes = it.wishes.copy(listening = null), listeningAnswered = true) }
 
     /** The standard tools come with a Linux that is still to come, or whose tools were never chosen. */
     private fun toolsToBring(wishes: SetupWishes): Set<String>? =

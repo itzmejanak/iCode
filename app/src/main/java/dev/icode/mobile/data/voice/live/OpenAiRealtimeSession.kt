@@ -4,6 +4,10 @@ import dev.icode.mobile.data.voice.speech.SpeechSocket
 import dev.icode.mobile.data.voice.speech.VoiceOutput
 import dev.icode.mobile.domain.voice.LiveVoicePhase
 import dev.icode.mobile.domain.voice.LiveVoiceTransport
+import dev.icode.mobile.domain.voice.SpeechFailure
+import dev.icode.mobile.domain.voice.SpeechRules
+import dev.icode.mobile.domain.voice.SpeechWay
+import dev.icode.mobile.domain.voice.VoiceTrouble
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocket
@@ -44,6 +48,8 @@ internal class OpenAiRealtimeSession(
     private val instructions: String = DEFAULT_INSTRUCTIONS,
     private val muted: StateFlow<Boolean> = MutableStateFlow(false),
     private val baseUrl: String = DEFAULT_BASE,
+    /** A connection that failed, in iCode's words. */
+    private val failed: (SpeechFailure, String?) -> String = { failure, detail -> SpeechRules.words(failure, VoiceTrouble.ASSISTANTS, detail, SpeechWay.Speaking) },
 ) : LiveTransport {
     override val kind = LiveVoiceTransport.OpenAiRealtime
 
@@ -78,8 +84,8 @@ internal class OpenAiRealtimeSession(
         } catch (stopped: CancellationException) {
             throw stopped
         } catch (failure: Exception) {
-            val detail = SpeechSocket.failureOf(failure, Url(address).host).detail ?: failure.message ?: "Connection lost"
-            events.onError(detail)
+            val why = SpeechSocket.failureOf(failure, Url(address).host)
+            events.onError(failed(why.failure, why.detail))
         }
     }
 

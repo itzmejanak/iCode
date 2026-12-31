@@ -1,5 +1,10 @@
 package dev.icode.mobile.domain.voice
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+
 /**
  * What is spoken of the assistant (docs/voice-and-phone-control.md): its replies and its questions, read
  * as a person reads them — no Markdown, no code blocks, no links — sentence by sentence as they are
@@ -18,6 +23,9 @@ object SpokenText {
     private val STOPPED = Regex("[.!?…:;,。！？]$")
     private val SENTENCE = Regex("(?<=[.!?…。！？])\\s+")
     private val FENCE_LINE = Regex("(?m)^\\s*(```|~~~)")
+
+    /** [day] as it is said in the language of [tag] (BCP-47): what a voice reads to be heard. */
+    fun today(day: LocalDate, tag: String): String = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(Locale.forLanguageTag(tag)))
 
     /** Where a sentence may end while text still comes: a stop after a word (not "1." of a list, nor "3.5"), or a line's end. */
     private val BOUNDARY = Regex("(?<=[^\\s\\d][.!?…])\\s|(?<=[。！？])|\\n")

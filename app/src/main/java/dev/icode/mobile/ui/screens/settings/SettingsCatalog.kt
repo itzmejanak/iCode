@@ -44,7 +44,7 @@ internal val settingsCategories = listOf(
     SettingsCategory("Source Control", "Git credentials, commit message model", Icons.Outlined.AccountTree, Route.SourceControlSettings,
         "git identity name email credentials authentication https token ssh key provider commit message write generate ai model"),
     SettingsCategory("Assistant", "Providers, agents, voice, phone control", IcodeIcons.Assistant, Route.AssistantSettings,
-        "ai agent assistant floating bubble pear provider model api key openai anthropic claude gemini google openrouter ollama deepseek approval voice microphone speech spoken rules policy autonomy pace steps instructions guidance handover batching coding agents opencode codex claude deepseek cli"),
+        "ai agent assistant floating bubble pear provider model api key openai anthropic claude gemini google openrouter ollama deepseek approval voice microphone speech spoken listen speak read aloud language speed kokoro piper tinyasr deepgram elevenlabs rules policy autonomy pace steps instructions guidance handover batching coding agents opencode codex claude deepseek cli"),
     SettingsCategory("Languages", "Language servers", Icons.Outlined.Public, Route.SettingsLanguages,
         "language server lsp command start stop restart"),
     SettingsCategory("Runtime", "Ubuntu environment, health, repair", IcodeIcons.Runtime, Route.SettingsRuntime,

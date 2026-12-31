@@ -43,6 +43,7 @@ class LocalModelManagerTest {
     private val models get() = stateHolder.current.voice.localModels
     private val english = LocalModelCatalog.byId(LocalModelCatalog.PARAKEET_EN_STT)!!
     private val piper = LocalModelCatalog.byId(LocalModelCatalog.PIPER_TTS)!!
+    private val kokoro = LocalModelCatalog.byId(LocalModelCatalog.KOKORO_EN_TTS)!!
     private val turn = LocalModelCatalog.byId(LocalModelCatalog.SMART_TURN_ID)!!
 
     @After
@@ -80,28 +81,41 @@ class LocalModelManagerTest {
     fun `a download that fails says why, and holds up no other`() {
         install = { spec, _ -> if (spec == piper) throw IOException("No connection") else stub(spec) }
         manager.handle(LocalModelIntent.Download(piper.id))
-        until { models.downloading?.error != null }
-        assertEquals("No connection", models.downloading?.error)
-        assertFalse(models.downloading!!.running)
+        until { models.downloads.singleOrNull()?.error != null }
+        assertEquals("No connection", models.downloads.single().error)
+        assertNull("It does not run any more", models.downloading)
         manager.handle(LocalModelIntent.Download(english.id))
         until { models.ready(english) && models.downloading == null }
+        assertEquals("It still says so beside the others", listOf(piper.id), models.downloads.map { it.modelId })
+        install = { spec, _ -> stub(spec) }
+        manager.handle(LocalModelIntent.Download(piper.id))
+        until { models.ready(piper) && models.downloads.isEmpty() }
     }
 
     @Test
-    fun `another download takes its place once the first has let go, and cancel ends it`() {
-        install = { _, progress ->
+    fun `a second download waits its turn, and begins once the first is over or let go`() {
+        val first = CompletableDeferred<Unit>()
+        install = { spec, progress ->
             progress(0.2f, "Downloading")
-            awaitCancellation()
+            if (spec == turn) first.await() else awaitCancellation()
         }
         manager.handle(LocalModelIntent.Download(turn.id))
         until { "install ${turn.id}" in events }
         manager.handle(LocalModelIntent.Download(piper.id))
+        manager.handle(LocalModelIntent.Download(kokoro.id))
+        assertEquals(listOf(turn.id, piper.id, kokoro.id), models.downloads.map { it.modelId })
+        assertEquals(turn.id, models.downloading?.modelId)
+        assertEquals(listOf("After ${turn.label}"), models.downloads.filter { it.waiting }.map { it.status }.distinct())
+        first.complete(Unit)
         until { "install ${piper.id}" in events }
         assertEquals(listOf("install ${turn.id}", "over ${turn.id}", "install ${piper.id}"), events.toList())
-        assertEquals(piper.id, models.downloading?.modelId)
-        manager.handle(LocalModelIntent.CancelDownload)
+        // One that has not begun is let go without a trace; the one coming gives the place to the next.
+        manager.handle(LocalModelIntent.CancelDownload(kokoro.id))
+        assertEquals(listOf(piper.id), models.downloads.map { it.modelId })
+        manager.handle(LocalModelIntent.CancelDownload(piper.id))
         until { "over ${piper.id}" in events }
-        assertNull(models.downloading)
+        assertTrue(models.downloads.isEmpty())
+        assertFalse("install ${kokoro.id}" in events)
     }
 
     @Test

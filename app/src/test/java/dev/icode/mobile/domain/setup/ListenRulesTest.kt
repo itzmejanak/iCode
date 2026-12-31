@@ -42,6 +42,7 @@ class ListenRulesTest {
     @Test
     fun `a language it does not know, and a voice that works, are left alone`() {
         assertNull(ListenRules.ask(at(), "fil-PH"))
+        assertEquals("The language chosen goes before the phone's", "stt-tiny-fr-de", ListenRules.ask(at().run { copy(voice = voice.copy(language = "de")) }, "fil-PH")?.model?.id)
         assertNull(ListenRules.ask(at(setOf(turn, large.id), local.copy(model = large.id)), "en-US"))
         assertNull(ListenRules.ask(at(listener = SpeechProvider("s-2", SpeechProviderKind.AssemblyAI, "AssemblyAI")), "en-US"))
     }
@@ -51,14 +52,5 @@ class ListenRulesTest {
         assertEquals(small, ListenRules.ask(at(listener = local), "en-US")?.model)
         val waits = ListenRules.ask(at(setup = SetupState(wishes = SetupWishes(listening = small.id))), "en-US") as ListenAsk.Wait
         assertTrue(waits.state is PartState.Coming)
-    }
-
-    @Test
-    fun `a small one is offered beside a large one, then the large one's room`() {
-        val both = setOf(turn, large.id, small.id)
-        assertEquals(ListenRules.Smaller(small, large, inUse = false, language = null), ListenRules.smaller(at(setOf(turn, large.id), local.copy(model = large.id)), "en-US"))
-        assertEquals(ListenRules.Smaller(small, large, inUse = true, language = null), ListenRules.smaller(at(both, local.copy(model = small.id)), "en-US"))
-        assertNull(ListenRules.smaller(at(setOf(turn, small.id), local.copy(model = small.id)), "en-US"))
-        assertNull(ListenRules.smaller(at(), "en-US"))
     }
 }

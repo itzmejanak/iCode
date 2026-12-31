@@ -63,6 +63,8 @@ import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
+import dev.icode.mobile.domain.voice.VoiceTrouble
+import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.ui.AskedBubble
 import dev.icode.mobile.ui.LiveVoiceArcDome
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -100,6 +102,7 @@ internal class PanelActions(
     val dismissPermission: () -> Unit,
     val turnOnPhone: () -> Unit,
     val answer: (Asked.Does) -> Unit,
+    val helpVoice: (VoiceTrouble, live: Boolean) -> Unit,
     val pickers: AssistantPickers,
 )
 
@@ -116,7 +119,7 @@ internal fun PhonePanelWindow(
         PanelSurface.Done -> DoneNote(view.presence.note.orEmpty(), actions.open, onDismissDone)
         // At its end the pear is the bubble again at once, and the rest fades before the window closes on it.
         PanelSurface.LiveVoice, PanelSurface.Closed -> AnimatedVisibility(view.surface == PanelSurface.LiveVoice, enter = EnterTransition.None, exit = fadeOut(tween(MORPH_MILLIS))) {
-            LiveVoiceArcDome(view.snapshot.voice.live, view.overlay, view.presence.moments.flash, onOpenChat = actions.open, come = view.come, asked = Asked.of(view.snapshot), answer = actions.answer)
+            LiveVoiceArcDome(view.snapshot.voice, view.overlay, view.presence.moments.flash, onOpenChat = actions.open, onHelp = { actions.helpVoice(it, true) }, come = view.come, asked = Asked.of(view.snapshot), answer = actions.answer)
         }
         PanelSurface.Working -> Unit
     }
@@ -147,10 +150,7 @@ private fun Panel(view: PanelView, actions: PanelActions) {
     }
     val horizontalPad = if (inSubRoute) 12.dp else 16.dp
     val verticalGap = if (inSubRoute) 12.dp else 14.dp
-    val freshVoiceProblem = voice.heard
-        ?.takeIf { it.from == VoiceFrom.Bubble && it.id > presence.voiceProblemSeenId }
-        ?.problem
-        ?.takeUnless { presence.typing || it.equals("Nothing was heard", ignoreCase = true) }
+    val trouble = VoiceTrouble.of(voice, phoneLanguage(), VoiceFrom.Bubble)?.takeUnless { presence.typing || (voice.heard?.id ?: 0L) <= presence.voiceProblemSeenId }
     val attachmentProblem = ComposerRules.problem(state, view.snapshot.codingAgents, presence.attached.map { it.kind })
     val setTall = { value: Boolean -> presence.tall = value; actions.persistDraft() }
 
@@ -212,7 +212,7 @@ private fun Panel(view: PanelView, actions: PanelActions) {
                 }
 
                 if (!lookingWhileWorking) {
-                    FloatingComposerNotice(presence.permissionPrompt, presence.phonePrompt, attachmentProblem ?: freshVoiceProblem, actions)
+                    FloatingComposerNotice(presence.permissionPrompt, presence.phonePrompt, attachmentProblem, trouble, actions)
                 }
 
                 PhonePanelInput(view, actions)

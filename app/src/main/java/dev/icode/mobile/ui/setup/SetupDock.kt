@@ -38,25 +38,25 @@ internal fun SetupDock(bar: SetupBar, actions: NavigationActions) {
     DisposableEffect(gateway) { onDispose { if (shown == SetupBar.Ready) gateway.dispatch(SetupIntent.BarSeen) } }
     val page = { actions.navigate(Route.FirstStart) }
     when (bar) {
-        is SetupBar.Coming -> IcodeDock(bar.title, bar.words, fraction = bar.fraction, onClick = page, lead = { Face(PearState.Working) })
-        is SetupBar.Failed -> IcodeDock(bar.title, bar.words, fraction = bar.fraction, tone = IcodeTone.Error, onClick = page, lead = { Face(PearState.Confused) }) {
+        is SetupBar.Coming -> IcodeDock(bar.title, bar.words, fraction = bar.fraction, onClick = page, lead = { DockFace(PearState.Working) })
+        is SetupBar.Failed -> IcodeDock(bar.title, bar.words, fraction = bar.fraction, tone = IcodeTone.Error, onClick = page, lead = { DockFace(PearState.Confused) }) {
             IcodeButton("Retry", { gateway.dispatch(SetupIntent.Retry(bar.part)) }, mini = true)
         }
         is SetupBar.AddModel -> {
             val add = { actions.addProvider(bar.provider, gateway::dispatch) }
-            IcodeDock(bar.title, bar.words, onClick = add, lead = { Face(PearState.Asking) }) { IcodeButton("Add", add, mini = true) }
+            IcodeDock(bar.title, bar.words, onClick = add, lead = { DockFace(PearState.Asking) }) { IcodeButton("Add", add, mini = true) }
         }
         is SetupBar.SignIn -> {
             var signing by rememberSaveable { mutableStateOf(false) }
             val sign = { signing = true }
-            IcodeDock(bar.title, bar.words, onClick = sign, lead = { Face(PearState.Asking) }) { IcodeButton("Sign In", sign, mini = true) }
+            IcodeDock(bar.title, bar.words, onClick = sign, lead = { DockFace(PearState.Asking) }) { IcodeButton("Sign In", sign, mini = true) }
             if (signing) SignInSheet(bar.agent, actions) { signing = false }
         }
         SetupBar.Ready -> {
             val chat = { actions.navigate(Route.Assistant) }
-            IcodeDock(bar.title, bar.words, fraction = 1f, tone = IcodeTone.Success, onClick = chat, lead = { Face(PearState.Excited) }) { IcodeButton("Start a Chat", chat, mini = true) }
+            IcodeDock(bar.title, bar.words, fraction = 1f, tone = IcodeTone.Success, onClick = chat, lead = { DockFace(PearState.Excited) }) { IcodeButton("Start a Chat", chat, mini = true) }
         }
-        is SetupBar.Offer -> IcodeDock(bar.title, bar.words, onClick = { actions.navigate(Route.Assistant) }, lead = { Face(PearState.Hello) }) {
+        is SetupBar.Offer -> IcodeDock(bar.title, bar.words, onClick = { actions.navigate(Route.Assistant) }, lead = { DockFace(PearState.Hello) }) {
             IcodeButton("Set Up", { gateway.dispatch(SetupIntent.SetUpAgent()) }, mini = true)
             IconButton(onClick = { gateway.dispatch(SetupIntent.BarSeen) }, Modifier.size(IcodeSizes.CornerAction)) {
                 Icon(Icons.Outlined.Close, contentDescription = "Remove", tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconLg))
@@ -65,5 +65,6 @@ internal fun SetupDock(bar: SetupBar, actions: NavigationActions) {
     }
 }
 
+/** The assistant at the start of a bar. */
 @Composable
-private fun Face(state: PearState) = Pear(state, Modifier.size(IcodeKit.PearDock))
+internal fun DockFace(state: PearState) = Pear(state, Modifier.size(IcodeKit.PearDock))

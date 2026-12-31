@@ -32,4 +32,23 @@ class HeardLanguagesTest {
         assertEquals(all.map { it.known }, found(""))
         assertEquals(emptyList<String>(), found("klingon"))
     }
+
+    @Test
+    fun `a language only Android may hear is there too`() {
+        assertEquals(listOf("Nepali"), found("nepali"))
+        assertEquals(listOf("Catalan"), found("catala"))
+        assertTrue(LocalModelCatalog.knowing("ne-NP").isEmpty())
+    }
+
+    @Test
+    fun `as a country speaks it, it is found by the country, its names and its tag`() {
+        val regions = HeardRegions.all("en-US")
+        fun region(query: String) = HeardRegions.find(query, regions).map { it.code }
+        assertEquals(HeardLanguage("en-GB", "English (United Kingdom)", "English, United Kingdom"), HeardRegions.of("en-GB", "en-US"))
+        assertEquals(listOf("en-GB"), region("en-gb"))
+        assertTrue("en-GB" in region("united kingdom"))
+        assertTrue("de-AT" in region("österreich"))
+        assertEquals("Too short to mean one", emptyList<String>(), region("en"))
+        assertEquals(regions.size, regions.map { it.code }.distinct().size)
+    }
 }

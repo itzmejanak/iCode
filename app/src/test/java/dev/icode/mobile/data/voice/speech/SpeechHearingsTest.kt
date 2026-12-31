@@ -3,6 +3,7 @@ package dev.icode.mobile.data.voice.speech
 import dev.icode.mobile.domain.voice.Heard
 import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpeechProvider
+import dev.icode.mobile.domain.voice.SpeechTrouble
 import dev.icode.mobile.domain.voice.VoiceFrom
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +34,7 @@ class SpeechHearingsTest {
     private var refusal: String? = null
     private var blocked = false
     private var use: Result<SpeechUse> = Result.success(SpeechUse(SpeechProvider.Android, engine, SpeechRequest(language = "en-US")))
-    private val endings = mutableListOf<Pair<String, String?>>()
+    private val endings = mutableListOf<Pair<String, SpeechTrouble?>>()
     private val hearings = SpeechHearings(
         scope,
         refusal = { refusal },
@@ -109,17 +110,17 @@ class SpeechHearingsTest {
 
     @Test
     fun `a refusal ends the hearing before any engine starts`() {
-        refusal = "Open iCode once to use the microphone"
+        refusal = "Open iCode once first"
         hearings.listen(VoiceFrom.Bubble)
-        assertEquals("Open iCode once to use the microphone", until { it?.final == true }?.problem)
+        assertEquals("Open iCode once first", until { it?.final == true }?.problem)
         assertEquals(0, engine.calls)
     }
 
     @Test
     fun `no provider to use says why`() {
-        use = Result.failure(IllegalStateException("Enter AssemblyAI's key in Settings › Assistant › Voice"))
+        use = Result.failure(IllegalStateException("AssemblyAI needs its API key"))
         hearings.listen(VoiceFrom.Chat)
-        assertEquals("Enter AssemblyAI's key in Settings › Assistant › Voice", until { it?.final == true }?.problem)
+        assertEquals("AssemblyAI needs its API key", until { it?.final == true }?.problem)
         assertEquals(0, engine.calls)
     }
 

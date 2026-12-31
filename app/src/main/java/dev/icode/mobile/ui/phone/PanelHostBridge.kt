@@ -23,14 +23,16 @@ import dev.icode.mobile.domain.phone.PhoneAccess
 import dev.icode.mobile.domain.phone.PhoneSetup
 import dev.icode.mobile.domain.setup.ListenRules
 import dev.icode.mobile.domain.setup.Readiness
+import dev.icode.mobile.domain.voice.VoiceTrouble
+import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.ui.SharedFiles
 import dev.icode.mobile.ui.copyText
+import dev.icode.mobile.ui.help
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import dev.icode.mobile.ui.screens.tools.DraftFile
 import dev.icode.mobile.ui.screens.tools.attachedWith
 import dev.icode.mobile.ui.screens.tools.describe
 import dev.icode.mobile.ui.screens.tools.pictureFile
-import dev.icode.mobile.ui.setup.phoneLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -71,6 +73,8 @@ internal class PanelHostBridge(
     }
 
     fun openIn(place: BackgroundPlace) = startMainActivity(NotificationLink.intent(context, NotificationLink.Work(place)))
+
+    fun helpVoice(trouble: VoiceTrouble, live: Boolean) = trouble.help(live, gateway::dispatch, again = { if (live) startTalk() else startListen(false) }, show = ::openIn)
 
     fun openFileInEditor(location: String) {
         gateway.dispatch(ICodeIntent.OpenFile(location))

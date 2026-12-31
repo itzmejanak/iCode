@@ -19,9 +19,9 @@ import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.*
 import dev.icode.mobile.domain.notices.VoiceNotices
 import dev.icode.mobile.domain.voice.*
+import dev.icode.mobile.domain.voice.VoiceTrouble
 import java.io.File
-import java.util.Locale
-import kotlinx.coroutines.CancellationException
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -58,6 +58,9 @@ internal class VoiceCoordinator(
     private val assistantKeys by lazy { SharedPreferencesAssistantProviderStore(app) }
     private var listenRequest: Job? = null
 
+    /** The question for a service's voices that is out: a new one takes its place. */
+    private var listing: Job? = null
+
     /** The microphone everyone who listens on this phone shares: the offline recognizer, and who watches for an interruption. */
     private val capture: FullDuplexAudioSession = FullDuplexAudioSession(app, scope, muted = { live.isMuted }, plain = { live.besideOthers && (engines.held || !stateHolder.current.voice.ttsPlaybackActive) }, onLevel = { if (!voice.speaking) _level.value = it })
     private val local = LocalVoice(app, stateHolder, scope, capture)
@@ -68,14 +71,11 @@ internal class VoiceCoordinator(
         localSpeech = local::engine,
         localVoice = local.synthesis,
     )
+    private val serving = SpeechServing(providers) { engines }
     private val hearings: SpeechHearings = SpeechHearings(
         scope,
         refusal = ::refusal,
-        use = { id ->
-            providers.connection(id, SpeechWay.Listening).map { (provider, key) ->
-                SpeechUse(provider, engines.of(provider, key), SpeechRequest(language = provider.language, model = provider.modelUsed))
-            }
-        },
+        use = { serving.hearing(it) },
         heard = { change ->
             update { state ->
                 val next = change(state.heard)
@@ -85,7 +85,7 @@ internal class VoiceCoordinator(
         },
         ended = { provider, failure ->
             _level.value = 0f
-            providers.heard(provider.id, failure)
+            providers.served(provider.id, SpeechWay.Listening, failure)
         },
         blocked = { sessions.active && !engines.held },
     )
@@ -93,13 +93,7 @@ internal class VoiceCoordinator(
     private val focus = VoiceFocus(app, pause = { engines.hold(VoiceHold.OtherSound, it) }, lost = ::silence)
     private val sessions: VoiceSessions = VoiceSessions(
         scope,
-        use = { id ->
-            providers.connection(id, SpeechWay.Speaking).mapCatching { (provider, key) ->
-                val voice = VoiceRules.voiceUsed(provider, Locale.getDefault().toLanguageTag())
-                val request = VoiceRequest(voice, provider.voiceModelUsed, provider.language, provider.speed, communication = live.active)
-                VoiceUse(provider, engines.voiceOf(provider, key, request.communication), request)
-            }
-        },
+        use = { sample -> serving.voice(sample, call = live.active) },
         began = { key ->
             makeWay()
             update { it.copy(reading = key, ttsActive = true) }
@@ -116,6 +110,7 @@ internal class VoiceCoordinator(
             update { it.copy(speaking = false, ttsActive = false, reading = null) }
             failure?.let { words -> scope.launch { stateHolder.tell(VoiceNotices.notReadAloud(words)) } }
         },
+        served = { provider, trouble -> providers.served(provider.id, SpeechWay.Speaking, trouble) },
     )
 
     private val voice: VoiceState get() = stateHolder.current.voice
@@ -173,11 +168,11 @@ internal class VoiceCoordinator(
             VoiceIntent.FinishListening -> hearings.finish()
             VoiceIntent.CancelListening -> stopListening()
             is SpeechIntent.Test -> startListening(VoiceFrom.Test, provider = intent.id, interrupt = true)
-            is SpeechIntent.Hear -> sample(intent.id)
+            is SpeechIntent.Hear -> sample(VoiceSample(intent.id, intent.voice))
             is SpeechIntent.Choices -> choices(intent.id)
             is SpeechIntent -> providers.handle(intent)
             VoiceIntent.Silence -> if (live.active) live.handle(LiveVoiceIntent.Interrupt) else { cutIn(); silence() }
-            VoiceIntent.Sample -> sample(provider = null)
+            VoiceIntent.Sample -> sample(null)
             is VoiceIntent.Read -> read(intent.key, intent.text)
             is VoiceIntent.ChooseSpokenReplies -> choose(intent.spoken)
         }
@@ -191,7 +186,7 @@ internal class VoiceCoordinator(
             PhoneForegroundService.start(app, microphone = true)
             withTimeoutOrNull(MIC_WAIT_MILLIS) { PhoneForegroundService.microphone.first { it } }
         }
-        return "Open iCode once to use the microphone".takeUnless { iCodeOnScreen.value || voice.away }
+        return VoiceTrouble.AWAY.takeUnless { iCodeOnScreen.value || voice.away }
     }
 
     /** Current spoken-replies setting, read by both Voice UI and assistant tools. */
@@ -201,21 +196,13 @@ internal class VoiceCoordinator(
     fun setSpokenReplies(spoken: SpokenReplies) = choose(spoken)
 
     /** Queries [id]'s remote speech API for available voices and models; shared by UI and tools. */
-    suspend fun fetchChoices(id: String): VoiceChoices =
-        providers.connection(id, SpeechWay.Speaking).map { (provider, key) ->
-            try {
-                engines.choicesOf(provider, key)
-            } catch (stopped: CancellationException) {
-                throw stopped
-            } catch (failed: Exception) {
-                VoiceChoices(problem = failed.words(provider, SpeechWay.Speaking))
-            }
-        }.getOrElse { VoiceChoices(problem = it.message) }
+    suspend fun fetchChoices(id: String): VoiceChoices = serving.choices(id)
 
     /** What [id]'s API lists for its page, asked again; a failure is kept for the page, in its words. */
     private fun choices(id: String) {
         update { it.copy(choices = it.choices - id) }
-        scope.launch {
+        listing?.cancel()
+        listing = scope.launch {
             val listed = fetchChoices(id)
             update { it.copy(choices = it.choices + (id to listed)) }
         }
@@ -252,8 +239,11 @@ internal class VoiceCoordinator(
     /** Silence, for the rest of the turn being read too. */
     private fun silence() { reader.quiet(); sessions.hush() }
 
-    /** The sample, said by [provider] — null: the one that speaks. */
-    private fun sample(provider: String?) { stopListening(); sessions.begin(provider = provider); sessions.say(SAMPLE); sessions.end() }
+    /** Today's date in the user's language, which every voice can read: by the one that speaks, or [of] another. */
+    private fun sample(of: VoiceSample?) {
+        stopListening(); sessions.begin(sample = of)
+        sessions.say(SpokenText.today(LocalDate.now(), voice.languageUsed(phoneLanguage()))); sessions.end()
+    }
 
     /** An answer read on request, as Spoken replies would say it, whatever they are set to: the user asked. */
     private fun read(key: String, text: String) {
@@ -291,7 +281,6 @@ internal class VoiceCoordinator(
         const val REPLIES = "replies"
         const val OLD_MODELS = "voice"
         val OLD_KEYS = listOf("listening", "listenModel", "speaking", "voice")
-        const val SAMPLE = "Hello! This is how I read my answers aloud."
         const val MIC_WAIT_MILLIS = 1_500L
         /** Lets residual speaker output fade before opening the microphone after an explicit interrupt (#68). */
         const val ACOUSTIC_TAIL_MILLIS = 160L

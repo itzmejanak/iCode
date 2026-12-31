@@ -14,6 +14,7 @@ import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.SpokenOver
 import dev.icode.mobile.domain.voice.VoiceTurnTimes
+import dev.icode.mobile.domain.voice.phoneLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -237,7 +238,7 @@ internal class PipelineLiveSession(
     }
 
     /** This phone's own recognizer listens through the same microphone. */
-    private fun shares(state: ICodeSnapshot) = state.voice.chosen(SpeechWay.Listening).kind == SpeechProviderKind.Local
+    private fun shares(state: ICodeSnapshot) = state.voice.serving(SpeechWay.Listening, phoneLanguage()).kind == SpeechProviderKind.Local
 
     /** The question an answer said here is for: not one of another chat. */
     private fun question(state: ICodeSnapshot): Asked? = Asked.of(state)?.takeIf { it.here }

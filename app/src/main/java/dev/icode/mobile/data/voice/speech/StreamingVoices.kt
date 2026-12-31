@@ -2,6 +2,7 @@ package dev.icode.mobile.data.voice.speech
 
 import dev.icode.mobile.domain.voice.SpeechFailure
 import dev.icode.mobile.domain.voice.SpeechRules
+import dev.icode.mobile.domain.voice.phoneLanguage
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
@@ -9,7 +10,6 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
 import java.util.Base64
-import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -62,7 +62,7 @@ private val ASSEMBLYAI_LANGUAGES = mapOf("en" to "english", "es" to "spanish", "
 
 /** [tag] — the phone's when null — as AssemblyAI names it; one it does not speak is refused before anything is sent. */
 private fun assemblyAiLanguage(tag: String?): String =
-    ASSEMBLYAI_LANGUAGES[SpeechRules.languageCode(tag ?: Locale.getDefault().toLanguageTag())] ?: throw ProviderFailed(SpeechFailure.Language)
+    ASSEMBLYAI_LANGUAGES[SpeechRules.languageCode(tag ?: phoneLanguage())] ?: throw ProviderFailed(SpeechFailure.Language)
 
 private object AssemblyAiProtocol : VoiceProtocol {
     override val closing = """{"type":"Terminate"}"""

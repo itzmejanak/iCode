@@ -30,10 +30,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeJob
 import dev.icode.mobile.designsystem.IcodeShapes
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.SystemPermission
+import dev.icode.mobile.domain.voice.VoiceTrouble
 
 /**
  * Option B (Final Selected Design, Issue #73): Asking-style permission card in the open panel, matching
@@ -109,7 +113,7 @@ private fun NeededCard(icon: ImageVector, title: String, body: String, proceed: 
 }
 
 /**
- * Renders the card of a missing permission or of phone control, or the passive inline amber hint,
+ * Renders the card of a missing permission or of phone control, the passive inline amber hint, or why voice failed,
  * above the floating composer, never dead-ending to a Settings instruction (#73).
  */
 @Composable
@@ -117,6 +121,7 @@ internal fun FloatingComposerNotice(
     permissionPrompt: SystemPermission?,
     phonePrompt: Boolean,
     inlineHint: String?,
+    trouble: VoiceTrouble?,
     actions: PanelActions,
 ) {
     when {
@@ -133,6 +138,9 @@ internal fun FloatingComposerNotice(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+        trouble != null -> IcodeJob(Icons.Outlined.Mic, trouble.title, trouble.words, 1f, tone = IcodeTone.Error) {
+            trouble.help?.let { IcodeButton(it.label, { actions.helpVoice(trouble, false) }, mini = true) }
+        }
     }
 }
 

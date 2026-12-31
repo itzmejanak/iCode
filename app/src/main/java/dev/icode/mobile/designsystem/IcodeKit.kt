@@ -41,23 +41,29 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /**
- * iCode's design kit (design/purposed/First Start and Setup.html): every part that page draws, once, in the
+ * iCode's design kit (design/v2/First Start and Setup.html): every part that page draws, once, in the
  * measures it draws them. A page is put together from these; it never measures for itself.
  */
 object IcodeKit {
     /** A page's edge, and the space between its parts. */
     val Edge = 18.dp
     val Gap = 14.dp
+
+    /** Between the rows of a list: a page of settings, or a sheet's answers. */
+    val RowGap = 10.dp
     val Card = RoundedCornerShape(13.dp)
     val Button = RoundedCornerShape(9.dp)
     val Sheet = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
@@ -78,8 +84,8 @@ object IcodeKit {
     const val FILL_MILLIS = 500
 }
 
-/** What a button is for: the one to press, another way, or a quiet word. */
-enum class ButtonTone { Go, Other, Quiet }
+/** What a button is for: the one to press, another way, a quiet word, or a quiet one that takes something away. */
+enum class ButtonTone { Go, Other, Quiet, Remove }
 
 /** The kit's button, its label as it is written; [mini] at the end of a row or a bar, [leading] with its label at the start, as one of a list. */
 @Composable
@@ -87,15 +93,16 @@ fun IcodeButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     val ground = when (tone) {
         ButtonTone.Go -> if (enabled || busy) IcodeColors.AccentFill else IcodeColors.SurfaceElevated
         ButtonTone.Other -> if (LocalIcodeCardRaised.current || mini) IcodeColors.SurfaceTrack else IcodeColors.SurfaceElevated
-        ButtonTone.Quiet -> Color.Transparent
+        ButtonTone.Quiet, ButtonTone.Remove -> Color.Transparent
     }
     val ink = when {
         !enabled -> IcodeColors.TextMuted
         tone == ButtonTone.Go -> IcodeColors.OnAccent
         tone == ButtonTone.Other -> IcodeColors.TextPrimary
+        tone == ButtonTone.Remove -> IcodeColors.Error
         else -> IcodeColors.Accent
     }
-    val side = if (tone == ButtonTone.Quiet) 8.dp else if (mini) 13.dp else 18.dp
+    val side = if (tone == ButtonTone.Quiet || tone == ButtonTone.Remove) 8.dp else if (mini) 13.dp else 18.dp
     Row(
         modifier.height(if (mini) 34.dp else 44.dp).clip(IcodeKit.Button).background(ground)
             .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick).busySemantics(busy).padding(horizontal = side),
@@ -107,13 +114,17 @@ fun IcodeButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-/** A small grey key with only an icon, as the one that plays a voice's sample. */
+/** A key with only an icon at a row's end, as the one that plays a voice: easy to hit, and the row grows no taller for it. */
 @Composable
-fun IcodeIconKey(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun IcodeIconKey(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = IcodeColors.Accent) {
     Box(
-        modifier.height(34.dp).clip(IcodeKit.Button).background(IcodeColors.SurfaceTrack).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
+        modifier.layout { measurable, _ ->
+            val key = measurable.measure(Constraints.fixed(44.dp.roundToPx(), 44.dp.roundToPx()))
+            val over = 8.dp.roundToPx()
+            layout(key.width - over, key.height - 2 * over) { key.place(0, -over) }
+        }.clip(IcodeKit.Button).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = description, tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconLg)) }
+    ) { Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(IcodeSizes.IconLg)) }
 }
 
 /** The kit's switch. */
@@ -137,6 +148,7 @@ fun IcodeOption(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     many: Boolean = false,
+    tone: IcodeTone = IcodeTone.Neutral,
     lead: @Composable () -> Unit = { if (many) IcodeCheckbox(chosen, null, Modifier.size(20.dp)) else OptionRing(chosen) },
     end: @Composable RowScope.() -> Unit = {},
 ) {
@@ -149,18 +161,23 @@ fun IcodeOption(
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         lead()
-        Words(title, words)
+        Words(title, words, tone)
         end()
     }
 }
+
+/** What an answer takes, at its end: its size, or that it is ready. */
+@Composable
+fun OptionEnd(text: String, good: Boolean = false) =
+    Text(text, style = IcodeType.Small.copy(color = if (good) IcodeColors.Green else IcodeColors.TextSecondary), maxLines = 1)
 
 @Composable
 private fun OptionRing(chosen: Boolean) =
     Box(Modifier.size(20.dp).border(if (chosen) 6.dp else 2.dp, if (chosen) IcodeColors.Accent else IcodeColors.TextMuted, IcodeShapes.Pill))
 
-/** A setting or a choice as a card: what it is, how it stands, and at its [end] what changes it. */
+/** A setting or a choice as a card: what it is, how it stands ([tone]: amber where it does not fit), and at its [end] what changes it. */
 @Composable
-fun IcodeChoice(icon: ImageVector, title: String, words: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, end: @Composable RowScope.() -> Unit = {}) {
+fun IcodeChoice(icon: ImageVector, title: String, words: String, modifier: Modifier = Modifier, tone: IcodeTone = IcodeTone.Neutral, titleLines: Int = 1, onClick: (() -> Unit)? = null, end: @Composable RowScope.() -> Unit = {}) {
     Row(
         modifier.fillMaxWidth().clip(IcodeKit.Card).background(IcodeColors.Surface)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 14.dp, vertical = 13.dp),
@@ -168,12 +185,12 @@ fun IcodeChoice(icon: ImageVector, title: String, words: String, modifier: Modif
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Icon(icon, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconLg))
-        Words(title, words)
+        Words(title, words, tone, titleLines)
         end()
     }
 }
 
-/** A part at work: its row fills from the left as it comes, in its [tone]; a tap on it ([onClick]) shows its output. */
+/** A part at work: its row fills from the left as it comes, in its [tone]; a tap on it ([onClick]) shows more, which it says with a › unless its [end] has the one thing to do. */
 @Composable
 fun IcodeJob(
     icon: ImageVector,
@@ -183,6 +200,7 @@ fun IcodeJob(
     modifier: Modifier = Modifier,
     tone: IcodeTone = IcodeTone.Accent,
     onClick: (() -> Unit)? = null,
+    opens: Boolean = onClick != null,
     end: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -192,9 +210,9 @@ fun IcodeJob(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(icon, contentDescription = null, tint = tone.tint(), modifier = Modifier.size(IcodeSizes.IconLg))
-        Words(title, words, bad = tone == IcodeTone.Error)
+        Words(title, words, tone)
         end()
-        if (onClick != null) Chevron()
+        if (opens) Chevron()
     }
 }
 
@@ -210,6 +228,8 @@ fun IcodeDock(
     fraction: Float? = null,
     tone: IcodeTone = IcodeTone.Accent,
     onClick: (() -> Unit)? = null,
+    /** Nothing stands under it. */
+    last: Boolean = false,
     lead: @Composable () -> Unit,
     end: @Composable RowScope.() -> Unit = { if (onClick != null) Chevron() },
 ) {
@@ -217,15 +237,16 @@ fun IcodeDock(
         EdgeLine()
         Row(
             Modifier.fillMaxWidth().filled(fraction, tone).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-                .defaultMinSize(minHeight = 64.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+                .defaultMinSize(minHeight = 64.dp).padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = if (last) IcodeKit.Edge else 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             lead()
-            Words(title, words, bad = tone == IcodeTone.Error)
+            // What was heard stands here too, and is longer than a name.
+            Words(title, words, tone, titleLines = 2)
             end()
         }
-        EdgeLine()
+        if (!last) EdgeLine()
     }
 }
 
@@ -268,7 +289,7 @@ fun IcodeAskSheet(title: String, words: String, onClose: () -> Unit, face: @Comp
 /** The answers of a sheet, one under the other; they scroll where the phone is small or the text large. */
 @Composable
 fun ColumnScope.IcodeAskList(modifier: Modifier = Modifier.weight(1f, fill = false), content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(13.dp), content = content)
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(IcodeKit.RowGap), content = content)
 
 /** The sheet itself, a swipe down closing it: in iCode, and in the floating panel's window. */
 @Composable
@@ -298,11 +319,13 @@ fun IcodeAskHead(title: String, words: String, modifier: Modifier = Modifier, fa
     }
 }
 
+/** One line each, so rows stand evenly; with larger text the second goes on in another line instead of being cut. */
 @Composable
-private fun RowScope.Words(title: String, words: String, bad: Boolean = false) {
+private fun RowScope.Words(title: String, words: String, tone: IcodeTone = IcodeTone.Neutral, titleLines: Int = 1) {
+    val lines = if (LocalIcodeUiTextScale.current * LocalDensity.current.fontScale > 1f) 2 else 1
     Column(Modifier.weight(1f)) {
-        Text(title, style = IcodeType.Name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (words.isNotEmpty()) Text(words, style = IcodeType.Small.copy(color = if (bad) IcodeColors.Error else IcodeColors.TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = IcodeType.Name, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+        if (words.isNotEmpty()) Text(words, style = IcodeType.Small.copy(color = if (tone == IcodeTone.Error || tone == IcodeTone.Warning) tone.tint() else IcodeColors.TextSecondary), maxLines = lines, overflow = TextOverflow.Ellipsis)
     }
 }
 

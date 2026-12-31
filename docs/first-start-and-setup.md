@@ -1,6 +1,6 @@
 # First start and setup
 
-What iCode asks at its first start, what it brings to the phone, and what it shows while something is missing. The drawings are in [`design/purposed/First Start and Setup.html`](../design/purposed/First%20Start%20and%20Setup.html).
+What iCode asks at its first start, what it brings to the phone, and what it shows while something is missing. The drawings are in [`design/v2/First Start and Setup.html`](../design/v2/First%20Start%20and%20Setup.html).
 
 ## The rule
 
@@ -25,7 +25,7 @@ The tools may come in more than one run of the installer. They are counted as on
 | Page | Asks |
 |---|---|
 | 1 Assistant | who does the work: LarpCode, another coding agent, or a model of their own; each of the last two from a sheet |
-| 2 Voice | the language, from a sheet with a search; who listens; whether answers are read aloud |
+| 2 Voice | the language, from a sheet with a search; who listens; who speaks; whether answers are read aloud |
 | 3 Keep it running | notifications, background work, device info: all optional |
 | 4 Getting ready | nothing: it shows the parts, and can be left at any time. A tap on a part shows what its installer says |
 
@@ -33,15 +33,18 @@ Every page can be put off. A page answered does not come back, also when iCode w
 
 ## The sheets
 
-A question with more answers than a page shows opens a sheet (`ui/setup/ChoiceSheets.kt`), the same one wherever it is asked. Choosing closes it and starts nothing.
+A question with more answers than a page shows opens a sheet (`ui/setup/`), the same one wherever it is asked. Choosing closes it and starts nothing.
 
 | Sheet | Lists | Also in |
 |---|---|---|
 | Another coding agent | the agents beside the default, with what each needs and its size (`SetupDefaults.offer`) | the chat |
 | Your own model | the kinds of provider; the key or address is asked on its form, later | the chat, Settings › Assistant › Providers |
-| Your language | the phone's first, then every other; found by its own name, by the user's, by the English one or by its code (`HeardLanguages`) | |
+| Your language | the phone's first, then every other; found by its own name, by the user's, by the English one or by its code (`HeardLanguages`), and with what hearing it on this phone takes; one as a country speaks it is found by the search. It is voice's one language, kept whoever listens later | Settings › Assistant › Voice |
 | Git and tools | every runtime tool: what can be added first, then what is here or on its way (`SetupTools`). **Choose** opens it, also while something installs; one with a licence shows its text before it is added | |
-| Who listens | every recognizer that knows the language (`LocalModelCatalog.knowing`), then Android | |
+| Who listens | every recognizer that knows the language (`LocalModelCatalog.knowing`), then Android, then the user's cloud services | Settings › Assistant › Voice, which can also remove a model and add a service |
+| Who speaks | the phone's voice, then this phone's own voices, those that speak the language first, then cloud services | the same page |
+
+On the first start the voice's rows and sheets work on a draft: until **Use This** nothing changes and nothing is downloaded.
 
 **What a part says** is worked out from its installer's own lines (`SetupOutput`), and stays there once the part is done.
 
@@ -61,7 +64,7 @@ A question with more answers than a page shows opens a sheet (`ui/setup/ChoiceSh
 |---|---|
 | an assistant and a voice that work | nothing new |
 | Android listening, never chosen | it stays; listening on the phone is offered once, at the next tap on the microphone |
-| a larger voice model | it stays; Voice settings offer the smaller one to try, then to keep |
+| a larger voice model | it stays; the sheet "Who listens" has the smaller one too, and once that is used, a bin frees the larger one's room |
 | no assistant | the page in the chat; no bar on Home, unless they tapped Later |
 | Linux reset | "LarpCode is gone", with its install |
 

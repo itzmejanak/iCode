@@ -54,6 +54,7 @@ import dev.icode.mobile.ui.LiveVoiceStage
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.give
+import dev.icode.mobile.ui.help
 import dev.icode.mobile.ui.phone.rehydrateAttachments
 import dev.icode.mobile.ui.screens.settings.CodingAgentHubSheet
 
@@ -200,10 +201,10 @@ fun AssistantScreen(actions: NavigationActions) {
             }
             // Above the composer on every state of the page: a process outlives the chat that started it.
             if (snapshot.processes.isNotEmpty()) AssistantProcessesRow(snapshot.processes) { sheet = AssistantSheet.Processes }
-            AssistantDock(snapshot, now, actions, onModels = { sheet = AssistantSheet.Models })
+            AssistantDock(snapshot, now, actions, draft, onModels = { sheet = AssistantSheet.Models })
             if (live.active && liveMinimized) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    LiveVoiceArcDome(live, pear.overlay, pear.moments.flash, onOpenChat = { liveMinimized = false }, inChat = true)
+                    LiveVoiceArcDome(snapshot.voice, pear.overlay, pear.moments.flash, onOpenChat = { liveMinimized = false }, inChat = true, onHelp = { actions.help(it, live = true, gateway::dispatch) })
                 }
             } else if (ready) {
                 AgentQueueStrip(agents, state.workspace, state.session, Modifier.padding(horizontal = IcodeSpacing.Gutter))
@@ -245,7 +246,7 @@ fun AssistantScreen(actions: NavigationActions) {
             }
         }
         if (live.active && !liveMinimized) {
-            LiveVoiceStage(live, pear.overlay, pear.moments.flash, onMinimize = { liveMinimized = true }, asked = Asked.of(snapshot)) { does ->
+            LiveVoiceStage(snapshot.voice, pear.overlay, pear.moments.flash, onMinimize = { liveMinimized = true }, asked = Asked.of(snapshot), onHelp = { actions.help(it, live = true, gateway::dispatch) }) { does ->
                 gateway.give(does, openChat = { liveMinimized = true })
             }
         }

@@ -66,8 +66,7 @@ object SetupRules {
                 when {
                     now.listening == PartState.Ready -> add(SetupStep.UseListening(model))
                     LocalModelCatalog.byId(model) == null -> add(SetupStep.Done(SetupPart.Listening))
-                    // One model downloads at a time: another's is let finish.
-                    now.listening.due && snapshot.voice.localModels.downloading?.running != true -> add(SetupStep.DownloadListening(model))
+                    now.listening.due -> add(SetupStep.DownloadListening(model))
                 }
             }
             if (wishes.model != null && now.assistant == PartState.Ready) add(SetupStep.Done(SetupPart.Assistant))

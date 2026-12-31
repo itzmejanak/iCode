@@ -16,7 +16,7 @@ class SpeakingKind(
     val speeds: List<Float> = emptyList(),
     /** Where its servers are, when the account chooses; null: one place. */
     val regions: Regions? = null,
-    /** What its page says of how it reads, where it differs from the others. */
+    /** What its page says under its model, where it reads otherwise than the others. */
     val note: String? = null,
 ) {
     companion object {
@@ -60,7 +60,7 @@ sealed interface Voices {
     /** In Android's settings: iCode chooses none. */
     data object Android : Voices
 
-    /** Listed by the provider's API, with the provider's key, for its language; the first is its default. */
+    /** Listed by the provider's API, with the provider's key, for voice's language; the first is its default. */
     data object Listed : Voices
 
     /** Typed by name, as [example] is: the server's own. */
@@ -68,7 +68,7 @@ sealed interface Voices {
 
     /**
      * The ones its spec fixes, the first its default. [own]: an account's own voices are named too.
-     * [suffixed]: each name ends in its language (`-en`), and only the provider's language's are offered.
+     * [suffixed]: each name ends in its language (`-en`), and only those of voice's language are offered.
      */
     data class Fixed(val names: List<String>, val own: Boolean = false, val suffixed: Boolean = false) : Voices
 
@@ -142,13 +142,13 @@ object VoiceRules {
 
     /**
      * The voices [provider]'s kind fixes that it offers: for a kind whose names end in their language,
-     * those of its language — the phone's, [phone], when none is set.
+     * those of [language] (a BCP-47 tag).
      */
-    fun voices(provider: SpeechProvider, phone: String): List<String> {
+    fun voices(provider: SpeechProvider, language: String): List<String> {
         if (provider.kind.speaking?.voices == Voices.OfModel) return modelVoices(provider)
         val fixed = provider.kind.speaking?.voices as? Voices.Fixed ?: return emptyList()
         if (!fixed.suffixed) return fixed.names
-        val code = SpeechRules.languageCode(provider.language ?: phone)
+        val code = SpeechRules.languageCode(language)
         return fixed.names.filter { it.substringAfterLast('-') == code }
     }
 
@@ -156,8 +156,15 @@ object VoiceRules {
 
     private fun modelVoices(provider: SpeechProvider): List<String> = modelOf(provider)?.speakers.orEmpty()
 
-    /** The voice a speech session asks for: the one chosen, else the first its kind offers; null: the provider's own choice. */
-    fun voiceUsed(provider: SpeechProvider, phone: String): String? = provider.voice?.takeIf { it.isNotBlank() } ?: voices(provider, phone).firstOrNull()
+    /**
+     * The voice a speech session asks for: the one chosen, else the first its kind offers; null: the provider's own
+     * choice. A voice that speaks one language ([Voices.Fixed.suffixed]) gives way to one that speaks [language].
+     */
+    fun voiceUsed(provider: SpeechProvider, language: String): String? {
+        val offered = voices(provider, language)
+        val bound = (provider.kind.speaking?.voices as? Voices.Fixed)?.suffixed == true && offered.isNotEmpty()
+        return provider.voice?.takeIf { it.isNotBlank() && (!bound || it in offered) } ?: offered.firstOrNull()
+    }
 
     /** A speed as the pages say it: 1 is Normal. */
     fun speedLabel(speed: Float): String = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"

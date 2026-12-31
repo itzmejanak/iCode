@@ -54,6 +54,8 @@ data class VoiceState(
     val cutIns: Int = 0,
     /** The answer read on request ([dev.icode.mobile.domain.VoiceIntent.Read]), by its key, while it is read. */
     val reading: String? = null,
+    /** The one language the user speaks and is read to, whoever listens or speaks: a BCP-47 tag (`en-US`); null: the phone's. */
+    val language: String? = null,
     /** The speech providers (docs/voice-and-phone-control.md), Android's first. */
     val providers: List<SpeechProvider> = listOf(SpeechProvider.Android),
     /** The one that listens, by its ID. */
@@ -64,8 +66,10 @@ data class VoiceState(
     val speaker: String = SpeechProvider.ANDROID,
     /** The provider its page shows; a new one has the ID "". */
     val editing: SpeechProvider? = null,
-    /** Each provider's last failure, in its words, while iCode runs. */
-    val failures: Map<String, String> = emptyMap(),
+    /** What a new one on its page is to do once it is added. */
+    val editingFor: SpeechWay? = null,
+    /** What went wrong with each provider last, while iCode runs. */
+    val failures: Map<String, SpeechTrouble> = emptyMap(),
     /** What each provider's API listed for its page, by its ID, while iCode runs; absent while it is asked. */
     val choices: Map<String, VoiceChoices> = emptyMap(),
     /** Active real-time voice conversation session state (#67). */
@@ -73,14 +77,38 @@ data class VoiceState(
     /** Downloaded on-device voice models and active local selections (#80). */
     val localModels: LocalVoiceInventory = LocalVoiceInventory(),
 ) {
+    /** The language to hear and to speak, on a phone set to [phone]. */
+    fun languageUsed(phone: String): String = language ?: phone
+
     /** The provider that serves [way], by its ID. */
     fun chosenId(way: SpeechWay): String = when (way) {
         SpeechWay.Listening -> inUse
         SpeechWay.Speaking -> speaker
     }
 
-    /** The provider that serves [way]. */
+    /** Who listens on a phone set to [phone] once provider [id] is gone: this phone's own where its recognizer is here, else Android. */
+    fun listenerWithout(id: String, phone: String): SpeechProvider {
+        if (inUse != id) return chosen(SpeechWay.Listening)
+        val here = providers.firstOrNull { it.kind == SpeechProviderKind.Local && it.id != id }
+        return here?.takeIf { localModels.hearingModel(it.model, languageUsed(phone))?.let(localModels::ready) == true } ?: SpeechProvider.Android
+    }
+
+    /** The provider chosen for [way]. */
     fun chosen(way: SpeechWay): SpeechProvider = providers.firstOrNull { it.id == chosenId(way) } ?: SpeechProvider.Android
+
+    /**
+     * The provider that serves [way] on a phone set to [phone]: the one chosen, or Android's while this phone's own
+     * cannot, having no recognizer for the language, or not the voice yet. A recognizer still to come is asked about
+     * at the microphone ([dev.icode.mobile.domain.setup.ListenRules]): nobody's voice goes to Android unasked.
+     */
+    fun serving(way: SpeechWay, phone: String): SpeechProvider {
+        val chosen = chosen(way)
+        val able = chosen.kind != SpeechProviderKind.Local || when (way) {
+            SpeechWay.Listening -> LocalModelCatalog.knowing(languageUsed(phone)).isNotEmpty()
+            SpeechWay.Speaking -> localModels.ready(localModels.voiceModel(chosen.voiceModel))
+        }
+        return if (able) chosen else SpeechProvider.Android
+    }
 
     /** True whenever local TTS session output is active, starting up, or pausing between sentences (#68, #80). */
     val ttsPlaybackActive: Boolean get() = speaking || ttsActive || reading != null
@@ -90,7 +118,4 @@ data class VoiceState(
 
     /** The microphone listens for [from]. */
     fun listening(from: VoiceFrom): Boolean = heard?.let { it.from == from && !it.final } == true
-
-    /** Why the last hearing for [from] heard nothing. */
-    fun problem(from: VoiceFrom): String? = heard?.takeIf { it.from == from }?.problem
 }

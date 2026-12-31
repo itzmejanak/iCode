@@ -148,7 +148,7 @@ Production screens must not select sample content, fabricate success, or change 
 
 The owning feature assembles user-facing notice text in `app/src/main/java/dev/icode/mobile/domain/notices/`. `data/notices/NoticeStore.kt` may reconstruct persisted notices. Screens and coordinators do not construct `Notice` text at the display site.
 
-A text fits the place it stands in: a menu's row is one line of up to 40 letters, a hint or an empty page one or two short sentences, a question what goes and what stays. What is true of a whole menu is said once, under it; the docs explain the rest (`design/purposed/Text That Fits.html`).
+A text fits the place it stands in: a menu's row is one line of up to 40 letters, a hint or an empty page one or two short sentences, a question what goes and what stays. What is true of a whole menu is said once, under it; the docs explain the rest (`design/v2/Text That Fits.html`).
 
 User-facing results flow through the notice model, `ui/NoticeHost.kt`, the Notifications page, and Android notification channels as appropriate. Do not use Android toasts.
 

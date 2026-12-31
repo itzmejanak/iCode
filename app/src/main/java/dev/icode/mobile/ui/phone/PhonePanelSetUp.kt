@@ -4,9 +4,9 @@ import androidx.compose.runtime.Composable
 import dev.icode.mobile.designsystem.IcodeAskBody
 import dev.icode.mobile.domain.setup.ListenRules
 import dev.icode.mobile.domain.setup.Readiness
+import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.ui.setup.ListenQuestion
 import dev.icode.mobile.ui.setup.SetUpAsk
-import dev.icode.mobile.ui.setup.phoneLanguage
 
 /** What the microphone was tapped for in the panel. */
 internal enum class PanelVoice { Listen, Talk }
