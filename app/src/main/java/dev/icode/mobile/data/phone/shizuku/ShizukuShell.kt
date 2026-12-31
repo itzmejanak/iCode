@@ -111,11 +111,7 @@ internal class ShizukuShell(private val context: Context) {
     suspend fun turnOnService(component: String): Boolean {
         // Android 13's guard on apps installed from a file; older versions have no such op, and refuse it.
         run("appops set ${context.packageName} ACCESS_RESTRICTED_SETTINGS allow")
-        val enabled = run("settings get secure enabled_accessibility_services")?.takeIf { it.ok }?.text?.trim() ?: return false
-        val services = enabled.split(':').filter { it.isNotBlank() && it != "null" }
-        val list = (services.filterNot { it.equals(component, ignoreCase = true) } + component).joinToString(":")
-        val quoted = list.replace("'", "'\\''")
-        return run("settings put secure enabled_accessibility_services '$quoted' && settings put secure accessibility_enabled 1")?.ok == true
+        return AccessibilityServiceSettings({ command -> run(command) }).turnOn(component)
     }
 
     /** Taps, swipes and keys as the shell's `input`, where accessibility is refused. */

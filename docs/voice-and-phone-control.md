@@ -178,7 +178,7 @@ The assistant instructions reserve passwords, payments, CAPTCHAs, permission dia
 
 Shizuku is optional. When installed, running, and allowed by the user, iCode binds a non-daemon Shizuku UserService with shell identity. It can:
 
-- help enable iCode's own accessibility service, including the restricted-settings step where supported;
+- help enable iCode's own accessibility service, including the restricted-settings step where supported, and recover it after Android marks it as crashed by briefly removing and re-adding it in Android's enabled-services list;
 - inject a restricted set of internal `input` commands for taps, swipes, text, and keys when accessibility fails; and
 - take a `screencap` screenshot when the accessibility screenshot path fails.
 

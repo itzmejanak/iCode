@@ -58,6 +58,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - The message field shows the model's name in full. It was cut to "GPT-6…", and to "GP…" in larger text.
 - Your accent color can be read as text and icons on the light theme, where every color offered was too pale. Filled buttons keep the exact color.
 - Right after iCode starts, the message field shows the agent's model by its name, with its level, mode and context size, not its raw id until the agent has answered.
+- Phone Control turns on again when Android has marked iCode's accessibility service as crashed. Until now the Shizuku shortcut wrote the same enabled-service list and Android kept the service stopped.
 
 ## [1.4.1] - 2026-12-30
 
