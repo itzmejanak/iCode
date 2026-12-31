@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Only a debug build answers the capture tool's extras; a release build always starts at the splash.
         val requestedScreen = CaptureEnvironment.requestedRoute(intent) ?: Route.Splash
-        val capture = CaptureEnvironment.state(intent)
+        val capture = CaptureEnvironment.state(this)
         // A recreated activity has already acted on the intent it started with.
         if (savedInstanceState == null) arrival = arrivalIn(intent)
         setContent {

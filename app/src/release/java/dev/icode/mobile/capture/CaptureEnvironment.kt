@@ -1,6 +1,7 @@
 package dev.icode.mobile.capture
 
 import android.content.Intent
+import androidx.activity.ComponentActivity
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.CaptureState
 
@@ -10,5 +11,5 @@ object CaptureEnvironment {
     fun requestedRoute(intent: Intent): Route? = null
 
     @Suppress("UNUSED_PARAMETER")
-    fun state(intent: Intent): CaptureState? = null
+    fun state(activity: ComponentActivity): CaptureState? = null
 }

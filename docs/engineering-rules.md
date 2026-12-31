@@ -137,12 +137,26 @@ For UI, use one public screen entry point per screen file as the default. Keep s
 
 There is one capture seam, and it uses production contracts and UI composition:
 
-- `app/src/debug/java/dev/icode/mobile/capture/CaptureFixtures.kt` owns deterministic content.
+- `app/src/debug/java/dev/icode/mobile/capture/CaptureFixtures.kt` owns deterministic content, and a file beside it the states of one page (`CaptureVoice.kt`).
 - `app/src/debug/java/dev/icode/mobile/capture/CaptureGateway.kt` exposes it through `ICodeGateway`.
 - `app/src/debug/java/dev/icode/mobile/capture/CaptureEnvironment.kt` selects the debug gateway.
 - `app/src/release/java/dev/icode/mobile/capture/CaptureEnvironment.kt` is the release twin; release code contains no fixture data.
 
-Production screens must not select sample content, fabricate success, or change product behavior for capture. The only permitted `actions.captureMode` branches are timing gates that prevent automatic navigation while a stable frame is captured. New fixture data belongs in `CaptureFixtures.kt`, not in screens.
+Production screens must not select sample content, fabricate success, or change product behavior for capture. The only permitted `actions.captureMode` branches are timing gates that prevent automatic navigation while a stable frame is captured. New fixture data belongs in `CaptureFixtures.kt` or the page's file beside it, not in screens.
+
+### Pictures of the pages
+
+The pictures of iCode's pages are in a repository of their own, [iCodeScreens](https://github.com/itzmejanak/iCodeScreens). This repository keeps none: they would grow its history with every change of the look. Clone it into `screens/`, which git ignores here; it is no submodule, so a new picture needs no commit in this repository:
+
+```bash
+git clone https://github.com/itzmejanak/iCodeScreens.git screens
+```
+
+- A picture is `theme/domain/category/page/state`, with a group before the state where a page has many: `dark/settings/assistant/voice/try-it/heard`. Every state is taken in each theme: dark and AMOLED (the variant Graphite with the accent Lime), and light with the release's accent, not the debug build's own. Border lines are off. The domains are those of `ui/screens` and `RouteGroup`. Each has a list, `tools/screens/<domain>.txt`: a page with its route, and under it one line a picture, with its fixture, larger text if asked for, and the taps that open a sheet. The UI guard refuses a route without a picture.
+- `tools/capture-screens.py settings/assistant/voice` takes that page's pictures in every theme on the connected phone and writes the galleries; `light/settings/assistant/voice` takes one theme's. Each is a window of its own over the fixtures: a tap changes nothing, no microphone opens, nothing moves, and the status bar is left out. What floats over another screen is pictured over a blurred one, so that it stands out. A page that did not change gives the same file again, so the other repository's history shows what changed.
+- A step that changes a page adds its new states and sheets to the list, takes that page's pictures once it is done, compares them with the drawing in `design/v2`, and commits them to iCodeScreens. All pages are taken again only when something they share changes, such as a colour or a font.
+- A document here shows a picture by its link, and so always the newest one: `<img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/default.webp" alt="The Voice page" width="260">`. The guard refuses a link to a picture that is not in the lists.
+- Only sample data is shown. Look at each new picture before it is pushed: that repository is public.
 
 ## Notices and sheets
 
@@ -244,7 +258,7 @@ For a broad code change, run:
 ./tools/check-ui-consistency.sh
 ```
 
-Also run `./gradlew :app:assembleRelease` when changing native code, packaging, shrinking, manifests, build types, dependencies, or debug/release source-set boundaries. Run `:app:connectedDebugAndroidTest` when the behavior needs device coverage, and `tools/capture-figma-screens.sh` for deliberate visual verification. Include before/after captures for visible UI changes. State which checks were not run.
+Also run `./gradlew :app:assembleRelease` when changing native code, packaging, shrinking, manifests, build types, dependencies, or debug/release source-set boundaries. Run `:app:connectedDebugAndroidTest` when the behavior needs device coverage, `tools/capture-screens.py` for the pages that changed. Include before/after captures for visible UI changes. State which checks were not run.
 
 ## Pre-change ownership checklist
 

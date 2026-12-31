@@ -1,0 +1,9 @@
+# The workspace's own pages. How a line is read: tools/capture-screens.py.
+[files/explorer] WorkspaceExplorer
+default
+[files/search] WorkspaceSearch
+default
+[editor/editor] WorkspaceEditor
+default
+[editor/no-file] EditorEmpty
+default | no-file

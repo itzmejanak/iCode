@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/itzmejanak/iCode/releases">Download</a> ·
+  <a href="https://github.com/itzmejanak/iCodeScreens">Screens</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/roadmap.md">Roadmap</a> ·
   <a href="https://icodze.vercel.app">Website</a> ·

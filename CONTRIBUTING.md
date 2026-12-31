@@ -65,7 +65,7 @@ Run the checks relevant to your change. Before a broad code pull request, run:
 ./tools/check-ui-consistency.sh
 ```
 
-Also run `./gradlew :app:assembleRelease` for changes to native code, packaging, shrinking, manifests, build types, dependencies, or release/debug source-set boundaries. Run `./gradlew :app:connectedDebugAndroidTest` when a suitable ARM64 API-30-or-newer device or emulator is available and the affected behavior needs device coverage. Run `./tools/capture-figma-screens.sh` for deliberate visual verification; it requires a configured Android device.
+Also run `./gradlew :app:assembleRelease` for changes to native code, packaging, shrinking, manifests, build types, dependencies, or release/debug source-set boundaries. Run `./gradlew :app:connectedDebugAndroidTest` when a suitable ARM64 API-30-or-newer device or emulator is available and the affected behavior needs device coverage. A new page needs a line in `tools/screens`; `./tools/capture-screens.py <domain/category/page>` takes its pictures on a connected phone, for [iCodeScreens](https://github.com/itzmejanak/iCodeScreens).
 
 Do not use either guard's `--update` option to make a regression pass. It is only for recording a deliberately reduced baseline.
 

@@ -10,6 +10,13 @@ All real cloud-provider checks, real-device checks, and phone-control safety che
 
 ## Voice capabilities
 
+<p>
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/own-voice.webp" alt="The Voice page" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/sheet-who-listens/default.webp" alt="Who listens" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/sheet-who-speaks/default.webp" alt="Who speaks" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/try-it/heard.webp" alt="Try it" width="200">
+</p>
+
 Listening and speaking are separate capabilities. One provider is selected for speech recognition and another can be selected for text-to-speech (TTS). Both selections default to Android. The provider list, encrypted key store, configuration owner, and assistant management tools are shared, but recognition and TTS use different engine interfaces.
 
 | Provider | Listening implementation | Speaking implementation | Real provider/device status | Acceptance note |
@@ -31,7 +38,11 @@ Azure and ElevenLabs cannot currently be selected for listening. Their implement
 
 **A cloud service's page** (`VoiceServiceScreen`) holds only its account: the key or the address, the region or servers, the models, and its name. It is reached from the sheets of who listens and who speaks, and **Add and Use** adds it and lets it do what the user came for. What is chosen there counts at once; only what is typed waits for **Save**. A refused key is said at its field. What the page says and allows is worked out in `ServiceAccount`, without a screen. When the service that listened is removed, this phone listens again where its recognizer is here, else Android (`VoiceState.listenerWithout`). A typed key stays in the page's memory and is never saved with its state.
 
+<img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice-service/new/default.webp" width="200" alt="A new cloud service: one field, and where the voice will go"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice-service/default.webp" width="200" alt="The service once it is added"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice-service/key/refused.webp" width="200" alt="A refused key, said at its field"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice-service/own-server.webp" width="200" alt="The user's own server">
+
 **When voice fails** where it is used, one rule (`domain/voice/VoiceTrouble.kt`) says what is wrong in a few words and gives the one button that helps (`ui/VoiceHelp.kt`): **Fix** for an account that is wrong opens that service's page, Fix for a listener that cannot do it here opens Voice, **Open** brings iCode to the screen where Android asks for that before it gives the microphone, and **Again** is there for what passes by itself. It is the same in the chat (a bar on the message field), in the floating panel, and in live voice: small, as a page and in the panel. Fix ends a live conversation first. The bar goes once the trouble is put right, or when the user types. That no word came is only said, and a notice about an answer that was not read aloud opens Voice.
+
+<img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/tools/assistant/chat/voice-fails/key-refused.webp" width="200" alt="In the chat: the key was refused, and Fix"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/tools/assistant/floating-panel/voice-fails/key-refused.webp" width="200" alt="The same in the floating panel"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/tools/assistant/live-voice/fails/key-refused.webp" width="200" alt="The same in live voice"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/tools/assistant/chat/voice-fails/no-connection.webp" width="200" alt="No connection, and Again">
 
 **Try it**, at the foot of the Voice page, shows what was heard and says it back. It asks for the microphone where that is missing, and waits while live voice is on. Until a chosen recognizer is downloaded, Android listens there, and the bar says so; the microphone in the chat asks first instead, so nobody's voice goes to Android unasked.
 

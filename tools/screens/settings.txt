@@ -1,0 +1,136 @@
+# Settings, in the order of its first page. How a line is read: tools/capture-screens.py.
+[first-page/settings] SettingsRoot
+default
+large-text | | large
+[interface/appearance] AppearanceSettings
+default
+[interface/editor] SettingsEditor
+default
+[interface/terminal] TerminalSettings
+default
+[assistant/assistant] AssistantSettings
+default
+[assistant/providers] AssistantProviders
+default
+[assistant/provider] AssistantProvider
+default
+[assistant/coding-agents] CodingAgents
+default
+[assistant/rules] AssistantRules
+default
+[assistant/mcp-servers] McpServers
+default | mcp
+none-yet
+[assistant/mcp-server] McpServer
+default | mcp
+
+# As design/v2/Voice Settings Redesign.html draws it.
+[assistant/voice] VoiceSettings
+default | ready
+own-voice | voice
+own-voice-playing | playing
+large-text | voice | large
+[assistant/voice/not-ready] VoiceSettings
+skipped-at-the-start | skipped
+language-chosen | chosen
+download-coming | coming
+download-waiting | waiting
+download-cut-off | failed
+voice-chosen | voicechosen
+voice-cut-off | voicefailed
+key-refused | refused
+microphone-off | nomic
+live-voice-is-on | live
+[assistant/voice/languages] VoiceSettings
+only-android-knows-it | unknown
+of-a-region | region
+voice-speaks-another | unfit
+# Speak is tapped first, which only shows what the state holds.
+[assistant/voice/try-it] VoiceSettings
+listening | listening | | tap 314 772
+heard | heard | | tap 314 772
+heard-a-long-sentence | heardlong | | tap 314 772
+nothing-heard | nothing | | tap 314 772
+could-not-listen | deaf | | tap 314 772
+[assistant/voice/sheet-language] VoiceSettings
+default | ready | | tap 150 174
+search | ready | | tap 150 174; wait 1; tap 180 370; type united; back
+not-found | ready | | tap 150 174; wait 1; tap 180 370; type klingon; back
+of-a-region | region | | tap 150 174
+[assistant/voice/sheet-who-listens] VoiceSettings
+default | cloud | | tap 150 246
+large-text | cloud | large | tap 150 246
+large-text-end | cloud | large | tap 150 246; swipe 180 700 180 380
+german | unfit | | tap 150 246
+models-left-over | unfit | | tap 150 246; swipe 180 700 180 380
+remove-a-model | cloud | | tap 150 246; tap 313 486
+add-a-cloud-service | cloud | | tap 150 246; tap 120 732
+[assistant/voice/sheet-who-speaks] VoiceSettings
+default | cloud | | tap 120 355
+german | unfit | | tap 120 355
+[assistant/voice/sheet-voices] VoiceSettings
+default | voice | | tap 120 427
+many | many | | tap 120 427
+asking | asking | | tap 120 427
+missing | missing | | tap 120 427
+key-refused | badkey | | tap 120 427
+
+[assistant/voice-service] SpeechProvider
+default | service
+large-text | service | large
+own-server | service-own
+with-servers | service-servers
+servers-only-for-speaking | service-assembly
+[assistant/voice-service/new] SpeechProvider
+default | service-new
+second-account | service-second
+own-server | service-new-own
+own-server-to-speak | service-new-own-voice
+openai | service-new-openai
+azure | service-new-azure
+elevenlabs | service-new-eleven
+key-typed | service-new | | tap 180 186; type sample; back
+wrong-address | service-new-own | | tap 180 186; type http://a.org; back
+leave-without-adding | service-new | | tap 180 186; type sample; back; tap 27 68
+[assistant/voice-service/sheets] SpeechProvider
+listens-with | service | | tap 150 283
+speaks-with | service-servers | | tap 150 362
+speaks-with-asking | service-asking | | tap 150 362
+speaks-with-missing | service-missing | | tap 150 362
+servers | service-servers | | tap 150 246
+name | service | | tap 150 392
+remove | service | | tap 50 524
+[assistant/voice-service/key] SpeechProvider
+refused | service-refused
+no-credit | service-credit
+the-assistants | service-linked
+replace | service | | tap 296 174
+[assistant/voice-service/try-it] SpeechProvider
+microphone-off | service-nomic
+# The microphone is tapped first, which only shows what the state holds.
+listening | service-listening | | tap 314 465
+heard | service-heard | | tap 314 465
+nothing-heard | service-nothing | | tap 314 465
+could-not-listen | service-deaf | | tap 314 465
+[assistant/phone-control] PhoneControl
+default
+[assistant/control-policy] PhoneControlPolicy
+default
+[assistant/shizuku] ShizukuSetup
+default
+[code/source-control] SourceControlSettings
+default
+[code/languages] SettingsLanguages
+default
+[code/language] SettingsLanguageDetail
+default
+[system/runtime] SettingsRuntime
+default
+[system/storage] StorageSettings
+default
+[system/manage-storage] ManageStorage
+default | storage
+[system/about] About
+default
+[workspace/workspace] WorkspaceSettings
+default

@@ -1,6 +1,9 @@
 package dev.icode.mobile.capture
 
+import dev.icode.mobile.domain.AccentColorRules
+import dev.icode.mobile.domain.AppEnvironment
 import dev.icode.mobile.domain.AppTheme
+import dev.icode.mobile.domain.AppearanceSettings
 import dev.icode.mobile.domain.AutoSaveMode
 import dev.icode.mobile.domain.EditorFontFamily
 import dev.icode.mobile.domain.EditorKey
@@ -16,14 +19,27 @@ import dev.icode.mobile.domain.files.FilesLook
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-/** Default settings, and one workspace with its own overrides so Workspace Settings has some to show. */
-class CapturePreferences : WorkspacePreferencesRepository {
+/**
+ * Default settings in one [theme], and one workspace with its own overrides so Workspace Settings has some to show.
+ * The look the owner chose for the pictures: dark and AMOLED are Graphite with the accent Lime, light has the release's
+ * accent and not this debug build's own, and there are no border lines.
+ */
+class CapturePreferences(theme: AppTheme = AppTheme.Dark, look: String? = null) : WorkspacePreferencesRepository {
+    internal val appearance = AppearanceSettings(
+        theme = theme,
+        uiTextScalePercent = if (look == "large") LARGE_TEXT else 100,
+        borderLines = false,
+        accentColor = if (theme == AppTheme.Light) AccentColorRules.themeAccent(theme, AppEnvironment.Stable) else AccentColorRules.presets.first { it.name == "Lime" }.argb,
+        variants = mapOf(AppTheme.Dark to GRAPHITE, AppTheme.Amoled to GRAPHITE),
+    )
+
     override fun values(workspaceLocation: String?): Flow<WorkspacePreferences> = flowOf(
         if (workspaceLocation == null) {
-            WorkspacePreferences()
+            WorkspacePreferences(appearance = appearance)
         } else {
             WorkspacePreferences(
                 workspaceLocation = workspaceLocation,
+                appearance = appearance,
                 indentSizeOverride = 2,
                 autoFetch = true,
             )
@@ -66,4 +82,9 @@ class CapturePreferences : WorkspacePreferencesRepository {
     override suspend fun setIndentSizeOverride(workspaceLocation: String, size: Int?) = Unit
     override suspend fun setIndentTypeOverride(workspaceLocation: String, type: IndentType?) = Unit
     override suspend fun setAutoFetch(workspaceLocation: String, enabled: Boolean) = Unit
+
+    private companion object {
+        const val LARGE_TEXT = 130
+        private const val GRAPHITE = "graphite"
+    }
 }

@@ -2,6 +2,13 @@
 
 What iCode asks at its first start, what it brings to the phone, and what it shows while something is missing. The drawings are in [`design/v2/First Start and Setup.html`](../design/v2/First%20Start%20and%20Setup.html).
 
+<p>
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/entry/start/first-start/assistant.webp" alt="The assistant" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/entry/start/first-start/voice/default.webp" alt="Talk to it" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/entry/start/first-start/running.webp" alt="While iCode is away" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/entry/start/first-start/getting-ready.webp" alt="Getting ready" width="200">
+</p>
+
 ## The rule
 
 Only the user's answers are stored (`SetupStore`: pages answered, what they asked for, what is still to be said). Whether a part is ready, coming, failed or missing is worked out each time from what iCode knows (`Readiness`), and what to start next follows from both (`SetupRules.next`). So it goes on after a crash, a restart or a reset without a state of its own that could be wrong.
