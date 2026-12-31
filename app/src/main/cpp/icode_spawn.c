@@ -12,10 +12,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
-#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -66,27 +66,47 @@ static void free_string_array(char **array) {
     free(array);
 }
 
+// One entry of a folder as getdents64 gives it; no header of the NDK declares it.
+struct folder_entry {
+    uint64_t inode;
+    int64_t next;
+    unsigned short length;
+    unsigned char type;
+    char name[];
+};
+
 // Closes every descriptor above stderr in the child.
 //
 // An app process holds dozens of them — its APK, binder, sockets, open
 // DataStore files — and without this each one was inherited by every runtime
 // process (measured: 31 open in a plain `ls`). Runs between fork and exec of a
-// multi-threaded process, so it must not allocate.
+// multi-threaded process, so it must not allocate: opendir would.
+//
+// close_range is not an option: before Android 13 the seccomp filter of an app
+// ends the caller with SIGSYS instead of answering ENOSYS, and no runtime
+// process ever started on Android 11 and 12 (#100, #101, #103).
 static void close_inherited_descriptors(void) {
-#ifdef __NR_close_range
-    if (syscall(__NR_close_range, 3, ~0U, 0) == 0) {
+    int folder = open("/proc/self/fd", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (folder < 0) {
         return;
     }
-#endif
-    // Kernels before 5.9 lack close_range.
-    struct rlimit limit;
-    int highest = 1024;
-    if (getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY) {
-        highest = limit.rlim_cur < 65536 ? (int)limit.rlim_cur : 65536;
+    _Alignas(struct folder_entry) char entries[1024];
+    long size;
+    while ((size = syscall(__NR_getdents64, folder, entries, sizeof(entries))) > 0) {
+        for (long at = 0; at < size;) {
+            const struct folder_entry *entry = (const struct folder_entry *)(entries + at);
+            // "." and ".." come out as 0, which stays open.
+            int fd = 0;
+            for (const char *digit = entry->name; *digit >= '0' && *digit <= '9'; digit++) {
+                fd = fd * 10 + (*digit - '0');
+            }
+            if (fd > STDERR_FILENO && fd != folder) {
+                close(fd);
+            }
+            at += entry->length;
+        }
     }
-    for (int fd = 3; fd < highest; fd++) {
-        close(fd);
-    }
+    close(folder);
 }
 
 static jintArray result_array(JNIEnv *env, jint pid, jint read_fd, jint write_fd) {

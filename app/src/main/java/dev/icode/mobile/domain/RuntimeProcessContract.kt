@@ -45,7 +45,14 @@ object ProcessRules {
         else -> "failed"
     }
 
-    /** "SIGTERM" for 15; "signal 31" for one without a common name. */
+    /**
+     * Why Linux is not ready though its files are there: its first program ended with [code]. A report
+     * then says which kind it is, a refused call (SIGSYS) or PRoot's own error.
+     */
+    fun linuxNotStarted(code: Int): String =
+        "Linux does not start on this phone (${if (code in SIGNALLED) exitMeaning(code) else "exit code $code"})"
+
+    /** "SIGTERM" for 15; "signal 29" for one without a common name. */
     fun signalName(signal: Int): String = SIGNAL_NAMES[signal] ?: "signal $signal"
 
     /** "Running · 4m", "Exited 0", "Stopped", "Ended by SIGKILL": what the page says of [state]. */
@@ -89,6 +96,7 @@ object ProcessRules {
     private val SIGNAL_NAMES = mapOf(
         1 to "SIGHUP", 2 to "SIGINT", 3 to "SIGQUIT", 4 to "SIGILL", 6 to "SIGABRT", 7 to "SIGBUS",
         8 to "SIGFPE", 9 to "SIGKILL", 11 to "SIGSEGV", 13 to "SIGPIPE", 14 to "SIGALRM", 15 to "SIGTERM",
+        31 to "SIGSYS",
     )
     private const val HOST = """(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])"""
     private val ADDRESS = Regex("""(?<![\w.])$HOST:(\d{4,5})(?!\d)""")

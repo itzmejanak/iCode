@@ -7,19 +7,21 @@ import dev.icode.mobile.data.io.Archives
 import dev.icode.mobile.data.io.DigestAlgorithm
 import dev.icode.mobile.data.io.Unpacking
 import dev.icode.mobile.data.io.deleteTree
+import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.domain.ByteSize
-import dev.icode.mobile.domain.RuntimeState
+import dev.icode.mobile.domain.ProcessRules
 import dev.icode.mobile.domain.RuntimeInstallReason
 import dev.icode.mobile.domain.RuntimeInstallStep
+import dev.icode.mobile.domain.RuntimeState
 import dev.icode.mobile.domain.files.ArchiveFormat
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import java.io.File
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -117,9 +119,11 @@ internal class RuntimeInstaller(
             configureGuest(freshHome = savedHome == null)
 
             emit(RuntimeState.Installing("Verifying the runtime", RuntimeInstallStep.Verifying))
-            val release = healthCheck()
+            val health = healthCheck()
+            val release = health.release
                 ?: run {
-                    emit(RuntimeState.Failed("The runtime did not answer a health check"))
+                    BackendLog.w("runtime", "Linux did not start: exit ${health.exitCode}, ${health.output.trim().takeLast(HEALTH_LOG_CHARS)}")
+                    emit(RuntimeState.Failed(ProcessRules.linuxNotStarted(health.exitCode)))
                     return@flow
                 }
 
@@ -199,12 +203,9 @@ internal class RuntimeInstaller(
         GuestGpg.install(layout.rootfs)
     }
 
-    /** Runs a command in the guest and returns its release string, or null. */
-    private fun healthCheck(): String? {
-        val result = runGuest(listOf("/bin/sh", "-c", ". /etc/os-release 2>/dev/null; echo \"\${PRETTY_NAME:-unknown}\""))
-        if (result.exitCode != 0) return null
-        return result.output.trim().lineSequence().lastOrNull()?.takeIf { it.isNotBlank() }
-    }
+    /** Runs a command in the guest that prints its release. */
+    private fun healthCheck(): CommandResult =
+        runGuest(listOf("/bin/sh", "-c", ". /etc/os-release 2>/dev/null; echo \"\${PRETTY_NAME:-unknown}\""))
 
     private fun runGuest(command: List<String>): CommandResult =
         execute(layout.prootCommand(guestCommand = command, variables = GuestVariables.of(GuestContext.Install, layout.loginShell())))
@@ -229,10 +230,17 @@ internal class RuntimeInstaller(
         }
     }
 
-    internal data class CommandResult(val exitCode: Int, val output: String)
+    internal data class CommandResult(val exitCode: Int, val output: String) {
+        /** What the health check printed, null where it did not succeed. */
+        val release: String?
+            get() = output.trim().lineSequence().lastOrNull()?.takeIf { exitCode == 0 && it.isNotBlank() }
+    }
 
     private companion object {
         const val EXTRACT_REPORT_INTERVAL_MILLIS = 250L
+
+        /** The end of what a failed check printed, for the log: PRoot names its reason last. */
+        const val HEALTH_LOG_CHARS = 400
 
         /**
          * Proof that the archive landed: a shell to run commands with, and the

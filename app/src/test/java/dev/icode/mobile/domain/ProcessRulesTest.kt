@@ -1,5 +1,6 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.setup.SetupWords
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -12,8 +13,15 @@ class ProcessRulesTest {
         assertEquals("ended by SIGTERM", ProcessRules.exitMeaning(143))
         assertEquals("ended by SIGKILL", ProcessRules.exitMeaning(137))
         assertEquals("ended by SIGHUP", ProcessRules.exitMeaning(129))
-        assertEquals("ended by signal 31", ProcessRules.exitMeaning(159))
+        assertEquals("ended by SIGSYS", ProcessRules.exitMeaning(159))
+        assertEquals("ended by signal 29", ProcessRules.exitMeaning(157))
         assertEquals("failed", ProcessRules.exitMeaning(255))
+    }
+
+    @Test fun `Linux that does not start says how it ended, and the setup says it in a few words`() {
+        assertEquals("Linux does not start on this phone (ended by SIGSYS)", ProcessRules.linuxNotStarted(159))
+        assertEquals("Linux does not start on this phone (exit code 1)", ProcessRules.linuxNotStarted(1))
+        assertEquals("It does not start on this phone", SetupWords.failure(ProcessRules.linuxNotStarted(159)))
     }
 
     @Test fun `ports are the ones an output names a server on, on this phone, from 1024, each once, in order`() {
