@@ -4,7 +4,7 @@ import dev.icode.mobile.domain.AgentPolicy
 
 /** What a model is told of the phone's tools (docs/phone-control-engine.md, 6): only what their own descriptions do not say. */
 internal object PhoneInstructions {
-    /** For a turn that can see and act on the screen. */
+    /** For a turn that can see and act on the screen, also once the user turned on phone control for it. */
     fun of(seesPictures: Boolean, policy: AgentPolicy): String = buildString {
         appendLine("## The phone")
         appendLine("You can see and operate the user's phone, its apps and browsers, as the user would by hand.")
@@ -16,13 +16,6 @@ internal object PhoneInstructions {
         appendLine("- $HAND_OVER")
         appendLine("- With your last act, or the last opening, say what the user is to see: finish=\"app\" leaves the app on the screen with your reply as a short note, finish=\"answer\" opens iCode's panel with it.")
     }.trimEnd()
-
-    /** For a turn without phone control. */
-    fun withoutScreen(): String = """
-        ## The phone (its screen is not available: phone control is off)
-        - What works: phone_open, phone_apps, phone_clipboard, phone_settings, phone_notifications, phone_media. To see and act on the screen the user turns on Phone Control in Settings › Assistant › Phone Control.
-        - Never guess between apps of the same name (`AMBIGUOUS`): name the package. Say honestly what Android withheld (`BACKGROUND_RESTRICTED`).
-    """.trimIndent()
 
     /** For a coding agent, whose own instructions come first. */
     fun forAgents(names: Collection<String>): String = buildString {

@@ -82,6 +82,10 @@ internal class PhonePresence {
     /** Active Option B inline permission recovery card above the composer (#73). */
     var permissionPrompt by mutableStateOf<SystemPermission?>(null)
 
+    /** The same card for phone control, asked for by a tap on what needs it. */
+    var phonePrompt by mutableStateOf(false)
+        private set
+
     /** A file being picked or the screen captured: nothing of the panel shows meanwhile. */
     var picking by mutableStateOf(false)
     var talk by mutableStateOf(false)
@@ -129,6 +133,8 @@ internal class PhonePresence {
             typing = false
         }
     }
+
+    fun askForPhone() { resetToChat(); phonePrompt = true }
 
     fun openModel() {
         addOpen = false
@@ -201,13 +207,15 @@ internal class PhonePresence {
 
     /** Pops one level of inline UI (permission card → delete confirm → inline rename → route stack → Add tray). */
     fun dismissSubView(): Boolean = when {
-        permissionPrompt != null -> { permissionPrompt = null; true }
+        permissionPrompt != null || phonePrompt -> { dismissPrompt(); true }
         confirmDeleteKey != null -> { confirmDeleteKey = null; true }
         renamingSessionId != null -> { cancelInlineRename(); true }
         nav.canPop -> { nav = nav.pop(); true }
         addOpen -> { addOpen = false; true }
         else -> false
     }
+
+    fun dismissPrompt() { permissionPrompt = null; phonePrompt = false }
 
     /** Closed by the user: Talk ends, ephemeral views reset to Chat, draft & attachments stay intact. */
     fun closed() {
@@ -281,7 +289,7 @@ internal class PhonePresence {
     )
 
     private fun clearTransientUi() {
-        permissionPrompt = null
+        dismissPrompt()
         confirmDeleteKey = null
         renamingSessionId = null
         renameDraft = ""

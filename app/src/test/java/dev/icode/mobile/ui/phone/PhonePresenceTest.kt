@@ -47,6 +47,21 @@ class PhonePresenceTest {
         assertTrue(presence.open)
     }
 
+    @Test fun `the card for phone control closes the tray it came from, and Back or closing takes it away`() {
+        val presence = PhonePresence()
+        presence.opened()
+        presence.draft = "Keep this"
+        presence.openAdd(true)
+        presence.askForPhone()
+        assertTrue(presence.phonePrompt && !presence.addOpen)
+        assertTrue(presence.dismissSubView())
+        assertFalse(presence.phonePrompt)
+        presence.askForPhone()
+        presence.closed()
+        assertFalse(presence.phonePrompt)
+        assertEquals("Keep this", presence.draft)
+    }
+
     @Test fun `closing panel resets ephemeral routes and search while preserving draft and tall state`() {
         val presence = PhonePresence()
         presence.opened()

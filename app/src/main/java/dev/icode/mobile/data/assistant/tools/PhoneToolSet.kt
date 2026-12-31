@@ -23,18 +23,16 @@ internal class PhoneToolSet(
 
     init { phone.resetTurnApp() }
 
+    /** Offered while phone control is off too: phone_see and phone_act ask for it then. The others work without it. */
     fun all(includeVision: Boolean = true): List<AssistantTool> = listOf(
         PhoneSeeTool(phone, internal, acting, screens, includeVision),
         PhoneActTool(phone, acting, screens, capacity, includeVision),
-    ) + readyTools() + PhoneHandOverTool(step, acting, screens)
-
-    /** Those that work without phone control. */
-    fun readyTools(): List<AssistantTool> = listOf(
         PhoneOpenTool(phone, internal, acting),
         PhoneAppsTool(phone, internal, screens),
         PhoneClipboardTool(phone, internal),
         PhoneNotificationsTool(phone, internal),
         PhoneMediaTool(phone, internal),
         PhoneSettingsTool(phone, internal),
+        PhoneHandOverTool(phone, step, acting, screens),
     )
 }

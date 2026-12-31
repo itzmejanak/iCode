@@ -48,6 +48,9 @@ internal class AssistantGate(
             } catch (need: AssistantPermissionNeededException) {
                 val granted = questions.requestPermission(need.permission, need.message ?: "${need.permission.label} is needed.", calling()?.summary ?: "Working…")
                 if (!granted) throw AssistantToolException("${need.permission.label} was not granted.")
+            } catch (off: PhoneControlNeededException) {
+                // Then from the start: only with the screen it is known which app the call acts in, and that one is asked about.
+                if (!questions.phoneControl(off.untilOn, calling()?.summary ?: "Working…")) throw AssistantToolException(PHONE_STAYS_OFF)
             }
         }
     }
@@ -59,6 +62,7 @@ internal class AssistantGate(
         val arguments = handed?.arguments ?: given
         // The user is not asked about a call that cannot run.
         AssistantToolForm.misnamed(tool.name, tool.parameters, arguments)?.let { throw AssistantToolException(it) }
+        tool.ready()
         val needs = PhoneNeeds.of(tool.name, arguments)
         val tiers = needs?.let { policy().phoneTiers }.orEmpty()
         needs?.refusal(tiers)?.let { throw AssistantToolException(it.format()) }
@@ -103,5 +107,9 @@ internal class AssistantGate(
         return withContext(onItsWay) { tool.run(arguments) }.also {
             (tool as? AssistantFileChanger)?.lastChanges?.let { changes -> calling()?.let { counted(it, changes) } }
         }
+    }
+
+    private companion object {
+        const val PHONE_STAYS_OFF = "The user keeps Phone Control off for now. Do what works without the screen, and say what is missing. Do not ask for it again."
     }
 }

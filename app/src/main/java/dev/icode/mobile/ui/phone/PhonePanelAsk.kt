@@ -279,6 +279,9 @@ internal fun PauseActionsContent(pause: AssistantPause, actions: PanelActions, s
             onAllow = { actions.allow(p) },
             onNotNow = { actions.dispatch(ICodeIntent.DeclineAssistantPause) })
     }
+    if (pause.kind == AssistantPause.Kind.PhoneControl) {
+        return PhoneControlCard(pause.detail, framed = showBadge, onTurnOn = actions.turnOnPhone) { actions.dispatch(ICodeIntent.DeclineAssistantPause) }
+    }
     if (showBadge) AmberStatusBadge("Needs your OK")
     Text(text = pause.kind.question, style = floatingText(18f, FontWeight.SemiBold))
     if (pause.detail.isNotBlank()) Text(humanizePhoneText(pause.detail), style = floatingText(15f, color = IcodeColors.TextSecondary), maxLines = 3, overflow = TextOverflow.Ellipsis)

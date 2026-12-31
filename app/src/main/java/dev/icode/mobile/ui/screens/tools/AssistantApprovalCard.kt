@@ -39,6 +39,7 @@ import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.ui.LocalICodeGateway
 
 /**
@@ -100,7 +101,8 @@ internal fun AssistantApprovalCard(approval: AssistantApproval, workspace: Strin
 
 /**
  * A turn waiting between its steps (docs/voice-and-phone-control.md): its question, why, and Stop or go on —
- * Continue past the step limit, Done after a step the user took.
+ * Continue past the step limit, Done after a step the user took. What it misses, a permission or phone control,
+ * is given from here, or not now.
  */
 @Composable
 internal fun AssistantPauseCard(pause: AssistantPause, modifier: Modifier) {
@@ -114,9 +116,10 @@ internal fun AssistantPauseCard(pause: AssistantPause, modifier: Modifier) {
             )
             Text(pause.detail, style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2, Alignment.End)) {
-                if (permission != null) {
+                val gives = if (permission != null) ICodeIntent.RequestSystemPermission(permission) else PhoneIntent.TurnOn.takeIf { pause.kind == AssistantPause.Kind.PhoneControl }
+                if (gives != null) {
                     SecondaryButton("Not now", { gateway.dispatch(ICodeIntent.DeclineAssistantPause) }, compact = true)
-                    PrimaryButton("Allow", { gateway.dispatch(ICodeIntent.RequestSystemPermission(permission)) }, compact = true)
+                    PrimaryButton(pause.kind.proceed, { gateway.dispatch(gives) }, compact = true)
                 } else {
                     SecondaryButton("Stop", { gateway.dispatch(ICodeIntent.StopAssistant) }, compact = true)
                     PrimaryButton(pause.kind.proceed, { gateway.dispatch(ICodeIntent.ContinueAssistant) }, compact = true)

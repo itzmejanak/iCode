@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.phone.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -58,6 +59,10 @@ internal class AndroidPhoneControl(
     override fun label(packageName: String): String = launcher.label(packageName)
     override fun appNamed(name: String): Pair<String, String>? =
         (PhonePlaces.app(name, launcher.apps()) as? PhonePlaces.Found.One)?.value?.let { it.label to it.packageName }
+    override suspend fun untilOn() {
+        PhoneService.current.first { it != null }
+    }
+
     private fun service(): PhoneService = PhoneService.current.value ?: throw PhoneException(OFF)
 
     /** Before every act: what the last one showed is not this one's. */

@@ -86,7 +86,7 @@ fun PhoneControlScreen(actions: NavigationActions) {
                             Modifier.fillMaxWidth(),
                             subtitle = "One tap, no steps in Android's settings",
                             leadingIcon = Icons.Outlined.Bolt,
-                            onClick = { gateway.dispatch(PhoneIntent.TurnOnWithShizuku) },
+                            onClick = { gateway.dispatch(PhoneIntent.TurnOn) },
                         ) { Chevron() }
                     }
                     PhoneSetup.lines(access, Build.VERSION.SDK_INT).forEachIndexed { index, line ->

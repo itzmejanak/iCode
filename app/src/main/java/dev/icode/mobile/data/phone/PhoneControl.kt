@@ -23,6 +23,7 @@ import dev.icode.mobile.domain.phone.PhoneScrollDistance
 import dev.icode.mobile.domain.phone.PhoneShot
 import dev.icode.mobile.domain.phone.PhoneStep
 import dev.icode.mobile.domain.phone.PhoneStepOutcome
+import kotlinx.coroutines.awaitCancellation
 
 /**
  * The phone as the assistant's tools reach it (docs/voice-and-phone-control.md): read, act, go somewhere,
@@ -32,6 +33,9 @@ import dev.icode.mobile.domain.phone.PhoneStepOutcome
 internal interface PhoneControl {
     /** Phone control is on: iCode's accessibility service is connected. */
     val on: Boolean
+
+    /** Returns once phone control is on, wherever the user turned it on. */
+    suspend fun untilOn(): Unit = awaitCancellation()
 
     /** True when Shizuku is installed, running, and allowed by the user. */
     val shizukuReady: Boolean get() = false

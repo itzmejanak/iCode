@@ -26,8 +26,8 @@ internal object AssistantInstructions {
         else -> "Changes and commands in “$name” run without asking; anything outside it is asked of the user first."
     }
 
-    /** The tools that read the phone's screen. */
-    val SCREEN_TOOLS = setOf("phone_see", "phone_screen")
+    /** With one of these a turn is told how to use the screen: the few tools' own, and of the old ones one they have only while phone control is on. */
+    val SCREEN_TOOLS = setOf("phone_see", "phone_wait")
 
     /** When the user decides (docs/assistant-and-mcp.md): asked with options, never guessed, nor asked in prose. */
     private const val ASKING =
@@ -66,7 +66,7 @@ internal object AssistantInstructions {
             appendLine(if (fewPhoneTools) PhoneInstructions.of(seesPictures, policy) else phoneGuidance(seesPictures, policy))
             appendLine()
         } else if (internalPhoneTools) {
-            appendLine(if (fewPhoneTools) PhoneInstructions.withoutScreen() else internalPhoneGuidance())
+            appendLine(internalPhoneGuidance())
             appendLine()
         }
         appendLine(operatingGuidance(policy, phoneTools))
@@ -244,7 +244,7 @@ internal object AssistantInstructions {
     /** Compact guidance when Phone Control accessibility service is off and only Ready Internal tools are offered. */
     private fun internalPhoneGuidance(): String = buildString {
         appendLine("## Phone (Internal tools only — Accessibility Service is off)")
-        appendLine("- Available now: `phone_capabilities`, `phone_packages`, `phone_launch`, `phone_clipboard`, `phone_settings`, `phone_notifications`, `phone_media`, `phone_package_ops`. Screen reading and UI interaction tools require enabling Phone Control in Settings › Assistant › Phone Control.")
+        appendLine("- Available now: `phone_capabilities`, `phone_packages`, `phone_launch`, `phone_clipboard`, `phone_settings`, `phone_notifications`, `phone_media`, `phone_package_ops`. `phone_screen` and `phone_actions` first ask the user to turn on Phone Control, and go on once it is on: call them only when the job needs the screen.")
         appendLine("- Never guess on `AMBIGUOUS` labels (specify `package_name`/`component`), never silently substitute layers, honor `BACKGROUND_RESTRICTED` honestly, and keep clipboard values redacted.")
     }.trimEnd()
 

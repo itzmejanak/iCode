@@ -35,6 +35,9 @@ sealed interface BackgroundPlace {
     /** The assistant's settings: gear action in the floating panel's Chats drawer. */
     data object AssistantSettings : BackgroundPlace
 
+    /** Phone Control's page: the steps that turn it on. */
+    data object PhoneControl : BackgroundPlace
+
     /** Coding agents management page: active CLI installs/updates open here. */
     data object CodingAgents : BackgroundPlace
 
@@ -59,6 +62,7 @@ sealed interface BackgroundPlace {
         Processes -> "processes"
         AssistantProviders -> "providers"
         AssistantSettings -> "assistant-settings"
+        PhoneControl -> "phone-control"
         CodingAgents -> "coding-agents"
         Editor -> "editor"
         DiffView -> "diff"
@@ -81,6 +85,7 @@ sealed interface BackgroundPlace {
             value == "processes" -> Processes
             value == "providers" -> AssistantProviders
             value == "assistant-settings" -> AssistantSettings
+            value == "phone-control" -> PhoneControl
             value == "coding-agents" -> CodingAgents
             value == "editor" -> Editor
             value == "diff" -> DiffView

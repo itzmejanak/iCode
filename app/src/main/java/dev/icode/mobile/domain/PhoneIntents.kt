@@ -5,8 +5,8 @@ sealed interface PhoneIntent : ICodeIntent {
     /** What iCode may do on the phone, read again: Settings' page opened, or iCode came back to the front. */
     data object Refresh : PhoneIntent
 
-    /** iCode's service turned on through Shizuku, restricted settings allowed first: one tap for Android's walk. */
-    data object TurnOnWithShizuku : PhoneIntent
+    /** Phone control on, the shortest way there is: with Shizuku in this one tap, else on iCode's page with the steps. */
+    data object TurnOn : PhoneIntent
 
     /** Phone control off: the service turns itself off; Android's page turns it on again. */
     data object TurnOff : PhoneIntent

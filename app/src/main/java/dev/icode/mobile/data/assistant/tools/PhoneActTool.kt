@@ -31,9 +31,11 @@ internal class PhoneActTool(
     private val carry = PhoneCarry()
 
     override val name = "phone_act"
-    override val description = "Does things on the phone's screen and returns the screen they led to. " +
+    override val description = acting.told(
+        "Does things on the phone's screen and returns the screen they led to. " +
         (if (capacity.smartBatching) "Give every step you can foresee in one call, up to ${capacity.most}, in order: a whole form, a choice, the button, and what comes after it. " else "Step-by-step mode is on: one step per call. ") +
-        "Each step is proven before the next one starts. At the first that is refused or cannot be confirmed it stops, tells what was done, and touches nothing more."
+        "Each step is proven before the next one starts. At the first that is refused or cannot be confirmed it stops, tells what was done, and touches nothing more.",
+    )
     override val parameters = listOf(
         AssistantParameter("steps", "The steps, in order", AssistantParameterType.Items(AssistantParameterType.Fields(PhoneActSteps.fields(vision)))),
         PhoneBatchTools.finishParam,
@@ -60,6 +62,8 @@ internal class PhoneActTool(
             .mapNotNull { runCatching { PhoneOpening.place(PhoneOpening.request(it, phone), phone) }.getOrNull() }
         (inFront + opened).distinct()
     }.getOrDefault(emptyList())
+
+    override fun ready() = acting.ready()
 
     override suspend fun run(arguments: JSONObject): String {
         val given = steps(arguments)

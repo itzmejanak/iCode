@@ -16,6 +16,7 @@ import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.phone.PearGround
+import dev.icode.mobile.domain.phone.PhoneAccess
 import dev.icode.mobile.domain.phone.PhoneFinish
 import dev.icode.mobile.domain.phone.PhoneOverlay
 import dev.icode.mobile.domain.voice.VoiceFrom
@@ -70,12 +71,14 @@ internal class PanelControl(
         persistDraft = host::persistState,
         allow = host::allow,
         dismissPermission = ::dismissPermission,
+        turnOnPhone = { host.turnOnPhone(now()?.phone ?: PhoneAccess()) },
         pickers = host.pickers,
     )
 
     fun began(first: ICodeSnapshot) {
         heardId = first.voice.heard?.id ?: 0L
         ends = first.assistant.ended?.number
+        if (host.comesBack()) presence.opened(heardId)
     }
 
     fun update(next: ICodeSnapshot) {
@@ -126,7 +129,7 @@ internal class PanelControl(
     /** The microphone is allowed, and works here: in iCode, and over other apps while phone control holds it. */
     private fun hears(voice: VoiceState?) = voice?.microphone == true && (voice.away || ground() != PearGround.Abroad)
 
-    private fun dismissPermission() { host.clearPendingMic(); presence.permissionPrompt = null; show() }
+    private fun dismissPermission() { host.clearPendingMic(); presence.dismissPrompt(); show() }
 
     private fun showApp() {
         if (now()?.phone?.lastAppLabel == null) {

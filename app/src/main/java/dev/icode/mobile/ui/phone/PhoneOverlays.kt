@@ -191,7 +191,7 @@ internal class PhoneOverlays(private val pear: PearHost) : PhoneOverlayHost {
     @Composable
     private fun PanelContent(now: ICodeSnapshot) {
         val surface = presence.surface(overlay.asking, overlay.working, overlay.liveVoice, hasAskingOverlayCard(now))
-        val view = PanelView(surface, overlay, now, presence, place.come)
+        val view = PanelView(surface, overlay, now, presence, place.come, inICode = under.ground != PearGround.Abroad)
         CompositionLocalProvider(
             LocalICodeSnapshot provides now,
             LocalICodeGateway provides gateway,

@@ -18,6 +18,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -87,6 +89,53 @@ class AssistantGateTest {
         assertEquals("Tapped", first.await())
         assertEquals("Tapped", gate().run(JSONObject()))
         assertEquals(2, ran.size)
+    }
+
+    /** A tool that needs the screen: with phone control on, and only then, it is known which app it acts in. */
+    private inner class ScreenTool(val on: MutableStateFlow<Boolean>) : AssistantTool by actor, AssistantPlaceActor {
+        override fun place(arguments: JSONObject) = elsewhere.takeIf { on.value }
+        override fun ready() { if (!on.value) throw PhoneControlNeededException { on.first { it } } }
+        override suspend fun run(arguments: JSONObject): String { ready(); return actor.run(arguments) }
+    }
+
+    private fun screenGate(on: MutableStateFlow<Boolean>, session: String) =
+        AssistantGate(ScreenTool(on), runtime.workspace, chats, page, questions, runtime.root.path, session, { permission }, { tap }) { _, _ -> }
+
+    @Test fun `a call that needs the screen waits until phone control is on, then asks about its app`() = runBlocking {
+        val on = MutableStateFlow(false)
+        val call = scope.async { screenGate(on, "phone").run(JSONObject()) }
+        until { stateHolder.current.assistant.pause != null }
+        val pause = stateHolder.current.assistant.pause!!
+        assertEquals("Phone Control is off" to "Turn On", pause.kind.question to pause.kind.proceed)
+        assertNull("nothing else is asked before it can run", stateHolder.current.assistant.approval)
+        assertTrue(ran.isEmpty())
+        on.value = true
+        until { stateHolder.current.assistant.approval != null }
+        assertNull(stateHolder.current.assistant.pause)
+        assertEquals("WhatsApp", stateHolder.current.assistant.approval!!.reach!!.place?.name)
+        questions.answer("c1", AssistantAnswer.Allow)
+        assertEquals("Tapped", withTimeout(5_000) { call.await() })
+        assertEquals(1, ran.size)
+    }
+
+    @Test fun `Not now to phone control holds for the turn, and the next turn may ask again`() = runBlocking {
+        val on = MutableStateFlow(false)
+        val gate = screenGate(on, "phone-off")
+        val first = scope.async { runCatching { gate.run(JSONObject()) } }
+        until { stateHolder.current.assistant.pause != null }
+        questions.declinePause()
+        val refusal = withTimeout(5_000) { first.await() }.exceptionOrNull()
+        assertTrue("$refusal", refusal is AssistantToolException && "keeps Phone Control off" in refusal.message.orEmpty())
+        val again = withTimeout(5_000) { runCatching { gate.run(JSONObject()) } }.exceptionOrNull()
+        assertEquals("not asked twice in one turn", refusal!!.message, again?.message)
+        assertNull(stateHolder.current.assistant.pause)
+        questions.clear()
+        val next = scope.async { runCatching { gate.run(JSONObject()) } }
+        until { stateHolder.current.assistant.pause != null }
+        questions.clear()
+        assertTrue("a stopped turn waits no longer", withTimeout(5_000) { runCatching { next.await() } }.let { it.isFailure || it.getOrThrow().isFailure })
+        assertNull(stateHolder.current.assistant.pause)
+        assertTrue(ran.isEmpty())
     }
 
     @Test fun `a call whose fields are misnamed is refused before the user is asked about it`() = runBlocking {

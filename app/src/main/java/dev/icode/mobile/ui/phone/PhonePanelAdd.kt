@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.MobileOff
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Smartphone
@@ -46,12 +47,14 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 /**
  * State 4: Inline Add (+) tray expanding directly inside the bottom sheet below the composer.
  * Contains 3 attach tiles (This screen, Photo, File) and a 2-row action card
- * (Permissions + Open this chat in iCode).
+ * (Permissions + the chat on its page). While phone control is off, This screen says so and asks for it.
  */
 @Composable
 internal fun InlineAddTray(
     state: AssistantState,
+    inICode: Boolean,
     actions: PanelActions,
+    onScreenOff: () -> Unit,
     onClose: () -> Unit,
 ) {
     var pickingPermission by remember { mutableStateOf(false) }
@@ -67,15 +70,17 @@ internal fun InlineAddTray(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val screen = actions.pickers.screen
             AddTile(
-                icon = Icons.Outlined.Smartphone,
+                icon = if (screen != null) Icons.Outlined.Smartphone else Icons.Outlined.MobileOff,
                 label = "This screen",
-                iconTint = IcodeColors.Accent,
+                iconTint = if (screen != null) IcodeColors.Accent else IcodeColors.TextSecondary,
                 fill = tileFill,
                 modifier = Modifier.weight(1f),
+                off = screen == null,
                 onClick = {
                     onClose()
-                    actions.pickers.screen?.invoke()
+                    if (screen != null) screen() else onScreenOff()
                 },
             )
             AddTile(
@@ -161,7 +166,7 @@ internal fun InlineAddTray(
             ) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = softIcon, modifier = Modifier.size(IcodeSizes.IconLg))
                 Text(
-                    text = "Open this chat in iCode",
+                    text = if (inICode) "Open on the chat page" else "Open this chat in iCode",
                     style = floatingText(15f, FontWeight.Medium),
                     modifier = Modifier.weight(1f),
                 )
@@ -197,6 +202,7 @@ private fun AddTile(
     iconTint: Color,
     fill: Color,
     modifier: Modifier = Modifier,
+    off: Boolean = false,
     onClick: () -> Unit,
 ) {
     Column(
@@ -206,9 +212,10 @@ private fun AddTile(
             .background(fill)
             .clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(if (off) 4.dp else 8.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(IcodeSizes.IconXl))
-        Text(label, style = floatingText(13f, FontWeight.Medium), maxLines = 1)
+        Text(label, style = floatingText(13f, FontWeight.Medium, color = if (off) IcodeColors.TextSecondary else IcodeColors.TextPrimary), maxLines = 1)
+        if (off) Text("Off", style = floatingText(11f, color = IcodeColors.TextSecondary), maxLines = 1)
     }
 }

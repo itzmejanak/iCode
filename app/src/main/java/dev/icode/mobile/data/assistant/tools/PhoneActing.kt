@@ -2,6 +2,7 @@ package dev.icode.mobile.data.assistant.tools
 
 import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantToolException
+import dev.icode.mobile.data.assistant.PhoneControlNeededException
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.domain.phone.PhoneDiff
 import dev.icode.mobile.domain.phone.PhoneException
@@ -62,9 +63,17 @@ internal class PhoneActing(
         return "$done$notice\n\n${screens.format(after, picture = look)}"
     }
 
+    /** What needs the screen waits here for phone control ([PhoneControlNeededException]). */
+    fun ready() {
+        if (!phone.on) throw PhoneControlNeededException(phone::untilOn)
+    }
+
+    /** [description], and while phone control is off that a call asks for it first. */
+    fun told(description: String): String = if (phone.on) description else "$ASKS_FIRST $description"
+
     /** [block] while phone control is on; what the phone refuses is the tool's refusal. */
     suspend fun guarded(block: suspend () -> String): String = try {
-        if (!phone.on) throw AssistantToolException(OFF)
+        ready()
         block()
     } catch (refused: PhoneException) {
         throw AssistantToolException(refused.message ?: "The phone refused")
@@ -73,6 +82,6 @@ internal class PhoneActing(
     companion object {
         /** The tools that act: the last of them in a reply reads the screen after it. */
         val ACTS = setOf("phone_act", "phone_open", "phone_open_app", "phone_tap", "phone_type", "phone_fill", "phone_actions", "phone_scroll", "phone_drag", "phone_pinch", "phone_key")
-        private const val OFF = "Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control"
+        private const val ASKS_FIRST = "Phone Control is off now: a call first asks the user to turn it on, and waits. Call it only when the job needs the screen."
     }
 }

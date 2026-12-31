@@ -4,6 +4,7 @@ import dev.icode.mobile.data.assistant.AssistantPlaceActor
 import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
+import dev.icode.mobile.data.assistant.PhoneControlNeededException
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.domain.AgentPolicy
 import dev.icode.mobile.domain.AssistantCall
@@ -251,7 +252,7 @@ class PhoneToolsTest {
         assertNull(step.take())
         phone.on = false
         val off = runCatching { tool("phone_screen").run(JSONObject()) }.exceptionOrNull()
-        assertTrue(off!!.message!!.contains("Phone control is off"))
+        assertTrue(off is PhoneControlNeededException && off.message!!.contains("Phone control is off"))
     }
 
     @Test fun `a refusal is pictured again when the model was working from a picture`() = runBlocking {

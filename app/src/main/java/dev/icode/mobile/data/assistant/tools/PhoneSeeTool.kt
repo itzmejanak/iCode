@@ -20,8 +20,10 @@ internal class PhoneSeeTool(
     private val vision: Boolean,
 ) : AssistantTool {
     override val name = "phone_see"
-    override val description = "Reads the phone's screen: its app, whether it still loads, each visible element with a number, then the fields and buttons further down the page. " +
-        "Act on any of them by its number, without scrolling there first; an element keeps its number for as long as it exists. phone_act and phone_open give the screen back themselves, so this is for the first look, for waiting, and for more than they show."
+    override val description = acting.told(
+        "Reads the phone's screen: its app, whether it still loads, each visible element with a number, then the fields and buttons further down the page. " +
+        "Act on any of them by its number, without scrolling there first; an element keeps its number for as long as it exists. phone_act and phone_open give the screen back themselves, so this is for the first look, for waiting, and for more than they show.",
+    )
     override val parameters = listOf(
         AssistantParameter(
             "show",
@@ -45,6 +47,8 @@ internal class PhoneSeeTool(
             else -> "Read the screen"
         }
     }
+
+    override fun ready() = acting.ready()
 
     override suspend fun run(arguments: JSONObject): String = acting.guarded {
         internal.checkRoute(name, arguments)

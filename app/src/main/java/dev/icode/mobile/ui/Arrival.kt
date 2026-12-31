@@ -69,6 +69,7 @@ internal fun ArrivalEffect(
                 BackgroundPlace.Downloads -> show(Route.Downloads)
                 BackgroundPlace.AssistantProviders -> show(Route.AssistantProviders)
                 BackgroundPlace.AssistantSettings -> show(Route.AssistantSettings)
+                BackgroundPlace.PhoneControl -> show(Route.PhoneControl)
                 BackgroundPlace.CodingAgents -> show(Route.CodingAgents)
                 BackgroundPlace.Editor -> show(Route.WorkspaceEditor)
                 BackgroundPlace.DiffView -> show(Route.DiffView)

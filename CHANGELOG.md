@@ -29,12 +29,15 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - The floating assistant is there inside iCode too, without Phone Control. Settings › Assistant › Floating Assistant turns it off everywhere. If you had hidden the bubble, it stays hidden.
 - In the chat the pear stands on the message field. A tap stops reading aloud, or leads to the open question, the running step or the newest message.
 - When a turn fails without internet, the pear shows that, not a fault of iCode.
+- While Phone Control is off, the floating chat says so and turns it on from there: in one tap with Shizuku, else on the page with the steps.
+- A job that needs the screen while Phone Control is off asks you to turn it on, and goes on once it is. This works with every assistant and coding agent.
 
 ### Changed
 
 - Live voice shows the pear in its light in place of the orb and the five bars. Small, it stands above iCode's bottom bar, no longer on it.
 - The assistant's icon is the pear everywhere, in place of the sparkle. A model without a logo has a plain icon.
 - A step you stopped is grey, no longer red like a failed one. "Stopped before it ran" is said only of a step that never began.
+- The suggestions over the floating chat are solid: the page behind them no longer shows through their words.
 - Menus, questions, hints and empty pages say it in fewer words. The access menu says once what an agent may always do.
 
 ### Fixed

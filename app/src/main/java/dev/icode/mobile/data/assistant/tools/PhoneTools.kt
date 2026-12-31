@@ -24,6 +24,13 @@ internal class PhoneTools(
     private val acting = PhoneActing(phone, step, internal, screens)
 
     init { phone.resetTurnApp() }
+
+    /**
+     * While phone control is off: those that work without it, and the three that are enough for a job to go on in the
+     * turn that asked for it ([PhoneActing.ready]). A coding agent gets no others before its next message.
+     */
+    fun whileOff(includeVision: Boolean = true): List<AssistantTool> = internal.readyTools() + all(includeVision).filter { it.name in ASKING }
+
     fun all(includeVision: Boolean = true): List<AssistantTool> = buildList {
         addAll(internal.all())
         add(Read("phone_screen", "Reads the phone's screen now: its app, loading state, and each visible element numbered, then the fields and buttons further down the page: act on those by number too, without scrolling. An element keeps its number for as long as it exists; one that is not listed any more cannot be acted on.", picture = false))
@@ -78,14 +85,17 @@ internal class PhoneTools(
             add(Act("phone_pinch", "Two-finger pinch zoom around (x, y) of the last picture: scale > 1 zooms in (e.g. 2.0), scale < 1 zooms out (e.g. 0.5).", listOf(int("x", "Center x in picture pixels"), int("y", "Center y in picture pixels"), numberParam("scale", "Zoom factor: >1 in, <1 out"))) { a -> pinch(a) })
         }
         add(Act("phone_key", "Presses an Android key (back, home, recents, notifications, quick settings) or editor/browser key (enter, tab, escape, backspace, select all, copy, paste, up, down, left, right, refresh, address bar).", listOf(text("key", "Key name"), PhoneBatchTools.finishParam)) { a -> phone.key(key(a.text("key"))) })
-        add(Wait()); add(PhoneHandOverTool(step, acting, screens)); add(Done())
+        add(Wait()); add(PhoneHandOverTool(phone, step, acting, screens)); add(Done())
     }
 
-    private inner class Read(override val name: String, override val description: String, private val picture: Boolean) : AssistantTool {
+    private inner class Read(override val name: String, description: String, private val picture: Boolean) : AssistantTool {
+        override val description = acting.told(description)
         override val parameters = emptyList<AssistantParameter>()
         override val kind = AssistantToolKind.Read
 
         override fun summary(arguments: JSONObject) = if (picture) "Look at the screen" else "Read the screen"
+
+        override fun ready() = acting.ready()
 
         override suspend fun run(arguments: JSONObject): String = acting.guarded { internal.checkRoute(name, arguments); screens.read(picture) }
     }
@@ -98,6 +108,8 @@ internal class PhoneTools(
 
         override fun summary(arguments: JSONObject) = "Wait ${arguments.optInt("seconds", 2).coerceIn(1, 10)}s"
 
+        override fun ready() = acting.ready()
+
         override suspend fun run(arguments: JSONObject): String = acting.guarded {
             internal.checkRoute(name, arguments)
             val secs = if (arguments.has("seconds") && !arguments.isNull("seconds")) arguments.optInt("seconds", -1) else 2
@@ -108,10 +120,11 @@ internal class PhoneTools(
 
     private inner class Act(
         override val name: String,
-        override val description: String,
+        description: String,
         override val parameters: List<AssistantParameter>,
         private val act: suspend (JSONObject) -> String,
     ) : AssistantTool, AssistantPlaceActor {
+        override val description = acting.told(description)
         override val kind = AssistantToolKind.Change
         override val buildsOn = ON_THE_PHONE
 
@@ -123,6 +136,8 @@ internal class PhoneTools(
                     ?: if (name == "phone_open_app") phone.appNamed(arguments.optString("name")) else phone.appInFront?.let { phone.label(it) to it }
                 )?.let { (label, packageName) -> AssistantElsewhere(label, AssistantPermissions.appRoot(packageName), AssistantElsewhere.Kind.App) }
         }.getOrNull()
+
+        override fun ready() = acting.ready()
 
         override suspend fun run(arguments: JSONObject): String =
             acting.run(name, arguments, summary(arguments), changes = name in CHANGE_EXPECTING, pictured = { web -> web && name == "phone_open" && arguments.has("link") }, act = act)
@@ -206,6 +221,7 @@ internal class PhoneTools(
     }
 
     companion object {
+        private val ASKING = setOf("phone_screen", "phone_actions", "phone_hand_over")
         private val CHANGE_EXPECTING = setOf("phone_tap", "phone_scroll", "phone_drag", "phone_pinch", "phone_type", "phone_fill", "phone_actions", "phone_key")
 
         private fun text(name: String, description: String, required: Boolean = true) = AssistantParameter(name, description, AssistantParameterType.Text, required)

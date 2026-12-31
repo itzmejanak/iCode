@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MobileOff
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
@@ -48,6 +50,7 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.domain.AssistantEntry
+import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.ChatFeedRules
 import dev.icode.mobile.domain.CodingAgentsState
@@ -64,8 +67,8 @@ import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
 import dev.icode.mobile.ui.screens.tools.AttachedFile
 
-/** What the panel's window shows now; the bubble has [come] to the middle, to be live voice's pear. */
-internal class PanelView(val surface: PanelSurface, val overlay: PhoneOverlay, val snapshot: ICodeSnapshot, val presence: PhonePresence, val come: Boolean)
+/** What the panel's window shows now, over iCode ([inICode]) or another app; the bubble has [come] to the middle, to be live voice's pear. */
+internal class PanelView(val surface: PanelSurface, val overlay: PhoneOverlay, val snapshot: ICodeSnapshot, val presence: PhonePresence, val come: Boolean, val inICode: Boolean)
 
 /** What the panel does, as its controller ([PanelControl]) answers it. */
 internal class PanelActions(
@@ -93,6 +96,7 @@ internal class PanelActions(
     val persistDraft: () -> Unit,
     val allow: (SystemPermission) -> Unit,
     val dismissPermission: () -> Unit,
+    val turnOnPhone: () -> Unit,
     val pickers: AssistantPickers,
 )
 
@@ -149,7 +153,7 @@ private fun Panel(view: PanelView, actions: PanelActions) {
     val setTall = { value: Boolean -> presence.tall = value; actions.persistDraft() }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (showSuggestions) Suggestions(state, actions)
+        if (showSuggestions) Suggestions(state, view.snapshot.phone.service, actions)
 
         Column(
             modifier = Modifier
@@ -206,12 +210,12 @@ private fun Panel(view: PanelView, actions: PanelActions) {
                 }
 
                 if (!lookingWhileWorking) {
-                    FloatingComposerNotice(presence.permissionPrompt, attachmentProblem ?: freshVoiceProblem, actions)
+                    FloatingComposerNotice(presence.permissionPrompt, presence.phonePrompt, attachmentProblem ?: freshVoiceProblem, actions)
                 }
 
                 PhonePanelInput(view, actions)
 
-                if (presence.addOpen) InlineAddTray(state, actions) { presence.addOpen = false }
+                if (presence.addOpen) InlineAddTray(state, view.inICode, actions, onScreenOff = presence::askForPhone) { presence.addOpen = false }
             }
         }
     }
@@ -250,9 +254,14 @@ private fun Header(state: AssistantState, agents: CodingAgentsState, canNewChat:
 }
 
 @Composable
-private fun Suggestions(state: AssistantState, actions: PanelActions) {
+private fun Suggestions(state: AssistantState, phoneOn: Boolean, actions: PanelActions) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SuggestionChip(Icons.Outlined.Visibility, SCREEN_PROMPT) { actions.send(SCREEN_PROMPT) }
+        if (phoneOn) {
+            SuggestionChip(Icons.Outlined.Visibility, SCREEN_PROMPT) { actions.send(SCREEN_PROMPT) }
+        } else {
+            val off = AssistantPause.Kind.PhoneControl
+            SuggestionChip(Icons.Outlined.MobileOff, off.question, off.proceed, actions.turnOnPhone)
+        }
         state.sessions.filter { it.id != state.session }.take(RECENT_CHATS).forEachIndexed { idx, session ->
             val icon = if (idx == 0) Icons.AutoMirrored.Outlined.Chat else Icons.Outlined.Schedule
             val label = if (idx == 0) "Continue: ${session.title}" else session.title
@@ -261,20 +270,23 @@ private fun Suggestions(state: AssistantState, actions: PanelActions) {
     }
 }
 
+/** Solid: the page behind it does not show through its words. [proceed]: what a tap does, where [text] does not say it. */
 @Composable
-private fun SuggestionChip(icon: ImageVector, text: String, onClick: () -> Unit) {
+private fun SuggestionChip(icon: ImageVector, text: String, proceed: String? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .height(PhonePanelTokens.ChipHeight)
             .clip(IcodeShapes.Pill)
-            .background(IcodeColors.Surface.copy(alpha = PhonePanelTokens.CHIP_ALPHA))
+            .background(IcodeColors.SurfaceElevated)
+            .border(1.dp, IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_SUBTLE), IcodeShapes.Pill)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(icon, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
-        Text(text, style = floatingText(14f, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, Modifier.weight(1f, fill = false), style = floatingText(14f, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (proceed != null) Text(proceed, style = floatingText(14f, FontWeight.SemiBold, color = IcodeColors.Accent), maxLines = 1)
     }
 }
 

@@ -242,7 +242,7 @@ sealed interface ICodeIntent {
     data class AnswerAssistant(val callId: String, val answer: AssistantAnswer) : AssistantIntent
     /** The user's reply to the questions of the call [callId] (docs/assistant-and-mcp.md). */
     data class ReplyAssistant(val callId: String, val reply: AssistantReply) : AssistantIntent
-    /** The turn's pause answered: it goes on (Continue, Done). Stop is [StopAssistant]; [DeclineAssistantPause] declines a permission pause (#73). */
+    /** The turn's pause answered: it goes on (Continue, Done). Stop is [StopAssistant]; [DeclineAssistantPause] is "Not now" to a permission (#73) or phone control. */
     data object ContinueAssistant : AssistantIntent
     data object DeclineAssistantPause : AssistantIntent
     /** Summarizes the shown chat so later turns send less. */

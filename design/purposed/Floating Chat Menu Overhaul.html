@@ -737,6 +737,57 @@
     padding: 8px 14px 16px;
     display: flex; flex-direction: column; gap: 10px;
   }
+
+  /* Part 3: the panel while Phone Control is off, in the app's own sizes, 1 px = 1 dp */
+  @font-face { font-family: "iC Petch"; src: url("../../app/src/main/res/font/chakra_petch_regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "iC Petch"; src: url("../../app/src/main/res/font/chakra_petch_semibold.ttf"); font-weight: 600; }
+  .o3-grid { display: grid; grid-template-columns: repeat(4, 324px); gap: 26px 24px; }
+  .o3-cap { font: 600 13px/1.4 system-ui, sans-serif; margin-bottom: 8px; }
+  .o3 { zoom: .9; position: relative; width: 360px; height: 560px; overflow: hidden; border-radius: 22px; background: var(--pg); color: var(--k1); font-family: "iC Petch", sans-serif; font-size: calc(14px * var(--z)); --z: 1; }
+  .o3.big { --z: 1.3; }
+  .o3.dark { --pg: #121212; --cd: #202020; --el: #2B2B2E; --k1: #ECECEC; --k2: #A5A29E; --hr: rgba(236,236,236,.12); --tl: rgba(236,236,236,.07); --ink: #9BD447; --fill: #9BD447; --ok: #4FC98B; }
+  .o3.light { --pg: #EEF0EC; --cd: #FFFFFF; --el: #F6F8F4; --k1: #151E16; --k2: #536357; --hr: rgba(21,30,22,.14); --tl: rgba(21,30,22,.07); --ink: #4B7300; --fill: #9BD447; --ok: #106B4B; }
+  .o3 svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .o3 b { font-weight: 600; }
+  .o3 .page { position: absolute; inset: 14px 16px auto; display: grid; gap: 8px; }
+  .o3 .page .row { background: var(--cd); border-radius: 6px; padding: 10px 12px; min-height: 58px; display: flex; align-items: center; gap: 12px; }
+  .o3 .page .row > i { width: 32px; height: 32px; border-radius: 4px; background: var(--el); display: grid; place-items: center; color: var(--ink); }
+  .o3 .page .row div { flex: 1; min-width: 0; line-height: 1.3; }
+  .o3 .page small { display: block; font-size: calc(11px * var(--z)); color: var(--k2); }
+  .o3 .low { position: absolute; inset: auto 0 0; }
+  .o3 .chips { padding: 0 16px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .o3 .chip { max-width: 100%; height: 44px; border-radius: 22px; padding: 0 16px; display: flex; align-items: center; gap: 10px; background: var(--el); border: 1px solid var(--hr); }
+  .o3 .chip svg { color: var(--k2); }
+  .o3 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .o3 .chip b { color: var(--ink); padding-left: 4px; white-space: nowrap; }
+  .o3 .chips.old .chip { background: rgba(32,32,32,.88); border: 0; }
+  .o3 .panel { background: var(--el); border-radius: 28px 28px 0 0; border-top: 1px solid var(--hr); padding: 8px 16px 22px; display: grid; gap: 14px; }
+  .o3 .handle { width: 40px; height: 4px; border-radius: 2px; background: var(--k1); opacity: .25; justify-self: center; }
+  .o3 .head { display: flex; align-items: center; justify-content: space-between; padding: 0 10px; }
+  .o3 .model { height: 36px; border-radius: 18px; background: var(--tl); padding: 0 16px; display: flex; align-items: center; gap: 8px; }
+  .o3 .field { height: 56px; border-radius: 28px; background: var(--tl); display: flex; align-items: center; gap: 12px; padding: 0 16px 0 6px; color: var(--k2); }
+  .o3 .field i { width: 44px; height: 44px; border-radius: 50%; background: var(--tl); display: grid; place-items: center; }
+  .o3 .field span { flex: 1; }
+  .o3 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .o3 .tile { height: 84px; border-radius: 18px; background: var(--tl); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: calc(13px * var(--z)); line-height: 1.15; }
+  .o3 .tile small { font-size: calc(11px * var(--z)); color: var(--k2); }
+  .o3 .tile.off { color: var(--k2); }
+  .o3 .rows { border-radius: 18px; background: var(--tl); }
+  .o3 .rows div { height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 14px; }
+  .o3 .rows div + div { border-top: 1px solid var(--hr); }
+  .o3 .rows span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .o3 .rows small { color: var(--k2); font-size: calc(13px * var(--z)); }
+  .o3 .said { justify-self: end; max-width: 84%; background: var(--tl); border-radius: 18px 18px 4px 18px; padding: 10px 14px; line-height: 1.35; }
+  .o3 .ask { background: var(--cd); border: 1px solid var(--hr); border-radius: 20px; padding: 14px; display: grid; gap: 10px; }
+  .o3 .ask .t { display: flex; align-items: center; gap: 10px; }
+  .o3 .ask .t i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--ink); background: color-mix(in srgb, var(--fill) 16%, transparent); }
+  .o3 .ask p { color: var(--k2); font-size: calc(13.5px * var(--z)); line-height: 1.4; }
+  .o3 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .o3 .two span { height: 42px; border-radius: 21px; display: grid; place-items: center; border: 1px solid var(--hr); font-weight: 600; }
+  .o3 .two .go { background: var(--fill); color: #000; border: 0; }
+  .o3-list { background: #fff; border: 1px solid var(--page-line); border-radius: 12px; padding: 16px 20px; margin-top: 22px; max-width: 1368px; }
+  .o3-list h3 { font-size: 15px; margin-bottom: 8px; }
+  .o3-list li { margin: 0 0 7px 18px; max-width: 1040px; }
 </style>
 </head>
 <body data-theme="dark">
@@ -1135,6 +1186,54 @@
     </div>
 
   </div>
+
+  <div class="section-head" id="part3">
+    <h2>3. While Phone Control is off</h2>
+    <span>The panel says so where the phone's parts are, and turns it on from there</span>
+  </div>
+  <div class="o3-grid" id="o3grid"></div>
+  <div class="o3-list">
+    <h3>What changes</h3>
+    <ul>
+      <li><strong>The first suggestion says the state.</strong> "Phone Control is off · Turn On" stands where "What's on this screen?" is while it is on. Nothing is sent to a model that cannot see the screen.</li>
+      <li><strong>"This screen" in the + menu is grey and says "Off".</strong> A tap opens the card. Today it does nothing.</li>
+      <li><strong>A job that needs the screen asks with a card</strong>, the one iCode shows for a missing permission. Once it is on, the job goes on.</li>
+      <li><strong>Turn On</strong> does it in one tap where Shizuku is ready. Else the panel makes room and iCode's Phone Control page shows the next step. Typed words stay.</li>
+      <li><strong>"Open on the chat page"</strong> replaces "Open this chat in iCode" inside iCode: you are there already.</li>
+      <li><strong>Suggestions are solid.</strong> The page behind no longer shows through their words. This holds with Phone Control on, too.</li>
+    </ul>
+  </div>
+  <script>
+  (() => {
+    const I = {
+      phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>', off: '<path d="M8 3.6h7a2 2 0 0 1 2 2V14M17 18.5a2 2 0 0 1-2 2.5H9a2 2 0 0 1-2-2V7M4 4l16 16"/>',
+      eye: '<path d="M2.5 12S6 5.5 12 5.5 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.8"/>', chat: '<path d="M4 5h16v11H8l-4 4zM8 9h8M8 12.500h5"/>', clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3 2"/>',
+      menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', note: '<path d="M4 7h12M4 11h9M4 15h6M13 18l6-6 2 2-6 6h-2z"/>', wave: '<path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/>', mic: '<rect x="9.500" y="3" width="5" height="11" rx="2.500"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>', photo: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M5 17l5-5 4 4 2-2 3 3"/>', file: '<path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/>', shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
+      out: '<path d="M18 13v6H5V6h6M14 4h6v6M20 4l-9 9"/>', bolt: '<path d="M13 3L6 13h5l-1 8 7-10h-5z"/>', man: '<circle cx="12" cy="4.500" r="1.500"/><path d="M5 8h14M12 8v6M9.500 21l1-7h3l1 7"/>', tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4M4 12h16"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10.500 21h3"/>', down: '<path d="M7 10l5 5 5-5"/>', right: '<path d="M10 7l5 5-5 5"/>',
+    };
+    const ic = (n) => `<svg viewBox="0 0 24 24">${I[n]}</svg>`;
+    const rows = [['bolt', 'Turn On With Shizuku', "One tap, no steps in Android's settings"], ['shield', '1. Allow Restricted Settings', 'App info › ⋮ › Allow restricted settings'], ['man', "2. Turn On iCode's Service", 'Accessibility › Installed apps › iCode'], ['tune', 'Control Policy', 'Autonomous · 1 confirm'], ['bell', 'Notification Access', 'Read notifications (optional)'], ['phone', 'Shizuku', 'Optional: apps, clipboard, touches']];
+    const page = `<div class="page">${rows.map(([i, a, b]) => `<div class="row"><i>${ic(i)}</i><div>${a}<small>${b}</small></div></div>`).join('')}</div>`;
+    const chip = (i, t, go) => `<div class="chip">${ic(i)}<span>${t}</span>${go ? `<b>${go}</b>` : ''}</div>`;
+    const recent = chip('chat', 'Continue: This chat tests the pear. Run it') + chip('clock', 'Use the phone tools: open the Calculator');
+    const panel = (more) => `<div class="panel"><div class="handle"></div><div class="head">${ic('menu')}<div class="model">Hy4.1 flash Free ${ic('down')}</div>${ic('note')}</div>${more.top || ''}<div class="field"><i>${ic('wave')}</i><span>Ask iCode…</span>${ic('mic')}${ic('plus')}</div>${more.end || ''}</div>`;
+    const tray = `<div class="tiles"><div class="tile off">${ic('off')}This screen<small>Off</small></div><div class="tile">${ic('photo')}Photo</div><div class="tile">${ic('file')}File</div></div><div class="rows"><div>${ic('shield')}<span>Permissions</span><small>Full access</small>${ic('right')}</div><div>${ic('out')}<span>Open on the chat page</span></div></div>`;
+    const card = `<div class="said">Open the Calculator and add 2 and 3</div><div class="ask"><div class="t"><i>${ic('off')}</i><b>Phone Control is off</b></div><p>Turn it on, and this job goes on.</p><div class="two"><span>Not now</span><span class="go">Turn On</span></div></div>`;
+    const off = chip('off', 'Phone Control is off', 'Turn On'), on = chip('eye', "What's on this screen?");
+    const shots = [
+      ['Now, off', 'dark', `<div class="chips old">${on}${recent}</div>${panel({})}`],
+      ['New, off: the panel as it opens', 'dark', `<div class="chips">${off}${recent}</div>${panel({})}`],
+      ['New, off: the + menu', 'dark', panel({ end: tray })],
+      ['New, off: a job needs the screen', 'dark', panel({ top: card })],
+      ['On: as today, but readable', 'dark', `<div class="chips">${on}${recent}</div>${panel({})}`],
+      ['Light, text 130 %: as it opens', 'light big', `<div class="chips">${off}${recent}</div>${panel({})}`],
+      ['Light, text 130 %: the + menu', 'light big', panel({ end: tray })],
+      ['Light, text 130 %: a job needs the screen', 'light big', panel({ top: card })],
+    ];
+    document.getElementById('o3grid').innerHTML = shots.map(([cap, cls, low]) => `<div><div class="o3-cap">${cap}</div><div class="o3 ${cls}">${page}<div class="low">${low}</div></div></div>`).join('');
+  })();
+  </script>
 </div>
 
 <script>

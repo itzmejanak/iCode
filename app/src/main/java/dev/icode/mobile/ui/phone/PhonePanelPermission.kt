@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MobileOff
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeShapes
+import dev.icode.mobile.domain.AssistantPause
 import dev.icode.mobile.domain.SystemPermission
 
 /**
@@ -45,8 +47,17 @@ internal fun FloatingPermissionCard(
     framed: Boolean = true,
     onAllow: () -> Unit,
     onNotNow: () -> Unit,
-) {
-    val body = buildPermissionBody(permission, detail)
+) = NeededCard(permissionIcon(permission), permissionTitle(permission), buildPermissionBody(permission, detail), "Allow", framed, onAllow, onNotNow)
+
+/** Phone control is off where the screen is needed, for [why]: the same card, and it is turned on from here. */
+@Composable
+internal fun PhoneControlCard(why: String, framed: Boolean = true, onTurnOn: () -> Unit, onNotNow: () -> Unit) {
+    val asks = AssistantPause.Kind.PhoneControl
+    NeededCard(Icons.Outlined.MobileOff, asks.question, why, asks.proceed, framed, onTurnOn, onNotNow)
+}
+
+@Composable
+private fun NeededCard(icon: ImageVector, title: String, body: String, proceed: String, framed: Boolean, onProceed: () -> Unit, onNotNow: () -> Unit) {
     val containerModifier = if (framed) {
         Modifier
             .fillMaxWidth()
@@ -70,10 +81,10 @@ internal fun FloatingPermissionCard(
                     .background(IcodeColors.AccentFill.copy(alpha = BADGE_ALPHA)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(permissionIcon(permission), contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(18.dp))
             }
             Text(
-                text = permissionTitle(permission),
+                text = title,
                 style = floatingText(15f, FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -92,26 +103,28 @@ internal fun FloatingPermissionCard(
                     .height(42.dp)
                     .clip(IcodeShapes.Pill)
                     .background(IcodeColors.AccentFill)
-                    .clickable(role = Role.Button, onClick = onAllow),
+                    .clickable(role = Role.Button, onClick = onProceed),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Allow", style = floatingText(14f, FontWeight.SemiBold, color = IcodeColors.OnAccent), maxLines = 1)
+                Text(proceed, style = floatingText(14f, FontWeight.SemiBold, color = IcodeColors.OnAccent), maxLines = 1)
             }
         }
     }
 }
 
 /**
- * Renders either the active Option B floating permission card or the passive inline amber hint
+ * Renders the card of a missing permission or of phone control, or the passive inline amber hint,
  * above the floating composer, never dead-ending to a Settings instruction (#73).
  */
 @Composable
 internal fun FloatingComposerNotice(
     permissionPrompt: SystemPermission?,
+    phonePrompt: Boolean,
     inlineHint: String?,
     actions: PanelActions,
 ) {
     when {
+        phonePrompt -> PhoneControlCard("Turn it on to add this screen.", onTurnOn = actions.turnOnPhone, onNotNow = actions.dismissPermission)
         permissionPrompt != null -> FloatingPermissionCard(
             permission = permissionPrompt,
             framed = true,

@@ -173,12 +173,13 @@ data class AssistantApproval(
     val always: Boolean = false,
 )
 
-/** A turn waiting between steps: step limit, phone hand-over, or an on-demand Android permission (#73). */
+/** A turn waiting between steps: step limit, phone hand-over, an on-demand Android permission (#73), or phone control. */
 data class AssistantPause(val kind: Kind, val detail: String, val permission: SystemPermission? = null) {
     enum class Kind(val question: String, val proceed: String) {
         StepLimit("Keep going?", "Continue"),
         HandOver("Your turn", "Done"),
         Permission("Permission needed", "Allow"),
+        PhoneControl("Phone Control is off", "Turn On"),
     }
 }
 

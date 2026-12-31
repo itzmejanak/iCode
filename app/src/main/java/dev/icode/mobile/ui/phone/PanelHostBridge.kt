@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import dev.icode.mobile.data.notify.NotificationLink
 import dev.icode.mobile.data.phone.PhoneCapture
 import dev.icode.mobile.data.phone.PhoneService
@@ -12,9 +13,12 @@ import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.NoticeIntent
+import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.SystemPermission
 import dev.icode.mobile.domain.notices.PhoneNotices
 import dev.icode.mobile.domain.phone.FloatingPanelSavedState
+import dev.icode.mobile.domain.phone.PhoneAccess
+import dev.icode.mobile.domain.phone.PhoneSetup
 import dev.icode.mobile.ui.SharedFiles
 import dev.icode.mobile.ui.copyText
 import dev.icode.mobile.ui.screens.tools.AssistantPickers
@@ -157,6 +161,21 @@ internal class PanelHostBridge(
         }
     }
 
+    /**
+     * Turn On, wherever the panel says that phone control is off. In one tap, the service takes the pear over, and
+     * its panel opens again with the words typed ([comesBack]); else this one makes room for the page with the steps.
+     */
+    fun turnOnPhone(access: PhoneAccess) {
+        presence.dismissPrompt()
+        persistState()
+        turnedOnAt = if (PhoneSetup.oneTap(access)) SystemClock.elapsedRealtime() else 0L
+        gateway.dispatch(PhoneIntent.TurnOn)
+        if (turnedOnAt == 0L) close() else show()
+    }
+
+    /** This panel takes over from the one phone control was just turned on in. */
+    fun comesBack(): Boolean = pear.phone != null && turnedOnAt != 0L && (SystemClock.elapsedRealtime() - turnedOnAt < COMES_BACK_MILLIS).also { turnedOnAt = 0L }
+
     private fun pick(pick: PhonePickActivity.Pick) {
         presence.addOpen = false
         presence.picking = true
@@ -195,5 +214,9 @@ internal class PanelHostBridge(
         const val SCREEN = "screen"
         const val STATE_PREFS = "phone_panel_state"
         const val KEY_SAVED = "saved"
+        const val COMES_BACK_MILLIS = 10_000L
+
+        /** When phone control was turned on from an open panel; 0 when it was not. The next holder of the pear reads it. */
+        var turnedOnAt = 0L
     }
 }

@@ -84,6 +84,17 @@ class PhoneArchitectureIntegrationTest {
         assertFalse("phone_screen" in names)
     }
 
+    @Test fun `while phone control is off the old tools for the screen are three, and they cost little`() {
+        val tools = PhoneTools(stubPhone, AssistantStep())
+        val off = tools.whileOff()
+        assertEquals(PhoneInternalTools(stubPhone, AssistantStep()).readyTools().map { it.name } + listOf("phone_screen", "phone_actions", "phone_hand_over"), off.map { it.name })
+        assertEquals(listOf("phone_screen", "phone_actions"), off.filter { "Phone Control is off now" in it.description }.map { it.name })
+        assertTrue("told how to use them only while it is on", off.none { it.name in AssistantInstructions.SCREEN_TOOLS } && tools.all().any { it.name in AssistantInstructions.SCREEN_TOOLS })
+        fun size(all: List<AssistantTool>) = all.sumOf { "${it.name} ${it.description} ${EngineSchema.schemaOf(it.parameters)}".length }
+        val (whileOff, all) = size(off) to size(tools.all())
+        assertTrue("$whileOff of $all", whileOff < all * 0.75)
+    }
+
     @Test fun `all six coding agents receive every phone tool identically via AgentMcpBridge`() {
         val full = PhoneTools(stubPhone, AssistantStep()).all(includeVision = true)
         val expectedInternal = setOf(
@@ -107,7 +118,6 @@ class PhoneArchitectureIntegrationTest {
         val without = AssistantInstructions.of(ws, AssistantMode.Code, AssistantPermission.AskFirst, null)
 
         onlyOf(nine.all(), sent(nine.all()) + prompt(screen = true, few = true) + AgentExecutionPolicy.composePrompt("check apps", emptyList(), isNewSession = true, AgentPolicy(), nine.all()))
-        onlyOf(nine.readyTools(), sent(nine.readyTools()) + prompt(screen = false, few = true) + AgentExecutionPolicy.composePrompt("check apps", emptyList(), isNewSession = true, AgentPolicy(), nine.readyTools()))
         val now = sent(nine.all()).length + prompt(screen = true, few = true).length - without.length
         val before = sent(PhoneTools(stubPhone, AssistantStep()).all()).length + prompt(screen = true, few = false).length - without.length
         assertTrue("$now of $before", now < before * 0.7)

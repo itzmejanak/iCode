@@ -14,6 +14,7 @@ import dev.icode.mobile.domain.notices.PhoneNotices
 import dev.icode.mobile.domain.PhoneBatchCapacity
 import dev.icode.mobile.domain.PhoneIntent
 import dev.icode.mobile.domain.phone.PhoneAccess
+import dev.icode.mobile.domain.phone.PhoneSetup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
@@ -115,10 +116,7 @@ internal class PhoneCoordinator(
         when (intent) {
             PhoneIntent.Refresh -> refresh()
             PhoneIntent.RequestShizuku -> shizuku.requestPermission { refresh() }
-            PhoneIntent.TurnOnWithShizuku -> scope.launch(Dispatchers.IO) {
-                if (!shizuku.turnOnService(component)) stateHolder.tell(PhoneNotices.shizukuRefused())
-                refresh()
-            }
+            PhoneIntent.TurnOn -> turnOn()
             PhoneIntent.TurnOff -> PhoneService.current.value?.let { it.detachOverlaysNow(); it.disableSelf() }
             PhoneIntent.OpenAccessibility -> openAccessibility()
             PhoneIntent.OpenNotificationAccess -> runCatching {
@@ -133,12 +131,21 @@ internal class PhoneCoordinator(
         }
     }
 
-    private fun showLastApp() {
-        val pkg = control.lastApp
-        if (pkg == null) {
-            runCatching { app.startActivity(NotificationLink.intent(app, NotificationLink.Work(BackgroundPlace.Assistant))) }
-            return
+    /** With Shizuku iCode's service is on at once, restricted settings allowed first; else its page shows the next step. */
+    private fun turnOn() {
+        if (!PhoneSetup.oneTap(stateHolder.current.phone)) return showPage(BackgroundPlace.PhoneControl)
+        scope.launch(Dispatchers.IO) {
+            if (!shizuku.turnOnService(component)) stateHolder.tell(PhoneNotices.shizukuRefused())
+            refresh()
         }
+    }
+
+    private fun showPage(place: BackgroundPlace) {
+        runCatching { app.startActivity(NotificationLink.intent(app, NotificationLink.Work(place))) }
+    }
+
+    private fun showLastApp() {
+        val pkg = control.lastApp ?: return showPage(BackgroundPlace.Assistant)
         val front = PhoneService.current.value?.rootInActiveWindow?.packageName?.toString()
         if (front == pkg) return
         if (!control.openPackage(pkg)) {

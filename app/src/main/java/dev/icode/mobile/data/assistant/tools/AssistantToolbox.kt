@@ -111,8 +111,8 @@ internal class AssistantToolbox(
     }
 
     private fun phoneTools(step: AssistantStep): List<AssistantTool> = if (PhoneToolChoice.few) {
-        PhoneToolSet(phone, step, policy.current.phoneBatch, policy::current).run { if (phone.on) all(includeVision = step.seesPictures) else readyTools() }
+        PhoneToolSet(phone, step, policy.current.phoneBatch, policy::current).all(includeVision = step.seesPictures)
     } else {
-        if (phone.on) PhoneTools(phone, step, policy.current.phoneBatch, policy::current).all(includeVision = step.seesPictures) else PhoneInternalTools(phone, step, policy::current).readyTools()
+        PhoneTools(phone, step, policy.current.phoneBatch, policy::current).run { if (phone.on) all(includeVision = step.seesPictures) else whileOff(includeVision = step.seesPictures) }
     }
 }

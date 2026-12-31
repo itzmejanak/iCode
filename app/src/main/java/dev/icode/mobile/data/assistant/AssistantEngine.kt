@@ -112,6 +112,13 @@ internal class AssistantPermissionNeededException(
     message: String,
 ) : AssistantToolException(message)
 
+/**
+ * A call needs the phone's screen, and phone control is off: [AssistantGate] asks the user to turn it on, and
+ * runs the call once [untilOn] says it is. Where nobody can be asked, the model reads why.
+ */
+internal class PhoneControlNeededException(val untilOn: suspend () -> Unit) :
+    AssistantToolException("Phone control is off: the user turns it on in iCode's Settings › Assistant › Phone control")
+
 /** A turn that could not go on, in the words the page shows. */
 internal open class AssistantTurnException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -173,6 +180,9 @@ internal interface AssistantTool {
      * the chat says what it did. Null: it does them itself. An [AssistantToolException] for one that nobody does.
      */
     fun handsOn(arguments: JSONObject): AssistantHandedOn? = null
+
+    /** Throws when no call of it can run as things are: the user is not asked about one that has to wait for more first. */
+    fun ready() = Unit
 
     /** What the model reads back. A refusal is an [AssistantToolException]. */
     suspend fun run(arguments: JSONObject): String

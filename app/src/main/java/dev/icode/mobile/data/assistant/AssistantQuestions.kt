@@ -15,6 +15,9 @@ import dev.icode.mobile.domain.at
 import dev.icode.mobile.domain.unallowed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * What the turn in hand asks the user, one question at a time: an approval before a call
@@ -27,7 +30,11 @@ internal class AssistantQuestions(private val page: AssistantPage) {
     private var approval: CompletableDeferred<AssistantAnswer>? = null
     private var pause: CompletableDeferred<Unit>? = null
     private var permissionWait: Pair<SystemPermission, CompletableDeferred<Boolean>>? = null
+    private var phoneWait: CompletableDeferred<Boolean>? = null
     private var clarification: CompletableDeferred<AssistantReply>? = null
+
+    /** The user said not now to phone control: the turn does not ask for it again. */
+    private var phoneDeclined = false
 
     /** [call] waits for the user's answer; [detail], [code] and [reach] are what its card and page show. */
     suspend fun approve(call: AssistantCall, detail: String, code: List<AssistantCode>, reach: AssistantReach?, always: Boolean = false): AssistantAnswer =
@@ -55,6 +62,22 @@ internal class AssistantQuestions(private val page: AssistantPage) {
             hide = { it.copy(pause = null) },
             then = then,
         )
+
+    /**
+     * A call needs the phone's screen while phone control is off: the turn waits until it is on ([untilOn]),
+     * wherever the user turns it on, or for their "Not now", which holds for the rest of the turn.
+     */
+    suspend fun phoneControl(untilOn: suspend () -> Unit, then: String): Boolean {
+        if (synchronized(lock) { phoneDeclined }) return false
+        return coroutineScope {
+            wait(
+                hold = { asked -> phoneWait = asked; if (asked != null) launch { untilOn(); asked.complete(true) } },
+                show = { it.copy(pause = AssistantPause(AssistantPause.Kind.PhoneControl, "Turn it on, and this job goes on.")) },
+                hide = { it.copy(pause = null) },
+                then = then,
+            ).also { coroutineContext.cancelChildren() }
+        }
+    }
 
     /** [call] asks the user [questions] and waits for the reply. */
     suspend fun clarify(call: AssistantCall, questions: List<AssistantQuestion>): AssistantReply =
@@ -105,9 +128,11 @@ internal class AssistantQuestions(private val page: AssistantPage) {
         waiting.complete(true)
     }
 
-    /** The user tapped "Not now" on a permission pause: the tool fails cleanly without killing the turn. */
+    /** The user tapped "Not now" on a pause for a permission or phone control: the tool fails cleanly without killing the turn. */
     fun declinePause() {
-        synchronized(lock) { permissionWait }?.second?.complete(false)
+        val (permission, phone) = synchronized(lock) { (permissionWait?.second to phoneWait).also { if (phoneWait != null) phoneDeclined = true } }
+        permission?.complete(false)
+        phone?.complete(false)
     }
 
     /** The user's [reply] to the questions of [callId], if they are the ones asked. */
@@ -132,10 +157,13 @@ internal class AssistantQuestions(private val page: AssistantPage) {
         approval?.cancel()
         pause?.cancel()
         permissionWait?.second?.cancel()
+        phoneWait?.cancel()
         clarification?.cancel()
         approval = null
         pause = null
         permissionWait = null
+        phoneWait = null
+        phoneDeclined = false
         clarification = null
     }
 

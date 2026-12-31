@@ -63,7 +63,6 @@ internal object PhonePanelTokens {
     const val PANEL_CONTENT_ALPHA = 0.96f
     const val PANEL_DENSE_ALPHA = 0.97f
     const val CARD_ALPHA = 0.96f
-    const val CHIP_ALPHA = 0.88f
     const val STEP_PILL_ALPHA = 0.94f
 
     const val TINT_SUBTLE = 0.06f

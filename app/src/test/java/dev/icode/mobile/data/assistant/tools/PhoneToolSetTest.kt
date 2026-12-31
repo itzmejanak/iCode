@@ -8,6 +8,7 @@ import dev.icode.mobile.data.assistant.AssistantStep
 import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.assistant.AssistantTools
+import dev.icode.mobile.data.assistant.PhoneControlNeededException
 import dev.icode.mobile.data.phone.PhoneControl
 import dev.icode.mobile.data.phone.PhoneGestures
 import dev.icode.mobile.domain.AssistantMode
@@ -81,8 +82,20 @@ class PhoneToolSetTest {
 
     @Test fun `nine tools take over from all that there were`() {
         assertEquals(listOf("phone_see", "phone_act", "phone_open", "phone_apps", "phone_clipboard", "phone_notifications", "phone_media", "phone_settings", "phone_hand_over"), tools.keys.toList())
+    }
+
+    @Test fun `while phone control is off the same nine are offered, and those for the screen say that they ask for it`() = runBlocking {
         phone.on = false
-        assertEquals(listOf("phone_open", "phone_apps", "phone_clipboard", "phone_notifications", "phone_media", "phone_settings"), PhoneToolSet(phone, step).readyTools().map { it.name })
+        val off = PhoneToolSet(phone, step).all()
+        assertEquals(tools.keys.toList(), off.map { it.name })
+        assertEquals(listOf("phone_see", "phone_act"), off.filter { "Phone Control is off now" in it.description }.map { it.name })
+        assertEquals(listOf("phone_see", "phone_act"), off.filter { runCatching { it.ready() }.exceptionOrNull() is PhoneControlNeededException }.map { it.name })
+        assertTrue("nor does it say so while it is on", tools.values.none { "Phone Control is off" in it.description })
+        val handed = mutableListOf<String>()
+        val hand = PhoneToolSet(phone, AssistantStep { handed += it }).all().last()
+        assertEquals("waiting for the user needs no screen", "The user says they are done.", hand.run(JSONObject("""{"reason":"Pay"}""")))
+        assertEquals(listOf("Pay"), handed)
+        assertTrue(phone.done.isEmpty())
     }
 
     /** Where each field of the old tools went: "tool field", or "tool step field", or in brackets why there is none. */
