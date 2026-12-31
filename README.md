@@ -39,7 +39,7 @@ iCode is local-first: workspace editing, local Git operations, search, and termi
 - **Android development:** optional runtime tools can install the JDK, Android SDK, NDK, CMake, and Ninja needed to build projects. Build and Run uses a project's Gradle wrapper and hands APK installation to Android's package installer.
 - **Git:** status, diffs, staging, commits, branches, history, conflicts, fetch, pull, push, SSH and HTTPS authentication, and GPG commit signing.
 - **Assistant:** a bring-your-own-provider coding assistant with workspace tools, approval modes, local chat history, attachments, MCP servers, and terminal and language-service integration.
-- **Optional phone and voice features:** phone control uses Android accessibility and, when authorized, Shizuku. Speech recognition and synthesis can use Android services or a configured provider.
+- **Phone control and voice features:** phone control uses Android accessibility and, when authorized, Shizuku. Speech recognition and synthesis can run offline on the phone, or use Android services or a configured provider.
 - **Interface:** dark, light, and AMOLED themes, theme variants, selectable accents, workspace tool navigation, and background-work notifications.
 
 Capabilities in the current source tree may not yet be in the latest public APK, and some device/provider combinations still need acceptance testing. Check the [changelog](CHANGELOG.md), [documentation status](docs/README.md), and [roadmap](docs/roadmap.md) before relying on a capability for production work.

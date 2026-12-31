@@ -2,7 +2,8 @@
 
 Notable user-visible changes to iCode are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/).
 
-[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/itzmejanak/iCode/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/itzmejanak/iCode/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/itzmejanak/iCode/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/itzmejanak/iCode/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/itzmejanak/iCode/compare/v1.2.1...v1.3.0
@@ -23,61 +24,48 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-31
+
 ### Added
 
-- The assistant has a face: a blue pear with your accent color, in place of the floating bubble. It shows what goes on: it listens, thinks, types while a command runs, taps while it works on the phone, waits to try again, asks, is done, or could not finish.
-- The floating assistant is there inside iCode too, without Phone Control. Settings › Assistant › Floating Assistant turns it off everywhere. If you had hidden the bubble, it stays hidden.
-- In the chat the pear stands on the message field. A tap stops reading aloud, or leads to the open question, the running step or the newest message.
-- When a turn fails without internet, the pear shows that, not a fault of iCode.
-- While Phone Control is off, the floating chat says so and turns it on from there: in one tap with Shizuku, else on the page with the steps.
-- A job that needs the screen while Phone Control is off asks you to turn it on, and goes on once it is. This works with every assistant and coding agent.
-- The first start asks what you want in four short pages, then brings Linux, its tools, the assistant and the voice by itself. You can leave it at any time: a bar on Home shows how far it is, and it goes on after a restart.
-- LarpCode is the assistant a new setup starts with: free to start, no account. Another coding agent or your own model is one tap away, and one that needs an account asks you to sign in once it is here.
-- While it is set up, **Choose** beside Git and tools lists what else can be added, such as the Android SDK or Node.js, also while something installs.
-- While it is set up, a tap on Linux, the tools, the assistant or the voice shows what its installer says.
-- Listening on this phone in 73 languages with TinyASR: small, offline, and quick. It is offered at the first tap on the microphone, and a voice you already use stays.
-- Live voice answers questions: say "yes" or "no", in English or Hindi, or tap. Anything else you say takes the question's place and is sent at once. Removing an app and its like still need a tap.
+- The assistant has a face: a blue pear with your accent color, in place of the floating bubble, live voice's orb and the sparkle icon. It shows what goes on: it listens, thinks, types, works on the phone, waits, asks, is done, or could not finish.
+- The pear is there inside iCode too, without Phone Control. In the chat a tap on it stops reading aloud, or leads to the open question, the running step or the newest message. Settings › Assistant › Floating Assistant turns it off everywhere. A bubble you had hidden stays hidden.
+- A guided first start: four short pages, then Linux, its tools, the assistant and the voice come by themselves. You can leave it at any time: a bar on Home shows how far it is, and it goes on after a restart. An update changes none of your choices.
+- A new setup starts with LarpCode: free to start, no account. Another coding agent or your own model is one tap away, and an agent that needs an account asks you to sign in once it is here.
+- During the setup a tap on a part shows what its installer says, and **Choose** lists more tools to add, such as the Android SDK or Node.js.
 - Where no assistant is set up, the chat, the floating assistant and the commit message button offer it on the spot.
+- Listening on this phone in 73 languages with TinyASR: small, offline, and quick. It is offered at the first tap on the microphone. A voice you already use stays.
+- Live voice answers questions: say "yes" or "no", in English or Hindi, or tap. Anything else you say takes the question's place and is sent at once. Removing an app and its like still need a tap.
+- Phone Control can be turned on where it is needed: from the floating chat, and when a job needs the screen, which then goes on. With Shizuku it takes one tap. This works with every assistant and coding agent.
+- While a commit message is being written, the same button stops it. What you had typed stays.
 
 ### Changed
 
 - Live voice over apps has one bubble: your words, then the step, the question or the answer. Mute and End stay in reach while the assistant works on the phone, and a question has two buttons in place of the large card.
 - When a task is done in live voice, the floating chat no longer opens by itself. A tap on the pear opens it.
-- Opening an app needs no question. The first tap or typing inside it still asks.
-- Live voice shows the pear in its light in place of the orb and the five bars. Small, it stands above iCode's bottom bar, no longer on it.
-- The assistant's icon is the pear everywhere, in place of the sparkle. A model without a logo has a plain icon.
-- A step you stopped is grey, no longer red like a failed one. "Stopped before it ran" is said only of a step that never began.
-- The first button of Home's bottom bar shows the iCode mark. In Downloads and Settings the Linux runtime has one icon, a hexagon, no longer two.
-- While a commit message is being written, the same button stops it. What you had typed stays.
-- The suggestions over the floating chat are solid: the page behind them no longer shows through their words.
-- A merge in progress and a missing microphone permission are said on a bar above the bottom bar, no longer on a card that moves the page.
-- LarpCode says "Free to start" in place of "Unlimited": its free models have a limit.
-- A LarpCode download that was cut off goes on where it stopped.
+- Live voice made small, a merge in progress and a missing microphone permission stand on a bar above the bottom bar. They no longer cover it or move the page.
 - Menus, questions, hints and empty pages say it in fewer words. The access menu says once what an agent may always do.
+- A step you stopped is grey, no longer red like a failed one. "Stopped before it ran" is said only of a step that never began.
+- The first button of Home's bottom bar shows the iCode mark, and the Linux runtime has the same icon everywhere.
+- LarpCode says "Free to start" in place of "Unlimited": its free models have a limit.
 
 ### Fixed
 
-- Live voice made small on the chat page no longer repeats the message and the answer that stand in the chat.
-- Coding agents can be installed while Linux still installs its first tools. All of them failed there before, Retry too, until iCode started again.
-- A failed install says why in a few words, such as "No internet", in place of a cut-off web address. Output has the whole text.
-- The splash screen lets iCode's icon finish changing before the app opens. In release builds it was cut off about halfway.
-- A phone job stopped from the notification no longer says "Done", and one that failed in another chat no longer looks finished: a tap opens that chat.
-- In live voice the pear is calm while nobody talks, and puts its hand to its ear only when you speak. It says so when it did not catch a word.
 - A video or music no longer gets in the way of live voice: it plays on as loud as before, and is quiet only while you or the assistant talk. Before, live voice paused it, and what you said over it was not understood.
-- During a phone call live voice is muted, and listens again when the call is over.
-- With offline listening, live voice no longer misses the start of a sentence said just as it began to listen again.
-- The floating assistant stays on the screen when the phone is turned, keeps off Android's three buttons, and its words no longer take touches meant for the app under them.
-- Dragging the floating assistant from a side edge is no longer taken for Android's Back.
+- Live voice is muted during a phone call and listens again after it, says so when it did not catch a word, and no longer misses the start of a sentence with offline listening.
+- A job on the phone starts at once. "Open the Clock, then press Home" took 12.7 seconds and takes 2.2. After the Home key the assistant sees the home screen, no longer the app that was just leaving.
+- A phone job stopped from the notification no longer says "Done", and one that failed in another chat no longer looks finished: a tap opens that chat.
+- The floating assistant stays on the screen when the phone is turned, and keeps off Android's three buttons. Dragging it from a side edge is no longer taken for Back, and its words no longer take touches meant for the app under them.
+- Nothing starts without your word: the Git icon beside a workspace's files no longer creates a repository, and opening the Linux page no longer starts its download. Aborting a merge or rebase, removing the saved Git token and clearing Phone Control's activity log ask first.
+- Coding agents can be installed while Linux still installs its first tools. All of them failed there before, Retry too, until iCode started again.
+- A failed install says why in a few words, such as "No internet", and a LarpCode download that was cut off goes on where it stopped.
+- Adding a model provider opens the form of the one you chose. It could open as OpenAI, without a field for the server's address. An MCP server's page knows its server at once too.
+- Without internet the chat says "No internet · Reconnecting…" until it is back, and a turn that gives up names that as the reason.
+- The message field shows the model's name in full, also right after iCode starts. It was cut to "GPT-6…", or was a raw id until the agent had answered.
 - A tool call with wrong field names is refused with the right ones before you are asked about it.
-- A job on the phone starts at once: iCode no longer waits for its own chat page as if it were loading, nor reads every installed app to find one by its name. "Open the Clock, then press Home" took 12.7 seconds and takes 2.2.
-- After the Home key the assistant sees the home screen, no longer the app that was just leaving.
-- While a model waits to try again without internet, the chat says "No internet · Reconnecting…", until there is internet again. When it gives up, the reason says that there was no internet.
-- The message field shows the model's name in full. It was cut to "GPT-6…", and to "GP…" in larger text.
 - Your accent color can be read as text and icons on the light theme, where every color offered was too pale. Filled buttons keep the exact color.
-- Right after iCode starts, the message field shows the agent's model by its name, with its level, mode and context size, not its raw id until the agent has answered.
-- The Git icon beside a workspace's files opens Source Control. In a folder without Git it created a repository at once; now the page asks.
-- Opening the Linux page no longer starts the download. It says how large it is and has an Install button.
-- Aborting a merge or rebase, removing the saved Git token and clearing Phone Control's activity log ask first.
+- The suggestions over the floating chat are solid: the page behind them no longer shows through their words.
+- The splash screen lets iCode's icon finish changing before the app opens. In release builds it was cut off about halfway.
 
 ## [1.4.1] - 2026-12-30
 

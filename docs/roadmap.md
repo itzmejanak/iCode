@@ -22,17 +22,17 @@ Each item records four things:
 
 **Status:** **Partially Done**
 
-**Current implementation:** 1.4.0 has the new phone engine (#92, #93), live voice that works through noise, the redesigned Voice settings and one setup tool in place of 18. 1.4.1 adds one chat record for every agent (#95), typing over a selection (#94) and one model picker, commit messages included. The nine new phone tools are in the debug build alone; every other build has the old ones, on the same engine (`PhoneToolChoice`).
+**Current implementation:** 1.4.0 has the new phone engine (#92, #93), live voice that works through noise, the redesigned Voice settings and one setup tool in place of 18. 1.4.1 adds one chat record for every agent (#95), typing over a selection (#94) and one model picker, commit messages included. 1.5.0 has the pear, a guided first start, offline listening with TinyASR ([first-start-and-setup.md](first-start-and-setup.md)), and live voice that listens while a video plays. The nine new phone tools are in the debug build alone; every other build has the old ones, on the same engine (`PhoneToolChoice`).
 
 **Remaining scope**, in this order:
 
 | Step | What | Done when |
 |---|---|---|
 | 1. Real jobs | Cards A16, A17 and D17–D21 of the [testing plan](../app/src/test/java/dev/icode/mobile/data/assistant/README.md), in the debug build | D17 and D18 pass on real sites. #92 and #93 can then be closed |
-| 2. Repairs | What step 1 and the users of 1.4.1 find, each with a test that fails first. #94 and #95 ([chat-memory.md](chat-memory.md)) went out in 1.4.1. What is urgent goes out as 1.4.2 | The same cards pass, and a chat goes on after a copy, a switch and a lost session with a real agent |
+| 2. Repairs | What step 1 and the users of 1.5.0 find, each with a test that fails first. #94 and #95 ([chat-memory.md](chat-memory.md)) went out in 1.4.1. What is urgent goes out as 1.5.1 | The same cards pass, and a chat goes on after a copy, a switch and a lost session with a real agent |
 | 3. One set of phone tools | The new tools in every build, the old ones deleted, then one phone job with each coding agent in use ([steps 5.8 and 6.1](phone-control-steps.md)) | A search finds the old names only in the list kept for old chats |
 | 4. Documents | What was built moves to its lasting pages (steps 6.2 and 6.3) | `phone-control-engine.md` and `phone-control-steps.md` are gone |
-| 5. Core run | The testing plan's Core run on a signed staging build. 1.4.0 and 1.4.1 went out without one | No false success, no text in a wrong field, no open P0 or P1 |
+| 5. Core run | The testing plan's Core run on a signed staging build. 1.4.0, 1.4.1 and 1.5.0 went out without one | No false success, no text in a wrong field, no open P0 or P1 |
 | 6. Beta, then release | `versionName`, the changelog, all checks, a beta tag, some days of real use, then the release tag | The published APK installs over the version before and keeps its data |
 
 Not part of it: 32-bit ARM phones (#77), and designs that are not approved yet.
