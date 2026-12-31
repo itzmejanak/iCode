@@ -68,6 +68,12 @@ A step that was stopped is neither done nor failed: both chats show it grey, wit
 
 **Share** gives the whole chat as text, or as a `.md` file when it is longer than 100,000 characters.
 
+### File change diffs
+
+A step that changes a file records a bounded unified diff beside its line counts. iCode's `write_file` and `edit_file` tools capture it when they write, so the step does not depend on Git seeing the file change and still works for untracked or ignored files. Coding agents' diffs come from their structured patches, edit arguments, or patch text in the tool result.
+
+The step's sheet and the Phone Control step detail draw the diff as removed red lines and added green lines with old and new line numbers, coloured for the file's language. The diff is saved in the chat JSON without changing older chats that have none. It is bounded to 80 hunks, 300 lines, 24,000 characters and 240 characters per line; when shortened, the view says it was cut to fit the chat. Source Control's Git-based **Show Changes** remains separate and unchanged.
+
 ### What the model receives
 
 A model request includes the retained conversation context used for that turn, not only the newest user message. This can include:

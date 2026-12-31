@@ -20,7 +20,6 @@ import dev.icode.mobile.domain.AssistantSettings
 import dev.icode.mobile.domain.AssistantTerminal
 import dev.icode.mobile.domain.AssistantTurn
 import dev.icode.mobile.domain.ContextBudgetRules
-import dev.icode.mobile.domain.LineChanges
 import dev.icode.mobile.domain.answered
 import dev.icode.mobile.domain.at
 import dev.icode.mobile.domain.calling
@@ -64,8 +63,8 @@ internal class AssistantTurns(
     /** The call running now: what an approval is about. */
     private var calling: AssistantCall? = null
 
-    /** The lines each change to a file added and removed, by call, until its result is recorded. */
-    private val counted = mutableMapOf<String, LineChanges>()
+    /** Each change to a file, counts and diff, by call, until its result is recorded. */
+    private val counted = mutableMapOf<String, AssistantFileChange>()
 
     /** The workspace — null for none — and chat of the turn in hand; null when none runs. */
     val running: Pair<String?, String>? get() = synchronized(lock) { place }
@@ -191,8 +190,8 @@ internal class AssistantTurns(
                 history = history.messages,
                 input = message,
                 tools = offered.map { tool ->
-                    AssistantGate(tool, setup.place, chats, page, questions, workspace, session, ::permission, { synchronized(lock) { calling } }, policy) { call, changes ->
-                        synchronized(lock) { counted[call.id] = changes }
+                    AssistantGate(tool, setup.place, chats, page, questions, workspace, session, ::permission, { synchronized(lock) { calling } }, policy) { call, change ->
+                        synchronized(lock) { counted[call.id] = change }
                     }
                 },
                 maxSteps = stepLimit,
@@ -256,12 +255,13 @@ internal class AssistantTurns(
         }
 
         override fun answered(result: AssistantResult) {
-            // A change to a file says by how many lines, as its tool counted them while it ran.
-            val changes = synchronized(lock) {
+            // A change to a file says by how many lines and its hunks, as its tool counted them while it ran.
+            val change = synchronized(lock) {
                 calling = null
                 counted.remove(result.callId)
             }
-            chats.answer(workspace, session, result.copy(changes = changes, printed = step.takePrinted(result.callId)))
+            val changes = change?.changes ?: result.changes
+            chats.answer(workspace, session, result.copy(changes = changes, diff = change?.diff ?: result.diff, printed = step.takePrinted(result.callId)))
             page.refresh(workspace, session)
             page.state { it.copy(turn = it.turn?.answered(result.callId, THINKING)?.copy(changedFiles = it.turn.changedFiles || changes != null && !result.failed)) }
         }

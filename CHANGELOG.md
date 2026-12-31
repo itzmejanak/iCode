@@ -31,6 +31,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - Every voice can be heard before you choose it, and has a name instead of a code.
 - "Try it" on the Voice page: say something, iCode shows what it heard and says it back.
 - The first start also asks who speaks.
+- A file edit shows its red and green lines in the step's sheet and in Phone Control, with the old and new line numbers. It works for iCode's edit and write tools and for coding agents' edits, and stays in the saved chat. Large diffs are shortened to fit a phone screen.
 
 ### Changed
 

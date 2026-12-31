@@ -61,6 +61,7 @@ internal object AssistantChatCodec {
                         JSONObject().put("callId", result.callId).put("tool", result.tool)
                             .put("output", bounded(result.output, MAX_OUTPUT)).put("failed", result.failed).put("printed", result.printed)
                             .apply { result.changes?.let { put("added", it.added).put("removed", it.removed) } }
+                            .apply { result.diff?.let { put("diff", AssistantDiffCodec.encode(it)) } }
                             .apply { if (result.stopped) put("stopped", true) },
                     )
                 }
@@ -99,6 +100,7 @@ internal object AssistantChatCodec {
                     result.getString("output"),
                     result.getBoolean("failed"),
                     changes = if (result.has("added")) LineChanges(result.getInt("added"), result.getInt("removed")) else null,
+                    diff = AssistantDiffCodec.decode(result.optJSONObject("diff")),
                     printed = result.optString("printed").takeIf { result.has("printed") && !result.isNull("printed") },
                     stopped = result.optBoolean("stopped"),
                 )

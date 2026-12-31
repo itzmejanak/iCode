@@ -41,6 +41,7 @@ import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.statusLabel
+import dev.icode.mobile.ui.AssistantDiffRows
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.SheetIcon
@@ -242,6 +243,9 @@ private fun StepPage(
                     listOfNotNull(file.open, file.changes).forEach { SecondaryButton(it.label, it.onClick, compact = true) }
                 }
             }
+        }
+        step.diff?.let { diff ->
+            StepSection("Diff") { AssistantDiffRows(diff, step.call.file) }
         }
         val output = resolvedStepOutput(step, snapshot.codingAgents)
         val printed = step.printed?.takeIf { it.isNotEmpty() }
