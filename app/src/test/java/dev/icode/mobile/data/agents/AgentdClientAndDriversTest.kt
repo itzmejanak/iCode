@@ -25,6 +25,7 @@ import io.ktor.websocket.readText
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -119,6 +120,8 @@ class AgentdClientAndDriversTest {
         var cmdBody = ""
         var killedPath = ""
         var activeSid = "ses_test1"
+        // The server answers once it was asked, not after a while: a slow computer asks later.
+        val asked = Channel<Unit>(Channel.UNLIMITED)
         val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
             routing {
                 get("/api/opencode/x/provider") {
@@ -154,10 +157,12 @@ class AgentdClientAndDriversTest {
                 post("/api/opencode/x/session/{id}/prompt") {
                     promptBody = call.receiveText()
                     call.respondText("""{"success":true}""", ContentType.Application.Json)
+                    asked.send(Unit)
                 }
                 post("/api/opencode/x/session/{id}/command") {
                     cmdBody = call.receiveText()
                     call.respondText("""{"success":true}""", ContentType.Application.Json)
+                    asked.send(Unit)
                 }
                 delete("/api/opencode/x/shell/{cmdId}") {
                     killedPath = "/api/opencode/x/shell/${call.parameters["cmdId"]}"
@@ -165,7 +170,8 @@ class AgentdClientAndDriversTest {
                 }
                 get("/api/opencode/x/event") {
                     call.respondTextWriter(ContentType.Text.EventStream) {
-                        delay(80)
+                        write(": open\n\n"); flush()
+                        asked.receive()
                         write("data: {\"type\":\"session.reasoning.delta\",\"data\":{\"sessionID\":\"$activeSid\",\"ordinal\":0,\"delta\":\"Plan\"}}\n\n"); flush()
                         write("data: {\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"$activeSid\",\"ordinal\":0,\"delta\":\"Hello \"}}\n\n"); flush()
                         write("data: {\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"$activeSid\",\"ordinal\":0,\"delta\":\"world\"}}\n\n"); flush()
@@ -221,6 +227,7 @@ class AgentdClientAndDriversTest {
     @Test fun `CodexDriver unwraps bridge_state and bridge_line envelopes and reports failed turns`() = runBlocking {
         withTimeout(15_000) {
         var failTurn = false
+        val asked = Channel<Unit>(Channel.UNLIMITED)
         val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
             install(WebSockets)
             routing {
@@ -230,13 +237,16 @@ class AgentdClientAndDriversTest {
                         "\"model/list\"" in body -> call.respondText("""{"success":true,"result":{"data":[{"model":"o4-mini","displayName":"o4-mini","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"contextWindow":200000},{"model":"secret","hidden":true}]}}""", ContentType.Application.Json)
                         "\"skills/list\"" in body -> call.respondText("""{"success":true,"result":{"data":[{"skills":[{"name":"lint","description":"Run lint","path":"/skills/lint","enabled":"true"}]}]}}""", ContentType.Application.Json)
                         "\"thread/start\"" in body -> call.respondText("""{"success":true,"result":{"thread":{"id":"t-1"}}}""", ContentType.Application.Json)
-                        "\"turn/start\"" in body -> call.respondText("""{"success":true,"result":{"turn":{"id":"u-1"}}}""", ContentType.Application.Json)
+                        "\"turn/start\"" in body -> {
+                            call.respondText("""{"success":true,"result":{"turn":{"id":"u-1"}}}""", ContentType.Application.Json)
+                            asked.send(Unit)
+                        }
                         else -> call.respondText("""{"success":true}""", ContentType.Application.Json)
                     }
                 }
                 webSocket("/api/codex/ws") {
                     send(Frame.Text("""{"type":"bridge_state","event":"attached","state":{"running":true,"next_seq":1,"pending":[]}}"""))
-                    delay(80)
+                    asked.receive()
                     if (failTurn) {
                         send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"method":"error","params":{"threadId":"t-1","willRetry":false,"error":{"message":"Quota exceeded"}}}}"""))
                         send(Frame.Text("""{"type":"bridge_line","seq":3,"data":{"method":"turn/completed","params":{"threadId":"t-1","turn":{"id":"u-1","status":"failed"}}}}"""))
@@ -316,6 +326,7 @@ class AgentdClientAndDriversTest {
         withTimeout(15_000) {
         var killedJob = ""
         var dshModelQuery = ""
+        val asked = Channel<Unit>(Channel.UNLIMITED)
         val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
             install(WebSockets)
             routing {
@@ -325,6 +336,7 @@ class AgentdClientAndDriversTest {
                 }
                 post("/api/dsh/rpc") {
                     call.respondText("""{"success":true,"result":{"kind":"turn"}}""", ContentType.Application.Json)
+                    asked.send(Unit)
                 }
                 post("/api/dsh/kill-job") {
                     killedJob = call.receiveText()
@@ -332,7 +344,7 @@ class AgentdClientAndDriversTest {
                 }
                 webSocket("/api/dsh/ws") {
                     send(Frame.Text("""{"type":"bridge_state","event":"attached","state":{"running":true,"next_seq":1}}"""))
-                    delay(80)
+                    asked.receive()
                     send(Frame.Text("""{"type":"bridge_live","data":{"params":{"items":[{"sessionId":"d-1","type":"text","text":"Hi "}]}}}"""))
                     send(Frame.Text("""{"type":"bridge_line","seq":1,"data":{"method":"session.event","params":{"sessionId":"d-1","event":{"type":"assistant/delta","data":{"delta":"from DSH"}}}}}"""))
                     send(Frame.Text("""{"type":"bridge_line","seq":2,"data":{"method":"session.event","params":{"sessionId":"d-1","event":{"type":"turn/end","data":{}}}}}"""))

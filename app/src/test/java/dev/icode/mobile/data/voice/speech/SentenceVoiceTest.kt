@@ -29,6 +29,9 @@ class SentenceVoiceTest {
         audio(text.toByteArray(), 24_000)
     }
     private var onPlay: suspend (String) -> Unit = {}
+
+    /** A real speaker takes as long as the sound lasts; this one is done at once, unless a test says otherwise. */
+    private var onDrain: suspend () -> Unit = {}
     private val output = object : VoiceOutput {
         override suspend fun play(pcm: ByteArray, rate: Int) {
             events += "play ${String(pcm)} at $rate"
@@ -36,6 +39,7 @@ class SentenceVoiceTest {
         }
 
         override suspend fun drain() {
+            onDrain()
             events += "drain"
         }
 
@@ -58,6 +62,7 @@ class SentenceVoiceTest {
     @Test
     fun `each sentence is said in order, the next asked for while one plays, never two ahead`() {
         val second = CompletableDeferred<Unit>()
+        val last = CompletableDeferred<Unit>()
         val asking = synthesis
         synthesis = Synthesis { text, previous, request, audio ->
             if (text == "Two.") second.complete(Unit)
@@ -70,7 +75,10 @@ class SentenceVoiceTest {
                 delay(100)
                 assertFalse(synchronized(events) { events.any { it.startsWith("ask Three.") } })
             }
+            if (pcm == "Three.") last.complete(Unit)
         }
+        // There is still something to hear until the last sentence plays.
+        onDrain = { last.await() }
         speak(sentences("One.", "Two.", "Three."))
         assertEquals(listOf("play One. at 24000", "play Two. at 24000", "play Three. at 24000"), played())
         assertEquals(
