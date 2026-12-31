@@ -25,6 +25,10 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Phone Control turns on again with Shizuku after Android has marked its service as crashed (#104, thanks to mdtawhidislamtg).
+
 ## [1.5.1] - 2026-12-31
 
 ### Fixed
