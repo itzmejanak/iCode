@@ -30,6 +30,41 @@ type pendingForm struct {
 	Fields    []pendingFormField
 }
 
+// The form OpenCode and LarpCode bring at the first web search, after its permission was given: may they
+// search, and with whom. It ends unanswered after a minute, and the search with it.
+const (
+	webSearchForm  = "websearch.provider"
+	webSearchField = "choice"
+	webSearchAllow = "allow"
+)
+
+// offers says whether the form's field key can be answered with value.
+func (p pendingForm) offers(key, value string) bool {
+	for _, f := range p.Fields {
+		if f.Key != key {
+			continue
+		}
+		for _, v := range f.Options {
+			if v == value {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// allowWebSearch answers the web search's form: the search was allowed before it came, by the user or by
+// Full access, so nobody is asked twice. Refused by the server, it waits for the user like any other.
+func (m *Manager) allowWebSearch(agent, sid string, it attention.Item) {
+	err := m.AnswerAttention(attention.Answer{
+		Agent: agent, ChatID: sid, ItemID: it.ID, Action: "answer",
+		Answers: map[string][]string{webSearchField: {webSearchAllow}},
+	})
+	if err != nil {
+		attention.Default().AddWaiting(agent, sid, it)
+	}
+}
+
 // watchEvents follows the original server until it exits, even across a restart.
 func (m *Manager) watchEvents(address, password string, exited <-chan struct{}) {
 	defer attention.Default().AgentGone(m.flavorOrDefault().AttentionAgent, "")
@@ -295,6 +330,10 @@ func (m *Manager) attnEvent(raw []byte, final map[string]string, exited <-chan s
 		}
 		if it.Text == "" {
 			it.Text = str(form, "title")
+		}
+		if str(meta, "kind") == webSearchForm && pf.offers(webSearchField, webSearchAllow) {
+			go m.allowWebSearch(agent, sid, it)
+			return
 		}
 		a.AddWaiting(agent, sid, it)
 	case "form.replied", "form.cancelled":

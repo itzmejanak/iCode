@@ -77,6 +77,11 @@ internal object AgentQuestionBridge {
         return buildRequest(id, CodingAgentKind.Claude, sessionId, keys, questions)
     }
 
+    /** The form of a first web search, which was allowed before it came: `icode-agentd` answers it, for every chat. */
+    fun isWebSearchConsent(form: JsonObject): Boolean =
+        form.obj("metadata")?.str("kind") == "websearch.provider" &&
+            form.arr("fields").orEmpty().any { field -> field.asObj()?.arr("options").orEmpty().any { it.asObj()?.str("value") == "allow" } }
+
     fun fromOpenCode(
         sessionId: String,
         form: JsonObject,

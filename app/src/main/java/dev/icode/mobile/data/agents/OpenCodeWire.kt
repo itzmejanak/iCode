@@ -265,6 +265,7 @@ internal class OpenCodeTurnState(
             "permission.asked", "permission.updated" -> payload.str("id")?.let { listener.onPermissionRequest(AgentPermissionBridge.fromOpenCode(it, kind, sessionId, payload, toolLookup)) }
             "form.created" -> {
                 val f = payload.obj("form") ?: return false
+                if (AgentQuestionBridge.isWebSearchConsent(f)) return false
                 AgentQuestionBridge.fromOpenCode(sessionId, f, kind)?.let { listener.onQuestionNeeded(it); return false }
                 val fid = f.str("id") ?: return false
                 val detail = f.arr("fields")?.mapNotNull { it.asObj()?.str("label") ?: it.asObj()?.str("prompt") }?.joinToString(" · ").orEmpty()

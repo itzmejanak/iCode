@@ -257,4 +257,15 @@ class AgentUnifiedToolsAndQuestionsTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun `a first web search is not asked about again, any other form is`() {
+        fun form(kind: String, vararg values: String) = AgentdJson.parseObject(
+            """{"id":"frm_1","title":"Web Search","metadata":{"kind":"$kind"},"fields":[{"key":"choice","type":"string","custom":false,"options":[${values.joinToString(",") { """{"value":"$it","label":"$it it"}""" }}]}]}""",
+        )
+        assertTrue(AgentQuestionBridge.isWebSearchConsent(form("websearch.provider", "allow", "choose", "disable")))
+        val which = form("websearch.provider", "exa", "tavily")
+        assertFalse("which service is the user's to say", AgentQuestionBridge.isWebSearchConsent(which))
+        assertEquals(listOf("exa it", "tavily it"), AgentQuestionBridge.fromOpenCode("s1", which)!!.questions.single().options.map { it.label })
+        assertFalse(AgentQuestionBridge.isWebSearchConsent(form("question", "allow", "deny")))
+    }
 }
