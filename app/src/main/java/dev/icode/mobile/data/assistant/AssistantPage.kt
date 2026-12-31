@@ -85,20 +85,24 @@ internal class AssistantPage(
 
     /**
      * The turn waits to try again, as [step] says by the seconds left; for [millis], where that is known: then the model
-     * is [thinking] again. Where it is not, the next thing that comes says so.
+     * is [thinking] again. Where it is not, the next thing that comes says so. Without internet it says that instead,
+     * for as long as it is so: that the user can change, and the words stay short enough for their one line.
      */
     fun waits(millis: Long?, thinking: String, step: (seconds: Long) -> String) {
         again?.cancel()
-        state { it.copy(turn = it.turn?.copy(step = step(AssistantRetryPolicy.seconds(millis ?: 0)), waiting = true)) }
+        fun words(left: Long) = if (offline()) "No internet · Reconnecting…" else step(AssistantRetryPolicy.seconds(left))
+        val first = words(millis ?: 0)
+        state { it.copy(turn = it.turn?.copy(step = first, waiting = true)) }
         again = scope.launch {
-            var left = millis ?: return@launch
-            while (left > 0) {
+            var left = millis ?: Long.MAX_VALUE
+            while (left > 0 && current.turn?.waiting == true) {
                 val tick = minOf(left, 1_000L)
                 delay(tick)
                 left -= tick
+                val next = if (left > 0) words(if (millis == null) 0 else left) else null
                 state { now ->
                     val turn = now.turn?.takeIf { it.waiting } ?: return@state now
-                    now.copy(turn = if (left > 0) turn.copy(step = step(AssistantRetryPolicy.seconds(left))) else turn.writing(thinking))
+                    now.copy(turn = if (next != null) turn.copy(step = next) else turn.writing(thinking))
                 }
             }
         }
@@ -123,14 +127,16 @@ internal class AssistantPage(
     }
 
     /**
-     * [session]'s turn in [workspace], which [began] then, ended (docs/engineering-rules.md): its [failure] told
+     * [session]'s turn in [workspace], which [began] then, ended (docs/engineering-rules.md): its failure told
      * when its chat is not the one shown; one that ran long, unless [stopped], kept and posted
-     * should iCode be out of view by then. Where it is: the workspace, and the chat by its title.
+     * should iCode be out of view by then. Where it is: the workspace, and the chat by its title. A [reason]
+     * from a turn without internet comes after that: an agent's own words for it may not say so.
      */
-    fun ended(workspace: String?, session: String, failure: String?, stopped: Boolean, began: Long) {
+    fun ended(workspace: String?, session: String, reason: String?, stopped: Boolean, began: Long) {
         again?.cancel()
         val took = System.currentTimeMillis() - began
-        val offline = failure != null && offline()
+        val offline = reason != null && offline()
+        val failure = if (offline && !stopped) "There was no internet ($reason)" else reason
         val shown = current.shows(workspace, session)
         state { it.turnEnded(failure, stopped, offline, took).copy(failure = if (it.shows(workspace, session)) failure else it.failure) }
         val chat = NoticePlace(AssistantPlace.name(workspace), workspace, subject = chats.sessions(workspace).firstOrNull { it.id == session }?.title)

@@ -20,7 +20,7 @@ class AssistantPageTest {
     @get:Rule val temp = TemporaryFolder()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val state = ICodeStateHolder()
-    private var offline = false
+    @Volatile private var offline = false
     private val page by lazy { AssistantPage(state, scope, AssistantChats(AssistantChatStore(temp.newFolder()))) { offline } }
     private val turn get() = state.current.assistant.turn
 
@@ -50,10 +50,24 @@ class AssistantPageTest {
         assertFalse(turn!!.waiting)
     }
 
-    @Test fun `a turn that fails says whether there was internet, and one that does not is not asked`() {
-        assertFalse(end("The model refused").offline)
+    @Test fun `without internet a wait says so, until there is some again`() {
+        begin()
         offline = true
-        assertTrue(end("Unable to reach the model").run { failed && offline })
+        page.waits(null, THINKING) { "Reconnecting…" }
+        assertEquals("No internet · Reconnecting…" to true, turn?.let { it.step to it.waiting })
+        offline = false
+        val until = System.currentTimeMillis() + 5_000
+        while (turn?.step != "Reconnecting…" && System.currentTimeMillis() < until) Thread.sleep(5)
+        assertEquals("Reconnecting…" to true, turn?.let { it.step to it.waiting })
+        offline = true
+        page.waits(60_000, THINKING) { "Connection lost — retrying in ${it}s (2/5)…" }
+        assertEquals("one reason, not two", "No internet · Reconnecting…", turn?.step)
+    }
+
+    @Test fun `a turn that fails says whether there was internet, and one that does not is not asked`() {
+        assertEquals("The model refused" to false, end("The model refused").run { failure to offline })
+        offline = true
+        assertEquals("There was no internet (workspace routing discovery failed)" to true, end("workspace routing discovery failed").run { failure to offline })
         assertFalse(end(null).offline)
         assertFalse(end("aborted", stopped = true).failed)
         assertNull(turn)

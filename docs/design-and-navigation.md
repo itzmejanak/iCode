@@ -180,7 +180,7 @@ There are never two of them for one assistant on a page, and never none: the cha
 1. **Pressed:** a finger is on it.
 2. **Surprised, Confused:** for a moment, when the user pressed Stop or cut in, or when it listened and no word came. Noise startles nobody.
 3. **Asking:** a question waits.
-4. What goes on: **Connecting, Listening, Speaking** (sound is really playing), **Acting** on the phone, with the Android key it presses, **Working** (a command runs, whatever an agent calls its tool), **Sleepy** (waits to try again), **Thinking, Muted**, and **Error** of live voice.
+4. What goes on: **Connecting, Listening, Speaking** (sound is really playing), **Acting** on the phone, with the Android key it presses, **Working** (a command runs, whatever an agent calls its tool), **Sleepy** (waits to try again; without internet the words say so), **Thinking, Muted**, and **Error** of live voice.
 5. What just happened: **Done**, **Celebrating** after five minutes or more, **Error**, **Sad** without internet, **Hello**, **Excited** once when it was just set up, **Happy** in an empty chat. A turn the user stopped says nothing more.
 6. How it rests: **Tucked** at a side, **Low** at the bottom, or **Idle**.
 
