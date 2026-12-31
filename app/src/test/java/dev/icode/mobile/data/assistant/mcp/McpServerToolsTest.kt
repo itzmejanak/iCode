@@ -198,4 +198,14 @@ class McpServerToolsTest {
         run(save, JSONObject().put("config", config))
         assertEquals(setOf("demo", "demo 2", "demo 3", "demo 4"), store.servers().map { it.name }.toSet())
     }
+
+    @Test
+    fun `a server's page knows at once whom it is for`() {
+        // Nothing takes the intents in turn here: what the page opens on must not wait for that.
+        val first = McpServer("", "First", "", McpTransport.Remote("https://one.example.com/mcp"))
+        servers.handle(McpIntent.Edit(first))
+        assertEquals(first, stateHolder.current.mcp.editing)
+        servers.handle(McpIntent.Edit(first.copy(name = "Second")))
+        assertEquals("Second", stateHolder.current.mcp.editing?.name)
+    }
 }

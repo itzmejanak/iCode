@@ -95,7 +95,10 @@ internal class AssistantCoordinator(
         }
     }
 
-    fun handle(intent: ICodeIntent.AssistantIntent) { intents.trySend(intent) }
+    /** In its turn; but the provider a page is opened for at once, as the page is drawn at once. MCP keeps an order of its own. */
+    fun handle(intent: ICodeIntent.AssistantIntent) {
+        if (intent is McpIntent) mcp?.handle(intent) else if (intent is ICodeIntent.EditAssistantProvider) settings.edit(intent) else intents.trySend(intent)
+    }
     fun onForeground() { codingAgents?.onForeground() }
     fun permissionResolved(permission: SystemPermission, granted: Boolean) = questions.resolvePermission(permission, granted)
 
@@ -125,13 +128,12 @@ internal class AssistantCoordinator(
             is ICodeIntent.ChooseAssistantEffort -> settings.remember { providers.chooseEffort(intent.effort) }
             is ICodeIntent.ChooseAssistantMode -> settings.remember { providers.chooseMode(intent.mode) }
             is ICodeIntent.SetAssistantPermission -> setPermission(intent)
-            is ICodeIntent.EditAssistantProvider -> settings.edit(intent.id, intent.kind)
             is ICodeIntent.SaveAssistantProvider -> settings.save(intent)
             is ICodeIntent.RemoveAssistantProvider -> settings.remove(intent.id)
             is ICodeIntent.ListAssistantModels -> settings.list(intent)
             is CommitMessageIntent -> commitMessages.handle(intent, activeRoot())
             is ICodeIntent.ChooseCommitModel -> settings.remember { providers.chooseCommitModel(intent.choice) }
-            is McpIntent -> mcp?.handle(intent)
+            is ICodeIntent.EditAssistantProvider, is McpIntent -> Unit // Never in the queue: see [handle].
         }
     }
 
@@ -247,9 +249,7 @@ internal class AssistantCoordinator(
         val chat = chats.of(workspace, session)
         if (chat.messages.isEmpty()) return page.tell(AssistantNotices.nothingToShare())
         val listed = page.current.sessions.firstOrNull { it.id == session }
-        val title = listed?.title ?: AssistantRules.sessionTitle(
-            chat.messages.firstNotNullOfOrNull { it as? AssistantMessage.User }?.text.orEmpty(),
-        )
+        val title = listed?.title ?: AssistantRules.sessionTitle(chat.messages.firstNotNullOfOrNull { it as? AssistantMessage.User }?.text.orEmpty())
         scope.launch { stateHolder.emit(ICodeEffect.ShareChat(title, AssistantExports.transcript(AssistantSession(session, title, listed?.updatedAt ?: 0L), AssistantPlace.name(workspace), chat.messages))) }
     }
 

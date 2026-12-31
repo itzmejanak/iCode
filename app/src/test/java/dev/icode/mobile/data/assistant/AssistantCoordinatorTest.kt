@@ -96,6 +96,7 @@ class AssistantCoordinatorTest {
     /** Each one-shot request: the model asked, and what it was asked. */
     private val answers = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     private var answer: suspend () -> String = { "feat: add login" }
+    private var beforeListing: suspend () -> Unit = {}
     private var staged = "3\t1\tsrc/a.kt\n"
     private var log = CliGitService.CommandResult(0, "feat: first\nfix: second\n", "")
 
@@ -107,6 +108,7 @@ class AssistantCoordinatorTest {
             images = spec.images || spec.id.endsWith("-vision"),
         )
         override suspend fun available(connection: AssistantConnection): List<AssistantModel> {
+            beforeListing()
             if (connection.apiKey != "sk-test") throw AssistantTurnException("The provider refused the API key — check it in the provider's settings")
             return listed
         }
@@ -783,6 +785,29 @@ class AssistantCoordinatorTest {
         coordinator.handle(ICodeIntent.RemoveAssistantProvider(deepSeek.id))
         until { state().settings.providers.size == 1 }
         assertEquals(AssistantChoice(openAI, "gpt-5"), state().settings.choice)
+    }
+
+    @Test fun `a provider's page knows at once whom it is for, and shows nothing of the last one`() {
+        val waiting = CompletableDeferred<Unit>()
+        beforeListing = { waiting.await() }
+        coordinator.handle(ICodeIntent.EditAssistantProvider("", AssistantProviderKind.OpenAI))
+        assertEquals("" to AssistantProviderKind.OpenAI, state().editing to state().adding)
+        coordinator.handle(ICodeIntent.ListAssistantModels("", AssistantProviderKind.OpenAI, "", "sk-new"))
+        until { state().available?.loading == true }
+
+        // Another one is added instead: what the first one's server says no longer counts.
+        coordinator.handle(ICodeIntent.EditAssistantProvider("", AssistantProviderKind.OpenAICompatible))
+        assertEquals("" to AssistantProviderKind.OpenAICompatible, state().editing to state().adding)
+        waiting.complete(Unit)
+        Thread.sleep(100)
+        assertNull(state().available)
+
+        // One saved while the page of the next is open leaves that page alone.
+        val spec = AssistantModelSpec("llama-3.3-70b")
+        coordinator.handle(ICodeIntent.SaveAssistantProvider("", AssistantProviderKind.OpenAICompatible, "Groq", "https://api.groq.com/openai/v1", "gsk", listOf(spec)))
+        coordinator.handle(ICodeIntent.EditAssistantProvider("", AssistantProviderKind.Ollama))
+        until { state().settings.providers.any { it.name == "Groq" } }
+        assertEquals("" to AssistantProviderKind.Ollama, state().editing to state().adding)
     }
 
     @Test fun `a photo from the phone goes to a model that sees, kept in its chat, and is refused by one that does not`() {

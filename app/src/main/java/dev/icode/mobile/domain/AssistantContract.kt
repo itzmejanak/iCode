@@ -204,8 +204,8 @@ data class AssistantState(
     val settings: AssistantSettings = AssistantSettings(),
     /** Built-in catalogue per provider: models that chat and call tools, with their limits. */
     val catalogue: Map<AssistantProviderKind, List<AssistantModel>> = emptyMap(),
-    /** The provider its settings page shows: its ID, "" for one being added; null when none is. */
-    val editing: String? = null,
+    /** The provider its settings page shows: its ID, or "" for one being added. */
+    val editing: String = "",
     /** The kind chosen for a provider being added, from the sheet of kinds. */
     val adding: AssistantProviderKind? = null,
     /** The models its server lists, once asked. */

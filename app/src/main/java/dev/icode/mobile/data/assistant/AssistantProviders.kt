@@ -36,7 +36,7 @@ internal class AssistantProviders(
     private val lock = Any()
 
     /** A server being asked for its models by the UI: the newest asking replaces the one before. */
-    private var listing: Job? = null
+    @Volatile private var listing: Job? = null
 
     /** The settings as saved, each provider's models as the engine knows them. */
     fun settings(): AssistantSettings {
@@ -163,13 +163,17 @@ internal class AssistantProviders(
 
     fun choose(choice: AssistantChoice) = remember { store.choose(choice) }
 
-    /** Another provider's page, or a new one's: what was listed for the last one is not its. */
-    fun edit(id: String, kind: AssistantProviderKind? = null) = page.state { it.copy(editing = id, adding = kind.takeIf { id.isEmpty() }, available = null) }
+    /** Another provider's page, or a new one's: what was listed for the last one, or still is, is not its. */
+    fun edit(intent: ICodeIntent.EditAssistantProvider) {
+        listing?.cancel()
+        page.state { it.copy(editing = intent.id, adding = intent.kind.takeIf { intent.id.isEmpty() }, available = null) }
+    }
 
     suspend fun save(intent: ICodeIntent.SaveAssistantProvider) {
         saveProvider(intent.id, intent.kind, intent.name, intent.baseUrl, intent.key, intent.models)
             .onSuccess { saved ->
-                page.state { it.copy(editing = saved.id, available = null) }
+                // Its page has closed; another's may be open by now.
+                page.state { if (it.editing == intent.id) it.copy(available = null) else it }
                 stateHolder.tell(AssistantNotices.providerSaved(saved.name))
             }
             .onFailure { error ->
@@ -180,7 +184,7 @@ internal class AssistantProviders(
 
     fun remove(id: String) = remember {
         removeProvider(id).getOrThrow()
-        page.state { it.copy(editing = null, available = null) }
+        page.state { if (it.editing == id) it.copy(editing = "", available = null) else it }
     }
 
     /** Asks a server for its models and publishes the result to the provider page being edited. */

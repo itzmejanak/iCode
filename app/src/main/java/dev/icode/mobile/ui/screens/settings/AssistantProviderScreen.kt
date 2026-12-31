@@ -14,7 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,10 +66,9 @@ fun AssistantProviderScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
     val state = LocalICodeSnapshot.current.assistant
     // Opened again after the process was gone, the page is for a provider being added.
-    LaunchedEffect(Unit) { if (state.editing == null) gateway.dispatch(ICodeIntent.EditAssistantProvider("")) }
-    val id = state.editing.orEmpty()
+    val id = state.editing
     val saved = state.settings.providers.firstOrNull { it.id == id }
-    var kind by rememberSaveable(id) { mutableStateOf(saved?.kind ?: state.adding ?: AssistantProviderKind.entries.first()) }
+    val kind by rememberSaveable(id, state.adding) { mutableStateOf(saved?.kind ?: state.adding ?: AssistantProviderKind.entries.first()) }
     var name by rememberSaveable(id) { mutableStateOf(saved?.name.orEmpty()) }
     var baseUrl by rememberSaveable(id, kind) { mutableStateOf(saved?.baseUrl ?: kind.defaultBaseUrl.orEmpty()) }
     var models by rememberSaveable(id, kind, stateSaver = SPECS_SAVER) { mutableStateOf(saved?.models?.map { it.spec }.orEmpty()) }
@@ -228,7 +226,8 @@ fun AssistantProviderScreen(actions: NavigationActions) {
     }
     if (kinds) {
         ProviderSheet(kind, onClose = { kinds = false }) {
-            kind = it
+            // The form of that kind, with nothing in it of the last one's server.
+            if (it != kind) gateway.dispatch(ICodeIntent.EditAssistantProvider("", it))
             kinds = false
         }
     }

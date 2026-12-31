@@ -64,9 +64,11 @@ internal class McpServers(
         scope.launch { for (intent in intents) apply(intent) }
     }
 
-    /** [intent] in its turn; an answer to a server's question at once, as a call waits on it. */
+    /** [intent] in its turn; at once an answer, as a call waits on it, and the server a page is opened for, as the page is drawn at once. */
     fun handle(intent: McpIntent) {
-        if (intent is McpIntent.Answer) questions.answer(intent.answer) else intents.trySend(intent)
+        if (intent is McpIntent.Answer) return questions.answer(intent.answer)
+        if (intent is McpIntent.Edit) stateHolder.update { it.copy(mcp = it.mcp.copy(editing = intent.server)) }
+        intents.trySend(intent)
     }
 
     /** The servers a chat in [workspace] has, and how each is now. */
@@ -92,8 +94,9 @@ internal class McpServers(
             is McpIntent.SetServerEnabled -> enable(activeRoot(), intent.id, intent.enabled).said(null)
             is McpIntent.SetToolChoice -> choose(activeRoot(), intent.id, intent.tool, intent.choice).said(null)
             is McpIntent.RestartServer -> server(intent.id)?.let { restart(it) }
-            is McpIntent.Edit -> stateHolder.update {
-                it.copy(mcp = it.mcp.copy(editing = intent.server, log = intent.server?.id?.takeIf(String::isNotEmpty)?.let { id -> McpLog(id, local?.tail(id).orEmpty()) }))
+            is McpIntent.Edit -> {
+                val log = intent.server?.id?.takeIf(String::isNotEmpty)?.let { McpLog(it, local?.tail(it).orEmpty()) }
+                stateHolder.update { it.copy(mcp = it.mcp.copy(log = log)) }
             }
             is McpIntent.SignIn -> server(intent.id)?.let { server -> scope.launch { signingIn(server) { stateHolder.emit(ICodeEffect.OpenExternalUrl(signIn.begin(server))) } } }
             is McpIntent.SignOut -> server(intent.id)?.let { store.saveSignIn(it.id, null); restart(it) }
