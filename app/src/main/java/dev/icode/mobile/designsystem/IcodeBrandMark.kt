@@ -5,9 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -31,6 +34,12 @@ fun IcodeBrandMark(modifier: Modifier = Modifier, contentDescription: String? = 
             modifier = Modifier.fillMaxSize(),
         )
     }
+}
+
+/** The logo in one colour, at an icon's size: the drawing the notifications have, traced to stay clear when small. */
+@Composable
+fun IcodeMark(contentDescription: String?, tint: Color, modifier: Modifier = Modifier) {
+    Icon(painterResource(R.drawable.ic_notification), contentDescription, modifier.size(IcodeSizes.IconXl), tint)
 }
 
 /**

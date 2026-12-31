@@ -8,7 +8,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.icode.mobile.designsystem.IcodeIcons
@@ -48,7 +47,7 @@ internal val settingsCategories = listOf(
         "ai agent assistant floating bubble pear provider model api key openai anthropic claude gemini google openrouter ollama deepseek approval voice microphone speech spoken rules policy autonomy pace steps instructions guidance handover batching coding agents opencode codex claude deepseek cli"),
     SettingsCategory("Languages", "Language servers", Icons.Outlined.Public, Route.SettingsLanguages,
         "language server lsp command start stop restart"),
-    SettingsCategory("Runtime", "Ubuntu environment, health, repair", Icons.Outlined.Storage, Route.SettingsRuntime,
+    SettingsCategory("Runtime", "Ubuntu environment, health, repair", IcodeIcons.Runtime, Route.SettingsRuntime,
         "linux ubuntu proot packages architecture disk repair reset"),
     SettingsCategory("Storage", "Disk usage, workspaces, cleanup", Icons.Outlined.Folder, Route.StorageSettings,
         "disk space usage files paths workspace workspaces folders size cache cleanup manage storage space uninstall keep data trash hidden dot files categories largest duplicates"),

@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.FolderCopy
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import dev.icode.mobile.designsystem.BusyIndicator
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSpacing
@@ -105,7 +105,7 @@ fun StorageSettingsScreen(actions: NavigationActions) {
                     leadingIcon = Icons.Outlined.FolderCopy,
                     onClick = { explore(ICodeIntent.BrowsePlace(StoragePlace.Private)) },
                 )
-                SettingRow("Runtime", Modifier.fillMaxWidth(), leadingIcon = Icons.Outlined.Storage) {
+                SettingRow("Runtime", Modifier.fillMaxWidth(), leadingIcon = IcodeIcons.Runtime) {
                     Text(storageSizeLabel(details?.runtime), style = IcodeType.Mono)
                 }
                 val trash = TrashRules.summary(state.explorer.trash)

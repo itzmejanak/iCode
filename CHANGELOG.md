@@ -37,6 +37,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - Live voice shows the pear in its light in place of the orb and the five bars. Small, it stands above iCode's bottom bar, no longer on it.
 - The assistant's icon is the pear everywhere, in place of the sparkle. A model without a logo has a plain icon.
 - A step you stopped is grey, no longer red like a failed one. "Stopped before it ran" is said only of a step that never began.
+- The first button of Home's bottom bar shows the iCode mark. In Downloads and Settings the Linux runtime has one icon, a hexagon, no longer two.
 - The suggestions over the floating chat are solid: the page behind them no longer shows through their words.
 - Menus, questions, hints and empty pages say it in fewer words. The access menu says once what an agent may always do.
 

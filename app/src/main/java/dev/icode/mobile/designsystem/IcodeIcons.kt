@@ -62,21 +62,11 @@ object IcodeIcons {
         }.build()
     }
 
-    /**
-     * VS Code's remote button, ＞ above ＜ (docs/design-and-navigation.md): the home's status bar draws the
-     * runtime with it, where VS Code shows the machine it works on.
-     */
+    /** The Linux runtime, wherever it is meant: a rounded hexagon, as `design/purposed/Onboarding Screens Redesign.html` draws it. */
     val Runtime: ImageVector by lazy {
-        ImageVector.Builder("Runtime", 24.dp, 24.dp, 24f, 24f).apply {
-            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
-                moveTo(3.5f, 4.5f)
-                lineTo(8.5f, 9.5f)
-                lineTo(3.5f, 14.5f)
-                moveTo(20.5f, 9.5f)
-                lineTo(15.5f, 14.5f)
-                lineTo(20.5f, 19.5f)
-            }
-        }.build()
+        ImageVector.Builder("Runtime", 24.dp, 24.dp, 24f, 24f)
+            .line("M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z", width = 2f)
+            .build()
     }
 
     private fun ImageVector.Builder.line(path: String, width: Float, cap: StrokeCap = StrokeCap.Round): ImageVector.Builder =

@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
@@ -247,7 +247,7 @@ private fun DownloadEntryCard(
 }
 
 private fun iconFor(kind: DownloadKind): ImageVector = when (kind) {
-    DownloadKind.Runtime -> Icons.Outlined.Terminal
+    DownloadKind.Runtime -> IcodeIcons.Runtime
     DownloadKind.Tools -> Icons.Outlined.Extension
     DownloadKind.CodingAgent -> Icons.Outlined.SmartToy
     DownloadKind.AppUpdate -> Icons.Outlined.SystemUpdate

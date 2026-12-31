@@ -10,6 +10,12 @@ import org.junit.Test
 import org.w3c.dom.Element
 
 class IcodeIconsTest {
+    @Test fun `the runtime's icon is the hexagon the design draws`() {
+        val page = File("../design/purposed/Onboarding Screens Redesign.html").readText()
+        val drawn = Regex("""cube: '<svg[^>]*><path d="([^"]+)"/></svg>'""").find(page)!!.groupValues[1]
+        assertEquals(addPathNodes(drawn), (IcodeIcons.Runtime.root.single() as VectorPath).pathData)
+    }
+
     /** `design/bubble/build.py` draws the icon from the pear's own outline; the app's is that drawing, path by path. */
     @Test fun `the assistant's icon is the pear the design draws`() {
         val svg = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("../design/bubble/all/pear-icon.svg")).documentElement

@@ -38,8 +38,8 @@ import androidx.compose.ui.semantics.Role
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeDockedAction
-import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeListRow
+import dev.icode.mobile.designsystem.IcodeMark
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSkeletonRows
@@ -200,7 +200,7 @@ private fun StartLink(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /**
  * VS Code's status bar (docs/design-and-navigation.md), a floor the floating stack stands above. On its left the
- * runtime as VS Code's remote button: the accent while it is healthy, amber while it needs installing
+ * runtime under iCode's own mark, where VS Code has its remote button: the accent while it is healthy, amber while it needs installing
  * (owner, 2026-09-30: what the user can act on is the way in). Then Terminal and Assistant, drawn and
  * badged as the dock draws them, opening their own pages as the Explorer's rail does; the bell on the right.
  */
@@ -219,12 +219,7 @@ private fun HomeStatusBar(state: ICodeSnapshot, actions: NavigationActions) {
                 .clickable(role = Role.Button) { actions.navigate(if (healthy) Route.SettingsRuntime else Route.RuntimeInstalling) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                IcodeIcons.Runtime,
-                contentDescription = if (healthy) "Runtime healthy" else "Runtime unavailable, install",
-                tint = IcodeColors.OnAccent,
-                modifier = Modifier.size(IcodeSizes.IconLg),
-            )
+            IcodeMark(if (healthy) "Runtime healthy" else "Runtime unavailable, install", tint = IcodeColors.OnAccent)
         }
         StatusTool(WorkspaceTool.Terminal, state) { actions.openPanel(ToolPanelTab.Terminal) }
         // Both open outside the workspace: Terminal's tabs and the Assistant's chats start in `$HOME` (docs/design-and-navigation.md).
