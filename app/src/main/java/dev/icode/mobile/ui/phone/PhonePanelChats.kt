@@ -143,7 +143,7 @@ private fun PlaceChipRail(places: List<ChatPlace>, selectedLocation: String?, on
     ) {
         items(places, key = { it.location ?: "__home__" }) { place ->
             val selected = place.location == selectedLocation
-            val fill = if (selected) IcodeColors.Accent.copy(alpha = 0.16f) else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE)
+            val fill = if (selected) IcodeColors.AccentFill.copy(alpha = 0.16f) else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE)
             val border = if (selected) IcodeColors.Accent else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE)
             Row(
                 modifier = Modifier
@@ -265,7 +265,7 @@ private fun InlineRenameChatRow(draft: String, onChange: (String) -> Unit, onSav
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
-            .background(IcodeColors.Accent.copy(alpha = 0.08f))
+            .background(IcodeColors.AccentFill.copy(alpha = 0.08f))
             .border(1.dp, IcodeColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

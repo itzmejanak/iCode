@@ -116,7 +116,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
                     description = "Start live voice conversation",
                     enabled = !working,
                     tint = if (voice.live.active) IcodeColors.Accent else iconButtonTint(),
-                    containerColor = if (voice.live.active) IcodeColors.Accent.copy(alpha = 0.20f) else pillFill,
+                    containerColor = if (voice.live.active) IcodeColors.AccentFill.copy(alpha = 0.20f) else pillFill,
                     iconSize = 20.dp,
                     onClick = actions.talk,
                 )
@@ -193,7 +193,7 @@ internal fun PhonePanelInput(view: PanelView, actions: PanelActions) {
                         description = if (working) "Queue" else "Send",
                         enabled = canSend,
                         tint = if (canSend) IcodeColors.OnAccent else IcodeColors.TextMuted,
-                        containerColor = if (canSend) IcodeColors.Accent else pillFill,
+                        containerColor = if (canSend) IcodeColors.AccentFill else pillFill,
                         iconSize = 20.dp,
                         onClick = { submitFloatingDraft(draft, view, actions) },
                     )
@@ -249,7 +249,7 @@ internal fun EditingBanner(label: String, onCancel: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(IcodeColors.Accent.copy(alpha = 0.12f))
+            .background(IcodeColors.AccentFill.copy(alpha = 0.12f))
             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

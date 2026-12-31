@@ -215,7 +215,7 @@ private fun HomeStatusBar(state: ICodeSnapshot, actions: NavigationActions) {
             Modifier
                 .fillMaxHeight()
                 .width(IcodeSizes.TouchTarget)
-                .background(if (healthy) IcodeColors.Accent else IcodeColors.Amber)
+                .background(if (healthy) IcodeColors.AccentFill else IcodeColors.Amber)
                 .clickable(role = Role.Button) { actions.navigate(if (healthy) Route.SettingsRuntime else Route.RuntimeInstalling) },
             contentAlignment = Alignment.Center,
         ) {

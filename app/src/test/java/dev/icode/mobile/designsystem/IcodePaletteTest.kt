@@ -47,6 +47,33 @@ class IcodePaletteTest {
         }
     }
 
+    @Test fun `the accent as text reads in every theme, whichever is chosen, and the chosen one stays`() {
+        val chosen = listOf(null) + AccentColorRules.presets.map { it.argb } + listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt())
+        listOf(true, false).forEach { lines ->
+            AppTheme.entries.forEach { theme ->
+                ThemeVariants.of(theme).forEach { variant ->
+                    val own = IcodePalette.of(theme, variant.id, borderLines = lines)
+                    chosen.forEach { argb ->
+                        val palette = own.withAccent(argb)
+                        val what = "${argb?.let(AccentColorRules::nameOf)} on $theme ${variant.id}, lines $lines"
+                        fun on(behind: Color) = AccentColorRules.contrastRatio(palette.accentInk.toArgb(), behind.toArgb())
+                        listOf(palette.background, palette.surface).forEach { assertTrue(what, on(it) >= 4.5) }
+                        listOf(palette.surfaceElevated, palette.backgroundDeep).forEach { assertTrue("$what, ${on(it)}", on(it) >= AccentColorRules.MIN_CONTRAST) }
+                        assertEquals(what, argb?.let(::Color) ?: own.accent, palette.accent)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun `an accent that reads is drawn as it is, a pale one darker in its own hue`() {
+        val lime = 0xFF9BD447.toInt()
+        assertEquals(Color(lime), IcodePalette.Dark.withAccent(lime).accentInk)
+        val ink = IcodePalette.Light.withAccent(lime).accentInk.toArgb() and 0xFFFFFF
+        assertTrue(Oklch.lch(ink)[0] < Oklch.lch(lime and 0xFFFFFF)[0])
+        assertEquals(Oklch.hue(lime and 0xFFFFFF), Oklch.hue(ink), 3.0)
+    }
+
     @Test fun `with border lines each theme's iCode variant is its own palette, however it is named`() {
         // No variant, iCode's id, and an id no variant has (one a later version removed): today's look.
         listOf(null, ThemeVariantRules.ICODE, "removed_variant").forEach { id ->

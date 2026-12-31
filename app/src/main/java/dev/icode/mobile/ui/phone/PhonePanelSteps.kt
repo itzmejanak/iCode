@@ -221,7 +221,7 @@ internal fun CouldntFinishBlock(message: String, lastAppLabel: String?, actions:
                     .weight(1f)
                     .height(46.dp)
                     .clip(IcodeShapes.Pill)
-                    .background(IcodeColors.Accent)
+                    .background(IcodeColors.AccentFill)
                     .clickable(role = Role.Button, onClick = actions.retry),
                 contentAlignment = Alignment.Center,
             ) {

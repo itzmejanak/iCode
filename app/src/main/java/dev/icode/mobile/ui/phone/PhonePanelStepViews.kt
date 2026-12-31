@@ -177,7 +177,7 @@ internal fun InlineStepDetailView(
 private fun LiveTerminalLinkCard(liveTitle: String?, onOpen: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(IcodeColors.Accent.copy(alpha = 0.12f))
+            .background(IcodeColors.AccentFill.copy(alpha = 0.12f))
             .border(1.dp, IcodeColors.Accent.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

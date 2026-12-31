@@ -33,7 +33,7 @@ internal data class SettingsCategory(
  * a page that shows a subtitle takes it from here.
  */
 internal val settingsCategories = listOf(
-    SettingsCategory("Appearance", "Theme and its variants, UI text size, density, borders, accent", Icons.Outlined.Palette, Route.AppearanceSettings,
+    SettingsCategory("Appearance", "Theme, text size, density, accent", Icons.Outlined.Palette, Route.AppearanceSettings,
         "dark light amoled color colour theme variant variants auto match phone system day night ui text scale size compact layout density border lines borders outline accent ember " +
             themeVariantTerms),
     SettingsCategory("Editor", "Font, indentation, keys, autosave, display", Icons.Outlined.Code, Route.SettingsEditor,
@@ -44,7 +44,7 @@ internal val settingsCategories = listOf(
             "background notifications battery optimization bell alert long command"),
     SettingsCategory("Source Control", "Git credentials, commit message model", Icons.Outlined.AccountTree, Route.SourceControlSettings,
         "git identity name email credentials authentication https token ssh key provider commit message write generate ai model"),
-    SettingsCategory("Assistant", "Providers, coding agents, voice, phone control, rules", IcodeIcons.Assistant, Route.AssistantSettings,
+    SettingsCategory("Assistant", "Providers, agents, voice, phone control", IcodeIcons.Assistant, Route.AssistantSettings,
         "ai agent assistant floating bubble pear provider model api key openai anthropic claude gemini google openrouter ollama deepseek approval voice microphone speech spoken rules policy autonomy pace steps instructions guidance handover batching coding agents opencode codex claude deepseek cli"),
     SettingsCategory("Languages", "Language servers", Icons.Outlined.Public, Route.SettingsLanguages,
         "language server lsp command start stop restart"),

@@ -47,6 +47,8 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - A job on the phone starts at once: iCode no longer waits for its own chat page as if it were loading, nor reads every installed app to find one by its name. "Open the Clock, then press Home" took 12.7 seconds and takes 2.2.
 - After the Home key the assistant sees the home screen, no longer the app that was just leaving.
 - While a model waits to try again without internet, the chat says "No internet · Reconnecting…", until there is internet again. When it gives up, the reason says that there was no internet.
+- The message field shows the model's name in full. It was cut to "GPT-6…", and to "GP…" in larger text.
+- Your accent color can be read as text and icons on the light theme, where every color offered was too pale. Filled buttons keep the exact color.
 
 ## [1.4.1] - 2026-12-30
 

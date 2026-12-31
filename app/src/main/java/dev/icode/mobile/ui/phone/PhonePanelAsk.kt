@@ -99,7 +99,7 @@ internal fun ClarificationChoicesBody(
                         val label = if (done) "${i + 1} · ${q.header} ✓" else "${i + 1} · ${q.header}"
                         Box(
                             modifier = Modifier.height(28.dp).clip(IcodeShapes.Pill)
-                                .background(if (active) IcodeColors.Accent.copy(alpha = 0.16f) else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
+                                .background(if (active) IcodeColors.AccentFill.copy(alpha = 0.16f) else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
                                 .border(1.dp, if (active) IcodeColors.Accent else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_HAIRLINE), IcodeShapes.Pill)
                                 .clickable(role = Role.Button) { scope.launch { pagerState.animateScrollToPage(i) } }
                                 .padding(horizontal = 10.dp),
@@ -216,7 +216,7 @@ internal fun ClarificationChoicesBody(
                 val canProceed = if (isLast) AssistantQuestionRules.complete(questions, answers) else currentAnswer.given
                 Box(
                     modifier = Modifier.weight(1f).height(44.dp).clip(IcodeShapes.Pill)
-                        .background(if (canProceed) IcodeColors.Accent else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_PILL))
+                        .background(if (canProceed) IcodeColors.AccentFill else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_PILL))
                         .clickable(enabled = canProceed, role = Role.Button) {
                             if (isLast) actions.dispatch(ICodeIntent.ReplyAssistant(callId, AssistantReply.Answered(answers)))
                             else scope.launch { pagerState.animateScrollToPage(index + 1) }
@@ -234,7 +234,7 @@ internal fun ClarificationChoicesBody(
 private fun ChoicePill(label: String, chosen: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier.height(42.dp).clip(IcodeShapes.Pill)
-            .background(if (chosen) IcodeColors.Accent.copy(alpha = 0.18f) else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
+            .background(if (chosen) IcodeColors.AccentFill.copy(alpha = 0.18f) else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.TINT_SUBTLE))
             .border(1.dp, if (chosen) IcodeColors.Accent else IcodeColors.TextPrimary.copy(alpha = PhonePanelTokens.BORDER_CHIP), IcodeShapes.Pill)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -263,7 +263,7 @@ internal fun ApprovalActionsContent(approval: AssistantApproval, workspace: Stri
         if (allowInLabel != null) OutlinedPillButton(allowInLabel, Modifier.weight(1f)) { answer(AssistantAnswer.AllowInChat) }
     }
     Box(
-        modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(IcodeColors.Accent)
+        modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(IcodeColors.AccentFill)
             .clickable(role = Role.Button) { answer(AssistantAnswer.Allow) },
         contentAlignment = Alignment.Center,
     ) {
@@ -285,7 +285,7 @@ internal fun PauseActionsContent(pause: AssistantPause, actions: PanelActions, s
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedPillButton("Stop", Modifier.weight(1f), onClick = actions.stop)
         Box(
-            modifier = Modifier.weight(1f).height(44.dp).clip(IcodeShapes.Pill).background(IcodeColors.Accent)
+            modifier = Modifier.weight(1f).height(44.dp).clip(IcodeShapes.Pill).background(IcodeColors.AccentFill)
                 .clickable(role = Role.Button) { actions.dispatch(ICodeIntent.ContinueAssistant) },
             contentAlignment = Alignment.Center,
         ) {

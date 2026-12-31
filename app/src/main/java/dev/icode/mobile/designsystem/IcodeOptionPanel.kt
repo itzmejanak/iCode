@@ -112,7 +112,7 @@ fun IcodeOptionTile(option: IcodeOption, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(IcodeShapes.Chip)
-                .background(if (option.chosen) IcodeColors.Accent else Color.Transparent)
+                .background(if (option.chosen) IcodeColors.AccentFill else Color.Transparent)
                 .clickable(enabled = option.enabled, role = Role.Button, onClick = option.onClick)
                 .semantics { contentDescription = option.description; selected = option.chosen }
                 .padding(vertical = IcodeSpacing.Space1),

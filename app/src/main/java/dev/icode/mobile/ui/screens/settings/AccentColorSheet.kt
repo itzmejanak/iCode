@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -38,12 +39,14 @@ import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextField
 import dev.icode.mobile.designsystem.IcodeType
+import dev.icode.mobile.designsystem.LocalIcodePalette
+import dev.icode.mobile.designsystem.withAccent
 import dev.icode.mobile.domain.AccentColorRules
 
 /**
  * Chooses the accent: a preset, a point on the HSV wheel with its
  * brightness, or an exact hex value. The preview is drawn on the current
- * theme's background, with a warning when the colour will be hard to read.
+ * theme's background, and says when text is drawn darker or lighter than the colour.
  * [onApply] receives null for the theme's own accent.
  */
 @Composable
@@ -51,8 +54,8 @@ internal fun AccentColorSheet(current: Int, themeAccent: Int, onApply: (Int?) ->
     var chosen by remember { mutableIntStateOf(current) }
     var hexText by remember { mutableStateOf(AccentColorRules.hex(current)) }
     val controller = rememberColorPickerController()
-    val background = IcodeColors.Background.toArgb()
-    val contrast = AccentColorRules.contrastRatio(chosen, background)
+    val palette = LocalIcodePalette.current
+    val ink = remember(chosen, palette) { palette.withAccent(chosen).accentInk }
     // Presets and typed hex are kept exactly; only a drag reads the wheel back.
     fun choose(argb: Int) {
         chosen = AccentColorRules.opaque(argb)
@@ -97,7 +100,7 @@ internal fun AccentColorSheet(current: Int, themeAccent: Int, onApply: (Int?) ->
                 placeholder = "#RRGGBB",
                 literal = true,
             )
-            Preview(chosen, contrast)
+            Preview(chosen, ink)
             Text(
                 "Use theme default",
                 modifier = Modifier.clickable { choose(themeAccent) }.padding(vertical = IcodeSpacing.Space1),
@@ -129,10 +132,11 @@ private fun PresetChips(chosen: Int, onPick: (Int) -> Unit) {
 
 /** Accent text and an accent button on this theme's background, as the app will draw them. */
 @Composable
-private fun Preview(chosen: Int, contrast: Double) {
+private fun Preview(chosen: Int, ink: Color) {
     val accent = Color(chosen)
+    val contrast = AccentColorRules.contrastRatio(ink.toArgb(), IcodeColors.Background.toArgb())
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3)) {
-        Text(AccentColorRules.nameOf(chosen), style = IcodeType.Body.copy(color = accent))
+        Text(AccentColorRules.nameOf(chosen), style = IcodeType.Body.copy(color = ink))
         Text(
             "Button",
             modifier = Modifier.background(accent, IcodeShapes.Small).padding(horizontal = IcodeSpacing.Space3, vertical = IcodeSpacing.Space1),
@@ -140,11 +144,11 @@ private fun Preview(chosen: Int, contrast: Double) {
         )
     }
     Text(
-        if (contrast < AccentColorRules.MIN_CONTRAST) {
-            "Contrast %.1f:1 — hard to read on this theme".format(contrast)
-        } else {
-            "Contrast %.1f:1 on this theme".format(contrast)
-        },
-        style = IcodeType.Caption.copy(color = if (contrast < AccentColorRules.MIN_CONTRAST) IcodeColors.Amber else IcodeColors.TextSecondary),
+        when {
+            ink == accent -> "Contrast %.1f:1 on this theme"
+            ink.luminance() < accent.luminance() -> "Text is drawn darker here, %.1f:1"
+            else -> "Text is drawn lighter here, %.1f:1"
+        }.format(contrast),
+        style = IcodeType.Caption.copy(color = IcodeColors.TextSecondary),
     )
 }

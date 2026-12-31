@@ -178,7 +178,7 @@ internal fun InlineSelectTextView(
                 copyText(context, title, text, "Copied", actions.dispatch)
             }
             Box(
-                modifier = Modifier.weight(1f).height(44.dp).clip(IcodeShapes.Pill).background(IcodeColors.Accent)
+                modifier = Modifier.weight(1f).height(44.dp).clip(IcodeShapes.Pill).background(IcodeColors.AccentFill)
                     .clickable(role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {

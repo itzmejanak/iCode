@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -136,20 +135,7 @@ internal fun AssistantComposer(
                         padding = PaddingValues(horizontal = IcodeSpacing.Space2, vertical = IcodeSpacing.Space1),
                         onClick = onModels,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
-                        ) {
-                            ComposerAnswererIcon(state, agents)
-                            Text(
-                                composerAnswererLabel(state, agents),
-                                style = IcodeType.Caption.copy(color = IcodeColors.TextPrimary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconSm))
-                        }
+                        ComposerAnswerer(state, agents)
                     }
                     ComposerReasoningPill(state, agents)
                 }

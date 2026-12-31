@@ -84,13 +84,14 @@ internal fun LiveVoiceStage(live: LiveVoiceState, overlay: PhoneOverlay, flash: 
     val words by gateway.liveTranscript.collectAsState()
     var captionsOn by rememberSaveable { mutableStateOf(true) }
     val accent by animateColorAsState(livePhaseColor(live.phase), tween(320), label = "live-accent")
+    val glow by animateColorAsState(livePhaseColor(live.phase, light = true), tween(320), label = "live-glow")
     val subtleBg = IcodeColors.TextPrimary.copy(alpha = 0.08f)
     val hairline = IcodeColors.TextPrimary.copy(alpha = 0.12f)
 
     BackHandler(onBack = onMinimize)
 
     Box(modifier.fillMaxSize().background(IcodeColors.Background)) {
-        HorizonGlow(accent, live.phase, loud, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(290.dp))
+        HorizonGlow(glow, live.phase, loud, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(290.dp))
 
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),

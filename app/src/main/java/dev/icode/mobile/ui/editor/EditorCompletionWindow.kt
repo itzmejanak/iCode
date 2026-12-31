@@ -217,7 +217,7 @@ private class CompletionRows(private val window: EditorCompletionWindow) : Edito
         CompletionItemKind.Field, CompletionItemKind.Property, CompletionItemKind.Event -> palette.syntaxColor(SyntaxRole.Attribute)
         CompletionItemKind.Constant, CompletionItemKind.EnumMember, CompletionItemKind.Value -> palette.syntaxColor(SyntaxRole.Constant)
         CompletionItemKind.Keyword, CompletionItemKind.Operator -> palette.syntaxColor(SyntaxRole.Keyword)
-        CompletionItemKind.Snippet -> palette.accent
+        CompletionItemKind.Snippet -> palette.accentInk
         else -> palette.textSecondary
     }.toArgb()
 

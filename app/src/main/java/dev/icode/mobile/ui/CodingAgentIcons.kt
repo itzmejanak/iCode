@@ -94,7 +94,7 @@ internal fun CodingAgentBadge(
                 Modifier.align(Alignment.TopEnd)
                     .offset(x = capSize * CAP_OVERHANG, y = -capSize * CAP_OVERHANG)
                     .size(capSize)
-                    .background(IcodeColors.Accent, CircleShape),
+                    .background(IcodeColors.AccentFill, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 // Vector glyph at a fixed fraction of the circle: a text "∞" renders far smaller

@@ -66,7 +66,7 @@ fun AppearanceScreen(actions: NavigationActions) {
     var pendingScale by remember(appearance.uiTextScalePercent) {
         mutableFloatStateOf(SettingLimits.uiTextScalePosition(appearance.uiTextScalePercent))
     }
-    val accent = IcodeColors.Accent
+    val accent = IcodeColors.AccentFill
     val accentArgb = accent.toArgb()
     var pickingAccent by remember { mutableStateOf(false) }
     var variantsOf by remember { mutableStateOf<AppTheme?>(null) }
@@ -174,7 +174,7 @@ fun AppearanceScreen(actions: NavigationActions) {
                         horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
                     ) {
                         Box(Modifier.size(IcodeSizes.IconSm).background(accent, IcodeShapes.Pill))
-                        MonoLine(AccentColorRules.hex(accentArgb), color = accent, style = IcodeType.MonoSmall)
+                        MonoLine(AccentColorRules.hex(accentArgb), color = IcodeColors.Accent, style = IcodeType.MonoSmall)
                     }
                 }
             }

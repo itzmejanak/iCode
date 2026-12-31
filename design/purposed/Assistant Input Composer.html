@@ -50,6 +50,32 @@
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* Part 3: the message field in the app's own sizes, 1 px = 1 dp */
+  @font-face { font-family: "iC Petch"; src: url("../../app/src/main/res/font/chakra_petch_regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "iC Petch"; src: url("../../app/src/main/res/font/chakra_petch_semibold.ttf"); font-weight: 600; }
+  .p3-grid { display: grid; grid-template-columns: repeat(2, 360px); gap: 14px 28px; }
+  .p3-cap { font: 600 13px/1.4 system-ui, sans-serif; margin-bottom: 6px; }
+  .p3 { width: 360px; padding: 12px 16px; border-radius: 10px; background: var(--pg); font-family: "iC Petch", sans-serif; --t: calc(11px * var(--s)); }
+  .p3.light { --pg: #EEF0EC; --cd: #FFFFFF; --el: #DFE4DF; --ink1: #151E16; --ink2: #536357; --tr: #D3D9D1; }
+  .p3.dark { --pg: #121212; --cd: #202020; --el: #2B2B2E; --ink1: #ECECEC; --ink2: #A5A29E; --tr: #38383B; }
+  .p3 .cd { background: var(--cd); border-radius: 6px; padding: 8px 12px; }
+  .p3 .ask { font-size: calc(15px * var(--s)); color: var(--ink2); padding: 4px 4px 8px; }
+  .p3 .rw { display: flex; align-items: center; gap: 4px; }
+  .p3 .bt { width: 40px; height: 40px; flex: none; display: grid; place-items: center; color: var(--ink1); }
+  .p3 .bt i { width: 32px; height: 32px; border-radius: 50%; background: var(--el); display: grid; place-items: center; }
+  .p3 .mid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+  .p3 .chip { min-width: 0; display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 4px; background: var(--el); color: var(--ink1); font-size: var(--t); }
+  .p3 .chip b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p3 .lvl { flex: none; display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 4px; font-size: var(--t); font-weight: 600; }
+  .p3 svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .p3 .low { padding: 8px 4px 0; color: var(--ink2); font-size: var(--t); justify-content: space-between; }
+  .p3 .low span { display: flex; align-items: center; gap: 4px; }
+  .p3-acc { display: grid; grid-template-columns: repeat(4, 172px); gap: 10px 16px; margin-top: 4px; }
+  .p3-acc .p3 { width: 172px; padding: 10px 12px; --s: 1; }
+  .p3-acc .ln { font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; }
+  .p3-acc small { font: 11px system-ui, sans-serif; color: #536357; }
+  .p3-acc .fill { margin-top: 6px; border-radius: 4px; padding: 5px 8px; font-size: 12px; font-weight: 600; text-align: center; color: #000; }
   body { background: var(--page-bg); color: var(--page-ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 26px 28px 88px; }
   .wrap { max-width: 1500px; margin: 0 auto; }
 
@@ -301,6 +327,26 @@
         <li><strong>Zero empty chrome:</strong> toggle <em>Model supports reasoning</em> above to confirm the pill hides completely on non-reasoning models.</li>
         <li><strong>Clean geometry:</strong> eliminates the mismatched <code>4dp</code> bordered model rectangle sitting above the <code>16dp</code> card in the previous build.</li>
         <li><strong>Live-verified features preserved:</strong> focus accent ring, morphing <code>Live → ↑ Send → ■ Stop + ↑ Queue</code> orb, live context ring (<code>7.5k / 200k</code>), attachments, slash commands, and workspace icon when a workspace is open.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="section-bar" id="part3">
+    <h2>Part 3 · The name fits, the accent can be read</h2>
+    <span>proposed 31 December 2026</span>
+  </div>
+  <div class="grid-single" style="grid-template-columns: 748px 1fr">
+    <div>
+      <div class="p3-grid" id="p3fields"></div>
+      <div class="p3-cap" style="margin-top:18px">The eight accents on the light theme: as text now, as text new, as a filled button (stays)</div>
+      <div class="p3-acc" id="p3accents"></div>
+    </div>
+    <div class="summary-card">
+      <h3>What changes</h3>
+      <ul>
+        <li><strong>The name comes first.</strong> The brain icon and the arrow go. The maker's logo stays while the whole name fits beside it. Taps do what they did: the name opens the models, the level goes one on.</li>
+        <li><strong>The accent as text, icon or line can be read.</strong> Where the chosen color is too close to its background, only its lightness moves, until it reads 4.5 : 1. Filled buttons keep the chosen color. On dark themes the offered colors stay; only Indigo gets slightly lighter on some.</li>
+        <li><strong>The accent picker</strong> says "Text is drawn darker here, 4.5:1" where it warned "hard to read on this theme". The number on a count badge is black or white, by what reads on the accent.</li>
       </ul>
     </div>
   </div>
@@ -560,6 +606,56 @@ function setAccent(hex, rgb, btn) {
   document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s === btn));
 }
 renderAll();
+
+/* Part 3. The app's own rule (designsystem/Oklch.kt, readable): lightness in steps of 0.01, hue and chroma kept. */
+const P3 = (() => {
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  const dec = x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  const enc = x => x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
+  const lum = c => { const [r, g, b] = c.map(dec); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const lch = c => {
+    const [r, g, b] = c.map(dec);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, Math.hypot(A, B), Math.atan2(B, A)];
+  };
+  const linear = (L, C, h) => {
+    const a = C * Math.cos(h), b = C * Math.sin(h);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+  };
+  const color = (L, C, h) => { let c = C, v = linear(L, c, h); while (c > 0 && v.some(x => x < -1e-6 || x > 1 + 1e-6)) { c -= 0.002; v = linear(L, c, h); } return v.map(x => Math.round(enc(Math.min(1, Math.max(0, x))) * 255) / 255); };
+  const over = (c, a, on) => c.map((x, i) => x * a + on[i] * (1 - a));
+  const css = c => `rgb(${c.map(x => Math.round(x * 255)).join(',')})`;
+  /* The ink reads on the page, on a card, and on its own tint over a card. */
+  const ink = (h, page, card) => {
+    const own = hex(h), behind = [hex(page), hex(card), over(own, 0.14, hex(card))], reads = c => behind.every(b => contrast(c, b) >= 4.5);
+    if (reads(own)) return own;
+    let [L, C, H] = lch(own), c = own; while (L > 0 && !reads(c)) { L -= 0.01; c = color(L, C, H); } return c;
+  };
+  const LOGO = `<svg class="logo" viewBox="0 0 24 24"><path d="M12 3.5l7.4 4.25v8.5L12 20.5l-7.4-4.25v-8.5z"/><path d="M12 8v8M8.5 10l7 4M15.5 10l-7 4"/></svg>`;
+  const BRAIN = I.brain.replace(' class="xs"', ''), DOWN = `<svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>`;
+  const field = (name, theme, scale, fresh, accent) => {
+    const light = theme === 'light', page = light ? '#EEF0EC' : '#121212', card = light ? '#FFFFFF' : '#202020';
+    const word = css(fresh ? ink(accent, page, card) : hex(accent)), tint = css(over(hex(accent), 0.14, hex(card)));
+    return `<div><div class="p3-cap">${fresh ? 'New' : 'Now'} · ${light ? 'light' : 'dark'}, text ${Math.round(scale * 100)} %</div>
+      <div class="p3 ${theme}" style="--s:${scale}"><div class="cd"><div class="ask">Ask Codex or type /</div><div class="rw">
+        <span class="bt"><i>${I.plus}</i></span>
+        <span class="mid"><span class="chip">${LOGO}<b>${name}</b>${fresh ? '' : DOWN}</span><span class="lvl" style="color:${word};background:${tint}">${fresh ? '' : BRAIN}Medium</span></span>
+        <span class="bt" style="color:var(--ink2)">${I.mic}</span><span class="bt"><i style="width:36px;height:36px">${I.live}</i></span>
+      </div></div><div class="rw low"><span>Build ${DOWN} Full access ${DOWN}</span><span>18k / 258k</span></div></div></div>`;
+  };
+  document.getElementById('p3fields').innerHTML = [['GPT-6-Luna', 'light', 1.3], ['GPT-6-Luna', 'dark', 1], ['Claude Opus 5.6', 'dark', 1]]
+    .map(([n, t, s]) => field(n, t, s, false, '#9BD447') + field(n, t, s, true, '#9BD447')).join('');
+  document.getElementById('p3accents').innerHTML = Object.entries({ Ember: '#FF6B2C', Amber: '#FFB020', Lime: '#9BD447', Mint: '#43D9A3', Sky: '#4FB3FF', Indigo: '#7C83FF', Violet: '#B67CFF', Rose: '#FF5C8A' })
+    .map(([n, h]) => { const c = ink(h, '#EEF0EC', '#FFFFFF'), r = x => contrast(x, hex('#EEF0EC')).toFixed(1); return `<div class="p3 light"><div class="ln" style="color:${h}">${n}<small>${r(hex(h))} : 1</small></div><div class="ln" style="color:${css(c)}">${n}<small>${r(c)} : 1</small></div><div class="fill" style="background:${h}">Button</div></div>`; }).join('');
+  const fit = () => document.querySelectorAll('#p3fields > div:nth-child(even) .chip').forEach(c => { const b = c.querySelector('b'); if (b.scrollWidth > b.clientWidth) c.querySelector('.logo').remove(); });
+  document.fonts.ready.then(fit);
+  return { cut: () => [...document.querySelectorAll('#p3fields .chip b')].map(b => b.scrollWidth > b.clientWidth) };
+})();
 </script>
 </body>
 </html>

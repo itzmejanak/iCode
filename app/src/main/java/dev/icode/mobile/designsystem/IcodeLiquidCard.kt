@@ -68,7 +68,7 @@ fun IcodeLiquidCard(
     val palette = LocalIcodePalette.current
     val isLight = palette.kind == PaletteKind.Light
     val fillColor = when (tone) {
-        LiquidTone.Accent -> IcodeColors.Accent
+        LiquidTone.Accent -> IcodeColors.AccentFill
         LiquidTone.Done -> IcodeColors.Green
         LiquidTone.Error -> IcodeColors.Error
     }

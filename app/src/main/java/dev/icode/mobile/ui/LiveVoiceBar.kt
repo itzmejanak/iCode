@@ -176,9 +176,10 @@ internal fun LiveActionCircle(
     ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(iconSize)) }
 }
 
+/** What goes on, as a colour: for its word and lines, or, as [light], for what only shines. */
 @Composable
-internal fun livePhaseColor(phase: LiveVoicePhase): Color = when (phase) {
-    LiveVoicePhase.Listening, LiveVoicePhase.Connecting -> IcodeColors.Accent
+internal fun livePhaseColor(phase: LiveVoicePhase, light: Boolean = false): Color = when (phase) {
+    LiveVoicePhase.Listening, LiveVoicePhase.Connecting -> if (light) IcodeColors.AccentFill else IcodeColors.Accent
     LiveVoicePhase.Speaking -> IcodeColors.Green
     LiveVoicePhase.Thinking -> IcodeColors.Amber
     LiveVoicePhase.Muted, LiveVoicePhase.Idle -> IcodeColors.TextSecondary

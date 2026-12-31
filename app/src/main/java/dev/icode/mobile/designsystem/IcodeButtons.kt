@@ -71,9 +71,9 @@ fun PrimaryButton(
         modifier = modifier.height(buttonHeight(compact)).busySemantics(busy),
         shape = IcodeShapes.Small,
         colors = ButtonDefaults.buttonColors(
-            containerColor = IcodeColors.Accent,
+            containerColor = IcodeColors.AccentFill,
             contentColor = IcodeColors.OnAccent,
-            disabledContainerColor = if (busy) IcodeColors.Accent.copy(alpha = BUSY_ALPHA) else IcodeColors.SurfaceElevated,
+            disabledContainerColor = if (busy) IcodeColors.AccentFill.copy(alpha = BUSY_ALPHA) else IcodeColors.SurfaceElevated,
             disabledContentColor = if (busy) IcodeColors.OnAccent else IcodeColors.TextMuted,
         ),
         contentPadding = PaddingValues(horizontal = if (compact) IcodeSpacing.Space3 else IcodeSpacing.Space4),
@@ -358,7 +358,7 @@ fun IcodeFab(contentDescription: String, onClick: () -> Unit, modifier: Modifier
         FloatingActionButton(
             onClick = onClick,
             shape = IcodeShapes.Pill,
-            containerColor = IcodeColors.Accent,
+            containerColor = IcodeColors.AccentFill,
             contentColor = IcodeColors.OnAccent,
         ) {
             Icon(Icons.Outlined.Add, contentDescription = contentDescription)

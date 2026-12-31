@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.StopCircle
@@ -127,7 +126,7 @@ internal fun ComposerReasoningPill(state: AssistantState, agents: CodingAgentsSt
             gateway.dispatch(ICodeIntent.ChooseAssistantEffort(AnswererSearchRules.nextEffort(efforts, activeEffort)))
         }
     }
-    val bg by animateColorAsState(if (isAuto) IcodeColors.SurfaceElevated else IcodeColors.Accent.copy(alpha = REASONING_TINT_ALPHA), label = "reasoningBg")
+    val bg by animateColorAsState(if (isAuto) IcodeColors.SurfaceElevated else IcodeColors.AccentFill.copy(alpha = REASONING_TINT_ALPHA), label = "reasoningBg")
     val ink by animateColorAsState(if (isAuto) IcodeColors.TextSecondary else IcodeColors.Accent, label = "reasoningInk")
     Box(
         Modifier.clip(IcodeShapes.Small)
@@ -137,10 +136,7 @@ internal fun ComposerReasoningPill(state: AssistantState, agents: CodingAgentsSt
             .padding(horizontal = IcodeSpacing.Space2, vertical = IcodeSpacing.Space1),
         contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
-            Icon(Icons.Outlined.Psychology, contentDescription = null, tint = ink, modifier = Modifier.size(IcodeSizes.IconSm))
-            Text(label, style = IcodeType.Caption.copy(color = ink, fontWeight = FontWeight.SemiBold), maxLines = 1)
-        }
+        Text(label, style = IcodeType.Caption.copy(color = ink, fontWeight = FontWeight.SemiBold), maxLines = 1)
     }
 }
 
@@ -172,7 +168,7 @@ internal fun ComposerMorphActions(
             state.runningHere && externalAgent -> {
                 MorphOrb(Icons.Outlined.Stop, "Stop", stopBg, IcodeColors.Error) { gateway.dispatch(ICodeIntent.StopAssistant) }
                 if (canSend) {
-                    MorphOrb(Icons.Outlined.ArrowUpward, "Queue", IcodeColors.Accent, IcodeColors.OnAccent, onClick = onSend)
+                    MorphOrb(Icons.Outlined.ArrowUpward, "Queue", IcodeColors.AccentFill, IcodeColors.OnAccent, onClick = onSend)
                 }
             }
             state.runningHere && !(state.replying && draft.isNotBlank()) ->
@@ -180,9 +176,9 @@ internal fun ComposerMorphActions(
             voice.speaking && draft.isBlank() ->
                 MorphOrb(Icons.Outlined.StopCircle, "Stop reading aloud", IcodeColors.SurfaceElevated, IcodeColors.Accent) { gateway.dispatch(VoiceIntent.Silence) }
             canSend ->
-                MorphOrb(Icons.Outlined.ArrowUpward, "Send", IcodeColors.Accent, IcodeColors.OnAccent, onClick = onSend)
+                MorphOrb(Icons.Outlined.ArrowUpward, "Send", IcodeColors.AccentFill, IcodeColors.OnAccent, onClick = onSend)
             voice.live.active ->
-                MorphOrb(Icons.Outlined.GraphicEq, "End live voice", IcodeColors.Accent, IcodeColors.OnAccent, onClick = onLiveVoice)
+                MorphOrb(Icons.Outlined.GraphicEq, "End live voice", IcodeColors.AccentFill, IcodeColors.OnAccent, onClick = onLiveVoice)
             else ->
                 MorphOrb(Icons.Outlined.GraphicEq, "Live voice conversation", IcodeColors.SurfaceElevated, IcodeColors.TextPrimary, onClick = onLiveVoice)
         }

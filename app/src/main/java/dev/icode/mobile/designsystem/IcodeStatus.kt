@@ -55,13 +55,13 @@ fun CountBadge(count: Int, modifier: Modifier = Modifier) {
             .offset(x = COUNT_BADGE_OFFSET, y = -COUNT_BADGE_OFFSET)
             .defaultMinSize(minWidth = COUNT_BADGE_SIZE, minHeight = COUNT_BADGE_SIZE)
             .clip(CircleShape)
-            .background(IcodeColors.Accent)
+            .background(IcodeColors.AccentFill)
             .padding(horizontal = IcodeSpacing.Micro),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = if (count > COUNT_BADGE_MAX) "$COUNT_BADGE_MAX+" else count.toString(),
-            style = IcodeType.Badge.copy(color = IcodeColors.BackgroundDeep),
+            style = IcodeType.Badge.copy(color = IcodeColors.OnAccent),
             textAlign = TextAlign.Center,
             maxLines = 1,
         )

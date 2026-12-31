@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import dev.icode.mobile.BuildConfig
 import dev.icode.mobile.domain.AccentColorRules
 import dev.icode.mobile.domain.AppEnvironment
@@ -48,6 +50,15 @@ data class IcodePalette(
     /** A variant's own code colours (docs/design-and-navigation.md); null: iCode's one hue per role. */
     val syntax: SyntaxSeeds? = null,
 ) {
+    /**
+     * [accent] as text, an icon or a line (docs/design-and-navigation.md): as it is where it reads 4.5 : 1 on a page, a
+     * card and its own tint on one; else moved in lightness until it does. A filled area keeps the accent itself.
+     */
+    val accentInk: Color by lazy {
+        val tinted = accent.copy(alpha = ACCENT_TINT).compositeOver(surface)
+        Oklch.readable(accent.toArgb() and 0xFFFFFF, listOf(background, surface, tinted), INK_CONTRAST, darker = kind == PaletteKind.Light)
+    }
+
     /** Behind a sheet: the screen it opened over stays in sight, dimmed. */
     val sheetScrim: Color get() = backgroundDeep.copy(alpha = 0.5f)
 
@@ -133,7 +144,10 @@ object IcodeColors {
     val SurfaceElevated: Color @Composable get() = LocalIcodePalette.current.surfaceElevated
     val SurfaceTrack: Color @Composable get() = LocalIcodePalette.current.surfaceTrack
     val Outline: Color @Composable get() = LocalIcodePalette.current.outline
-    val Accent: Color @Composable get() = LocalIcodePalette.current.accent
+    /** The accent as text, an icon or a line: always readable ([IcodePalette.accentInk]). */
+    val Accent: Color @Composable get() = LocalIcodePalette.current.accentInk
+    /** The accent exactly as chosen, for a filled area or a tint; [OnAccent] reads on it. */
+    val AccentFill: Color @Composable get() = LocalIcodePalette.current.accent
     val Amber: Color @Composable get() = LocalIcodePalette.current.amber
     val Green: Color @Composable get() = LocalIcodePalette.current.green
     val Blue: Color @Composable get() = LocalIcodePalette.current.blue
@@ -148,6 +162,11 @@ object IcodeColors {
     val ConflictIncomingSurface: Color @Composable get() = LocalIcodePalette.current.conflictIncomingSurface
     val SheetScrim: Color @Composable get() = LocalIcodePalette.current.sheetScrim
 }
+
+/** WCAG AA for text. */
+private const val INK_CONTRAST = 4.5
+/** How strong the accent's tint behind its own words is, as on the reasoning level. */
+private const val ACCENT_TINT = 0.14f
 
 private val DarkTerminalAnsi = listOf(
     Color(0xFF1C231B), Color(0xFFFF5449), Color(0xFF43D9A3), Color(0xFFFFC24B),

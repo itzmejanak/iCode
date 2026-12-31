@@ -67,7 +67,7 @@ internal fun FloatingPermissionCard(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(BadgeShape)
-                    .background(IcodeColors.Accent.copy(alpha = BADGE_ALPHA)),
+                    .background(IcodeColors.AccentFill.copy(alpha = BADGE_ALPHA)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(permissionIcon(permission), contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(18.dp))
@@ -91,7 +91,7 @@ internal fun FloatingPermissionCard(
                     .weight(1f)
                     .height(42.dp)
                     .clip(IcodeShapes.Pill)
-                    .background(IcodeColors.Accent)
+                    .background(IcodeColors.AccentFill)
                     .clickable(role = Role.Button, onClick = onAllow),
                 contentAlignment = Alignment.Center,
             ) {

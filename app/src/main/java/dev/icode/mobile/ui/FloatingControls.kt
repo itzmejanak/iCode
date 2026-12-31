@@ -224,7 +224,7 @@ private fun UnifiedWorkspaceHub(
             )
             HubDockDivider()
             val trashColor = if (onTrash) IcodeColors.Accent else IcodeColors.TextPrimary
-            val trashBadgeBg = if (onTrash) IcodeColors.Accent.copy(alpha = TRASH_BADGE_TINT) else IcodeColors.SurfaceTrack
+            val trashBadgeBg = if (onTrash) IcodeColors.AccentFill.copy(alpha = TRASH_BADGE_TINT) else IcodeColors.SurfaceTrack
             val trashBadgeFg = if (onTrash) IcodeColors.Accent else IcodeColors.TextPrimary
             IcodeHubDockButton(
                 icon = Icons.Outlined.DeleteOutline,

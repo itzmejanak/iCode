@@ -125,7 +125,7 @@ internal fun GitHistoryLine(row: GitHistoryRow, lanes: Int, open: Boolean, onTog
 /** HEAD's branch filled in the accent; other branches, remotes' branches and tags each in their colour. */
 @Composable
 private fun RefTag(ref: GitRef) = when (ref.kind) {
-    GitRefKind.Head -> IcodeTag(ref.name, IcodeColors.Accent, filled = true)
+    GitRefKind.Head -> IcodeTag(ref.name, IcodeColors.AccentFill, filled = true)
     GitRefKind.Branch -> IcodeTag(ref.name, IcodeColors.Green)
     GitRefKind.Remote -> IcodeTag(ref.name, IcodeColors.Blue)
     GitRefKind.Tag -> IcodeTag(ref.name, IcodeColors.Amber)

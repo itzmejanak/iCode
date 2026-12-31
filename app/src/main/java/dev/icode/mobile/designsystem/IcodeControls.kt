@@ -52,7 +52,7 @@ fun IcodeToggle(
         enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = IcodeColors.TextPrimary,
-            checkedTrackColor = IcodeColors.Accent,
+            checkedTrackColor = IcodeColors.AccentFill,
             uncheckedThumbColor = IcodeColors.TextPrimary,
             uncheckedTrackColor = IcodeColors.SurfaceTrack,
             uncheckedBorderColor = IcodeColors.Outline,
@@ -95,7 +95,7 @@ fun IcodeTriStateCheckbox(
 
 @Composable
 private fun tickColors() = CheckboxDefaults.colors(
-    checkedColor = IcodeColors.Accent,
+    checkedColor = IcodeColors.AccentFill,
     uncheckedColor = IcodeColors.Outline,
     checkmarkColor = IcodeColors.OnAccent,
     disabledCheckedColor = IcodeColors.TextMuted,
@@ -122,7 +122,7 @@ fun SegmentedControl(
                 modifier = Modifier
                     .background(
                         color = when {
-                            selected && enabled -> IcodeColors.Accent
+                            selected && enabled -> IcodeColors.AccentFill
                             selected -> IcodeColors.SurfaceTrack
                             else -> Color.Transparent
                         },
@@ -160,8 +160,8 @@ fun IcodeSlider(
         onValueChangeFinished = onValueChangeFinished,
         modifier = modifier,
         colors = SliderDefaults.colors(
-            thumbColor = IcodeColors.Accent,
-            activeTrackColor = IcodeColors.Accent,
+            thumbColor = IcodeColors.AccentFill,
+            activeTrackColor = IcodeColors.AccentFill,
             inactiveTrackColor = IcodeColors.SurfaceTrack,
         ),
     )

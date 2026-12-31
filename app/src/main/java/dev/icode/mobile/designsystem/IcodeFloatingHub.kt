@@ -296,7 +296,7 @@ fun IcodeHubTile(
     modifier: Modifier = Modifier,
 ) {
     val fill = when {
-        active -> IcodeColors.Accent.copy(alpha = ACTIVE_FILL)
+        active -> IcodeColors.AccentFill.copy(alpha = ACTIVE_FILL)
         suggestedTint != null -> suggestedTint.copy(alpha = SUGGEST_FILL)
         else -> IcodeColors.TextPrimary.copy(alpha = IDLE_FILL)
     }

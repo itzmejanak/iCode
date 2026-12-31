@@ -66,7 +66,7 @@ internal fun PearHead(tall: Dp, modifier: Modifier = Modifier) {
 @Composable
 private fun pearArt(): PearArt? {
     val context = LocalContext.current.applicationContext
-    val accent = IcodeColors.Accent.toArgb()
+    val accent = IcodeColors.AccentFill.toArgb()
     var art by remember { mutableStateOf(PearArt.ready(accent)) }
     LaunchedEffect(accent) { art = PearArt.of(context, accent) }
     return art

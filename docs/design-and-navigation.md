@@ -141,7 +141,7 @@ The implementation lives under `app/src/main/java/dev/icode/mobile/designsystem/
 
 The available theme families are Dark, Light, and AMOLED. The current catalogs contain 16 Dark variants, 13 Light variants, and 18 AMOLED variants. Each family remembers its selected variant. **Match Phone** follows the system light/dark mode while retaining the chosen night family. Missing or retired variant identifiers fall back to an iCode palette.
 
-Accent color is app-wide. It can use the current variant's default, one of eight presets, or a custom six-digit RGB value. The picker reports contrast and warns below 3:1. Filled accents choose black or white foreground text based on readability. The accent reaches controls, editor state, terminal colors, and related semantic tokens; Android notification tint and the launcher icon keep the product brand color.
+Accent color is app-wide. It can use the current variant's default, one of eight presets, or a custom six-digit RGB value. As text, an icon or a line it is drawn darker or lighter, in its own hue, wherever it would read below 4.5:1 on a page or a card (`IcodeColors.Accent`); a filled area keeps the exact color (`IcodeColors.AccentFill`), with black or white text by readability. The picker's preview shows both and says when text is drawn darker or lighter. The accent reaches controls, editor state, terminal colors, and related semantic tokens; Android notification tint and the launcher icon keep the product brand color.
 
 Palette tests check text and syntax readability and icon/accent contrast. Those checks do not replace a visual pass on every supported phone.
 
