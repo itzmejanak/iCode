@@ -21,6 +21,7 @@ import dev.icode.mobile.domain.AssistantState
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentsState
+import dev.icode.mobile.domain.SystemPermission
 import io.ktor.http.ContentType
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -135,6 +136,41 @@ class AgentSharedPermissionPolicyTest {
         assertEquals(AssistantMode.Plan, agents.modeOf(CodingAgentKind.Codex))
         assertEquals(AssistantMode.Code, agents.modeOf(CodingAgentKind.Claude))
         assertEquals(AssistantMode.Code, agents.modeOf(CodingAgentKind.LarpCode))
+    }
+
+    @Test fun `a phone folder is asked for before an agent reads it, also with Full access, and once a turn`() = runBlocking {
+        val (appWs, shared, paths) = testEnv()
+        Files.createSymbolicLink(File(shared.parentFile, "rootfs/sdcard").toPath(), shared.toPath())
+        var open = false
+        val place = AssistantWorkspace(appWs, paths) { open }
+        val chats = newChats()
+        val stateHolder = ICodeStateHolder().apply { update { it.copy(assistant = AssistantState(opened = true, workspace = appWs.path, session = "chat-1")) } }
+        val questions = AssistantQuestions(AssistantPage(stateHolder, this, chats))
+        val mutex = Mutex()
+        fun ask(command: String) = async {
+            var said = "" to ""
+            val request = AgentPermissionBridge.fromClaude("p", "s1", "Bash", buildJsonObject { put("command", command) })
+            AgentPermissionBroker.resolve(request, place, chats, AssistantPage(stateHolder, this, chats), questions, appWs.path, "chat-1", { AssistantPermission.FullAccess }, false, emptySet(), mutex) { d, m -> said = d to m }
+            said
+        }
+        suspend fun paused() = withTimeout(5_000) { while (stateHolder.current.assistant.pause == null) delay(10) }
+
+        assertEquals("the workspace needs no access", "approve" to "", withTimeout(5_000) { ask("ls src").await() })
+        val first = ask("ls ${shared.path}/Ringtones")
+        paused()
+        assertEquals(SystemPermission.Storage, stateHolder.current.assistant.pause!!.permission)
+        questions.declinePause()
+        assertEquals("deny" to "All Files Access was not granted.", withTimeout(5_000) { first.await() })
+        assertEquals("not asked twice in one turn", "deny", withTimeout(5_000) { ask("ls /sdcard").await() }.first)
+        questions.clear()
+
+        val next = ask("ls ${shared.path}/Ringtones")
+        paused()
+        open = true
+        questions.resolvePermission(SystemPermission.Storage, true)
+        assertEquals("approve" to "", withTimeout(5_000) { next.await() })
+        assertNull(stateHolder.current.assistant.pause)
+        assertEquals("open now", "approve", withTimeout(5_000) { ask("ls /sdcard").await() }.first)
     }
 
     @Test fun `AllowInChat is scoped per chat, cleared on forgetAnswers, and serializes parallel siblings`() = runBlocking {

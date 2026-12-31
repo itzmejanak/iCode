@@ -157,6 +157,9 @@ internal object AgentExecutionPolicy {
                 appendLine("<icode_capabilities>")
                 appendLine("You have live access to iCode's `icode` MCP server tools: ${names.joinToString(", ")}.")
                 appendLine("Use these tools directly when the user asks to inspect/operate the phone, terminals, processes, IDE/LSP, run commands, settings, connected MCP servers, or ask structured questions (`ask_user`).")
+                if ("list_files" in names) {
+                    appendLine("Phone storage is at /sdcard. If a folder there looks empty or is refused, call `list_files` on it: iCode then asks the user for access.")
+                }
                 appendLine("If you were given only their names, read a tool's description and its fields before you first use it. Never guess a field.")
                 if ("phone_apps" in names) {
                     appendLine(PhoneInstructions.forAgents(names))

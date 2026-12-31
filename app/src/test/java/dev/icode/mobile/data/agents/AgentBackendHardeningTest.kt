@@ -176,8 +176,10 @@ class AgentBackendHardeningTest {
 
     @Test fun `AgentMcpBridge enforces bearer auth, filters duplicates, executes bound tools, and updates Codex TOML`() = runBlocking {
         withTimeout(15_000) {
-            val filtered = AgentMcpBridge.filterSuperpowerTools(listOf(FakeTool("read_file"), FakeTool("run_command"), FakeTool("phone_tap")))
-            assertEquals(listOf("phone_tap"), filtered.map { it.name })
+            val filtered = AgentMcpBridge.filterSuperpowerTools(listOf(FakeTool("read_file"), FakeTool("run_command"), FakeTool("list_files"), FakeTool("phone_tap")))
+            assertEquals("list_files asks for the phone's folders", listOf("list_files", "phone_tap"), filtered.map { it.name })
+            val prompt = AgentExecutionPolicy.composePrompt("hi", emptyList(), true, AgentPolicy(), filtered)
+            assertTrue(prompt, "call `list_files` on it: iCode then asks the user for access" in prompt)
 
             val toml1 = AgentMcpBridge.upsertCodexToml("model = \"o4-mini\"\n", "http://127.0.0.1:4100/mcp", "tok-1")
             assertTrue("model = \"o4-mini\"" in toml1 && "tok-1" in toml1)

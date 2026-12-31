@@ -209,7 +209,7 @@ internal class AgentMcpBridge(
         private const val IDLE_ERROR = "iCode's tools run only while answering a message inside iCode."
 
         private val DUPLICATE_TOOLS = setOf(
-            "list_files", "read_file", "search_text", "git_status", "git_diff",
+            "read_file", "search_text", "git_status", "git_diff",
             "write_file", "edit_file", "run_command",
         )
         private val random = SecureRandom()

@@ -129,11 +129,18 @@ internal object AgentPermissionBroker {
             planMode = planMode,
             allowedReadPaths = allowedReadPaths,
         )
-        if (fast is Decision.AutoAllow) {
+        val storageNeed = { if (request.isIcodeMcpTool) null else place.storageNeed(request.paths) }
+        if (fast is Decision.AutoAllow && storageNeed() == null) {
             reply("approve", "")
             return
         }
         promptMutex.withLock {
+            storageNeed()?.let { need ->
+                if (!questions.requestPermission(need.permission, need.message.orEmpty(), request.summary)) {
+                    reply("deny", "${need.permission.label} was not granted.")
+                    return
+                }
+            }
             val fresh = evaluate(
                 request = request,
                 place = place,

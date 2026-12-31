@@ -36,6 +36,9 @@ internal class AssistantQuestions(private val page: AssistantPage) {
     /** The user said not now to phone control: the turn does not ask for it again. */
     private var phoneDeclined = false
 
+    /** The permissions they said not now to: the turn does not ask for them again either. */
+    private val declined = mutableSetOf<SystemPermission>()
+
     /** [call] waits for the user's answer; [detail], [code] and [reach] are what its card and page show. */
     suspend fun approve(call: AssistantCall, detail: String, code: List<AssistantCode>, reach: AssistantReach?, always: Boolean = false): AssistantAnswer =
         try {
@@ -55,13 +58,15 @@ internal class AssistantQuestions(private val page: AssistantPage) {
         wait(hold = { pause = it }, show = { it.copy(pause = question) }, hide = { it.copy(pause = null) }, then = then)
 
     /** Pauses the turn to ask the user for [permission] in-place from any surface (#73). */
-    suspend fun requestPermission(permission: SystemPermission, detail: String, then: String): Boolean =
-        wait(
+    suspend fun requestPermission(permission: SystemPermission, detail: String, then: String): Boolean {
+        if (synchronized(lock) { permission in declined }) return false
+        return wait(
             hold = { deferred -> permissionWait = deferred?.let { permission to it } },
             show = { it.copy(pause = AssistantPause(AssistantPause.Kind.Permission, detail, permission)) },
             hide = { it.copy(pause = null) },
             then = then,
         )
+    }
 
     /**
      * A call needs the phone's screen while phone control is off: the turn waits until it is on ([untilOn]),
@@ -130,7 +135,11 @@ internal class AssistantQuestions(private val page: AssistantPage) {
 
     /** The user tapped "Not now" on a pause for a permission or phone control: the tool fails cleanly without killing the turn. */
     fun declinePause() {
-        val (permission, phone) = synchronized(lock) { (permissionWait?.second to phoneWait).also { if (phoneWait != null) phoneDeclined = true } }
+        val (permission, phone) = synchronized(lock) {
+            permissionWait?.let { declined += it.first }
+            if (phoneWait != null) phoneDeclined = true
+            permissionWait?.second to phoneWait
+        }
         permission?.complete(false)
         phone?.complete(false)
     }
@@ -164,6 +173,7 @@ internal class AssistantQuestions(private val page: AssistantPage) {
         permissionWait = null
         phoneWait = null
         phoneDeclined = false
+        declined.clear()
         clarification = null
     }
 

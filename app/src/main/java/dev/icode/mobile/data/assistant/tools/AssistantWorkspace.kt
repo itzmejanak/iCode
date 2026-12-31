@@ -58,6 +58,10 @@ internal class AssistantWorkspace(
         return file
     }
 
+    /** What has to be asked before [written] can be read: phone storage without All Files Access only looks empty. */
+    fun storageNeed(written: List<String>): AssistantPermissionNeededException? =
+        written.firstNotNullOfOrNull { runCatching { resolve(it.trim()) }.exceptionOrNull() as? AssistantPermissionNeededException }
+
     /** [file]'s path from the workspace's top, `src/App.kt` or `.`; null when it is not in this workspace, or there is none. */
     fun relative(file: File): String? = workspace?.let { WorkspacePaths.relative(file.path, it.path)?.ifEmpty { "." } }
 
