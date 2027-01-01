@@ -23,6 +23,7 @@ import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeSpinner
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LiquidTone
@@ -128,9 +129,11 @@ fun PullProgressScreen(actions: NavigationActions) {
         val logLines = transcript.ifEmpty { listOf(phase) }
         TerminalOutputSheet(
             title = title,
-            subtitle = state.activeWorkspace.ifBlank { "Git Sync" },
+            words = phase,
             lines = logLines,
             onClose = { showTerminal = false },
+            tone = if (failure != null) IcodeTone.Error else IcodeTone.Neutral,
+            fraction = if (failure != null) 1f else operation.fraction,
             onOpenTerminal = if (state.runtimeHealthy) {
                 { gateway.dispatch(ICodeIntent.OpenOutputInTerminal("git", title, logLines)) }
             } else {

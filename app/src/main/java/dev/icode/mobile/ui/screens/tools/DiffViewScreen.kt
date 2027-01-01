@@ -24,12 +24,12 @@ import dev.icode.mobile.designsystem.BottomBarItem
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeBottomBar
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeHeadWord
 import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.MonoLine
 import dev.icode.mobile.designsystem.PinchToScaleText
-import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.GitFileDiff
 import dev.icode.mobile.domain.ZoomSurface
@@ -72,7 +72,7 @@ fun DiffViewScreen(actions: NavigationActions) {
             actions = {
                 // Reaching this page already says the file changed; only the
                 // staged side, which the same file can also have, needs saying.
-                if (diff?.staged == true) StatusLabel("STAGED", IcodeColors.Green)
+                if (diff?.staged == true) IcodeHeadWord("Staged", IcodeColors.Green)
             },
         )
         when {

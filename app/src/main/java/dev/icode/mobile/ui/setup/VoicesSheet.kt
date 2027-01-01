@@ -22,17 +22,15 @@ import dev.icode.mobile.designsystem.IcodeField
 import dev.icode.mobile.designsystem.IcodeJob
 import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeOption
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSkeletonRows
-import dev.icode.mobile.designsystem.IcodeTextField
 import dev.icode.mobile.designsystem.IcodeTone
-import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.voice.SpeakerVoices
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
-import dev.icode.mobile.domain.voice.VoiceName
 
 /**
  * The voices of who speaks, each to be heard before it is chosen. The one in use stands first while the others are
@@ -53,7 +51,7 @@ internal fun VoicesSheet(speaker: SpeakerVoices, on: String, playing: Boolean, b
         }
         val waits = speaker.asked || speaker.missing
         if (speaker.voices.size > MANY && !waits) {
-            IcodeTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Search voices", leadingIcon = Icons.Outlined.Search, textStyle = IcodeType.Body)
+            IcodeSearch(query, { query = it }, "Search voices")
         }
         val shown = remember(speaker, query) { if (waits) listOf(speaker.chosen) else speaker.voices.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) } }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeKit.RowGap)) {

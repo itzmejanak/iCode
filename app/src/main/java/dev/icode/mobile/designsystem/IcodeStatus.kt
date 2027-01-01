@@ -40,33 +40,39 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
  * A count on an icon's upper right — the rail's pending changes, the bell's unread notices. Placed
- * centred over a [IcodeSizes.TouchTarget] box that holds the icon. Counts above 99 read "99+".
+ * centred over a box that holds the icon, and moved [at] from its middle; red where its [tone] says so. Counts above 99 read "99+".
  */
 @Composable
-fun CountBadge(count: Int, modifier: Modifier = Modifier) {
+fun CountBadge(count: Int, modifier: Modifier = Modifier, at: DpOffset = DpOffset(COUNT_BADGE_OFFSET, -COUNT_BADGE_OFFSET), tone: IcodeTone = IcodeTone.Accent) {
+    val plain = tone == IcodeTone.Accent
     Box(
         modifier = modifier
-            .offset(x = COUNT_BADGE_OFFSET, y = -COUNT_BADGE_OFFSET)
+            .offset(x = at.x, y = at.y)
             .defaultMinSize(minWidth = COUNT_BADGE_SIZE, minHeight = COUNT_BADGE_SIZE)
             .clip(CircleShape)
-            .background(IcodeColors.AccentFill)
-            .padding(horizontal = IcodeSpacing.Micro),
+            .background(if (plain) IcodeColors.AccentFill else tone.tint())
+            .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = if (count > COUNT_BADGE_MAX) "$COUNT_BADGE_MAX+" else count.toString(),
-            style = IcodeType.Badge.copy(color = IcodeColors.OnAccent),
+            style = IcodeType.Badge.copy(color = if (plain) IcodeColors.OnAccent else IcodeColors.Background),
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
     }
 }
+
+/** Something new under an icon that has no count, at its upper end. */
+@Composable
+internal fun IconDot() = Box(Modifier.offset(x = 8.dp, y = (-9).dp)) { StatusDot(IcodeColors.AccentFill, 8.dp) }
 
 private val COUNT_BADGE_SIZE = 16.dp
 private val COUNT_BADGE_OFFSET = 11.dp

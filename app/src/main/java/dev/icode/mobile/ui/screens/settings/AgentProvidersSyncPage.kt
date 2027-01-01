@@ -18,7 +18,7 @@ import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.IndeterminateProgressTrack
@@ -147,7 +147,7 @@ private fun ProviderSyncCard(
                     Text(item.name, style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold))
                     Text("${item.kindLabel} · $modelsLabel", style = IcodeType.Caption)
                 }
-                IcodeToggle(checked = true) { onUnsync(item.slug) }
+                IcodeSwitch(checked = true) { onUnsync(item.slug) }
             }
         }
         AgentProviderSyncStatus.Outdated -> IcodeCard(Modifier.fillMaxWidth(), borderColor = IcodeColors.Amber) {
@@ -156,7 +156,7 @@ private fun ProviderSyncCard(
                     Text(item.name, style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold))
                     Text("${item.kindLabel} · Updated in iCode", style = IcodeType.Caption.copy(color = IcodeColors.Amber))
                 }
-                IcodeToggle(checked = true) { onUnsync(item.slug) }
+                IcodeSwitch(checked = true) { onUnsync(item.slug) }
             }
             item.providerId?.let { id ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -171,7 +171,7 @@ private fun ProviderSyncCard(
                     Text(item.name, style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold))
                     Text("${item.kindLabel} · $modelsLabel · Not synced", style = IcodeType.Caption)
                 }
-                item.providerId?.let { id -> IcodeToggle(checked = false) { onSync(id) } }
+                item.providerId?.let { id -> IcodeSwitch(checked = false) { onSync(id) } }
             }
         }
         AgentProviderSyncStatus.Orphaned -> IcodeCard(Modifier.fillMaxWidth(), borderColor = IcodeColors.Error) {

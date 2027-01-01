@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,13 +18,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SecondaryButton
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.ShareTrack
 import dev.icode.mobile.domain.ByteSize
@@ -74,8 +74,8 @@ fun ManageStorageScreen(actions: NavigationActions) {
             }
         }
         IcodePageColumn {
-            SegmentedControl(ScanScope.entries.map { it.label }, scope.label, Modifier.fillMaxWidth()) { label ->
-                ScanScope.entries.first { it.label == label }.takeIf { it != scope }?.let { gateway.dispatch(FilesIntent.Scan(it)) }
+            IcodeSegments(ScanScope.entries, scope, ScanScope::label) { picked ->
+                if (picked != scope) gateway.dispatch(FilesIntent.Scan(picked))
             }
             overview?.let { found ->
                 IcodeCard(Modifier.fillMaxWidth()) {
@@ -97,7 +97,7 @@ fun ManageStorageScreen(actions: NavigationActions) {
                         val view = ExplorerView.Category(share.category, found.scope)
                         ViewRow(share.category.label, countOf(share.files, "file"), ByteSize.format(share.bytes), share.category.icon, categoryTint(share.category), { open(view) }.takeIf { share.files > 0 })
                     }
-                    SettingRow("Git history (.git)", Modifier.fillMaxWidth(), subtitle = "Git's own, in no category", leadingIcon = Icons.Outlined.AccountTree, leadingTint = IcodeColors.TextMuted) {
+                    SettingRow("Git history (.git)", Modifier.fillMaxWidth(), subtitle = "Git's own, in no category", leadingIcon = IcodeIcons.Branch, leadingTint = IcodeColors.TextMuted) {
                         Text(ByteSize.format(found.gitBytes), style = IcodeType.Mono)
                     }
                 }

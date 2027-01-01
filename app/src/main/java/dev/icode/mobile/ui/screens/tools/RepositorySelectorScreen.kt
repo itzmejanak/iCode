@@ -2,8 +2,6 @@ package dev.icode.mobile.ui.screens.tools
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,7 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeChoiceRow
-import dev.icode.mobile.designsystem.IcodeTextField
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -41,13 +39,7 @@ fun RepositorySelectorScreen(actions: NavigationActions) {
             onClose = actions.back,
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            IcodeTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = "Search repositories",
-                leadingIcon = Icons.Outlined.Search,
-            )
+            IcodeSearch(query, { query = it }, "Search repositories")
             matching.forEach { location ->
                 IcodeChoiceRow(repositoryLabel(location, workspace), chosen = location == chosen, onChoose = {
                     gateway.dispatch(ICodeIntent.ChooseGitRepository(location))

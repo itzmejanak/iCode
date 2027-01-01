@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Icon
@@ -209,7 +208,7 @@ fun SourceControlScreen(actions: NavigationActions) {
                         EmptyState(
                             title = "Working tree clean",
                             description = "Changes in this folder will appear here.",
-                            icon = Icons.Outlined.AccountTree,
+                            icon = IcodeIcons.Branch,
                             modifier = Modifier.padding(vertical = IcodeSpacing.Space6),
                         )
                     }

@@ -80,7 +80,6 @@ internal fun BoxScope.RunCommandAsks(ask: RunCommandAsk?, onAsk: (RunCommandAsk?
             IcodeConfirmSheet(
                 title = "Delete ${it.name}?",
                 confirmLabel = "Delete",
-                destructive = true,
                 onConfirm = { gateway.dispatch(ICodeIntent.DeleteRunCommand(it.id)); done() },
                 onDismiss = done,
             ) {

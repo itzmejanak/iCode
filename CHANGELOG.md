@@ -44,6 +44,10 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - A cloud service for voice has one page with its account, and one button that adds it and uses it. A key it refuses is said at the field, not on another tab.
 - When voice fails, a button helps: Fix opens the right place, Again tries once more. It is there in the chat, in the floating assistant and in live voice. Until now there was a path to read.
 - When you remove the service that listened, this phone listens again if it can. Until now it was always Android.
+- Every page has the same head: the way back, the title and the icons stand on the same lines. Search fields and short choices look the same everywhere too.
+- What an install, a clone or a Git command prints opens in one terminal sheet, with Copy.
+- An open file's tab shows the file's icon, and a dot while it is not saved.
+- Files and Git have new icons, the ones you know from VS Code.
 
 ### Fixed
 

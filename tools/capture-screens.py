@@ -5,6 +5,7 @@
     tools/capture-screens.py settings/assistant/voice     one page, or a whole folder, in every theme
     tools/capture-screens.py light amoled/settings        one theme, or a folder of it
     tools/capture-screens.py settings/assistant/voice/try-it/heard …
+    tools/capture-screens.py --now …                      while the phone is used too
     tools/capture-screens.py --check                      every page has a picture, and every document's link one that exists
 
 The pictures go to https://github.com/itzmejanak/iCodeScreens, cloned into screens/, which git ignores here:
@@ -15,7 +16,7 @@ This tool writes the galleries there too. It commits and pushes nothing.
 
 A picture is theme/domain/category/page/state, and theme/domain/category/page/group/state where a page has many. The
 themes are dark and amoled, both Graphite with the accent Lime, and light with the release's accent, all without border
-lines. The domains are those of the code (ui/screens, RouteGroup), each with a list in tools/screens, which gives every
+lines. The domains are those of the code (ui/screens, RouteGroup) and the design kit, each with a list in tools/screens, which gives every
 state in every theme:
 
     [category/page/group] Route
@@ -25,9 +26,11 @@ The fixture is one of app/src/debug/.../capture, the look is empty or large, and
 `swipe x y x y` in dp on a phone 360 dp wide, `type words`, `back` or `wait seconds`. What is empty can be left out.
 
 Each picture is a window of its own over the debug app's fixtures: a tap changes nothing, no microphone opens, nothing
-moves, and the status bar is left out. What floats is over a blurred page. So a page that did not change gives the same file again. The user's own iCode
-windows stay as they are. It starts only on a phone left alone for a minute, stops as soon as someone touches it, and
-brings back the app that was in front. The debug build has to be installed already.
+moves, and the status bar and what other apps float over the page are left out. What floats is over a blurred page. So a
+page that did not change gives the same file again. The user's own iCode windows stay as they are. It starts only on a
+phone left alone for a minute and stops as soon as someone touches it; with --now it does neither, and takes a picture
+again that someone touched or another app covered. It taps only while its own page is in front, and brings back the app
+that was there. The debug build has to be installed already.
 """
 import io, re, struct, subprocess, sys, tempfile, time, zlib
 from pathlib import Path
@@ -44,12 +47,13 @@ ROUTES = ROOT / "app" / "src" / "main" / "java" / "dev" / "icode" / "mobile" / "
 LINK = re.compile(r"raw\.githubusercontent\.com/itzmejanak/iCodeScreens/main/([\w/-]+)\.webp")
 THEMES = {"dark": "Dark", "light": "Light", "amoled": "AMOLED"}
 COVER = "entry/home/launcher/default"  # stands for a theme in the front page
-DOMAINS = ("entry", "workspace", "tools", "settings", "recovery")
+DOMAINS = ("entry", "workspace", "tools", "settings", "recovery", "kit")
 CODE = "https://github.com/itzmejanak/iCode"
 APP = "dev.icode.mobile.debug"
 ACTIVITY = f"{APP}/dev.icode.mobile.MainActivity"
 FLAGS = "0x18800000"  # new task, always another one, not among the recent apps
 IDLE_MILLIS = 60_000
+TRIES = 8
 WIDTH = 720
 COLUMNS = 4
 # When this tool touched the phone last: its own touch does not count as someone's.
@@ -58,6 +62,10 @@ MINE = Path(tempfile.gettempdir()) / "icode-capture-screens"
 
 class Stopped(Exception):
     """Why the pictures end here."""
+
+
+class Disturbed(Stopped):
+    """Someone touched the phone, or another app came: with --now, the picture is taken again."""
 
 
 def adb(*words, binary=False):
@@ -123,9 +131,10 @@ def read_lists():
 class Phone:
     """The connected phone, while nobody else uses it."""
 
-    def __init__(self):
+    def __init__(self, now):
+        self.now = now
         self.acted = float(MINE.read_text()) if MINE.exists() else 0.0
-        if idle() < IDLE_MILLIS and (not self.acted or touched_by_others(self.acted)):
+        if not now and idle() < IDLE_MILLIS and (not self.acted or touched_by_others(self.acted)):
             sys.exit("The phone is in use: nothing was started.")
         if APP not in shell(f"pm list packages {APP}"):
             sys.exit("Install the debug build first.")
@@ -142,14 +151,14 @@ class Phone:
 
     def alone(self):
         if touched_by_others(self.acted):
-            raise Stopped("someone uses the phone")
+            raise Disturbed("someone uses the phone")
         if front()[1] != self.task:
-            raise Stopped(self.gone())
+            raise self.gone()
 
     def gone(self):
         """Why the page is not in front, though nobody touched the phone: it crashed, unless another app came."""
         died = [w for w in shell("logcat -d -b crash -v epoch -t 80").splitlines() if f"Process: {APP}," in w and float(w.split()[0]) >= self.acted_on_phone]
-        return "iCode crashed on this page: adb logcat -d -b crash" if died else "another app came to the front"
+        return Stopped("iCode crashed on this page: adb logcat -d -b crash") if died else Disturbed("another app came to the front")
 
     def close(self):
         if self.task:
@@ -157,8 +166,8 @@ class Phone:
         self.task = 0
 
     def look(self):
-        # Packed on the phone: whole, a picture takes a second over the cable.
-        raw = zlib.decompress(adb("exec-out", "screencap | gzip -1", binary=True), 31)
+        # iCode draws the picture itself (CapturePicture.kt), and it is packed on the phone: whole, it takes a second over the cable.
+        raw = zlib.decompress(adb("exec-out", f"am broadcast -a dev.icode.mobile.PICTURE -p {APP} > /dev/null; run-as {APP} cat cache/picture | gzip -1", binary=True), 31)
         wide, tall = struct.unpack("<II", raw[:8])
         return Image.frombuffer("RGBA", (wide, tall), raw[len(raw) - wide * tall * 4:], "raw", "RGBA", 0, 1).convert("RGB").crop((0, self.bar, wide, tall))
 
@@ -191,7 +200,18 @@ class Phone:
         time.sleep(0.7)
 
     def picture(self, shot):
-        if touched_by_others(self.acted):
+        for _ in range(TRIES if self.now else 1):
+            try:
+                return self.take(shot)
+            except Disturbed as why:
+                self.close()
+                last = why
+        raise last
+
+    def take(self, shot):
+        if self.now:
+            self.touch()
+        elif touched_by_others(self.acted):
             raise Stopped("someone uses the phone")
         self.acted_on_phone = float(shell("date +%s.%N") or 0)
         extras = f"--es capture_route {shot.route} --ez capture true --es capture_theme {shot.theme}"
@@ -200,7 +220,7 @@ class Phone:
         app, self.task = front()
         if app != APP:
             self.task = 0
-            raise Stopped(self.gone())
+            raise self.gone()
         time.sleep(0.8)
         for step in filter(None, (s.strip() for s in shot.steps.split(";"))):
             self.do(step)
@@ -334,13 +354,14 @@ def main():
         return
     if Image is None:
         sys.exit("Pillow is needed: python3 -m pip install Pillow")
-    wanted = [w.strip("/") for w in sys.argv[1:]]
+    now = "--now" in sys.argv[1:]
+    wanted = [w.strip("/") for w in sys.argv[1:] if w != "--now"]
     under = lambda shot, w: any(p == w or p.startswith(w + "/") for p in (shot.path, shot.state))
     if unknown := [w for w in wanted if not any(under(s, w) for s in shots)]:
         sys.exit(f"Not in tools/screens: {', '.join(unknown)}")
     if not (SCREENS / ".git").exists():
         sys.exit("First: git clone https://github.com/itzmejanak/iCodeScreens.git screens")
-    phone = Phone()
+    phone = Phone(now)
     changed, done, why = set(), 0, ""
     try:
         for shot in shots:

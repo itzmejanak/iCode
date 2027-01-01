@@ -15,6 +15,7 @@ import dev.icode.mobile.designsystem.BottomBarItem
 import dev.icode.mobile.designsystem.IcodeBottomBar
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
+import dev.icode.mobile.designsystem.IcodeHeadWord
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSpacing
@@ -24,7 +25,6 @@ import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MonoLine
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
-import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.BusyRules
 import dev.icode.mobile.domain.LanguageIntent
@@ -79,7 +79,7 @@ fun LanguageDetailScreen(actions: NavigationActions) {
             service?.name ?: "Add Language Service",
             subtitle = page.caption,
             onBack = actions.back,
-            actions = { if (service != null) StatusLabel(service.statusLabel, status.tone()) },
+            actions = { if (service != null) IcodeHeadWord(service.statusLabel, status.tone()) },
         )
         IcodePageColumn(Modifier.weight(1f)) {
             when (page) {
@@ -121,7 +121,6 @@ fun LanguageDetailScreen(actions: NavigationActions) {
                 actions.back()
             },
             onDismiss = { confirmRemove = false },
-            destructive = true,
         ) {
             Text("Removes its settings and stops it. The program stays installed.", style = IcodeType.Body)
         }

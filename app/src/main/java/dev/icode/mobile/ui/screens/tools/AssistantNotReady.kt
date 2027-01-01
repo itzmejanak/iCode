@@ -75,7 +75,7 @@ internal fun AssistantNotReady(snapshot: ICodeSnapshot, now: Readiness, actions:
                 // One added already is chosen on its page.
                 val own = { if (snapshot.assistant.settings.providers.isEmpty()) asking = Asking.Provider else actions.navigate(Route.AssistantProviders) }
                 IcodeButton("Use My Own Model", own, Modifier.fillMaxWidth(), tone = ButtonTone.Other)
-                IcodeButton("Another coding agent", { asking = Asking.Agent }, tone = ButtonTone.Quiet)
+                IcodeButton("Another Coding Agent", { asking = Asking.Agent }, tone = ButtonTone.Quiet)
                 Text("Questions go to ${offer.host}", style = IcodeType.Small.copy(color = IcodeColors.TextMuted))
             }
         }

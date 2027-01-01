@@ -1,0 +1,31 @@
+# The design kit (design/v2/kit/iCode Design Kit.html) as the app has it: each part once. How a line is read: tools/capture-screens.py.
+[pages/frame] LauncherHome
+workspace | kit-workspace
+tools-right | kit-tools-right
+tools-bottom | kit-tools-bottom
+searching | kit-searching
+document | kit-document
+settings | kit-settings
+home | kit-home
+[parts/parts] LauncherHome
+rows | kit-rows
+rows-large | kit-rows | large
+lines | kit-lines
+lines-large | kit-lines | large
+tops | kit-tops
+tops-large | kit-tops | large
+bars | kit-bars
+bars-large | kit-bars | large
+fields | kit-fields
+fields-large | kit-fields | large
+chat | kit-chat
+chat-large | kit-chat | large
+[sheets/sheets] LauncherHome
+item | kit-item
+question | kit-question
+list | kit-list
+models | kit-models
+models-large | kit-models | large
+chats | kit-chats
+chats-large | kit-chats | large
+terminal | kit-terminal

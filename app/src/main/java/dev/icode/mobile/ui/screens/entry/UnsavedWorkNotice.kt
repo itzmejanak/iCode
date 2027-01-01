@@ -36,7 +36,7 @@ fun UnsavedWorkNotice(drafts: List<RecoverableDraft>, onReview: () -> Unit, modi
                     "${countOf(drafts.size, "file")} kept as drafts · newest ${RelativeTime.since(drafts.maxOf { it.savedAtEpochMillis })}.",
                     style = IcodeType.Caption,
                 )
-                SecondaryButton("Review", onReview, Modifier.fillMaxWidth(), color = IcodeColors.Accent)
+                SecondaryButton("Review", onReview, Modifier.fillMaxWidth())
             }
         }
     }

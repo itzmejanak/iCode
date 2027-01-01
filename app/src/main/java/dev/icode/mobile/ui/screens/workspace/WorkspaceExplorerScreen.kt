@@ -241,7 +241,7 @@ private fun railEntry(
     onClick: () -> Unit = {},
 ): ActivityRailEntry {
     val badge = ToolBadges.of(tool, LocalICodeSnapshot.current)
-    return ActivityRailEntry(tool.icon, tool.label, active, badge.count, accented, badge.tint, badge.dot, onClick)
+    return ActivityRailEntry(tool.icon, tool.label, active, badge.count, accented, badge.tint, badge.dot, onClick = onClick)
 }
 
 /** A selected file targets its containing visible directory; a folder targets itself. */

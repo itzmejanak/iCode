@@ -9,11 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.DangerButton
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeSaveDiscardSheet
 import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
@@ -84,7 +83,7 @@ internal fun ICodeQuestionSheets(
         val discard = ICodeIntent.DiscardDraft(recovery.location)
         IcodeConfirmSheet(
             title = "Recover ${recovery.name}?",
-            confirmLabel = "Restore draft",
+            confirmLabel = "Restore",
             onConfirm = { held.answer(restore, answered) },
             onDismiss = answered,
             confirmEnabled = !held.busy,
@@ -97,11 +96,10 @@ internal fun ICodeQuestionSheets(
                 else "There is unsaved text from last time. Restore it, or keep the file as it is.",
                 style = IcodeType.Body,
             )
-            SecondaryButton(
-                "Keep disk version · discard draft",
+            DangerButton(
+                "Keep the File, Discard Mine",
                 onClick = { held.answer(discard, answered) },
                 modifier = Modifier.fillMaxWidth(),
-                color = IcodeColors.Error,
                 enabled = !held.busy,
                 busy = held.answering == discard,
             )
@@ -119,8 +117,7 @@ internal fun ICodeQuestionSheets(
         val held = rememberHeldAnswer(overwrite.location)
         IcodeConfirmSheet(
             title = "Overwrite newer file?",
-            confirmLabel = "Overwrite file",
-            destructive = true,
+            confirmLabel = "Overwrite",
             onConfirm = { held.answer(ICodeIntent.ConfirmRecoveredOverwrite(overwrite.location)) { questions.recoveredOverwrite = null } },
             onDismiss = { questions.recoveredOverwrite = null },
             confirmBusy = held.busy,

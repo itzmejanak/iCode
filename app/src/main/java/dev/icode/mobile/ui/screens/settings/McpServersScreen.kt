@@ -26,7 +26,7 @@ import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MissingPage
@@ -126,7 +126,7 @@ private fun ServerRow(server: McpServer, state: McpServerState, onOpen: () -> Un
                 StatusLabel(words, color)
             }
         },
-        trailing = { IcodeToggle(server.enabled) { gateway.dispatch(McpIntent.SetServerEnabled(server.id, it)) } },
+        trailing = { IcodeSwitch(server.enabled) { gateway.dispatch(McpIntent.SetServerEnabled(server.id, it)) } },
     )
 }
 

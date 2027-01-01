@@ -2,25 +2,33 @@ package dev.icode.mobile.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
-/** One activity entry rendered on the workspace rail. */
+/** One tool of a workspace: an icon on the rail, or an icon with its name where the tools stand at the bottom. */
 @Immutable
 data class ActivityRailEntry(
     val icon: ImageVector,
@@ -32,54 +40,71 @@ data class ActivityRailEntry(
     val accented: Boolean = false,
     /** Its icon's colour where its state gives one (the assistant waiting for you), over the accent's. */
     val tint: Color? = null,
-    /** A dot on it while something runs there ([IconMarks]). */
+    /** A ring around it while something runs there. */
     val dot: Color? = null,
+    /** What the count says: problems are red. */
+    val tone: IcodeTone = IcodeTone.Accent,
+    /** Its name under the icon, where [label] is too long for it. */
+    val short: String = label,
     val onClick: () -> Unit = {},
 )
 
-/** Compact activity rail used by the workspace shell. */
+/**
+ * The tools of a workspace (design/v2/workspace/Tree Redesign.html): a rail [IcodeLines.Lead] wide beside what they show,
+ * the open one with the accent at the page's edge; or one bar under it, each with its name, without [bottomEntries].
+ */
 @Composable
 fun ActivityRail(
     entries: List<ActivityRailEntry>,
     modifier: Modifier = Modifier,
     bottomEntries: List<ActivityRailEntry> = emptyList(),
+    place: ToolsPlace = ToolsPlace.Left,
 ) {
-    Column(
-        modifier = modifier
-            .rail()
-            .width(IcodeSizes.TouchTarget)
-            .fillMaxHeight()
-            .background(IcodeColors.Surface),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        entries.forEach { entry -> RailItem(entry) }
+    if (place == ToolsPlace.Bottom) return NamedTools(entries, modifier)
+    Column(modifier.rail().width(IcodeLines.Lead).fillMaxHeight().background(IcodeColors.Surface)) {
+        entries.forEach { RailItem(it, place) }
         if (bottomEntries.isNotEmpty()) {
             Spacer(Modifier.weight(1f))
-            bottomEntries.forEach { entry -> RailItem(entry) }
+            bottomEntries.forEach { RailItem(it, place) }
         }
     }
 }
 
 @Composable
-private fun RailItem(entry: ActivityRailEntry) {
-    Box(
-        modifier = Modifier.size(IcodeSizes.TouchTarget).clickable(onClick = entry.onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (entry.active) UnderLine(IcodeColors.Accent)
-        val tint = entry.tint ?: if (entry.active || entry.accented) IcodeColors.Accent else IcodeColors.TextSecondary
-        Box(
-            Modifier
-                .size(RAIL_CARD_SIZE)
-                .then(if (entry.dot != null) Modifier.border(RAIL_RING_STROKE, entry.dot, RAIL_CARD_SHAPE) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(entry.icon, contentDescription = entry.label, tint = tint, modifier = Modifier.size(IcodeSizes.IconLg))
-        }
-        IconMarks(entry.badge, dot = null)
+private fun RailItem(entry: ActivityRailEntry, place: ToolsPlace) {
+    Box(Modifier.size(IcodeLines.Lead).selectable(entry.active, role = Role.Tab, onClick = entry.onClick), contentAlignment = Alignment.Center) {
+        if (entry.active) Box(Modifier.align(if (place == ToolsPlace.Right) Alignment.CenterEnd else Alignment.CenterStart).width(ACTIVE_LINE).fillMaxHeight().background(IcodeColors.Accent))
+        ToolIcon(entry, off = IcodeColors.TextMuted, on = IcodeColors.TextPrimary)
+        if (entry.badge > 0) CountBadge(entry.badge, at = DpOffset(11.dp, 8.dp), tone = entry.tone)
     }
 }
 
-private val RAIL_CARD_SIZE = 38.dp
-private val RAIL_CARD_SHAPE = RoundedCornerShape(6.dp)
-private val RAIL_RING_STROKE = 1.5.dp
+@Composable
+private fun NamedTools(entries: List<ActivityRailEntry>, modifier: Modifier) = InBar {
+    Row(modifier.floor().fillMaxWidth().background(IcodeColors.Surface).padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 8.dp)) {
+        entries.forEach { entry ->
+            Column(
+                Modifier.weight(1f).selectable(entry.active, role = Role.Tab, onClick = entry.onClick).defaultMinSize(minHeight = IcodeLines.Title),
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    ToolIcon(entry, off = IcodeColors.TextSecondary, on = IcodeColors.Accent)
+                    if (entry.badge > 0) CountBadge(entry.badge, at = DpOffset(17.dp, (-7).dp), tone = entry.tone)
+                }
+                Text(entry.short, style = IcodeType.PageWords.copy(color = if (entry.active) IcodeColors.Accent else IcodeColors.TextSecondary), maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolIcon(entry: ActivityRailEntry, off: Color, on: Color) {
+    val ring = entry.dot
+    Box(Modifier.then(if (ring != null) Modifier.size(38.dp).border(1.5.dp, ring, RING) else Modifier), contentAlignment = Alignment.Center) {
+        Icon(entry.icon, contentDescription = entry.label, tint = entry.tint ?: if (entry.active) on else if (entry.accented) IcodeColors.Accent else off, modifier = Modifier.size(25.dp))
+    }
+}
+
+private val ACTIVE_LINE = 2.5.dp
+private val RING = RoundedCornerShape(6.dp)

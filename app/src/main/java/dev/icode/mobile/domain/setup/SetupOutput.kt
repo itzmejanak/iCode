@@ -29,7 +29,7 @@ data class SetupOutput(
                     SetupPart.Assistant -> now.agent?.let(DownloadsRules::agentId)
                     SetupPart.Listening -> snapshot.setup.wishes.listening?.let(DownloadsRules::voiceId)
                 }
-                entries[id]?.let { SetupOutput(it.title, it.terminalSubtitle, it.terminalLog) } ?: still(snapshot, now, part, before[part])
+                entries[id]?.let { SetupOutput(it.title, it.subtitle, it.terminalLog) } ?: still(snapshot, now, part, before[part])
             }
         }
 

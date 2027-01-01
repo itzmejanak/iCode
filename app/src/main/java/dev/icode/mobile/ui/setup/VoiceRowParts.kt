@@ -28,7 +28,6 @@ import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechProviderKind
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.SpokenReplies
-import dev.icode.mobile.domain.voice.VoiceRow
 import dev.icode.mobile.domain.voice.VoiceRows
 import dev.icode.mobile.domain.voice.VoiceStanding
 import dev.icode.mobile.domain.voice.VoiceState
@@ -36,7 +35,7 @@ import dev.icode.mobile.domain.voice.VoiceWho
 import dev.icode.mobile.domain.voice.languageName
 import java.util.Locale
 
-// The rows of voice (design/v2/Voice Settings Redesign.html), the same on its page in Settings and on the first
+// The rows of voice (design/v2/settings/Voice Settings Redesign.html), the same on its page in Settings and on the first
 // start. What each says is worked out in VoiceRows; a tap on one opens its sheet (VoiceSheets.kt).
 
 /** The one language, by its own name, and as the phone's user reads it. */

@@ -8,8 +8,8 @@ import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodeActionSheet
 import dev.icode.mobile.designsystem.IcodeMenuAction
 import dev.icode.mobile.designsystem.IcodeTabStrip
-import dev.icode.mobile.designsystem.StatusDot
 import dev.icode.mobile.domain.OpenDocument
+import dev.icode.mobile.ui.FileTypeIcon
 import dev.icode.mobile.ui.SheetIcon
 
 /** The open documents' tabs: a dirty file's dot before its name; a long press opens the tab's sheet ([onPress]), or drags it. */
@@ -33,7 +33,8 @@ internal fun DocumentTabStrip(
         onReorder = onReorder,
         onClose = onClose,
         onPress = onPress,
-        mark = { document, color -> if (document.dirty) StatusDot(color) },
+        mark = { document, _ -> FileTypeIcon(document.name, folder = false) },
+        unsaved = { it.dirty },
         closing = { it.location in closing },
     )
 }

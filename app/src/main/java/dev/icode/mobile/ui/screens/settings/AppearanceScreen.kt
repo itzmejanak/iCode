@@ -38,7 +38,7 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSlider
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MonoLine
@@ -117,7 +117,7 @@ fun AppearanceScreen(actions: NavigationActions) {
                     Modifier.fillMaxWidth(),
                     subtitle = if (appearance.followSystem) "Light by day, ${appearance.nightTheme.label} by night" else "Light or dark, as the phone is",
                 ) {
-                    IcodeToggle(appearance.followSystem) { saver.save { repository.setFollowSystem(shown, it) } }
+                    IcodeSwitch(appearance.followSystem) { saver.save { repository.setFollowSystem(shown, it) } }
                 }
                 SettingRow("${shown.label} variant", Modifier.fillMaxWidth(), onClick = { variantsOf = shown }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
@@ -153,12 +153,12 @@ fun AppearanceScreen(actions: NavigationActions) {
             }
             IcodeSection("UI Density") {
                 SettingRow("Compact Layout", Modifier.fillMaxWidth()) {
-                    IcodeToggle(appearance.compactLayout) {
+                    IcodeSwitch(appearance.compactLayout) {
                         saver.save { repository.setCompactLayout(it) }
                     }
                 }
                 SettingRow("Border Lines", Modifier.fillMaxWidth(), subtitle = "Lines around cards, menus and bars") {
-                    IcodeToggle(appearance.borderLines) {
+                    IcodeSwitch(appearance.borderLines) {
                         saver.save { repository.setBorderLines(it) }
                     }
                 }

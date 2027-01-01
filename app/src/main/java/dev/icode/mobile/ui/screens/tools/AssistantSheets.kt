@@ -23,6 +23,7 @@ import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeMenuAction
 import dev.icode.mobile.designsystem.IcodeOverflowMenu
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextField
 import dev.icode.mobile.designsystem.IcodeType
@@ -61,7 +62,7 @@ internal fun AssistantChatsSheet(state: AssistantState, modifier: Modifier, onCl
             )
         },
     ) {
-        if (state.sessions.size > SEARCH_FROM) Search(query, "Search chats") { query = it }
+        if (state.sessions.size > SEARCH_FROM) IcodeSearch(query, { query = it }, "Search chats")
         if (shown.isEmpty()) Hint(if (state.sessions.isEmpty()) "No chats in ${AssistantPlace.name(state.workspace)} yet" else "No chat matches")
         shown.forEach { session ->
             val working = state.turn?.let { it.workspace == state.workspace && it.session == session.id } == true
@@ -114,11 +115,6 @@ internal fun AssistantChatsSheet(state: AssistantState, modifier: Modifier, onCl
             onDismiss = { deleting = null },
         )
     }
-}
-
-@Composable
-internal fun Search(query: String, placeholder: String, literal: Boolean = false, onQuery: (String) -> Unit) {
-    IcodeTextField(query, onQuery, Modifier.fillMaxWidth(), placeholder = placeholder, leadingIcon = Icons.Outlined.Search, literal = literal)
 }
 
 @Composable

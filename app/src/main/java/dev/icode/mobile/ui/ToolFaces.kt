@@ -1,9 +1,7 @@
 package dev.icode.mobile.ui
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.runtime.Composable
@@ -17,10 +15,10 @@ import dev.icode.mobile.domain.WorkspaceTool
 /** Each tool's icon, wherever the tool is reached: the dock and the Explorer's rail. */
 internal val WorkspaceTool.icon: ImageVector
     get() = when (this) {
-        WorkspaceTool.Explorer -> Icons.Outlined.FolderOpen
+        WorkspaceTool.Explorer -> IcodeIcons.Files
         WorkspaceTool.Editor -> Icons.Outlined.Description
         WorkspaceTool.Search -> Icons.Outlined.Search
-        WorkspaceTool.SourceControl -> Icons.Outlined.AccountTree
+        WorkspaceTool.SourceControl -> IcodeIcons.Branch
         WorkspaceTool.Assistant -> IcodeIcons.Assistant
         WorkspaceTool.Terminal -> Icons.Outlined.Terminal
     }

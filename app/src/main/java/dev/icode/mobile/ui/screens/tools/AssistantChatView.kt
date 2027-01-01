@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.icode.mobile.designsystem.ButtonTone
 import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTone
@@ -96,7 +97,7 @@ internal fun AssistantChatView(
     val rows = feed.rows
     Column(modifier) {
         if (rows.isEmpty() && state.failure == null) {
-            AssistantWelcome(state, { ChatPearFace(pear, rows, IcodeSizes.PearLg, onOpen, onNewest = {}) }, Modifier.weight(1f), onSuggestion)
+            AssistantWelcome(state, { ChatPearFace(pear, rows, IcodeKit.PearState, onOpen, onNewest = {}) }, Modifier.weight(1f), onSuggestion)
             TurnLine(state)
         } else {
             val failureItems = if (state.failure != null) 1 else 0

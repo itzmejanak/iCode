@@ -85,7 +85,7 @@ internal fun VoicePage(snapshot: ICodeSnapshot, dispatch: (ICodeIntent) -> Unit)
             else -> "Your voice goes to ${listens.provider.name}."
         }
         IcodeStateHead("Talk to it", goes) {
-            Pear(PearState.Listening, Modifier.size(IcodeKit.PearAsk))
+            Pear(PearState.Listening, Modifier.size(IcodeKit.PearRows))
         }
         LanguageRow(draft, phone) { sheet = VoiceSheet.Language }
         WhoRow(SpeechWay.Listening, rows, dispatch, { sheet = VoiceSheet.Listener }, onFix = null)

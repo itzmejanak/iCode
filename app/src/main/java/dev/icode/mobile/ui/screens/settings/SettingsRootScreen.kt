@@ -29,8 +29,8 @@ import androidx.compose.ui.focus.focusRequester
 import dev.icode.mobile.designsystem.BottomBarItem
 import dev.icode.mobile.designsystem.IcodeBottomBar
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeTextField
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SectionLabel
@@ -83,12 +83,11 @@ fun SettingsRootScreen(actions: NavigationActions) {
             },
         )
         if (searchVisible) {
-            IcodeTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+            IcodeSearch(
+                searchQuery,
+                { searchQuery = it },
                 placeholder = "Search settings",
-                leadingIcon = Icons.Outlined.Search,
-                modifier = Modifier.fillMaxWidth().padding(start = IcodeSpacing.Gutter, top = IcodeSpacing.Gutter, end = IcodeSpacing.Gutter),
+                modifier = Modifier.padding(start = IcodeSpacing.Gutter, top = IcodeSpacing.Gutter, end = IcodeSpacing.Gutter),
                 inputModifier = Modifier.focusRequester(searchFocus),
             )
         }

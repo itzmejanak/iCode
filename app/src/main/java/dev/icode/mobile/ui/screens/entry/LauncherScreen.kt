@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderCopy
@@ -38,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeDockedAction
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeMark
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
@@ -124,7 +124,7 @@ fun LauncherScreen(actions: NavigationActions, empty: Boolean) {
                     item { HomeLabel("Start") }
                     // Import and Workspaces open the one file explorer, at phone storage and at iCode's (docs/workspaces-and-files.md).
                     item { StartLink(Icons.Outlined.FolderOpen, "Import…") { explore(StoragePlace.Shared) } }
-                    item { StartLink(Icons.Outlined.AccountTree, "Clone Repository…") { actions.navigate(Route.CloneRepository) } }
+                    item { StartLink(IcodeIcons.Branch, "Clone Repository…") { actions.navigate(Route.CloneRepository) } }
                     item { StartLink(Icons.Outlined.FolderCopy, "Workspaces") { explore(StoragePlace.Private) } }
                     item { HomeLabel("Recent", Modifier.padding(top = IcodeSpacing.SectionGap)) }
                     when {

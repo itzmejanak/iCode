@@ -7,10 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSelect
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTopBar
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.Stepper
 import dev.icode.mobile.domain.AutoSaveMode
@@ -54,24 +54,24 @@ fun EditorSettingsScreen(actions: NavigationActions) {
                     label = "Font Family",
                 )
                 SettingRow("Tab Size", Modifier.fillMaxWidth()) {
-                    SegmentedControl(listOf("2", "4"), preferences.globalIndentSize.toString()) { selected ->
-                        saver.save { repository.setGlobalIndentSize(selected.toInt()) }
+                    IcodeSegments(listOf(2, 4), preferences.globalIndentSize, Int::toString, inRow = true) { size ->
+                        saver.save { repository.setGlobalIndentSize(size) }
                     }
                 }
                 SettingRow("Word Wrap", Modifier.fillMaxWidth()) {
-                    IcodeToggle(editor.wordWrap) { saver.save { repository.setWordWrap(it) } }
+                    IcodeSwitch(editor.wordWrap) { saver.save { repository.setWordWrap(it) } }
                 }
             }
             IcodeSection("Editing") {
                 SettingRow("Auto-Close Brackets", Modifier.fillMaxWidth(), subtitle = "Typing ( [ { \" ' adds the closing one") {
-                    IcodeToggle(editor.autoCloseBrackets) { saver.save { repository.setAutoCloseBrackets(it) } }
+                    IcodeSwitch(editor.autoCloseBrackets) { saver.save { repository.setAutoCloseBrackets(it) } }
                 }
                 SettingRow(
                     "Keyboard Suggestions",
                     Modifier.fillMaxWidth(),
                     subtitle = if (editor.keyboardSuggestions) "The keyboard suggests and may autocorrect words" else "Off: the keyboard does not autocorrect code",
                 ) {
-                    IcodeToggle(editor.keyboardSuggestions) { saver.save { repository.setKeyboardSuggestions(it) } }
+                    IcodeSwitch(editor.keyboardSuggestions) { saver.save { repository.setKeyboardSuggestions(it) } }
                 }
             }
             IcodeSection("Keys Row") {
@@ -96,19 +96,19 @@ fun EditorSettingsScreen(actions: NavigationActions) {
             }
             IcodeSection("Display") {
                 SettingRow("Line Numbers", Modifier.fillMaxWidth()) {
-                    IcodeToggle(editor.lineNumbers) { saver.save { repository.setLineNumbers(it) } }
+                    IcodeSwitch(editor.lineNumbers) { saver.save { repository.setLineNumbers(it) } }
                 }
                 SettingRow("Minimap", Modifier.fillMaxWidth(), subtitle = "Experimental editor feature") {
-                    IcodeToggle(editor.minimap) { saver.save { repository.setMinimap(it) } }
+                    IcodeSwitch(editor.minimap) { saver.save { repository.setMinimap(it) } }
                 }
                 SettingRow("Bracket Matching", Modifier.fillMaxWidth()) {
-                    IcodeToggle(editor.bracketMatching) { saver.save { repository.setBracketMatching(it) } }
+                    IcodeSwitch(editor.bracketMatching) { saver.save { repository.setBracketMatching(it) } }
                 }
                 SettingRow("Semantic Highlighting", Modifier.fillMaxWidth(), subtitle = "A language server colours parameters, properties and types") {
-                    IcodeToggle(editor.semanticHighlighting) { saver.save { repository.setSemanticHighlighting(it) } }
+                    IcodeSwitch(editor.semanticHighlighting) { saver.save { repository.setSemanticHighlighting(it) } }
                 }
                 SettingRow("Git Change Markers", Modifier.fillMaxWidth(), subtitle = "Changed lines marked beside the line numbers") {
-                    IcodeToggle(editor.changeMarkers) { saver.save { repository.setChangeMarkers(it) } }
+                    IcodeSwitch(editor.changeMarkers) { saver.save { repository.setChangeMarkers(it) } }
                 }
             }
         }

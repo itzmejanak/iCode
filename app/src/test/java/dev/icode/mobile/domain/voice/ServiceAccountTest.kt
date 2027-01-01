@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What a cloud service's page says and allows (design/v2/Voice Settings Redesign.html, "A cloud service"). */
+/** What a cloud service's page says and allows (design/v2/settings/Voice Settings Redesign.html, "A cloud service"). */
 class ServiceAccountTest {
     private val deepgram = SpeechProvider("s-1", SpeechProviderKind.Deepgram, "Deepgram", hasKey = true)
     private val eleven = SpeechProvider("s-2", SpeechProviderKind.ElevenLabs, "ElevenLabs", hasKey = true)

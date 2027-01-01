@@ -23,8 +23,8 @@ import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeOptionRow
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTextField
-import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
@@ -83,7 +83,7 @@ private fun Field(field: McpField, value: String?, onValue: (String) -> Unit) {
         when (field.kind) {
             McpField.Kind.Flag -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = IcodeType.Body, modifier = Modifier.weight(1f))
-                IcodeToggle(value == "true") { onValue(it.toString()) }
+                IcodeSwitch(value == "true") { onValue(it.toString()) }
             }
             // The rows the assistant's own questions use: the whole row is the radio, or the checkbox.
             McpField.Kind.Choice, McpField.Kind.Choices -> {

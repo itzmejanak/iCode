@@ -84,9 +84,9 @@ internal fun GettingReadyPage(snapshot: ICodeSnapshot, actions: NavigationAction
         foot = { IcodeFoot("") { IcodeButton("Open iCode", home) } },
     ) {
         if (failed) {
-            IcodeStateHead("One part is missing", "The rest is ready to use.") { Pear(PearState.Confused, Modifier.size(IcodeKit.PearWork)) }
+            IcodeStateHead("One part is missing", "The rest is ready to use.") { Pear(PearState.Confused, Modifier.size(IcodeKit.PearRows)) }
         } else {
-            IcodeStateHead("Getting ready", "You need not wait here.") { Pear(PearState.Working, Modifier.size(IcodeKit.PearWork)) }
+            IcodeStateHead("Getting ready", "You need not wait here.") { Pear(PearState.Working, Modifier.size(IcodeKit.PearRows)) }
         }
         shown.forEach { part ->
             if (part == SetupPart.Assistant && adding != null) {
@@ -137,7 +137,7 @@ private fun SignInPage(agent: CodingAgentKind, actions: NavigationActions, onHom
             }
         },
     ) {
-        IcodeStateHead("Sign in to ${agent.displayName}", "It is installed. It works with\nyour ${SetupDefaults.offer(agent).needs}.") { Pear(PearState.Asking, Modifier.size(IcodeKit.PearReady)) }
+        IcodeStateHead("Sign in to ${agent.displayName}", "It is installed. It works with\nyour ${SetupDefaults.offer(agent).needs}.") { Pear(PearState.Asking, Modifier.size(IcodeKit.PearState)) }
     }
     if (signing) SignInSheet(agent, actions) { signing = false }
 }
@@ -152,5 +152,5 @@ private fun ReadyPage(onHome: () -> Unit, onChat: () -> Unit) = IcodeStepPage(
         }
     },
 ) {
-    IcodeStateHead("Ready", "Ask something, or say it.") { Pear(PearState.Excited, Modifier.size(IcodeKit.PearReady)) }
+    IcodeStateHead("Ready", "Ask something, or say it.") { Pear(PearState.Excited, Modifier.size(IcodeKit.PearState)) }
 }

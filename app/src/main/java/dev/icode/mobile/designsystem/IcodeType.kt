@@ -44,12 +44,25 @@ object IcodeType {
     val Label: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Bold, fontSize = scaled(12f), color = IcodeColors.TextSecondary)
     val Caption: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Normal, fontSize = scaled(11f), color = IcodeColors.TextSecondary)
 
-    /** The kit's own (design/v2/First Start and Setup.html): a state's title, a row's name, a small button, and the words under a name. */
+    /** The kit's own (design/v2/entry/First Start and Setup.html): a state's title, a row's name, a small button, and the words under a name. */
     val StateTitle: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(21f), color = IcodeColors.TextPrimary)
     val Name: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(15f), color = IcodeColors.TextPrimary)
     val Action: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(14f), color = IcodeColors.TextPrimary)
     val SmallAction: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(13f), color = IcodeColors.TextPrimary)
     val Small: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Normal, fontSize = scaled(12.5f), color = IcodeColors.TextSecondary)
+
+    /**
+     * The kit's lines and bars (design/v2/kit/iCode Design Kit.html): Home's name, a sheet's title, a page's second line, the
+     * name over some rows, a line without a card, a tab, a tile, and what stands in a bar.
+     */
+    val Hero: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Normal, fontSize = scaled(30f), color = IcodeColors.TextPrimary)
+    val SheetTitle: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(17f), color = IcodeColors.TextPrimary)
+    val PageWords: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Normal, fontSize = scaled(11.5f), color = IcodeColors.TextSecondary)
+    val Group: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(11.5f), color = IcodeColors.TextSecondary)
+    val Line: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(14.5f), color = IcodeColors.TextPrimary)
+    val Tab: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(13.5f), color = IcodeColors.TextPrimary)
+    val Tile: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(13f), color = IcodeColors.TextPrimary)
+    val Bar: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(12.5f), color = IcodeColors.TextSecondary)
 
     /** Counts drawn inside a pill, such as the rail's pending-change badge. */
     val Badge: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Bold, fontSize = scaled(10f), color = IcodeColors.TextPrimary)

@@ -17,7 +17,7 @@ import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.domain.voice.VoiceOption
 import dev.icode.mobile.domain.voice.VoiceState
 
-/** Every state of a cloud service's page (design/v2/Voice Settings Redesign.html, "A cloud service"), by its name. */
+/** Every state of a cloud service's page (design/v2/settings/Voice Settings Redesign.html, "A cloud service"), by its name. */
 internal object CaptureService {
     private val local = SpeechProvider("s-1", SpeechProviderKind.Local, SpeechProviderKind.Local.label)
     private val deepgram = SpeechProvider("s-2", SpeechProviderKind.Deepgram, "Deepgram", hasKey = true)

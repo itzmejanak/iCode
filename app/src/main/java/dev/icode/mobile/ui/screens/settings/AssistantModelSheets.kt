@@ -25,10 +25,10 @@ import dev.icode.mobile.designsystem.IcodeCheckbox
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeLoadingLine
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeTextField
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LabeledTextField
 import dev.icode.mobile.designsystem.PrimaryButton
@@ -99,7 +99,7 @@ internal fun AddModelsSheet(
         modifier = modifier,
         footer = { PrimaryButton(if (models.size == 1) "Done · 1 model" else "Done · ${models.size} models", onClose, Modifier.fillMaxWidth()) },
     ) {
-        IcodeTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Search, or type a model ID", leadingIcon = Icons.Outlined.Search, literal = true)
+        IcodeSearch(query, { query = it }, "Search, or type a model ID", literal = true)
         val listed = (served + catalogue).any { it.id == typed }
         if (typed.isNotEmpty() && typed.none(Char::isWhitespace) && typed !in added && !listed) {
             IcodeListRow(
@@ -204,8 +204,8 @@ internal fun ModelOptionsSheet(
             Muted("iCode doesn't know this model. Say what it can do; empty limits are ignored.")
             LabeledTextField("Context Window", contextWindow, { contextWindow = it }, placeholder = "Tokens it reads, as 128k", literal = true)
             LabeledTextField("Output Limit", maxOutput, { maxOutput = it }, placeholder = "Tokens in one reply, as 8k", literal = true)
-            SettingRow("Reads Images", subtitle = "Photos go to it with the message") { IcodeToggle(images) { images = it } }
-            SettingRow("Reasons", subtitle = "The chat offers its provider's reasoning levels") { IcodeToggle(reasoning) { reasoning = it } }
+            SettingRow("Reads Images", subtitle = "Photos go to it with the message") { IcodeSwitch(images) { images = it } }
+            SettingRow("Reasons", subtitle = "The chat offers its provider's reasoning levels") { IcodeSwitch(reasoning) { reasoning = it } }
             problem?.let { Muted(it) }
         }
     }

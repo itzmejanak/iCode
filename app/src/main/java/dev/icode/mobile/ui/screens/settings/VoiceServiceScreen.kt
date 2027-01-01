@@ -33,7 +33,6 @@ import dev.icode.mobile.domain.voice.Regions
 import dev.icode.mobile.domain.voice.ServiceAccount
 import dev.icode.mobile.domain.voice.ServiceTyped
 import dev.icode.mobile.domain.voice.SpeechField
-import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.VoiceRows
 import dev.icode.mobile.domain.voice.VoiceWho
@@ -45,7 +44,7 @@ import dev.icode.mobile.ui.setup.Face
 private enum class ServiceSheet { Servers, Hears, Speaks, Name, Remove, Leave }
 
 /**
- * A cloud service's account (docs/voice-and-phone-control.md; design/v2/Voice Settings Redesign.html): its key or
+ * A cloud service's account (docs/voice-and-phone-control.md; design/v2/settings/Voice Settings Redesign.html): its key or
  * address, and once it is added, its models, its name and a place to try it. A new one is added and used with one
  * button, for the way the user came from. What the page says is worked out in [ServiceAccount].
  */
@@ -92,7 +91,7 @@ fun VoiceServiceScreen(actions: NavigationActions) {
     Column(Modifier.fillMaxSize()) {
         IcodeTopBar(title = provider.name, subtitle = account.words, onBack = leave)
         IcodeRowsBody(Modifier.weight(1f)) {
-            IcodeRowsLabel("Account")
+            IcodeRowsLabel("Account", first = true)
             if (provider.kind.asksAddress) {
                 IcodeField("Server address", provider.address.orEmpty(), { typed = typed.copy(address = it) }, placeholder = "https://…", wrong = account.wrong(SpeechField.Address), literal = true)
             }

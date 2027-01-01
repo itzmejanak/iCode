@@ -25,8 +25,8 @@ import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTextButton
-import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SettingRow
@@ -132,7 +132,7 @@ fun StorageSettingsScreen(actions: NavigationActions) {
             IcodeSection("Files") {
                 SettingRow("Show Hidden Files", Modifier.fillMaxWidth(), subtitle = "Names starting with a dot, in both explorers", leadingIcon = Icons.Outlined.Visibility) {
                     // Its value once read; not offered as a default before.
-                    if (saver.ready) IcodeToggle(preferences.explorer.showHidden) { saver.save { repository.setShowHidden(it) } }
+                    if (saver.ready) IcodeSwitch(preferences.explorer.showHidden) { saver.save { repository.setShowHidden(it) } }
                     else BusyIndicator(!preferences.loaded, description = "Loading settings")
                 }
             }
@@ -154,7 +154,7 @@ fun StorageSettingsScreen(actions: NavigationActions) {
     if (confirmClearCache) {
         IcodeConfirmSheet(
             title = "Clear runtime cache?",
-            confirmLabel = "Clear cache",
+            confirmLabel = "Clear Cache",
             onConfirm = {
                 gateway.dispatch(ICodeIntent.ClearAppCache)
                 confirmClearCache = false

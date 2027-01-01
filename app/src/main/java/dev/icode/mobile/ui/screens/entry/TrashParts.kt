@@ -83,7 +83,7 @@ internal fun ForGoodSheet(items: List<TrashedItem>, all: Boolean, onActed: () ->
         } else {
             "$what is deleted for good."
         },
-        confirmLabel = if (all) "Empty Trash" else "Delete permanently",
+        confirmLabel = if (all) "Empty Trash" else "Delete",
         onConfirm = {
             gateway.dispatch(if (all) FilesIntent.EmptyTrash else FilesIntent.DeleteForGood(items.map { it.id }))
             onActed()

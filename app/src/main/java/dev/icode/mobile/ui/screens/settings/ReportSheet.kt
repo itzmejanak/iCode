@@ -40,7 +40,7 @@ import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.KeyChip
 import dev.icode.mobile.designsystem.LabeledTextField
@@ -171,7 +171,7 @@ internal fun ReportSheet(state: ReportState, modifier: Modifier, onClose: () -> 
             subtitle = "App and Android version, phone model, language. Never your files.",
             subtitleStyle = IcodeType.Caption,
             onClick = { edit { copy(attachDevice = !attachDevice) } }.takeUnless { busy },
-            trailing = { IcodeToggle(checked = draft.attachDevice) { on -> edit { copy(attachDevice = on) } } },
+            trailing = { IcodeSwitch(checked = draft.attachDevice) { on -> edit { copy(attachDevice = on) } } },
         )
     }
 }

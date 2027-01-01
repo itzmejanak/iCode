@@ -25,6 +25,7 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeIconButton
 import dev.icode.mobile.designsystem.IcodeListRow
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextField
@@ -92,13 +93,7 @@ fun BranchSelectorScreen(actions: NavigationActions) {
                 )
             },
         ) {
-            IcodeTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = "Search branches",
-                leadingIcon = Icons.Outlined.Search,
-            )
+            IcodeSearch(query, { query = it }, "Search branches")
             matching.forEach { branch ->
                 LocalBranchRow(
                     branch = branch,

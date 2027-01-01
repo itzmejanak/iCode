@@ -36,6 +36,7 @@ internal fun TerminalTabStrip(
         onReorder = onReorder,
         onClose = onClose,
         closing = { it.id in closing },
+        lined = false,
         mark = { session, _ ->
             val running = session.status == TerminalStatus.Running
             Icon(

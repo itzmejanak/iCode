@@ -119,12 +119,13 @@ fun CloneProgressScreen(actions: NavigationActions) {
 
     if (showTerminal) {
         val logLines = transcript.ifEmpty { listOf("Starting git clone…") }
-        val sheetTitle = "Git Clone · ${state.cloneName}"
+        val sheetTitle = "Clone ${state.cloneName}".trim()
         TerminalOutputSheet(
             title = sheetTitle,
-            subtitle = phase,
+            words = phase,
             lines = logLines,
             onClose = { showTerminal = false },
+            fraction = operation.fraction,
             onOpenTerminal = if (state.runtimeHealthy) {
                 { gateway.dispatch(ICodeIntent.OpenOutputInTerminal("git", sheetTitle, logLines)) }
             } else {

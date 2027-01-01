@@ -19,7 +19,7 @@ import dev.icode.mobile.designsystem.Chevron
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SettingRow
@@ -57,7 +57,7 @@ fun PhoneControlScreen(actions: NavigationActions) {
                         subtitle = if (smartBatching) "Auto-batches visible forms & taps; aborts on surprises" else "Step-by-step: re-reads screen after every action",
                         leadingIcon = Icons.Outlined.Bolt,
                     ) {
-                        IcodeToggle(smartBatching) { gateway.dispatch(AgentPolicyIntent.SetSmartBatching(it)) }
+                        IcodeSwitch(smartBatching) { gateway.dispatch(AgentPolicyIntent.SetSmartBatching(it)) }
                     }
                     // A second icon from an earlier build: Android's button, whose tap turns phone control off.
                     if (access.systemButton) {

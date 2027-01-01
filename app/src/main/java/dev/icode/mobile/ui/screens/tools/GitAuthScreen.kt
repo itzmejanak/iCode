@@ -16,12 +16,12 @@ import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.TwoColumnActions
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.GitAuthState
@@ -135,11 +135,12 @@ fun GitAuthScreen(actions: NavigationActions) {
                         )
                     }
                     IcodeSection {
-                        SegmentedControl(
-                            values = if (repository == null) listOf("Default") else listOf("Default", "This repo"),
-                            active = if (identityScope == IdentityScope.Default) "Default" else "This repo",
-                        ) { selected ->
-                            identityScope = if (selected == "Default") IdentityScope.Default else IdentityScope.Repository
+                        IcodeSegments(
+                            if (repository == null) listOf(IdentityScope.Default) else listOf(IdentityScope.Default, IdentityScope.Repository),
+                            identityScope,
+                            { if (it == IdentityScope.Default) "Default" else "This repo" },
+                        ) {
+                            identityScope = it
                             identityEdited = false
                             pendingIdentitySave = null
                         }
@@ -161,7 +162,7 @@ fun GitAuthScreen(actions: NavigationActions) {
                     if (identityScope == IdentityScope.Repository &&
                         (state.localGitAuthorName != null || state.localGitAuthorEmail != null)
                     ) {
-                        SecondaryButton("Use default identity", {
+                        SecondaryButton("Use Default Identity", {
                             gateway.dispatch(ICodeIntent.ClearRepositoryGitIdentity)
                             identityEdited = false
                         }, busy = state.isBusy(BusyAction.GitIdentity))

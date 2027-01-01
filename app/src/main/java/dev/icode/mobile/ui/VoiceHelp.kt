@@ -28,7 +28,7 @@ import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 
 // The one button that helps when voice fails, the same in the chat, the floating panel and live voice
-// (design/v2/Voice Settings Redesign.html, "The same everywhere").
+// (design/v2/settings/Voice Settings Redesign.html, "The same everywhere").
 
 /** Does what helps: [show]s the place where it is put right, which ends a conversation that is [live], or does it [again]. */
 internal fun VoiceTrouble.help(live: Boolean, dispatch: (ICodeIntent) -> Unit, again: () -> Unit, show: (BackgroundPlace) -> Unit) {

@@ -46,12 +46,12 @@ import androidx.compose.ui.window.PopupProperties
 /*
  * The option panel kit: a few choices a screen makes about how it shows its own list — a view, a
  * sort, what to include — drawn compactly as tiles, an icon over its label, the chosen one an accent
- * pill as a [SegmentedControl]'s is. One tap changes the choice and the panel stays, so several can
+ * pill. One tap changes the choice and the panel stays, so several can
  * be made, each seen as it is.
  *
  * What it is for, and what it is not: an action is an [IcodeMenuAction], in an [IcodeActionSheet]; one
  * value out of many with names too long for a tile is an [IcodeSelect]; two to four words for one
- * value is a [SegmentedControl].
+ * value are [IcodeSegments].
  *
  * The layers, so a screen takes the one it needs, and a change of look is made in one place:
  *  - [IcodeOption] and [IcodeOptionGroup]: what is offered, as plain data a screen's rules can build
@@ -92,7 +92,7 @@ internal fun List<IcodeOptionGroup>.columns(): Int = maxOfOrNull { it.options.si
 
 /**
  * One tile of [option]: its icon over its label. Chosen, it is an accent pill with the colours made
- * for the accent, [SegmentedControl]'s own; a [IcodeSpacing.Micro] of the tile's width is left round
+ * for the accent; a [IcodeSpacing.Micro] of the tile's width is left round
  * the pill, so two chosen side by side stay two.
  */
 @Composable
