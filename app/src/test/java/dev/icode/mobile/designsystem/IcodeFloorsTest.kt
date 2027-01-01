@@ -27,6 +27,16 @@ class IcodeFloorsTest {
         assertNull(floors.highest)
     }
 
+    @Test fun `a bar that shows nothing is no floor`() {
+        val floors = IcodeFloors()
+        val bar = Any()
+        floors.report(bar, Rect.Zero)
+        assertNull(floors.highest)
+        floors.report(bar, floor(2200f))
+        floors.report(bar, Rect(0f, 2344f, 1080f, 2344f))
+        assertNull(floors.highest)
+    }
+
     @Test fun `a sheet is open until the last open sheet leaves`() {
         val floors = IcodeFloors()
         val sheet = Any()

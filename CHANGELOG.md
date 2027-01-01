@@ -59,6 +59,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - Phone Control turns on again with Shizuku after Android has marked its service as crashed (#104, thanks to mdtawhidislamtg).
 - The assistant's reasoning shows its formatting, such as bold text and lists, not the raw marks (#105, thanks to mdtawhidislamtg).
 - In a new chat with a coding agent, your first message is on the page from the start. Until now it showed only later.
+- The floating handle stays at the bottom of the Files page in a workspace. Until now it could stand at the top, beside +.
 
 ## [1.5.1] - 2026-12-31
 
