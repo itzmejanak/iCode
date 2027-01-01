@@ -32,6 +32,8 @@ data class GitDiffHunk(
     /** The literal `@@ -a,b +c,d @@` header, shown above the hunk. */
     val header: String,
     val lines: List<GitDiffLine>,
+    /** The file this hunk belongs to when the source named it; null for an unnamed text comparison. */
+    val path: String? = null,
 )
 
 /** A complete diff for one path. */

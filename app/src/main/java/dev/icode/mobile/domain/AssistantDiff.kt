@@ -8,6 +8,8 @@ data class AssistantDiff(
     val hunks: List<GitDiffHunk>,
     /** More lines, hunks or characters were changed than are kept here. */
     val truncated: Boolean = false,
+    /** False when only old and new text were known, so the lines' real file numbers are unknown. */
+    val numbered: Boolean = true,
 ) {
     companion object {
         const val MAX_HUNKS = 80
@@ -22,9 +24,10 @@ data class AssistantDiff(
          * [hunks] bounded to [MAX_HUNKS], [MAX_LINES], [MAX_CHARS] and [MAX_LINE_CHARS], keeping the
          * first changes whole and marking the result [truncated] when the end was cut. Hunk counts
          * are those of the lines kept, with context lines counted on both sides, and headers say them.
-         * Null when [hunks] holds no lines.
+         * [numbered] is false when the hunks came from old and new text alone and their line numbers
+         * are only relative to the snippet. Null when [hunks] holds no lines.
          */
-        fun of(hunks: List<GitDiffHunk>): AssistantDiff? {
+        fun of(hunks: List<GitDiffHunk>, numbered: Boolean = true): AssistantDiff? {
             val kept = mutableListOf<GitDiffHunk>()
             var truncated = false
             var linesKept = 0
@@ -76,7 +79,7 @@ data class AssistantDiff(
                     )
                 }
             }
-            return kept.takeIf { it.isNotEmpty() }?.let { AssistantDiff(it, truncated) }
+            return kept.takeIf { it.isNotEmpty() }?.let { AssistantDiff(it, truncated, numbered) }
         }
 
         /** The hunk header for kept ranges, keeping any section name the original carried after its `@@`. */

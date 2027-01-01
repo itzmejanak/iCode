@@ -14,16 +14,23 @@ import dev.icode.mobile.domain.GitDiffLineKind
  * One line of a Git diff, as the diff screen and the editor's change sheet draw it: [content] is its text,
  * coloured by the file's language when [coloured] (docs/editor-and-language-services.md), its plain parts
  * then in the text's own colour on the kind's background, as the editor draws them; else all in the kind's tint.
+ * [showNumbers] is false when the line numbers are only relative to a snippet, not the real file.
  */
 @Composable
-internal fun GitDiffLineRow(line: GitDiffLine, content: AnnotatedString, coloured: Boolean, modifier: Modifier = Modifier) {
+internal fun GitDiffLineRow(
+    line: GitDiffLine,
+    content: AnnotatedString,
+    coloured: Boolean,
+    modifier: Modifier = Modifier,
+    showNumbers: Boolean = true,
+) {
     val kind = when (line.kind) {
         GitDiffLineKind.Added -> DiffKind.Added
         GitDiffLineKind.Removed -> DiffKind.Removed
         GitDiffLineKind.Context -> DiffKind.Context
     }
     DiffRow(
-        numbers = line.gutter,
+        numbers = if (showNumbers) line.gutter else null,
         content = content,
         kind = kind,
         modifier = modifier,

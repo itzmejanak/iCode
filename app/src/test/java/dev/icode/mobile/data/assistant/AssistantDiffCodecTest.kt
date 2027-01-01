@@ -51,6 +51,15 @@ class AssistantDiffCodecTest {
         val truncatedJson = AssistantDiffCodec.encode(truncated)
         assertTrue(truncatedJson.getBoolean("truncated"))
         assertEquals(truncated, AssistantDiffCodec.decode(truncatedJson))
+
+        val named = diff.copy(
+            hunks = diff.hunks.map { it.copy(path = "src/A.kt") },
+            numbered = false,
+        )
+        val namedJson = AssistantDiffCodec.encode(named)
+        assertFalse(namedJson.getBoolean("numbered"))
+        assertEquals("src/A.kt", namedJson.getJSONArray("hunks").getJSONObject(0).getString("path"))
+        assertEquals(named, AssistantDiffCodec.decode(namedJson))
     }
 
     @Test fun `absent, malformed and empty stored diffs decode as none`() {

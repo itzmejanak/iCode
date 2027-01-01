@@ -14,6 +14,8 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentEventDiffTest {
@@ -64,6 +66,7 @@ class AgentEventDiffTest {
             },
         )!!
         assertEquals(listOf("b", "c", "d"), fromEdit.hunks.single().lines.map { it.text })
+        assertFalse(fromEdit.numbered)
         assertNull(
             AgentEventDiff.extract(
                 buildJsonObject {
@@ -91,6 +94,67 @@ class AgentEventDiffTest {
         assertEquals(listOf("old", "new"), fromResult.hunks.single().lines.map { it.text })
         assertNull(AgentEventDiff.extract(null, result = "Edited a.kt: +1 −1 lines"))
         assertNull(AgentEventDiff.extract(null, structuredPatch = emptyList<JsonObject>().toJsonArray()))
+    }
+
+    @Test fun `a patch with several files keeps every file's hunks and names their files`() {
+        val multi = "diff --git a/a.kt b/a.kt\n" +
+            "--- a/a.kt\n" +
+            "+++ b/a.kt\n" +
+            "@@ -1 +1 @@\n" +
+            "-old a\n" +
+            "+new a\n" +
+            "diff --git a/b.kt b/b.kt\n" +
+            "--- a/b.kt\n" +
+            "+++ b/b.kt\n" +
+            "@@ -5 +5 @@\n" +
+            "-old b\n" +
+            "+new b\n"
+        val diff = AgentEventDiff.extract(buildJsonObject { put("patch", multi) })!!
+        assertEquals(listOf("a.kt", "b.kt"), diff.hunks.map { it.path })
+        assertEquals(listOf("old a", "new a", "old b", "new b"), diff.hunks.flatMap { hunk -> hunk.lines.map { it.text } })
+        assertTrue(diff.numbered)
+    }
+
+    @Test fun `Codex fileChange changes carry each file's diff and line counts`() {
+        val item = buildJsonObject {
+            put("type", "fileChange")
+            put("id", "f1")
+            put("status", "completed")
+            put("changes", buildJsonArray {
+                add(buildJsonObject {
+                    put("path", "/ws/a.kt")
+                    put("kind", buildJsonObject { put("type", "update") })
+                    put("diff", "--- a/a.kt\n+++ b/a.kt\n@@ -4,2 +4,2 @@\n same\n-old\n+new")
+                })
+                add(buildJsonObject {
+                    put("path", "/ws/b.kt")
+                    put("kind", buildJsonObject { put("type", "add") })
+                    put("diff", "one\ntwo\n")
+                })
+                add(buildJsonObject {
+                    put("path", "/ws/gone.kt")
+                    put("kind", buildJsonObject { put("type", "delete") })
+                    put("diff", "bye\n")
+                })
+            })
+        }
+        val diff = AgentEventDiff.extract(item, "completed", cwd = "/ws")!!
+        assertEquals(listOf("a.kt", "b.kt", "gone.kt"), diff.hunks.map { it.path })
+        assertEquals(listOf("old", "new", "one", "two", "bye"), diff.hunks.flatMap { hunk -> hunk.lines.filter { it.kind != GitDiffLineKind.Context }.map { it.text } })
+        assertTrue(diff.numbered)
+
+        val changes = AgentEventParser.extractLineChanges(item, "completed")!!
+        assertEquals(3, changes.added)
+        assertEquals(2, changes.removed)
+
+        val listener = Listener()
+        val acc = AgentTurnAccumulator("/ws", listener)
+        acc.recordToolCall("f1", "fileChange", item)
+        acc.recordToolResult("f1", "fileChange", "completed", failed = false, fallbackInput = item)
+        val result = listener.results.single()
+        assertEquals(3, result.changes?.added)
+        assertEquals(2, result.changes?.removed)
+        assertEquals(diff, result.diff)
     }
 
     private fun List<JsonObject>.toJsonArray(): JsonArray = buildJsonArray { forEach { add(it) } }

@@ -12,23 +12,24 @@ internal object AssistantDiffCodec {
     fun encode(diff: AssistantDiff): JSONObject = JSONObject().apply {
         put("hunks", JSONArray().apply {
             diff.hunks.forEach { hunk ->
-                put(
-                    JSONObject().put("oldStart", hunk.oldStart).put("oldCount", hunk.oldCount)
-                        .put("newStart", hunk.newStart).put("newCount", hunk.newCount)
-                        .put("header", hunk.header).put("lines", JSONArray().apply {
-                            hunk.lines.forEach { line ->
-                                put(
-                                    JSONObject().put("kind", line.kind.name).put("text", line.text).apply {
-                                        line.oldLine?.let { put("oldLine", it) }
-                                        line.newLine?.let { put("newLine", it) }
-                                    },
-                                )
-                            }
-                        }),
-                )
+                val encoded = JSONObject().put("oldStart", hunk.oldStart).put("oldCount", hunk.oldCount)
+                    .put("newStart", hunk.newStart).put("newCount", hunk.newCount)
+                    .put("header", hunk.header).put("lines", JSONArray().apply {
+                        hunk.lines.forEach { line ->
+                            put(
+                                JSONObject().put("kind", line.kind.name).put("text", line.text).apply {
+                                    line.oldLine?.let { put("oldLine", it) }
+                                    line.newLine?.let { put("newLine", it) }
+                                },
+                            )
+                        }
+                    })
+                hunk.path?.let { encoded.put("path", it) }
+                put(encoded)
             }
         })
         if (diff.truncated) put("truncated", true)
+        if (!diff.numbered) put("numbered", false)
     }
 
     /** The stored diff, re-bounded; null when absent, malformed or holding no lines. */
@@ -55,9 +56,10 @@ internal object AssistantDiffCodec {
                     newCount = hunk.getInt("newCount"),
                     header = hunk.getString("header"),
                     lines = lines,
+                    path = optionalString(hunk, "path"),
                 )
             }
-            AssistantDiff.of(hunks)?.let { bounded ->
+            AssistantDiff.of(hunks, numbered = json.optBoolean("numbered", true))?.let { bounded ->
                 bounded.copy(truncated = bounded.truncated || json.optBoolean("truncated", false))
             }
         }.getOrNull()
@@ -65,4 +67,7 @@ internal object AssistantDiffCodec {
 
     private fun optionalInt(json: JSONObject, key: String): Int? =
         if (json.has(key) && !json.isNull(key)) json.getInt(key) else null
+
+    private fun optionalString(json: JSONObject, key: String): String? =
+        if (json.has(key) && !json.isNull(key)) json.getString(key) else null
 }

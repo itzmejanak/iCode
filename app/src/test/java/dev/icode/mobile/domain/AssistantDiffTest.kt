@@ -25,6 +25,8 @@ class AssistantDiffTest {
         assertEquals(listOf(GitDiffLineKind.Removed, GitDiffLineKind.Added), hunk.lines.map { it.kind })
         assertEquals(listOf("two", "changed"), hunk.lines.map { it.text })
         assertFalse(diff.truncated)
+        assertTrue(diff.numbered)
+        assertFalse(AssistantDiff.of(diff.hunks, numbered = false)!!.numbered)
 
         assertNull(AssistantDiff.between("a\r\nb\r\n", "a\nb\n"))
         assertEquals(LineChanges(0, 0), LineChanges.between("a\r\nb\r\n", "a\nb\n"))
