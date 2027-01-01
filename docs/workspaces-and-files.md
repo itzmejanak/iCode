@@ -104,11 +104,11 @@ Shared treats `.git` as ordinary user data. Its filesystem is treated as case-in
 
 **Status: Needs Verification**
 
-iCode requests Android's **All Files Access** only when the user enters Shared or starts an operation involving a Shared path. Without that grant:
+iCode requests Android's **All Files Access** on the first start's Keep it running page. The user can also open Android's permission screen from Shared or Storage Settings. Without that grant:
 
 - Private remains available.
 - Shared shows an explanation and an Allow action that opens Android's permission screen.
-- Shared listing, mutation, and cross-place transfer are blocked.
+- iCode blocks Shared listing, mutation, and cross-place transfer.
 
 After the grant, iCode can list primary phone storage and perform only the file actions the user requests, including create, rename, copy, cut, paste, Trash, restore, archive, Open with, and Share. Folder navigation canonicalizes its destination and refuses to leave the primary shared-storage root.
 

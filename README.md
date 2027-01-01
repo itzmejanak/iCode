@@ -58,10 +58,10 @@ Download an APK and its checksum from [GitHub Releases](https://github.com/itzme
 
 The Linux runtime is a separate, checksum-verified download. iCode requests it when a runtime-backed feature needs it, and you decide whether to begin the download. The APK does not silently download the runtime on first launch. Optional developer tools are installed only when you request or approve them.
 
-Permissions are requested in context and are not all required for ordinary editing:
+iCode requests permissions during the first start or at the point of use. None is required for ordinary editing:
 
 - notifications and battery-optimization exemption support long-running terminal, build, and assistant work;
-- All Files Access supports importing phone folders and assistant access to phone storage;
+- All Files Access supports importing phone folders and assistant access to phone storage. The first start asks for it on the Keep it running page;
 - microphone access supports voice input;
 - accessibility and Shizuku authorization support optional phone control; and
 - package-install permission supports Build and Run.

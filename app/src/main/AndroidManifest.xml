@@ -2,8 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- All Files Access: Import reads a folder on phone storage, and only reads it. Asked where
-         Import needs it, never at onboarding (docs/workspaces-and-files.md). -->
+    <!-- All Files Access: phone storage for the Shared explorer, terminal /sdcard, and assistant
+         tools (docs/workspaces-and-files.md). The first start offers it once. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- Downloading the runtime root filesystem. -->
     <uses-permission android:name="android.permission.INTERNET" />

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -200,6 +201,7 @@ private fun RunningPage(snapshot: ICodeSnapshot, dispatch: (ICodeIntent) -> Unit
     ) {
         IcodeStateHead("Keep it running", "All optional. Change them in Settings.") { Pear(PearState.Happy, Modifier.size(IcodeKit.PearRows)) }
         val allow = { permission: SystemPermission -> dispatch(ICodeIntent.RequestSystemPermission(permission)) }
+        PermitRow(Icons.Outlined.FolderOpen, "Files and folders", "Phone storage for you and assistants", access?.storage == true) { allow(SystemPermission.Storage) }
         PermitRow(Icons.Outlined.Notifications, "Notifications", "Downloads and answers", access?.notifications == true) { allow(SystemPermission.Notifications) }
         PermitRow(Icons.Outlined.BatteryChargingFull, "Background work", "Long work is not paused", access?.unrestrictedBattery == true) { allow(SystemPermission.Battery) }
         IcodeChoice(Icons.Outlined.Shield, "Share device info", "Phone model and version, no files", onClick = { sharing = !sharing }) { IcodeSwitch(sharing) { sharing = it } }

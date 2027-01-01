@@ -41,13 +41,14 @@ class AndroidSystemAccess(context: Context) {
     }
 
     /**
-     * Storage, InstallApps, and Microphone are asked where needed, each time they are missing,
+     * InstallApps and Microphone are asked where needed, each time they are missing,
      * so they have no onboarding mark. Keys are stored; do not rename.
      */
     private fun offeredKey(permission: SystemPermission): String? = when (permission) {
+        SystemPermission.Storage -> "offered.storage"
         SystemPermission.Notifications -> "offered.notifications"
         SystemPermission.Battery -> "offered.battery"
-        SystemPermission.Storage, SystemPermission.InstallApps, SystemPermission.Microphone -> null
+        SystemPermission.InstallApps, SystemPermission.Microphone -> null
     }
 
     private companion object {

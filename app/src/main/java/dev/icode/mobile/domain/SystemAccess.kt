@@ -13,7 +13,7 @@ enum class SystemPermission(val label: String) {
 
     /**
      * All Files Access: phone storage, the file explorer's Shared place (docs/workspaces-and-files.md).
-     * Asked where it is needed, each time it is needed and missing; never in onboarding.
+     * The first start offers it once. Each feature also asks when it is needed and missing.
      */
     Storage("All Files Access"),
 
@@ -62,7 +62,7 @@ data class SystemAccess(
         get() = ONBOARDING.filter { permission -> !granted(permission) && permission !in offered }
 
     private companion object {
-        /** Storage, InstallApps, and Microphone are asked where needed, never in onboarding. */
-        val ONBOARDING = listOf(SystemPermission.Notifications, SystemPermission.Battery)
+        /** InstallApps and Microphone are asked where needed, never in onboarding. */
+        val ONBOARDING = listOf(SystemPermission.Storage, SystemPermission.Notifications, SystemPermission.Battery)
     }
 }
