@@ -21,6 +21,7 @@ import dev.icode.mobile.designsystem.IcodeActionBar
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSetupPage
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.PageHeading
 import dev.icode.mobile.designsystem.PrimaryButton
@@ -212,9 +213,11 @@ fun RuntimeToolsScreen(actions: NavigationActions) {
         val logLines = work.log.ifEmpty { listOf(work.step) }
         TerminalOutputSheet(
             title = work.headline,
-            subtitle = "Ubuntu 24.04 · Package Installer",
+            words = work.failure ?: work.step,
             lines = logLines,
             onClose = { showTerminal = false },
+            tone = if (work.failure != null) IcodeTone.Error else IcodeTone.Neutral,
+            fraction = if (work.failure != null) 1f else work.overallFraction,
             onOpenTerminal = if (state.runtimeHealthy) {
                 { gateway.dispatch(ICodeIntent.OpenOutputInTerminal("runtime-tools", work.headline, logLines)) }
             } else {

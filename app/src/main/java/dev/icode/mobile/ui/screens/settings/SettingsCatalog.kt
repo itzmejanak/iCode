@@ -1,7 +1,6 @@
 package dev.icode.mobile.ui.screens.settings
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -41,7 +40,7 @@ internal val settingsCategories = listOf(
     SettingsCategory("Terminal", "Font, extra keys, scrollback, background", Icons.Outlined.Terminal, Route.TerminalSettings,
         "font family size scrollback extra keys keyboard cursor block underline bar " +
             "background notifications battery optimization bell alert long command"),
-    SettingsCategory("Source Control", "Git credentials, commit message model", Icons.Outlined.AccountTree, Route.SourceControlSettings,
+    SettingsCategory("Source Control", "Git credentials, commit message model", IcodeIcons.Branch, Route.SourceControlSettings,
         "git identity name email credentials authentication https token ssh key provider commit message write generate ai model"),
     SettingsCategory("Assistant", "Providers, agents, voice, phone control", IcodeIcons.Assistant, Route.AssistantSettings,
         "ai agent assistant floating bubble pear provider model api key openai anthropic claude gemini google openrouter ollama deepseek approval voice microphone speech spoken listen speak read aloud language speed kokoro piper tinyasr deepgram elevenlabs rules policy autonomy pace steps instructions guidance handover batching coding agents opencode codex claude deepseek cli"),

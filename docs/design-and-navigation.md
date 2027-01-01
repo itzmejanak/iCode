@@ -2,7 +2,7 @@
 
 iCode currently uses a phone-first interface. One app page or workspace tool is dominant at a time, and global sheets and floating controls sit above that surface. This page documents the current product; future wider-screen layouts remain in the canonical roadmap.
 
-The drawings are in two folders: `design/v2` has the new look, drawn with the design kit: the first start, which is built, and what is built next. `design/v1` has the pages from before it. A page that is drawn anew keeps its name, so the two stand side by side. What every new page follows, and why, is in [`design/v2/Rules.md`](../design/v2/Rules.md). The pear, the brand and the icons both use are beside them, in `design/`.
+The drawings are in two folders: `design/v2` has the new look, drawn with the design kit: the first start, which is built, and what is built next. It has a folder for each domain, the same as the pictures in iCodeScreens. `design/v1` has the pages from before it. A page that is drawn anew keeps its name, so the two stand side by side. What every new page follows, and why, is in [`design/v2/Rules.md`](../design/v2/Rules.md). The pear, the brand and the icons both use are beside them, in `design/`.
 
 ## Status at a glance
 

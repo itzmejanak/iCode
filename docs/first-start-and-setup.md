@@ -1,6 +1,6 @@
 # First start and setup
 
-What iCode asks at its first start, what it brings to the phone, and what it shows while something is missing. The drawings are in [`design/v2/First Start and Setup.html`](../design/v2/First%20Start%20and%20Setup.html).
+What iCode asks at its first start, what it brings to the phone, and what it shows while something is missing. The drawings are in [`design/v2/entry/First Start and Setup.html`](../design/v2/entry/First%20Start%20and%20Setup.html).
 
 <p>
   <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/entry/start/first-start/assistant.webp" alt="The assistant" width="200">

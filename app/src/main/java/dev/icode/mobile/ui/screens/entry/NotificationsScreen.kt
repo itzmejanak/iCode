@@ -28,13 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSelect
 import dev.icode.mobile.designsystem.IcodeSelectVariant
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextButton
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.SystemPermission
@@ -102,7 +102,7 @@ fun NotificationsScreen(actions: NavigationActions) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
         ) {
-            SegmentedControl(listOf(ALL, NEEDS_YOU, DONE), kind) { kind = it }
+            IcodeSegments(listOf(ALL, NEEDS_YOU, DONE), kind, { it }, inRow = true) { kind = it }
             if (places.size > 1 || places.isNotEmpty() && state.notices.any { it.place?.workspace == null }) {
                 IcodeSelect(
                     options = listOf<String?>(null) + places + ELSEWHERE,

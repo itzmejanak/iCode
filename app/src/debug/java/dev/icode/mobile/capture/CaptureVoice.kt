@@ -25,7 +25,7 @@ import dev.icode.mobile.domain.voice.VoiceOption
 import dev.icode.mobile.domain.voice.VoiceState
 import dev.icode.mobile.domain.voice.VoiceTrouble
 
-/** Every state design/v2/Voice Settings Redesign.html draws, by its name (`--es capture_case <name>`). */
+/** Every state design/v2/settings/Voice Settings Redesign.html draws, by its name (`--es capture_case <name>`). */
 internal object CaptureVoice {
     private val tiny = LocalModelCatalog.ENGLISH_STT
     private const val KOKORO = LocalModelCatalog.KOKORO_EN_TTS

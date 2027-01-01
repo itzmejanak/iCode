@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import dev.icode.mobile.designsystem.DangerButton
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
@@ -117,17 +118,15 @@ fun DocumentRecoveryScreen(actions: NavigationActions) {
                                         { gateway.dispatch(ICodeIntent.OpenRecoverableDraft(draft.location)) },
                                         Modifier.fillMaxWidth(),
                                         enabled = !discardingIt,
-                                        color = IcodeColors.Accent,
                                         busy = opening,
                                     )
                                 },
                                 right = {
-                                    SecondaryButton(
+                                    DangerButton(
                                         "Discard",
                                         { discarding = listOf(draft) },
                                         Modifier.fillMaxWidth(),
                                         enabled = !opening,
-                                        color = IcodeColors.Error,
                                         busy = discardingIt,
                                     )
                                 },
@@ -151,7 +150,6 @@ fun DocumentRecoveryScreen(actions: NavigationActions) {
                 "Discard All Recovery Files",
                 { discarding = drafts },
                 Modifier.fillMaxWidth(),
-                color = IcodeColors.TextMuted,
                 busy = drafts.any { state.isBusy(BusyAction.Draft, it.location) },
             )
         }

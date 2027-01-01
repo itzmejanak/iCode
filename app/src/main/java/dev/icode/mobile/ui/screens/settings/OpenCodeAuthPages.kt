@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextButton
@@ -39,7 +40,6 @@ import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.SectionLabel
 import dev.icode.mobile.domain.CodingAgentIntent
-import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.CodingAgentsState
 import dev.icode.mobile.domain.ICodeIntent
@@ -135,9 +135,9 @@ internal fun OpenCodeAccountsPage(
                     val actionUrl = flow.actionUrl
                     if (!actionUrl.isNullOrBlank()) {
                         PrimaryButton("Open Verification Link", { gateway.dispatch(ICodeIntent.OpenExternalUrl(actionUrl)) }, Modifier.fillMaxWidth())
-                        SecondaryButton("Try again", { gateway.dispatch(CodingAgentIntent.ClearAgentLoginFlow) }, Modifier.fillMaxWidth())
+                        SecondaryButton("Retry", { gateway.dispatch(CodingAgentIntent.ClearAgentLoginFlow) }, Modifier.fillMaxWidth())
                     } else {
-                        PrimaryButton("Try again", { gateway.dispatch(CodingAgentIntent.ClearAgentLoginFlow) }, Modifier.fillMaxWidth())
+                        PrimaryButton("Retry", { gateway.dispatch(CodingAgentIntent.ClearAgentLoginFlow) }, Modifier.fillMaxWidth())
                     }
                     IcodeTextButton("Back", handleBack, Modifier.fillMaxWidth(), compact = true)
                 }
@@ -174,7 +174,7 @@ internal fun OpenCodeAccountsPage(
                             Text("Updates automatically once you approve.", style = IcodeType.Caption)
                         }
                     }
-                    IcodeTextButton("Cancel sign-in", handleBack, Modifier.fillMaxWidth())
+                    IcodeTextButton("Cancel Sign-In", handleBack, Modifier.fillMaxWidth())
                 }
             }
             return@IcodeBottomSheet
@@ -210,7 +210,7 @@ internal fun OpenCodeAccountsPage(
         }
 
         SectionLabel("Connect Subscription or Provider")
-        IcodeTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Search OpenCode, ChatGPT, Claude…", leadingIcon = Icons.Outlined.Search, literal = true)
+        IcodeSearch(query, { query = it }, "Search OpenCode, ChatGPT, Claude…", literal = true)
         val ranked = remember(integrations, query) { OpenCodeAuthRules.rankAndFilter(integrations, query) }
         val visible = remember(ranked, query) { if (query.isBlank()) ranked.take(DEFAULT_VISIBLE_LIMIT) else ranked }
         when {

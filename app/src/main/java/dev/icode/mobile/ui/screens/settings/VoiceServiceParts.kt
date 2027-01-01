@@ -39,7 +39,7 @@ import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.setup.Face
 
-// The rows and sheets of a cloud service's page (design/v2/Voice Settings Redesign.html).
+// The rows and sheets of a cloud service's page (design/v2/settings/Voice Settings Redesign.html).
 
 /** Its key: [saved] and never shown again, or [linked] to one of the assistant's, or a field for it. OpenAI can take the assistant's ([onLink]). */
 @Composable

@@ -1,7 +1,6 @@
 package dev.icode.mobile.ui.screens.entry
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Storage
@@ -44,8 +42,8 @@ import dev.icode.mobile.designsystem.IcodeMenuAction
 import dev.icode.mobile.designsystem.IcodeOption
 import dev.icode.mobile.designsystem.IcodeOptionGroup
 import dev.icode.mobile.designsystem.IcodeOptionPanelButton
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeTextField
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.domain.WorkspaceRuntimePath
@@ -204,13 +202,6 @@ private val FilesSort.icon: ImageVector
 @Composable
 internal fun SearchField(query: String, placeholder: String, onQuery: (String) -> Unit) {
     val focus = remember { FocusRequester() }
-    IcodeTextField(
-        value = query,
-        onValueChange = onQuery,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = IcodeSpacing.Gutter, vertical = IcodeSpacing.Space2),
-        placeholder = placeholder,
-        leadingIcon = Icons.Outlined.Search,
-        inputModifier = Modifier.focusRequester(focus),
-    )
+    IcodeSearch(query, onQuery, placeholder, Modifier.padding(horizontal = IcodeSpacing.Gutter, vertical = IcodeSpacing.Space2), inputModifier = Modifier.focusRequester(focus))
     LaunchedEffect(Unit) { focus.requestFocus() }
 }

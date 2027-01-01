@@ -64,7 +64,7 @@ import dev.icode.mobile.ui.setup.AgentSheet
 import dev.icode.mobile.ui.setup.ProviderSheet
 
 /**
- * The first start (docs/first-start-and-setup.md; design/v2/First Start and Setup.html): four short pages,
+ * The first start (docs/first-start-and-setup.md; design/v2/entry/First Start and Setup.html): four short pages,
  * each with an answer already chosen. An answered page does not come back; the last one, Getting ready, is also
  * what Home's bar opens.
  */
@@ -134,7 +134,7 @@ private fun AssistantPage(snapshot: ICodeSnapshot, dispatch: (ICodeIntent) -> Un
             }
         },
     ) {
-        IcodeStateHead("Meet your assistant", "It codes, runs commands and uses your phone.") { Pear(PearState.Hello, Modifier.size(IcodeKit.PearHello)) }
+        IcodeStateHead("Meet your assistant", "It codes, runs commands and uses your phone.") { Pear(PearState.Hello, Modifier.size(IcodeKit.PearRows)) }
         val other = brought?.takeIf { it != SetupDefaults.AGENT }
         IcodeOption(SetupDefaults.AGENT.displayName, "Free to start, no account", brought == SetupDefaults.AGENT, {
             agent = SetupDefaults.AGENT
@@ -176,7 +176,7 @@ private fun NoInternetPage(onHome: () -> Unit, onAgain: () -> Unit) = IcodeStepP
         }
     },
 ) {
-    IcodeStateHead("No internet", "The assistant needs one download.\nEditing files works without it.") { Pear(PearState.Sad, Modifier.size(IcodeKit.PearSad)) }
+    IcodeStateHead("No internet", "The assistant needs one download.\nEditing files works without it.") { Pear(PearState.Sad, Modifier.size(IcodeKit.PearState)) }
 }
 
 /** What Android allows, and what is shared: all optional, on one page. The microphone is asked for at the first tap on it. */
@@ -198,7 +198,7 @@ private fun RunningPage(snapshot: ICodeSnapshot, dispatch: (ICodeIntent) -> Unit
             }
         },
     ) {
-        IcodeStateHead("Keep it running", "All optional. Change them in Settings.") { Pear(PearState.Happy, Modifier.size(IcodeKit.PearAsk)) }
+        IcodeStateHead("Keep it running", "All optional. Change them in Settings.") { Pear(PearState.Happy, Modifier.size(IcodeKit.PearRows)) }
         val allow = { permission: SystemPermission -> dispatch(ICodeIntent.RequestSystemPermission(permission)) }
         PermitRow(Icons.Outlined.Notifications, "Notifications", "Downloads and answers", access?.notifications == true) { allow(SystemPermission.Notifications) }
         PermitRow(Icons.Outlined.BatteryChargingFull, "Background work", "Long work is not paused", access?.unrestrictedBattery == true) { allow(SystemPermission.Battery) }

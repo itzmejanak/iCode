@@ -1,10 +1,6 @@
 package dev.icode.mobile.ui.setup
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -14,10 +10,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodeButton
-import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeDock
 import dev.icode.mobile.designsystem.IcodeKit
-import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.PearState
@@ -56,12 +50,12 @@ internal fun SetupDock(bar: SetupBar, actions: NavigationActions) {
             val chat = { actions.navigate(Route.Assistant) }
             IcodeDock(bar.title, bar.words, fraction = 1f, tone = IcodeTone.Success, onClick = chat, lead = { DockFace(PearState.Excited) }) { IcodeButton("Start a Chat", chat, mini = true) }
         }
-        is SetupBar.Offer -> IcodeDock(bar.title, bar.words, onClick = { actions.navigate(Route.Assistant) }, lead = { DockFace(PearState.Hello) }) {
-            IcodeButton("Set Up", { gateway.dispatch(SetupIntent.SetUpAgent()) }, mini = true)
-            IconButton(onClick = { gateway.dispatch(SetupIntent.BarSeen) }, Modifier.size(IcodeSizes.CornerAction)) {
-                Icon(Icons.Outlined.Close, contentDescription = "Remove", tint = IcodeColors.TextMuted, modifier = Modifier.size(IcodeSizes.IconLg))
-            }
-        }
+        is SetupBar.Offer -> IcodeDock(
+            bar.title, bar.words,
+            onClick = { actions.navigate(Route.Assistant) },
+            onLeave = { gateway.dispatch(SetupIntent.BarSeen) },
+            lead = { DockFace(PearState.Hello) },
+        ) { IcodeButton("Set Up", { gateway.dispatch(SetupIntent.SetUpAgent()) }, mini = true) }
     }
 }
 

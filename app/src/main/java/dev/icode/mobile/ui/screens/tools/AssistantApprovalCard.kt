@@ -118,7 +118,7 @@ internal fun AssistantPauseCard(pause: AssistantPause, modifier: Modifier) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2, Alignment.End)) {
                 val gives = if (permission != null) ICodeIntent.RequestSystemPermission(permission) else PhoneIntent.TurnOn.takeIf { pause.kind == AssistantPause.Kind.PhoneControl }
                 if (gives != null) {
-                    SecondaryButton("Not now", { gateway.dispatch(ICodeIntent.DeclineAssistantPause) }, compact = true)
+                    SecondaryButton("Not Now", { gateway.dispatch(ICodeIntent.DeclineAssistantPause) }, compact = true)
                     PrimaryButton(pause.kind.proceed, { gateway.dispatch(gives) }, compact = true)
                 } else {
                     SecondaryButton("Stop", { gateway.dispatch(ICodeIntent.StopAssistant) }, compact = true)

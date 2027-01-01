@@ -24,7 +24,9 @@
 #   dialog       a Compose or Android dialog anywhere: iCode asks and confirms in sheets
 #                (IcodeConfirmSheet, IcodeModalSheet; owner's request, 2026-11-04)
 #   long-text    a text of more than 100 letters on a screen, its parts joined and a value counted
-#                as eight: it says one short thing, and the docs explain (design/v2/Text That Fits.html)
+#                as eight: it says one short thing, and the docs explain (design/v2/kit/Text That Fits.html)
+#   old-part     a part the kit has replaced (design/v2/kit), counted over all pages: pages drawn anew
+#                leave it, and no page takes it up again
 #   pear         not a count: assets/pear/pear.json and the design page are what
 #                design/bubble/build.py draws (needs python3)
 #   screens      not a count: every Route has a picture in tools/screens, and every picture
@@ -147,6 +149,12 @@ for folder in ('ui', 'designsystem', 'domain/notices'):
         if long: print(file.relative_to(root), len(long))
 PY
 )
+
+# 7. Parts the kit has replaced. Counted together, since a page moved to another file brings nothing new.
+for part in PrimaryButton SecondaryButton DangerButton IcodeTextButton SegmentedControl IcodeLiquidCard NoticeCard EmptyState MissingPage; do
+    count="$({ grep -rhoE "\\b$part\\(" "$ui_root" --include='*.kt' || true; } | wc -l)"
+    (( count == 0 )) || emit "old-part" "$part" "$count"
+done
 
 if [[ "${1:-}" == "--update" ]]; then
     {

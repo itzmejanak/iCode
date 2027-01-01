@@ -25,11 +25,11 @@ import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodeMenuAction
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MonoLine
 import dev.icode.mobile.designsystem.PrimaryButton
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.rememberSheetPages
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.WorkspaceNameRules
@@ -150,7 +150,7 @@ private fun CompressPage(targets: List<ActionTarget>, folderName: String?, subje
             )
         },
     ) {
-        SegmentedControl(CompressFormat.entries.map { it.label }, format.label) { label -> format = CompressFormat.entries.first { it.label == label } }
+        IcodeSegments(CompressFormat.entries, format, CompressFormat::label) { format = it }
         Text(format.note, style = IcodeType.Caption)
         NameFields("Archive name", name, { name = it }, workspace = false, problem = problem)
         MonoLine(archive, style = IcodeType.MonoSmall)

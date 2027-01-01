@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.DetailRow
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeHeadWord
 import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
@@ -68,11 +68,11 @@ fun CommitPushScreen(actions: NavigationActions) {
             "Source Control",
             onBack = actions.back,
             actions = {
-                StatusLabel(
+                IcodeHeadWord(
                     when {
-                        repository == null -> "NO REPOSITORY"
-                        !hasRemote -> "LOCAL ONLY"
-                        else -> "REMOTE READY"
+                        repository == null -> "No repository"
+                        !hasRemote -> "Local only"
+                        else -> "Remote ready"
                     },
                     when {
                         repository == null -> IcodeColors.Error
@@ -87,7 +87,7 @@ fun CommitPushScreen(actions: NavigationActions) {
             IcodeSection {
                 IcodeCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.AccountTree, contentDescription = null, tint = IcodeColors.Green)
+                        Icon(IcodeIcons.Branch, contentDescription = null, tint = IcodeColors.Green)
                         Column(Modifier.weight(1f).padding(start = IcodeSpacing.Space2 + IcodeSpacing.Micro)) {
                             Text(
                                 repository?.branch ?: state.activeBranch.ifBlank { "No branch" },

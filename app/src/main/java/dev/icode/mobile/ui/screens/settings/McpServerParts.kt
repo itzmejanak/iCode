@@ -25,14 +25,14 @@ import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeExpandableCard
 import dev.icode.mobile.designsystem.IcodeSection
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTextButton
 import dev.icode.mobile.designsystem.IcodeTextField
-import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MonoLine
 import dev.icode.mobile.designsystem.SecondaryButton
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.StatusLabel
 import dev.icode.mobile.domain.McpIntent
 import dev.icode.mobile.domain.McpRules
@@ -113,11 +113,11 @@ internal fun McpToolsSection(server: McpServer, state: McpServerState) {
                         if (tool.destructive) StatusLabel("Destructive", IcodeColors.Amber)
                         tool.problem?.let { Text("Left out of chats: $it", style = IcodeType.Caption.copy(color = IcodeColors.Amber)) }
                     }
-                    if (tool.problem == null) IcodeToggle(choice != McpToolChoice.Off) { choose(tool.name, if (it) McpToolChoice.AsksFirst else McpToolChoice.Off) }
+                    if (tool.problem == null) IcodeSwitch(choice != McpToolChoice.Off) { choose(tool.name, if (it) McpToolChoice.AsksFirst else McpToolChoice.Off) }
                 }
                 if (tool.problem == null && choice != McpToolChoice.Off) {
                     val choices = listOf(McpToolChoice.AsksFirst, McpToolChoice.Runs)
-                    SegmentedControl(choices.map { it.label }, choice.label, Modifier.fillMaxWidth()) { label -> choose(tool.name, choices.first { it.label == label }) }
+                    IcodeSegments(choices, choice, McpToolChoice::label) { choose(tool.name, it) }
                 }
             }
         }

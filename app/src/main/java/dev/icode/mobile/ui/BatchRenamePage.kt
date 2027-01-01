@@ -13,12 +13,12 @@ import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeCheckbox
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeListRow
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LabeledTextField
 import dev.icode.mobile.designsystem.MonoLine
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SectionLabel
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.countOf
 import dev.icode.mobile.domain.files.BatchRename
@@ -73,7 +73,7 @@ internal fun BatchRenamePage(targets: List<ActionTarget>, folder: SheetFolder, o
             )
         },
     ) {
-        SegmentedControl(RuleKind.entries.map { it.label }, kind.label) { label -> kind = RuleKind.entries.first { it.label == label } }
+        IcodeSegments(RuleKind.entries, kind, RuleKind::label) { kind = it }
         when (kind) {
             RuleKind.Replace -> {
                 LabeledTextField("Find", find, { find = it }, literal = true)
@@ -82,7 +82,7 @@ internal fun BatchRenamePage(targets: List<ActionTarget>, folder: SheetFolder, o
             }
             RuleKind.Add -> {
                 LabeledTextField("Text", added, { added = it }, literal = true)
-                SegmentedControl(listOf(BEFORE, AFTER), if (atStart) BEFORE else AFTER) { atStart = it == BEFORE }
+                IcodeSegments(listOf(true, false), atStart, { if (it) BEFORE else AFTER }) { atStart = it }
             }
             RuleKind.Number -> {
                 LabeledTextField("Name", name, { name = it }, placeholder = "Photo")

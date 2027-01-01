@@ -30,6 +30,7 @@ import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeCheckbox
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeListRow
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeType
@@ -111,7 +112,7 @@ internal fun AssistantAttachSheet(
         // The workspace's own files; the chat is only open on one.
         if (root != null) {
             SectionLabel("From ${AssistantPlace.name(root)}", Modifier.padding(top = IcodeSpacing.SectionBreak))
-            Search(query, "Search files", literal = true) { query = it }
+            IcodeSearch(query, { query = it }, "Search files", literal = true)
             open?.let { document -> FileRow(document.name, document.location, "Open · ${pathOf(document.location)}") }
             listed.forEach { file -> FileRow(file.name, file.path, pathOf(file.path)) }
             when {

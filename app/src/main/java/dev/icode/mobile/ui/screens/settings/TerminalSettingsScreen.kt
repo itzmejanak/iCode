@@ -7,10 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSelect
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTopBar
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.Stepper
 import dev.icode.mobile.domain.EditorFontFamily
@@ -75,8 +75,7 @@ fun TerminalSettingsScreen(actions: NavigationActions) {
             }
             IcodeSection("Cursor Style") {
                 SettingRow("Cursor Type", Modifier.fillMaxWidth()) {
-                    SegmentedControl(TerminalCursorStyle.entries.map { it.label }, settings.cursorStyle.label) { label ->
-                        val style = TerminalCursorStyle.entries.first { it.label == label }
+                    IcodeSegments(TerminalCursorStyle.entries, settings.cursorStyle, TerminalCursorStyle::label, inRow = true) { style ->
                         saver.save { repository.setTerminalCursorStyle(style) }
                     }
                 }
@@ -116,7 +115,7 @@ fun TerminalSettingsScreen(actions: NavigationActions) {
                     Modifier.fillMaxWidth(),
                     subtitle = "It rang the terminal bell, as Claude Code does when set to terminal_bell",
                 ) {
-                    IcodeToggle(settings.bellAlerts) { enabled ->
+                    IcodeSwitch(settings.bellAlerts) { enabled ->
                         saver.save { repository.setTerminalBellAlerts(enabled) }
                     }
                 }
@@ -125,7 +124,7 @@ fun TerminalSettingsScreen(actions: NavigationActions) {
                     Modifier.fillMaxWidth(),
                     subtitle = "It ran ${TerminalSettingRules.FINISH_ALERT_MILLIS / 1_000} seconds or more",
                 ) {
-                    IcodeToggle(settings.finishAlerts) { enabled ->
+                    IcodeSwitch(settings.finishAlerts) { enabled ->
                         saver.save { repository.setTerminalFinishAlerts(enabled) }
                     }
                 }

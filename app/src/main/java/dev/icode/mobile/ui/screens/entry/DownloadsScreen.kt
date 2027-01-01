@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderCopy
@@ -41,6 +40,7 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextButton
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LiquidTone
@@ -158,9 +158,15 @@ fun DownloadsScreen(actions: NavigationActions) {
     if (sheetEntry != null) {
         TerminalOutputSheet(
             title = sheetEntry.title,
-            subtitle = sheetEntry.terminalSubtitle,
+            words = sheetEntry.subtitle,
             lines = sheetEntry.terminalLog,
             onClose = { sheetEntryId = null },
+            tone = when (sheetEntry.status) {
+                DownloadStatus.Active -> IcodeTone.Neutral
+                DownloadStatus.Ready -> IcodeTone.Success
+                DownloadStatus.Failed -> IcodeTone.Error
+            },
+            fraction = sheetEntry.fraction,
             onOpenTerminal = if (state.runtimeHealthy) {
                 { gateway.dispatch(ICodeIntent.OpenOutputInTerminal(sheetEntry.id, sheetEntry.title, sheetEntry.terminalLog)) }
             } else {
@@ -254,6 +260,6 @@ private fun iconFor(kind: DownloadKind): ImageVector = when (kind) {
     DownloadKind.CodingAgent -> Icons.Outlined.SmartToy
     DownloadKind.Voice -> Icons.Outlined.GraphicEq
     DownloadKind.AppUpdate -> Icons.Outlined.SystemUpdate
-    DownloadKind.Git -> Icons.Outlined.AccountTree
+    DownloadKind.Git -> IcodeIcons.Branch
     DownloadKind.Transfer -> Icons.Outlined.FolderCopy
 }

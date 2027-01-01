@@ -35,6 +35,20 @@ object IcodeIcons {
             .build()
     }
 
+    /** The files of a workspace: one sheet over another. */
+    val Files: ImageVector by lazy { ImageVector.Builder("Files", 24.dp, 24.dp, 24f, 24f).line("M9 3h7l4 4v10H9ZM16 3v4h4M9 7H5v14h11v-4", width = 1.9f).build() }
+
+    /** Git, and a branch of it. */
+    val Branch: ImageVector by lazy {
+        ImageVector.Builder("Branch", 24.dp, 24.dp, 24f, 24f)
+            .line(ring(7f, 6f) + ring(7f, 18f) + ring(17f, 9f) + "M7 8.300v7.400M17 11.300c0 3-4 2.700-8 4.700", width = 1.9f).build()
+    }
+
+    /** Closes every open folder. */
+    val CloseAll: ImageVector by lazy { ImageVector.Builder("CloseAll", 24.dp, 24.dp, 24f, 24f).line("M8 8V5h11v11h-3M5 8h11v11H5ZM8 13.500h5", width = 1.9f).build() }
+
+    private fun ring(x: Float, y: Float) = "M${x - 2.3f} ${y}a2.300 2.300 0 1 0 4.600 0a2.300 2.300 0 1 0-4.600 0Z"
+
     /** A model or a provider iCode has no logo for: a plain block. */
     val Model: ImageVector by lazy {
         ImageVector.Builder("Model", 24.dp, 24.dp, 24f, 24f).line("M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9", width = 2f).build()

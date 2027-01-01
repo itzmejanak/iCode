@@ -1,7 +1,6 @@
 package dev.icode.mobile.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
@@ -30,17 +28,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeListRow
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeTextField
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.NoticeCard
@@ -108,24 +105,7 @@ internal fun AnswererModelIndex(
     }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2)) {
-        IcodeTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = "Search any model or agent…",
-            leadingIcon = Icons.Outlined.Search,
-            literal = true,
-            trailing = if (query.isNotEmpty()) {
-                {
-                    Icon(
-                        Icons.Outlined.Close,
-                        contentDescription = "Clear search",
-                        tint = IcodeColors.TextSecondary,
-                        modifier = Modifier.size(IcodeSizes.IconMd).clickable(role = Role.Button) { query = "" },
-                    )
-                }
-            } else null,
-        )
+        IcodeSearch(query, { query = it }, "Search any model or agent", literal = true)
         FilterRail(installed, filter, { filterKey = encodeFilter(it) }) { onChosen(); onAgents() }
         if (filteredAgent != null && filteredNeedsAuth) {
             NoticeCard(IcodeTone.Warning, Modifier.fillMaxWidth(), title = "Sign in to ${filteredAgent.displayName}", icon = Icons.Outlined.WarningAmber) {

@@ -19,6 +19,7 @@ import dev.icode.mobile.designsystem.CodeSurface
 import dev.icode.mobile.designsystem.DiffBand
 import dev.icode.mobile.designsystem.DiffKind
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeHeadWord
 import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTone
@@ -82,7 +83,7 @@ fun ConflictResolutionScreen(actions: NavigationActions) {
                 actions.back()
             },
             actions = {
-                StatusLabel(
+                IcodeHeadWord(
                     if (conflict.isResolved) "Resolved" else countOf(conflict.sections.size, "conflict"),
                     if (conflict.isResolved) IcodeColors.Green else IcodeColors.Error,
                 )

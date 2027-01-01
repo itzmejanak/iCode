@@ -24,7 +24,7 @@ none-yet
 [assistant/mcp-server] McpServer
 default | mcp
 
-# As design/v2/Voice Settings Redesign.html draws it.
+# As design/v2/settings/Voice Settings Redesign.html draws it.
 [assistant/voice] VoiceSettings
 default | ready
 own-voice | voice
@@ -54,8 +54,8 @@ nothing-heard | nothing | | tap 314 772
 could-not-listen | deaf | | tap 314 772
 [assistant/voice/sheet-language] VoiceSettings
 default | ready | | tap 150 174
-search | ready | | tap 150 174; wait 1; tap 180 370; type united; back
-not-found | ready | | tap 150 174; wait 1; tap 180 370; type klingon; back
+search | ready | | tap 150 174; wait 1; tap 180 325; type united; back
+not-found | ready | | tap 150 174; wait 1; tap 180 325; type klingon; back
 of-a-region | region | | tap 150 174
 [assistant/voice/sheet-who-listens] VoiceSettings
 default | cloud | | tap 150 246
@@ -63,8 +63,8 @@ large-text | cloud | large | tap 150 246
 large-text-end | cloud | large | tap 150 246; swipe 180 700 180 380
 german | unfit | | tap 150 246
 models-left-over | unfit | | tap 150 246; swipe 180 700 180 380
-remove-a-model | cloud | | tap 150 246; tap 313 486
-add-a-cloud-service | cloud | | tap 150 246; tap 120 732
+remove-a-model | cloud | | tap 150 246; tap 313 440
+add-a-cloud-service | cloud | | tap 150 246; tap 120 694
 [assistant/voice/sheet-who-speaks] VoiceSettings
 default | cloud | | tap 120 355
 german | unfit | | tap 120 355

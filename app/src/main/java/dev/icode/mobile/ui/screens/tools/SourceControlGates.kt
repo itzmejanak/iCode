@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +17,7 @@ import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeDock
+import dev.icode.mobile.designsystem.IcodeIcons
 import dev.icode.mobile.designsystem.IcodeLiquidCard
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSizes
@@ -96,7 +95,7 @@ private fun GitUnavailableGate(
             title = if (failed != null) "Git could not be installed" else "Git is not installed",
             description = failed?.reason ?: "It shows changes, branches and commits.",
             modifier = Modifier.weight(1f),
-            icon = Icons.Outlined.AccountTree,
+            icon = IcodeIcons.Branch,
             needed = true,
         ) { IcodeButton(if (failed != null) "Retry" else "Install Git", onInstall, Modifier.fillMaxWidth()) }
     }
@@ -134,7 +133,7 @@ private fun GitUnreadableGate(failure: String, retrying: Boolean, onRetry: () ->
             title = "Git cannot read this folder",
             description = "The files are untouched. Git said:",
             modifier = Modifier.weight(1f),
-            icon = Icons.Outlined.AccountTree,
+            icon = IcodeIcons.Branch,
             needed = true,
         ) {
             MonoLine(failure, color = IcodeColors.Error, style = IcodeType.MonoSmall, maxLines = 6)
@@ -150,7 +149,7 @@ internal fun GitInitializationGate(initializing: Boolean, onInitialize: () -> Un
             title = "This folder is not a Git repository",
             description = "Start Git here to track changes, commit and branch.",
             modifier = Modifier.weight(1f),
-            icon = Icons.Outlined.AccountTree,
+            icon = IcodeIcons.Branch,
             note = "Creates a local .git folder only. Your files stay where they are.",
         ) { IcodeButton("Initialize Git", onInitialize, Modifier.fillMaxWidth(), busy = initializing) }
     }
@@ -175,7 +174,7 @@ internal fun InProgressDock(inProgress: GitInProgress, conflicts: Int, onAbort: 
     IcodeDock(
         "${name.replaceFirstChar(Char::uppercase)} in progress",
         if (conflicts > 0) "${countOf(conflicts, "file")} still conflicted" else "Commit to finish it",
-        lead = { KitIcon(Icons.Outlined.AccountTree, IcodeColors.Amber) },
+        lead = { KitIcon(IcodeIcons.Branch, IcodeColors.Amber) },
     ) { IcodeButton("Abort", onAbort, tone = ButtonTone.Other, mini = true, busy = aborting) }
 }
 

@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import dev.icode.mobile.designsystem.CodeSurface
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeNavigationLink
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextField
 import dev.icode.mobile.designsystem.IcodeTopBar
@@ -139,15 +140,14 @@ fun EditorFindScreen(actions: NavigationActions) {
             verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2), verticalAlignment = Alignment.CenterVertically) {
-                IcodeTextField(
+                IcodeSearch(
                     query,
                     { query = it },
-                    Modifier.weight(1f),
                     placeholder = "Find in file",
-                    trailingText = when {
-                        searching -> "…"
-                        matchCount == 0 -> "0"
-                        else -> "${(currentIndex + 1).coerceAtLeast(0)} of $matchCount"
+                    modifier = Modifier.weight(1f),
+                    end = {
+                        val found = if (searching) "…" else if (matchCount == 0) "0" else "${(currentIndex + 1).coerceAtLeast(0)} of $matchCount"
+                        if (query.isNotEmpty()) Text(found, style = IcodeType.Small, maxLines = 1)
                     },
                     inputModifier = Modifier
                         .focusRequester(queryFocusRequester)

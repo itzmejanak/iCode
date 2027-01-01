@@ -17,16 +17,16 @@ import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.Divider
 import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeCard
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTextButton
-import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.IndeterminateProgressTrack
 import dev.icode.mobile.designsystem.NoticeCard
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.designsystem.SectionLabel
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.TwoColumnActions
 import dev.icode.mobile.domain.CodingAgentIntent
 import dev.icode.mobile.domain.LarpCodeEgressMode
@@ -75,12 +75,7 @@ internal fun LarpCodeNetworkPage(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text("Route", style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold))
-                        SegmentedControl(
-                            values = LarpCodeEgressMode.uiModes.map { it.label },
-                            active = if (settings.egress in LarpCodeEgressMode.uiModes) settings.egress.label else "",
-                            enabled = !routeLocked,
-                        ) { label ->
-                            val picked = LarpCodeEgressMode.uiModes.firstOrNull { it.label == label } ?: return@SegmentedControl
+                        IcodeSegments(LarpCodeEgressMode.uiModes, settings.egress, LarpCodeEgressMode::label, inRow = true, enabled = !routeLocked) { picked ->
                             if (picked != settings.egress || showError) {
                                 gateway.dispatch(CodingAgentIntent.UpdateLarpCodeNetwork(egress = picked))
                             }
@@ -108,12 +103,7 @@ internal fun LarpCodeNetworkPage(
                                 style = IcodeType.Caption,
                             )
                         }
-                        SegmentedControl(
-                            values = LarpCodeWarpProtocol.entries.map { it.label },
-                            active = settings.warpProtocol.label,
-                            enabled = !protoLocked,
-                        ) { label ->
-                            val picked = LarpCodeWarpProtocol.entries.firstOrNull { it.label == label } ?: return@SegmentedControl
+                        IcodeSegments(LarpCodeWarpProtocol.entries, settings.warpProtocol, LarpCodeWarpProtocol::label, inRow = true, enabled = !protoLocked) { picked ->
                             if (picked != settings.warpProtocol || showError) {
                                 gateway.dispatch(CodingAgentIntent.UpdateLarpCodeNetwork(warpProtocol = picked))
                             }
@@ -228,7 +218,7 @@ internal fun LarpCodeNetworkPage(
             }
             if (state.burnedCount > 0) {
                 IcodeTextButton(
-                    "Clear burned IPs (${state.burnedCount})",
+                    "Clear Burned IPs (${state.burnedCount})",
                     { gateway.dispatch(CodingAgentIntent.RunLarpCodeEgressAction("clear_burned")) },
                     Modifier.fillMaxWidth(),
                     enabled = !isConnecting,
@@ -252,6 +242,6 @@ private fun SettingToggleRow(
             Text(title, style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold))
             Text(subtitle, style = IcodeType.Caption)
         }
-        IcodeToggle(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+        IcodeSwitch(checked = checked, enabled = enabled, onChange = onCheckedChange)
     }
 }

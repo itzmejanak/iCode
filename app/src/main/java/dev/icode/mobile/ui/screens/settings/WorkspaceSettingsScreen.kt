@@ -16,24 +16,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SecondaryButton
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.SettingRow
 import dev.icode.mobile.designsystem.Stepper
 import dev.icode.mobile.domain.GitOperationState
+import dev.icode.mobile.domain.GitTransferLabel
 import dev.icode.mobile.domain.IndentType
 import dev.icode.mobile.domain.SettingLimits
-import dev.icode.mobile.domain.GitTransferLabel
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeSnapshot
@@ -64,7 +64,7 @@ fun WorkspaceSettingsScreen(actions: NavigationActions) {
                     values.loadError != null -> Text("Settings could not be loaded: ${values.loadError}", style = IcodeType.Body)
                     else -> IcodeLoadingLine("Loading workspace settings…")
                 }
-                if (root == null) SecondaryButton("Open workspace", { actions.navigate(Route.LauncherHome) })
+                if (root == null) SecondaryButton("Open Workspace", { actions.navigate(Route.LauncherHome) })
             }
             SettingsScopeBar(workspace = true, actions)
             return@Column
@@ -106,7 +106,7 @@ fun WorkspaceSettingsScreen(actions: NavigationActions) {
                     }
                 }
                 SettingRow("Tab Type", Modifier.fillMaxWidth()) {
-                    SegmentedControl(tabTypes, values.effectiveIndentType.name) { selected ->
+                    IcodeSegments(tabTypes, values.effectiveIndentType.name, { it }, inRow = true) { selected ->
                         saver.save { repository.setIndentTypeOverride(root, IndentType.valueOf(selected)) }
                     }
                 }
@@ -122,7 +122,7 @@ fun WorkspaceSettingsScreen(actions: NavigationActions) {
             }
             IcodeSection("Source Control") {
                 SettingRow("Git Auto-Fetch", Modifier.fillMaxWidth(), subtitle = "On workspace open or app resume; never pulls") {
-                    IcodeToggle(values.autoFetch) { enabled -> saver.save { repository.setAutoFetch(root, enabled) } }
+                    IcodeSwitch(values.autoFetch) { enabled -> saver.save { repository.setAutoFetch(root, enabled) } }
                 }
                 SettingRow(
                     "Git Identity",

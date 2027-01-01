@@ -27,11 +27,11 @@ import dev.icode.mobile.designsystem.Chevron
 import dev.icode.mobile.designsystem.IcodeButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeIcons
+import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
-import dev.icode.mobile.designsystem.IcodeSizes
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MissingPage
@@ -116,7 +116,7 @@ fun AssistantSettingsScreen(actions: NavigationActions) {
                     Modifier.fillMaxWidth(),
                     subtitle = if (snapshot.phone.service) "In iCode and over other apps" else "In iCode. Over other apps with Phone Control",
                     leadingIcon = IcodeIcons.Assistant,
-                ) { IcodeToggle(snapshot.phone.bubble == true) { gateway.dispatch(PhoneIntent.ShowBubble(it)) } }
+                ) { IcodeSwitch(snapshot.phone.bubble == true) { gateway.dispatch(PhoneIntent.ShowBubble(it)) } }
                 val policy = snapshot.agentPolicy
                 SettingRow(
                     "Phone Control",
@@ -190,7 +190,7 @@ fun AssistantProvidersScreen(actions: NavigationActions) {
                     title = "Add a model provider",
                     description = "OpenAI, Anthropic, Gemini, Ollama and more",
                     modifier = Modifier.weight(1f),
-                    mark = { Pear(PearState.Hello, Modifier.size(IcodeSizes.PearLg)) },
+                    mark = { Pear(PearState.Hello, Modifier.size(IcodeKit.PearState)) },
                 ) { IcodeButton("Add Provider", { picking = true }, Modifier.fillMaxWidth()) }
             } else {
                 IcodePageColumn(Modifier.weight(1f)) {

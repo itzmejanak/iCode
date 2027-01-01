@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.IcodeAskSheet
 import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeOption
-import dev.icode.mobile.designsystem.IcodeTextField
+import dev.icode.mobile.designsystem.IcodeSearch
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.OptionEnd
 import dev.icode.mobile.domain.PearState
@@ -55,13 +54,13 @@ internal fun LanguageSheet(tag: String, phone: String, rows: VoiceRows, onClose:
     // It opens where the chosen one is.
     val list = rememberLazyListState((all.indexOfFirst { it.code == chosen } - 1).coerceAtLeast(0))
     IcodeAskSheet("Your language", "What you speak to iCode", onClose, face = { Face(PearState.Listening) }, tall = true) {
-        IcodeTextField(
+        IcodeSearch(
             query,
             {
                 query = it
                 list.requestScrollToItem(0)
             },
-            Modifier.fillMaxWidth(), placeholder = "Search languages", leadingIcon = Icons.Outlined.Search, textStyle = IcodeType.Body,
+            placeholder = "Search languages",
         )
         if (found.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

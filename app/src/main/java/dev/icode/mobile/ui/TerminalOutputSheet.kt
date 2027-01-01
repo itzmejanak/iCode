@@ -3,7 +3,6 @@ package dev.icode.mobile.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,29 +11,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.designsystem.EdgeLine
+import dev.icode.mobile.designsystem.IcodeBarItem
 import dev.icode.mobile.designsystem.IcodeColors
+import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeModalSheet
-import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeTerminalSheet
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.ui.terminal.TerminalReplay
@@ -92,131 +91,45 @@ fun TerminalOutputBar(
 }
 
 /**
- * Edge-to-edge modal Terminal Output Sheet styled in [IcodeColors.BackgroundDeep] and backed by
- * [TerminalReplay] (Termux's real [com.termux.view.TerminalView]).
- *
- * Includes a clean accent-colored Terminal icon action beside Close to jump straight to full
- * Terminal (when [onOpenTerminal] is provided).
+ * What runs, in the one terminal sheet ([IcodeTerminalSheet]): its [lines] in the real terminal ([TerminalReplay]), which
+ * keeps its colours and can be zoomed, and Copy in the bar. [words] says how it stands, [fraction] how far it is.
  */
 @Composable
 fun TerminalOutputSheet(
     title: String,
-    subtitle: String,
+    words: String,
     lines: List<String>,
     onClose: () -> Unit,
+    tone: IcodeTone = IcodeTone.Neutral,
+    fraction: Float? = null,
     onOpenTerminal: (() -> Unit)? = null,
 ) {
     val gateway = LocalICodeGateway.current
+    val context = LocalContext.current
     val settings = LocalWorkspacePreferences.current.terminal
-    val sessions = LocalTerminalSessions.current
-    val terminalZoom = rememberTerminalZoom()
-    val printed = lines.ifEmpty { listOf("Waiting for output…") }.joinToString("\r\n")
-
-    IcodeModalSheet(onClose = onClose) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .clip(IcodeShapes.Sheet)
-                .background(IcodeColors.BackgroundDeep)
-                .navigationBarsPadding(),
+    val zoom = rememberTerminalZoom()
+    val shown = lines.ifEmpty { listOf("Waiting for output…") }
+    IcodeModalSheet(onClose) {
+        IcodeTerminalSheet(
+            title, words, onClose, Modifier.align(Alignment.BottomCenter).navigationBarsPadding(), tone, fraction, onOpenTerminal,
+            bar = { IcodeBarItem("Copy", "Copy the output", { copyText(context, title, lines.joinToString("\n"), "The output", gateway::dispatch) }, strong = true, enabled = lines.isNotEmpty()) },
         ) {
-            // Subtle drag handle
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = IcodeSpacing.Space2, bottom = IcodeSpacing.Space1),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .width(IcodeSizes.MarkSm)
-                        .height(IcodeSpacing.Space1)
-                        .clip(IcodeShapes.Pill)
-                        .background(IcodeColors.Outline),
+            if (LocalTerminalSessions.current !== TerminalSessionSource.None) {
+                TerminalReplay(
+                    printed = shown.joinToString("\r\n"),
+                    settings = settings,
+                    fontScale = zoom.fontScale,
+                    onScale = zoom.onScale,
+                    onUrl = { gateway.dispatch(ICodeIntent.OpenExternalUrl(it)) },
+                    onFits = { _, _ -> },
+                    modifier = Modifier.fillMaxSize().padding(vertical = IcodeSpacing.Space2),
                 )
-            }
-
-            // Header: $_ glyph + single-line title/subtitle + accent Terminal icon + Close
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = IcodeSpacing.Gutter, end = IcodeSpacing.Space1, bottom = IcodeSpacing.Space2),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2),
-            ) {
-                Text("\$_", style = IcodeType.MonoSmall.copy(color = IcodeColors.Accent))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        title,
-                        style = IcodeType.MonoSmall.copy(color = IcodeColors.TextPrimary),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            subtitle,
-                            style = IcodeType.Caption,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (onOpenTerminal != null) {
-                    IconButton(onClick = {
-                        onClose()
-                        onOpenTerminal()
-                    }) {
-                        Icon(
-                            Icons.Outlined.Terminal,
-                            contentDescription = "Open in Terminal",
-                            tint = IcodeColors.Accent,
-                            modifier = Modifier.size(IcodeSizes.IconMd),
-                        )
-                    }
-                }
-                IconButton(onClick = onClose) {
-                    Icon(
-                        Icons.Outlined.Close,
-                        contentDescription = "Close output",
-                        tint = IcodeColors.TextSecondary,
-                        modifier = Modifier.size(IcodeSizes.IconMd),
-                    )
-                }
-            }
-            EdgeLine()
-
-            // Real Termux terminal output surface (NOT a rounded card)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IcodeSizes.TerminalSheetHeight)
-                    .background(IcodeColors.BackgroundDeep),
-            ) {
-                if (sessions !== TerminalSessionSource.None) {
-                    TerminalReplay(
-                        printed = printed,
-                        settings = settings,
-                        fontScale = terminalZoom.fontScale,
-                        onScale = terminalZoom.onScale,
-                        onUrl = { gateway.dispatch(ICodeIntent.OpenExternalUrl(it)) },
-                        onFits = { _, _ -> },
-                        modifier = Modifier.fillMaxSize().padding(vertical = IcodeSpacing.Space2),
-                    )
-                } else {
-                    SelectionContainer {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(IcodeSpacing.Gutter),
-                            verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
-                        ) {
-                            lines.ifEmpty { listOf("Waiting for output…") }.forEach { line ->
-                                Text(line, style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary))
-                            }
-                        }
-                    }
+            } else {
+                SelectionContainer {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = IcodeKit.Edge, vertical = IcodeKit.RowGap),
+                        verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Micro),
+                    ) { shown.forEach { Text(it, style = IcodeType.Mono) } }
                 }
             }
         }

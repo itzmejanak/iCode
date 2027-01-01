@@ -23,6 +23,7 @@ import dev.icode.mobile.designsystem.IcodeActionBar
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.PageHeading
 import dev.icode.mobile.designsystem.PrimaryButton
@@ -135,10 +136,12 @@ fun RuntimeInstallingScreen(actions: NavigationActions) {
 
     if (showSheet) {
         TerminalOutputSheet(
-            title = "Linux Runtime · ${runtimeStepLabel(runtime)}",
-            subtitle = "Ubuntu 24.04 · ARM64",
+            title = "Linux",
+            words = failed?.reason ?: runtimeStepLabel(runtime),
             lines = DownloadsRules.runtimeLog(runtime),
             onClose = { showSheet = false },
+            tone = if (failed != null) IcodeTone.Error else IcodeTone.Neutral,
+            fraction = if (failed != null) 1f else runtimeFractionOf(runtime),
         )
     }
 }

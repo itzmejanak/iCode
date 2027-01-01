@@ -96,7 +96,7 @@ internal fun ExternalStepDetailAction(step: AssistantEntry.Step, agents: CodingA
     val looksTruncated = out.isNullOrBlank() || stopped || "more ⋯" in out || out.endsWith("…") || out.length >= FULL_DETAIL_THRESHOLD
     if (!looksTruncated) return
     val gateway = LocalICodeGateway.current
-    SecondaryButton("Load full output", { gateway.dispatch(CodingAgentIntent.FetchToolDetail(active, sessionId, step.call.id)) }, compact = true)
+    SecondaryButton("Load All of It", { gateway.dispatch(CodingAgentIntent.FetchToolDetail(active, sessionId, step.call.id)) }, compact = true)
 }
 
 private const val FULL_DETAIL_THRESHOLD = 2_000
@@ -151,7 +151,7 @@ internal fun AgentPendingActionCards(actions: List<AgentPendingAction>, modifier
                     Text("${action.agent.displayName} · ${action.detail}".trim(), style = IcodeType.MonoSmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space2)) {
                         SecondaryButton("Deny", { gateway.dispatch(CodingAgentIntent.AnswerAgentAction(action, "deny")) }, Modifier.weight(1f))
-                        PrimaryButton("Allow once", { gateway.dispatch(CodingAgentIntent.AnswerAgentAction(action, "approve")) }, Modifier.weight(1f))
+                        PrimaryButton("Allow Once", { gateway.dispatch(CodingAgentIntent.AnswerAgentAction(action, "approve")) }, Modifier.weight(1f))
                     }
                 }
             }
@@ -177,7 +177,7 @@ internal fun AgentQueueStrip(agents: CodingAgentsState, workspace: String?, sess
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
                     Icon(Icons.Outlined.Schedule, contentDescription = "Queued", tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconSm))
                     Text(item.text.ifBlank { "${item.attachments.size} attachment(s)" }, style = IcodeType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    SecondaryButton("Send now", { gateway.dispatch(CodingAgentIntent.SteerQueuedMessage(workspace, item.session, item.id)) }, compact = true)
+                    SecondaryButton("Send Now", { gateway.dispatch(CodingAgentIntent.SteerQueuedMessage(workspace, item.session, item.id)) }, compact = true)
                     IconButton(onClick = { gateway.dispatch(CodingAgentIntent.CancelQueuedMessage(item.session, item.id)) }, modifier = Modifier.size(IcodeSizes.BadgeSm)) {
                         Icon(Icons.Outlined.Close, contentDescription = "Remove queued", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconSm))
                     }

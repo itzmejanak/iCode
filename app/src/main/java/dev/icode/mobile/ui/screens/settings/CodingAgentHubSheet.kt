@@ -29,7 +29,7 @@ import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.IndeterminateProgressTrack
@@ -104,7 +104,7 @@ internal fun CodingAgentHubSheet(
             leading = { CodingAgentBadge(kind, highlighted = active, size = IcodeSizes.BadgeMd, iconSize = IcodeSizes.IconLg) },
             actions = {
                 if (status.installed) {
-                    IcodeToggle(checked = active) { on ->
+                    IcodeSwitch(checked = active) { on ->
                         gateway.dispatch(CodingAgentIntent.ChooseAgent(if (on) kind else null))
                     }
                 }
@@ -143,7 +143,7 @@ internal fun CodingAgentHubSheet(
                         Text("iCode Tools Access", style = IcodeType.Body.copy(fontWeight = FontWeight.SemiBold))
                         Text(if (status.mcpEnabled) "Editor, LSP, Terminal & Phone" else "Disabled for this agent", style = IcodeType.Caption)
                     }
-                    IcodeToggle(checked = status.mcpEnabled) { on -> gateway.dispatch(CodingAgentIntent.SetAgentMcpEnabled(kind, on)) }
+                    IcodeSwitch(checked = status.mcpEnabled) { on -> gateway.dispatch(CodingAgentIntent.SetAgentMcpEnabled(kind, on)) }
                 }
             }
             if (caps.supportsNetworkSettings) {

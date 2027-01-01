@@ -89,8 +89,6 @@ object IcodeSizes {
     /** The assistant's bubble over other apps (docs/voice-and-phone-control.md): the pear with room for its sign; and what it is dropped on to be put away. */
     val Bubble = 64.dp
     val BubbleTarget = 52.dp
-    /** The pear in the middle of a page it greets on: a new chat, and where it asks to be set up. */
-    val PearLg = 132.dp
     /** The pear of live voice, over other apps and in the chat. */
     val PearLive = 96.dp
     /** The same on its whole page, where the words leave room. */
@@ -132,9 +130,6 @@ object IcodeSizes {
     val GraphDot = 8.dp
     val GraphLine = 2.dp
     val TopBar = 56.dp
-    val TopBarWithSubtitle = 64.dp
-    val TabStrip = 38.dp
-    val TerminalTabBar = 40.dp
     /** A step's terminal in its sheet, at most (docs/assistant-and-mcp.md): about fifteen rows at the terminal's own size. */
     val StepTerminal = 300.dp
 
@@ -181,11 +176,10 @@ object IcodeSizes {
     val MarkIconMd = 30.dp
     val MarkIconLg = 36.dp
 
-    /** Onboarding environment icon sizes, setup progress bar, phase dots, and Terminal Output Sheet. */
+    /** Onboarding environment icon sizes, setup progress bar, phase dots, and the line that opens a terminal sheet. */
     val EnvIconSplash = 104.dp
     val EnvIconHero = 52.dp
     val SetupSegmentHeight = 3.dp
     val PhaseDot = 20.dp
     val TerminalTriggerBar = 42.dp
-    val TerminalSheetHeight = 460.dp
 }

@@ -18,11 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import dev.icode.mobile.designsystem.DangerButton
 import dev.icode.mobile.designsystem.IcodeBottomSheet
 import dev.icode.mobile.designsystem.IcodeCard
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeOptionRow
+import dev.icode.mobile.designsystem.IcodeSegments
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextButton
 import dev.icode.mobile.designsystem.IcodeTextField
@@ -32,7 +32,6 @@ import dev.icode.mobile.designsystem.IndeterminateProgressTrack
 import dev.icode.mobile.designsystem.NoticeCard
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
-import dev.icode.mobile.designsystem.SegmentedControl
 import dev.icode.mobile.designsystem.TwoColumnActions
 import dev.icode.mobile.domain.AgentAuthStyle
 import dev.icode.mobile.domain.CodingAgentIntent
@@ -113,9 +112,9 @@ internal fun HubSignInPage(
                 val actionUrl = flow.actionUrl
                 if (!actionUrl.isNullOrBlank()) {
                     PrimaryButton("Open Verification Link", { gateway.dispatch(ICodeIntent.OpenExternalUrl(actionUrl)) }, Modifier.fillMaxWidth())
-                    SecondaryButton("Try again", { gateway.dispatch(CodingAgentIntent.StartAgentLogin(kind, retryMethod)) }, Modifier.fillMaxWidth())
+                    SecondaryButton("Retry", { gateway.dispatch(CodingAgentIntent.StartAgentLogin(kind, retryMethod)) }, Modifier.fillMaxWidth())
                 } else {
-                    PrimaryButton("Try again", { gateway.dispatch(CodingAgentIntent.StartAgentLogin(kind, retryMethod)) }, Modifier.fillMaxWidth())
+                    PrimaryButton("Retry", { gateway.dispatch(CodingAgentIntent.StartAgentLogin(kind, retryMethod)) }, Modifier.fillMaxWidth())
                 }
                 IcodeTextButton("Back", cancelAndBack, Modifier.fillMaxWidth(), compact = true)
                 return@IcodeBottomSheet
@@ -124,8 +123,8 @@ internal fun HubSignInPage(
 
         when (kind.capabilities.authStyle) {
             AgentAuthStyle.ApiKey -> {
-                SegmentedControl(DSH_KEY_LABELS, DSH_KEY_LABELS[DSH_KEY_ENVS.indexOf(dshEnv).coerceAtLeast(0)], Modifier.fillMaxWidth()) { label ->
-                    dshEnv = DSH_KEY_ENVS[DSH_KEY_LABELS.indexOf(label).coerceAtLeast(0)]
+                IcodeSegments(DSH_KEY_ENVS, dshEnv, { DSH_KEY_LABELS[DSH_KEY_ENVS.indexOf(it)] }) { env ->
+                    dshEnv = env
                     dshSaved = false
                 }
                 IcodeTextField(dshKey, { dshKey = it; dshSaved = false }, Modifier.fillMaxWidth(), placeholder = "API key for $dshEnv…", literal = true)
@@ -196,9 +195,9 @@ internal fun HubSignInPage(
                         Text("Updates automatically once you approve.", style = IcodeType.Caption)
                     }
                 }
-                IcodeTextButton("Cancel sign-in", cancelAndBack, Modifier.fillMaxWidth(), compact = true)
+                IcodeTextButton("Cancel Sign-In", cancelAndBack, Modifier.fillMaxWidth(), compact = true)
             } else if (kind.capabilities.authStyle == AgentAuthStyle.OAuthBrowserOrCode) {
-                IcodeTextButton("Cancel sign-in", cancelAndBack, Modifier.fillMaxWidth(), compact = true)
+                IcodeTextButton("Cancel Sign-In", cancelAndBack, Modifier.fillMaxWidth(), compact = true)
             }
         }
     }
@@ -230,8 +229,8 @@ internal fun HubConfirmSignOutPage(kind: CodingAgentKind, modifier: Modifier, on
                 style = IcodeType.Body.copy(color = IcodeColors.TextSecondary),
             )
         }
-        DangerButton("Yes, sign out", { gateway.dispatch(CodingAgentIntent.LogoutAgent(kind)); onBack() }, Modifier.fillMaxWidth(), filled = true)
-        SecondaryButton("Keep signed in", onBack, Modifier.fillMaxWidth())
+        PrimaryButton("Sign Out", { gateway.dispatch(CodingAgentIntent.LogoutAgent(kind)); onBack() }, Modifier.fillMaxWidth())
+        SecondaryButton("Stay Signed In", onBack, Modifier.fillMaxWidth())
     }
 }
 
@@ -260,11 +259,10 @@ internal fun HubConfirmRemovePage(kind: CodingAgentKind, modifier: Modifier, onB
                 )
             }
         }
-        DangerButton(
-            if (purgeData) "Delete everything" else "Remove binary",
+        PrimaryButton(
+            if (purgeData) "Delete Everything" else "Remove",
             { gateway.dispatch(CodingAgentIntent.UninstallAgent(kind, purgeData = purgeData)); onClose() },
             Modifier.fillMaxWidth(),
-            filled = true,
         )
         IcodeTextButton("Cancel", onBack, Modifier.fillMaxWidth(), compact = true)
     }

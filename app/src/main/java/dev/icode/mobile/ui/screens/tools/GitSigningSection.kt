@@ -16,7 +16,7 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeSelect
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeToggle
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.MonoLine
@@ -108,7 +108,7 @@ internal fun SigningSection(
                 }
                 KeyCard(shown)
                 SettingRow("Sign every commit", Modifier.fillMaxWidth()) {
-                    IcodeToggle(signing.signsCommits && signing.key != null) { onIntent(SigningIntent.SignCommits(it)) }
+                    IcodeSwitch(signing.signsCommits && signing.key != null) { onIntent(SigningIntent.SignCommits(it)) }
                 }
                 signing.publicKey?.let { PublicKeyActions(it, auth.provider.gpgKeyUrl, auth.provider.displayName, onOpenHost) }
                 SecondaryButton(

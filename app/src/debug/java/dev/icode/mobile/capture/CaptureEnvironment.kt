@@ -20,7 +20,7 @@ import dev.icode.mobile.ui.CaptureState
 /**
  * How `tools/capture-screens.py` starts iCode: `--es capture_route <Route>`
  * opens that screen; with `--ez capture true` it is drawn from [CaptureFixtures]
- * instead of the device, `--es capture_case <name>` in one of its states ([CapturePages], [CaptureVoice], [CaptureService]; [CapturePanel]'s is over it)
+ * instead of the device, `--es capture_case <name>` in one of its states ([CapturePages], [CaptureVoice], [CaptureService]; [CapturePanel]'s and [CaptureKit]'s are over it)
  * `--es capture_theme dark`, `light` or `amoled` in that theme, and `--es capture_look large` with larger text.
  * Debug builds only; the release twin answers null.
  */
@@ -35,11 +35,13 @@ object CaptureEnvironment {
         val asked = activity.intent
         if (!asked.getBooleanExtra(EXTRA_CAPTURE, false)) return null
         still(activity)
+        CapturePicture.offer(activity)
         val case = asked.getStringExtra(EXTRA_CASE)
         val now = fixture(case)
         val gateway = CaptureGateway(now)
         val preferences = CapturePreferences(theme(asked.getStringExtra(EXTRA_THEME)), asked.getStringExtra(EXTRA_LOOK))
         CapturePanel.over(activity, case, now, gateway, preferences)
+        CaptureKit.over(activity, case, now, gateway, preferences)
         return CaptureState(gateway, preferences)
     }
 
@@ -49,7 +51,7 @@ object CaptureEnvironment {
     private fun fixture(case: String?): ICodeSnapshot {
         val base = CaptureFixtures.snapshot()
         if (case == null) return base
-        return requireNotNull(listOf(CapturePages::snapshot, CaptureVoice::snapshot, CaptureService::snapshot, CapturePanel::snapshot).firstNotNullOfOrNull { it(base, case) }) { "No capture state $case" }
+        return requireNotNull(listOf(CapturePages::snapshot, CaptureVoice::snapshot, CaptureService::snapshot, CapturePanel::snapshot, CaptureKit::snapshot).firstNotNullOfOrNull { it(base, case) }) { "No capture state $case" }
     }
 
     /** As with Android's animations off, for this process and only while a capture is open: two pictures of one page are then the same. */

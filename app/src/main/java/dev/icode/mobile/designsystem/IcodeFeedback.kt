@@ -96,7 +96,7 @@ fun EmptyState(
 }
 
 /**
- * The page of something that is not there yet (design/v2/First Start and Setup.html): in its
+ * The page of something that is not there yet (design/v2/entry/First Start and Setup.html): in its
  * middle the [icon], on amber when other things wait for it ([needed]), or a [mark]; what is missing,
  * what it is for, a quiet [note], and under them the [actions], as wide as the page.
  */
@@ -139,7 +139,7 @@ private fun StateIcon(icon: ImageVector, ground: Color, tint: Color) {
 
 /**
  * A question with an answer to confirm, as a sheet (owner's request, 2026-11-04: no dialogs): its
- * [title], [content], and Cancel beside the answer — red when it is [destructive]. Not
+ * [title], [content], and Cancel beside the answer. Not
  * [dismissEnabled], it must be answered: no ×, no swipe, no tap outside.
  */
 @Composable
@@ -148,7 +148,6 @@ fun IcodeConfirmSheet(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    destructive: Boolean = false,
     confirmEnabled: Boolean = true,
     /**
      * What the confirm started runs (docs/design-and-navigation.md): its button busy, the sheet held open
@@ -171,8 +170,7 @@ fun IcodeConfirmSheet(
                 TwoColumnActions(
                     left = { SecondaryButton(dismissLabel, onDismiss, Modifier.fillMaxWidth(), enabled = dismissable) },
                     right = {
-                        if (destructive) DangerButton(confirmLabel, onConfirm, Modifier.fillMaxWidth(), filled = true, enabled = confirmEnabled, busy = confirmBusy)
-                        else PrimaryButton(confirmLabel, onConfirm, Modifier.fillMaxWidth(), enabled = confirmEnabled, busy = confirmBusy)
+                        PrimaryButton(confirmLabel, onConfirm, Modifier.fillMaxWidth(), enabled = confirmEnabled, busy = confirmBusy)
                     },
                 )
             },
@@ -182,8 +180,8 @@ fun IcodeConfirmSheet(
 }
 
 /**
- * A confirmation for an action that cannot be undone: [message], the thing it acts on as [detail],
- * and the action in red. Destructive actions get a visible control and this sheet rather than a
+ * A confirmation for an action that cannot be undone: [message] and the thing it acts on as [detail].
+ * Destructive actions get a visible control and this sheet rather than a
  * hidden gesture: a long press gives no warning and no way back.
  */
 @Composable
@@ -196,7 +194,7 @@ fun IcodeConfirmSheet(
     detail: String? = null,
     confirmBusy: Boolean = false,
 ) {
-    IcodeConfirmSheet(title, confirmLabel, onConfirm, onDismiss, destructive = true, confirmBusy = confirmBusy) {
+    IcodeConfirmSheet(title, confirmLabel, onConfirm, onDismiss, confirmBusy = confirmBusy) {
         Text(message, style = IcodeType.Body, color = IcodeColors.TextSecondary)
         if (detail != null) MonoLine(detail, color = IcodeColors.Accent, style = IcodeType.MonoSmall)
     }

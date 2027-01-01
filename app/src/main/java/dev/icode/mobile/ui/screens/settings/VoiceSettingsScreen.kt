@@ -50,7 +50,7 @@ import dev.icode.mobile.ui.setup.of
 private enum class VoiceSheet { Language, Listener, Speaker, Voices, AddListener, AddSpeaker }
 
 /**
- * Settings › Assistant › Voice (docs/voice-and-phone-control.md; design/v2/Voice Settings Redesign.html): the one
+ * Settings › Assistant › Voice (docs/voice-and-phone-control.md; design/v2/settings/Voice Settings Redesign.html): the one
  * language, who listens and who speaks, each a row that says how it stands, and at the foot a place to try it.
  */
 @Composable
@@ -78,7 +78,7 @@ fun VoiceSettingsScreen(actions: NavigationActions) {
     Column(Modifier.fillMaxSize()) {
         IcodeTopBar(title = "Voice", subtitle = "How you talk with iCode", onBack = actions.back)
         IcodeRowsBody(Modifier.weight(1f)) {
-            IcodeRowsLabel("Listening")
+            IcodeRowsLabel("Listening", first = true)
             LanguageRow(voice, phone) { sheet = VoiceSheet.Language }
             WhoRow(SpeechWay.Listening, rows, dispatch, { sheet = VoiceSheet.Listener }, { account(it) })
             IcodeRowsLabel("Speaking")

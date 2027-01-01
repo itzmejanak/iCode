@@ -21,7 +21,7 @@ enum class VoiceHelp(val label: String, val place: BackgroundPlace?) {
 }
 
 /**
- * Voice failed where it is used, not where it is set up (design/v2/Voice Settings Redesign.html, "The same everywhere"):
+ * Voice failed where it is used, not where it is set up (design/v2/settings/Voice Settings Redesign.html, "The same everywhere"):
  * [title] and [words] for a bar, [line] where there is room for one, and [help], the one thing that helps.
  */
 data class VoiceTrouble(val title: String, val words: String, val help: VoiceHelp?, val provider: SpeechProvider? = null) {

@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import dev.icode.mobile.designsystem.DangerButton
 import dev.icode.mobile.designsystem.EmptyState
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
@@ -46,7 +47,7 @@ fun ExternalChangeSheet(
 ) {
     IcodeConfirmSheet(
         title = "${change.name} changed on disk",
-        confirmLabel = "Reload from disk",
+        confirmLabel = "Reload",
         onConfirm = onReload,
         onDismiss = onDismiss,
         confirmEnabled = working == null,
@@ -58,13 +59,12 @@ fun ExternalChangeSheet(
             "Changed outside iCode ${RelativeTime.since(change.diskChangedAt)}. Reload drops your unsaved edits; Cancel keeps them.",
             style = IcodeType.Body,
         )
-        SecondaryButton("Compare versions", onCompare, Modifier.fillMaxWidth(), enabled = working == null)
-        SecondaryButton(
-            "Overwrite disk with my edits",
+        SecondaryButton("Compare", onCompare, Modifier.fillMaxWidth(), enabled = working == null)
+        DangerButton(
+            "Keep Mine, Overwrite the File",
             onOverwrite,
             Modifier.fillMaxWidth(),
             enabled = working == null,
-            color = IcodeColors.Error,
             busy = working is ICodeIntent.OverwriteDisk,
         )
     }

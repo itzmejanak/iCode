@@ -32,7 +32,6 @@ data class DownloadEntry(
     val openPlace: BackgroundPlace? = null,
     /** Live or error output lines for the Terminal Output Sheet; empty when none. */
     val terminalLog: List<String> = emptyList(),
-    val terminalSubtitle: String = "",
 )
 
 object DownloadsRules {
@@ -74,7 +73,6 @@ object DownloadsRules {
                 readout = rt.fraction?.let(::percentOf) ?: "…",
                 openPlace = BackgroundPlace.Runtime,
                 terminalLog = runtimeLog(rt),
-                terminalSubtitle = "Ubuntu 24.04 · ARM64",
             )
             is RuntimeState.Installing -> DownloadEntry(
                 id = RUNTIME,
@@ -86,7 +84,6 @@ object DownloadsRules {
                 readout = rt.fraction?.let(::percentOf) ?: rt.step.name,
                 openPlace = BackgroundPlace.Runtime,
                 terminalLog = runtimeLog(rt),
-                terminalSubtitle = "Ubuntu 24.04 · ARM64",
             )
             is RuntimeState.Failed -> DownloadEntry(
                 id = RUNTIME,
@@ -100,7 +97,6 @@ object DownloadsRules {
                 actionIntent = if (rt.recoverable) snapshot.runtimeInstallReason.intent else null,
                 openPlace = BackgroundPlace.Runtime,
                 terminalLog = runtimeLog(rt),
-                terminalSubtitle = "Ubuntu 24.04 · Failed",
             )
             else -> null
         }
@@ -144,7 +140,6 @@ object DownloadsRules {
             actionIntent = if (failure != null) ICodeIntent.DismissRuntimeTools else null,
             openPlace = BackgroundPlace.RuntimeTools,
             terminalLog = work.log.ifEmpty { listOf(detail) },
-            terminalSubtitle = "Ubuntu 24.04 · Package Installer",
         )
     }
 
@@ -179,7 +174,6 @@ object DownloadsRules {
                 },
                 openPlace = BackgroundPlace.CodingAgents,
                 terminalLog = job.logLines.ifEmpty { listOf(job.phase.ifBlank { detail }) },
-                terminalSubtitle = "${status.kind.displayName} · Agent Installer",
             )
         }
 
@@ -199,7 +193,6 @@ object DownloadsRules {
             actionIntent = if (failure != null) LocalModelIntent.Download(spec.id) else null,
             openPlace = BackgroundPlace.Voice,
             terminalLog = LocalModelCatalog.partsOf(spec).map { "${it.name} · ${ByteSize.fromMegabytes(it.sizeMb)}" } + (failure?.let { "Error: $it" } ?: download.words),
-            terminalSubtitle = "Voice · On this phone",
         )
     }
 
@@ -247,7 +240,6 @@ object DownloadsRules {
                     cancelIntent = ICodeIntent.CancelGitTransfer,
                     openPlace = if (clone) BackgroundPlace.Clone else BackgroundPlace.Sync,
                     terminalLog = op.transcript.ifEmpty { listOf("$ git ${op.label.lowercase()}…") },
-                    terminalSubtitle = name.ifBlank { "Git transfer" },
                 )
             }
             is GitOperationState.Failed -> {
@@ -261,7 +253,6 @@ object DownloadsRules {
                     fraction = 1f,
                     readout = "Failed",
                     terminalLog = op.transcript.ifEmpty { listOf(op.reason) },
-                    terminalSubtitle = "Git error",
                 )
             }
             else -> null

@@ -2,7 +2,6 @@ package dev.icode.mobile.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +18,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
@@ -31,39 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
-
-/**
- * Single binary setting control.
- *
- * [onCheckedChange] is declared last so `IcodeToggle(value) { … }` reads
- * naturally at call sites.
- */
-@Composable
-fun IcodeToggle(
-    checked: Boolean,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-        enabled = enabled,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = IcodeColors.TextPrimary,
-            checkedTrackColor = IcodeColors.AccentFill,
-            uncheckedThumbColor = IcodeColors.TextPrimary,
-            uncheckedTrackColor = IcodeColors.SurfaceTrack,
-            uncheckedBorderColor = IcodeColors.Outline,
-            disabledCheckedThumbColor = IcodeColors.TextMuted,
-            disabledCheckedTrackColor = IcodeColors.SurfaceTrack,
-            disabledUncheckedThumbColor = IcodeColors.TextMuted,
-            disabledUncheckedTrackColor = IcodeColors.SurfaceTrack,
-            disabledUncheckedBorderColor = IcodeColors.Outline,
-        ),
-    )
-}
 
 /**
  * A tick for choosing items of a list — the runtime's tools. [onCheckedChange] is null when
@@ -101,50 +65,6 @@ private fun tickColors() = CheckboxDefaults.colors(
     disabledCheckedColor = IcodeColors.TextMuted,
     disabledUncheckedColor = IcodeColors.SurfaceTrack,
 )
-
-/**
- * Compact two-to-four option switch used inside settings rows. The chosen option
- * is an accent pill with the text colour made for the accent (owner, 2026-09-29),
- * and a screen reader hears the options as one group of radio buttons.
- */
-@Composable
-fun SegmentedControl(
-    values: List<String>,
-    active: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onSelect: (String) -> Unit,
-) {
-    Row(modifier = modifier.background(IcodeColors.SurfaceElevated, IcodeShapes.Small).selectableGroup()) {
-        values.forEach { value ->
-            val selected = value == active
-            Box(
-                modifier = Modifier
-                    .background(
-                        color = when {
-                            selected && enabled -> IcodeColors.AccentFill
-                            selected -> IcodeColors.SurfaceTrack
-                            else -> Color.Transparent
-                        },
-                        shape = IcodeShapes.Chip,
-                    )
-                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { onSelect(value) }
-                    .padding(horizontal = IcodeSpacing.Space3, vertical = IcodeSpacing.Space1 + IcodeSpacing.Micro),
-            ) {
-                Text(
-                    value,
-                    style = IcodeType.Caption.copy(
-                        color = when {
-                            !enabled -> IcodeColors.TextMuted
-                            selected -> IcodeColors.OnAccent
-                            else -> IcodeColors.TextMuted
-                        },
-                    ),
-                )
-            }
-        }
-    }
-}
 
 /** Numeric preference slider (font scale, transparency, density). */
 @Composable

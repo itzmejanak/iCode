@@ -124,7 +124,7 @@ internal fun OpenCodeCredentialRow(
         when {
             confirming -> TwoColumnActions(
                 left = { SecondaryButton("Cancel", onCancelDisconnect, Modifier.fillMaxWidth()) },
-                right = { DangerButton("Disconnect", onConfirmDisconnect, Modifier.fillMaxWidth(), filled = true) },
+                right = { PrimaryButton("Disconnect", onConfirmDisconnect, Modifier.fillMaxWidth()) },
             )
             !cred.active -> TwoColumnActions(
                 left = { SecondaryButton("Use", onActivate, Modifier.fillMaxWidth(), compact = true) },

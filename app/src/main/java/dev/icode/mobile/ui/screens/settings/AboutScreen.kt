@@ -29,8 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import dev.icode.mobile.BuildConfig
@@ -46,8 +46,8 @@ import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeSpinner
+import dev.icode.mobile.designsystem.IcodeSwitch
 import dev.icode.mobile.designsystem.IcodeTextButton
-import dev.icode.mobile.designsystem.IcodeToggle
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LiquidTone
@@ -194,7 +194,7 @@ fun AboutScreen(actions: NavigationActions) {
                         leadingIcon = Icons.Outlined.PhoneAndroid,
                         onClick = { gateway.dispatch(WebIntent.SetDeviceInfoConsent(web.consent != DeviceInfoConsent.Shared)) },
                         trailing = {
-                            IcodeToggle(checked = web.consent == DeviceInfoConsent.Shared) { shared ->
+                            IcodeSwitch(checked = web.consent == DeviceInfoConsent.Shared) { shared ->
                                 gateway.dispatch(WebIntent.SetDeviceInfoConsent(shared))
                             }
                         },

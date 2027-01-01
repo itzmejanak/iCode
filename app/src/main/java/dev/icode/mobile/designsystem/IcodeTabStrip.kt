@@ -7,11 +7,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,6 +42,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 
@@ -60,9 +65,18 @@ fun <T> IcodeTabStrip(
     onReorder: (moving: String, target: String) -> Unit,
     onClose: (String) -> Unit,
     onPress: ((String) -> Unit)? = null,
-    mark: @Composable (tab: T, color: Color) -> Unit = { _, _ -> },
+    /** What kind it is, on every tab; its words start behind it on one line. */
+    mark: @Composable (tab: T, color: Color) -> Unit,
     /** A tab whose close was tapped and is not done: the spinner in its ×'s place, and no second tap. */
     closing: (T) -> Boolean = { false },
+    /** A tab with something not kept yet: a dot in its ×'s place. */
+    unsaved: (T) -> Boolean = { false },
+    /** The accent over the open tab; without it where a line of tabs with an accent of its own stands above. */
+    lined: Boolean = true,
+    /** Given where the tabs are the page's top line: the way back before them, and the height of that line. */
+    back: (@Composable () -> Unit)? = null,
+    /** What one can do with the open tab, at the strip's end: [IcodeBarKey]s. */
+    end: @Composable RowScope.() -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
     val tabBounds = remember { mutableMapOf<String, Rect>() }
@@ -70,10 +84,13 @@ fun <T> IcodeTabStrip(
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragStartCenterX by remember { mutableFloatStateOf(0f) }
     val keys = tabs.map(keyOf)
-    Row(
-        Modifier.fillMaxWidth().height(IcodeSizes.TerminalTabBar).background(IcodeColors.Surface),
+    val accent = IcodeColors.Accent
+    val high = if (back == null) IcodeLines.Tabs else IcodeLines.Title
+    InBar { Row(
+        Modifier.fillMaxWidth().height(high).then(if (back == null) Modifier.background(IcodeColors.Surface) else Modifier.toTheEdge()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        back?.invoke()
         Row(Modifier.weight(1f).horizontalScroll(scrollState), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
                 val id = keyOf(tab)
@@ -89,15 +106,19 @@ fun <T> IcodeTabStrip(
                             .graphicsLayer { translationX = if (dragging == id) dragOffsetX else 0f }
                             .onGloballyPositioned { tabBounds[id] = it.boundsInWindow() }
                             .bringIntoViewRequester(bringIntoView)
-                            .height(IcodeSizes.TerminalTabBar)
+                            .height(high)
                             .background(if (id == selected) IcodeColors.BackgroundDeep else IcodeColors.Surface)
                             .clickable { onSelect(id) }
-                            .padding(start = IcodeSpacing.Space3),
+                            .drawBehind { if (lined && id == selected) drawRect(accent, size = Size(size.width, 2.dp.toPx())) }
+                            .widthIn(max = TAB_MOST)
+                            .padding(start = IcodeKit.Gap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .height(IcodeSizes.TerminalTabBar)
+                                .weight(1f, fill = false)
+                                .height(high)
+                                .padding(end = 6.dp)
                                 .pointerInput(id, keys) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
@@ -132,27 +153,33 @@ fun <T> IcodeTabStrip(
                                 .semantics { contentDescription = description(tab) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
-                                mark(tab, titleColor)
-                                Text(title(tab), style = IcodeType.Mono.copy(color = titleColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.width(TAB_MARK), contentAlignment = Alignment.Center) { mark(tab, titleColor) }
+                                Text(title(tab), style = IcodeType.Tab.copy(color = titleColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         val closingTab = closing(tab)
                         Box(
                             modifier = Modifier
-                                .width(IcodeSizes.TouchTarget)
-                                .height(IcodeSizes.TerminalTabBar)
+                                .width(TAB_CLOSE)
+                                .height(high)
                                 .clickable(enabled = !closingTab) { onClose(id) }
                                 .semantics { contentDescription = "Close ${title(tab)}" }
                                 .busySemantics(closingTab),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (rememberShownWhileBusy(closingTab)) IcodeSpinner()
+                            else if (unsaved(tab)) StatusDot(titleColor, 9.dp)
                             else Icon(Icons.Outlined.Close, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconSm))
                         }
                     }
                 }
             }
         }
-    }
+        end()
+    } }
 }
+
+private val TAB_MOST = 214.dp
+private val TAB_MARK = 20.dp
+private val TAB_CLOSE = 32.dp

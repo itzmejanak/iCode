@@ -69,8 +69,9 @@ class IcodeFloors {
      */
     fun hidesStack(visible: Boolean): Boolean = !visible || sheetOpen
 
+    /** A bar that shows nothing has no height, and nobody stands on it: its top would be the page's. */
     internal fun report(key: Any, floor: Rect) {
-        onFoot[key] = floor
+        if (floor.isEmpty) onFoot.remove(key) else onFoot[key] = floor
     }
 
     internal fun reportRail(key: Any, rail: Rect) {
@@ -103,12 +104,13 @@ internal fun Modifier.floor(): Modifier = reported(IcodeFloors::report)
 @Composable
 internal fun Modifier.rail(): Modifier = reported(IcodeFloors::reportRail)
 
+/** [tell] is called as a function, never on the floors: there a method of the same name would be taken instead, and a rail be a floor. */
 @Composable
-private fun Modifier.reported(report: IcodeFloors.(Any, Rect) -> Unit): Modifier {
+private fun Modifier.reported(tell: (IcodeFloors, Any, Rect) -> Unit): Modifier {
     val floors = LocalIcodeFloors.current ?: return this
     val key = remember { Any() }
     DisposableEffect(floors, key) { onDispose { floors.leave(key) } }
-    return onGloballyPositioned { floors.report(key, it.boundsInRoot()) }
+    return onGloballyPositioned { tell(floors, key, it.boundsInRoot()) }
 }
 
 /** The assistant is drawn on the page while this is composed ([IcodeFloors.faceShown]); in a window of its own, nobody is told. */

@@ -25,7 +25,7 @@ data class ServiceTyped(
 data class ServiceModels(val chosen: VoiceOption, val options: List<VoiceOption>, val asked: Boolean = false, val missing: Boolean = false)
 
 /**
- * A cloud service's account as its page shows it (docs/voice-and-phone-control.md; design/v2/Voice Settings
+ * A cloud service's account as its page shows it (docs/voice-and-phone-control.md; design/v2/settings/Voice Settings
  * Redesign.html): [kept] is what is saved, null for a [fresh] one that is to be added. What is chosen from a list
  * counts at once, as on the Voice page; only what is [typed], and a key ([keyTyped]), waits to be saved.
  */
