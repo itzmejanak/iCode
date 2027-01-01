@@ -47,6 +47,7 @@ internal class NoticeBoard(context: Context, private val stateHolder: ICodeState
         is NoticeIntent.Read -> store.markRead(intent.id)
         is NoticeIntent.Delete -> store.delete(intent.id)
         is NoticeIntent.Clear -> store.clear(intent.filter)
+        is NoticeIntent.PutAway -> stateHolder.update { it.copy(newsPutAway = it.newsPutAway + intent.id) }
         is NoticeIntent.Tell -> stateHolder.tell(intent.notice)
     }
 }

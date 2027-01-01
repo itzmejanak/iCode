@@ -1,12 +1,18 @@
 package dev.icode.mobile.domain.setup
 
-import dev.icode.mobile.domain.AssistantProviderKind
 import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.RuntimeState
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.RuntimeToolsState
+import dev.icode.mobile.domain.SetupIntent
+import dev.icode.mobile.domain.news.NewsLine
+import dev.icode.mobile.domain.news.NewsMark
+import dev.icode.mobile.domain.news.NewsRank
+import dev.icode.mobile.domain.news.NewsStep
+import dev.icode.mobile.domain.news.NewsTone
+import dev.icode.mobile.domain.news.NewsWay
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 
 /** What to do next for a setup, each done by the part of iCode that owns it. */
@@ -24,34 +30,6 @@ sealed interface SetupStep {
 
     /** [part] is here and needs nothing more. */
     data class Done(val part: SetupPart) : SetupStep
-}
-
-/** The bar of a setup, above Home's bottom bar: one line, one action (docs/first-start-and-setup.md). */
-sealed interface SetupBar {
-    val title: String
-    val words: String
-
-    data class Coming(override val title: String, override val words: String, val fraction: Float) : SetupBar
-    data class Failed(val part: SetupPart, override val title: String, override val words: String, val fraction: Float?) : SetupBar
-
-    /** A model of [provider] is to answer, and is not added yet. */
-    data class AddModel(val provider: AssistantProviderKind) : SetupBar {
-        override val title = "Add ${provider.label}"
-        override val words = if (provider.asksBaseUrl) "With its address" else "With its API key"
-    }
-
-    /** [agent] is here, and answers once the user has signed in. */
-    data class SignIn(val agent: CodingAgentKind) : SetupBar {
-        override val title = "Sign in to ${agent.displayName}"
-        override val words = "With your ${SetupDefaults.offer(agent).needs}"
-    }
-    data object Ready : SetupBar {
-        override val title = "Ready"
-        override val words = "Ask something, or say it"
-    }
-    data class Offer(override val words: String) : SetupBar {
-        override val title = "No assistant yet"
-    }
 }
 
 object SetupRules {
@@ -94,26 +72,34 @@ object SetupRules {
     private fun standardFirst(wished: Set<String>, tools: RuntimeToolsState): Set<String> =
         wished.intersect(RuntimeTools.standard).takeIf { them -> RuntimeTools.all.any { it.id in them && !tools.isInstalled(it) } } ?: wished
 
-    /** What needs the user first, then what failed, then what is coming, then the news. */
-    fun bar(snapshot: ICodeSnapshot): SetupBar? {
+    /** What there is to say about it on the line of news ([NewsLine]); null when there is nothing. */
+    fun news(snapshot: ICodeSnapshot): NewsLine? {
         val setup = snapshot.setup
         if (!setup.loaded) return null
         val now = Readiness.of(snapshot)
         val answers = now.assistant == PartState.Ready
-        if (!answers && setup.wishes.model != null) return SetupBar.AddModel(setup.wishes.model)
+        // One step is left to the user: the rest is done.
+        fun left(id: String, title: String, words: String, label: String, way: NewsWay) =
+            NewsLine(id, NewsRank.Done, NewsTone.Amber, NewsMark.Asking, title, words, step = NewsStep(label, way), opens = way)
+        if (!answers) setup.wishes.model?.let { return left("setup:add", "Add ${it.label}", if (it.asksBaseUrl) "With its address" else "With its API key", "Add", NewsWay.AddProvider(it)) }
         now.wanted.forEach { part ->
-            (now.of(part) as? PartState.Failed)?.let { return SetupBar.Failed(part, "${now.name(part)} is missing", it.words, it.fraction) }
+            (now.of(part) as? PartState.Failed)?.let {
+                return NewsLine("setup:failed", NewsRank.Failed, NewsTone.Red, NewsMark.Confused, "${now.name(part)} is missing", it.words, it.fraction, NewsStep("Retry", NewsWay.Ask(SetupIntent.Retry(part))), NewsWay.Setup)
+            }
         }
         val coming = now.wanted.filter { now.of(it) is PartState.Coming }
         (coming.firstOrNull { (now.of(it) as PartState.Coming).waiting.not() } ?: coming.firstOrNull())?.let { part ->
             val words = (now.of(part) as PartState.Coming).words
             val all = overall(now, setup.wishes.listening)
-            return SetupBar.Coming("Getting ready · ${(all * 100).toInt()} %", "${now.name(part)}, ${words.replaceFirstChar(Char::lowercase)}", all)
+            return NewsLine("setup:coming", NewsRank.Running, NewsTone.Accent, NewsMark.Working, "Getting ready, ${(all * 100).toInt()} %", "${now.name(part)}, ${words.replaceFirstChar(Char::lowercase)}", all, opens = NewsWay.Setup)
         }
         return when {
-            setup.news == SetupNews.Ready && now.signIn != null -> SetupBar.SignIn(now.signIn)
-            setup.news == SetupNews.Ready && answers -> SetupBar.Ready
-            setup.news == SetupNews.Offer && !answers -> SetupBar.Offer("Free to start, ${ByteSize.fromMegabytes(sizeMb(snapshot))}")
+            setup.news == SetupNews.Ready && now.signIn != null ->
+                left("setup:sign-in", "Sign in to ${now.signIn.displayName}", "With your ${SetupDefaults.offer(now.signIn).needs}", "Sign In", NewsWay.SignIn(now.signIn))
+            setup.news == SetupNews.Ready && answers ->
+                NewsLine("setup:ready", NewsRank.Done, NewsTone.Green, NewsMark.Excited, "Ready", "Ask something", step = NewsStep("Start", NewsWay.Chat), opens = NewsWay.Chat, leave = SetupIntent.BarSeen, passing = true)
+            setup.news == SetupNews.Offer && !answers ->
+                NewsLine("setup:offer", NewsRank.Offer, NewsTone.Plain, NewsMark.Hello, "No assistant", "Free to start, ${ByteSize.fromMegabytes(sizeMb(snapshot))}", step = NewsStep("Set Up", NewsWay.Ask(SetupIntent.SetUpAgent())), opens = NewsWay.Chat, leave = SetupIntent.BarSeen)
             else -> null
         }
     }

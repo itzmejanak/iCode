@@ -17,6 +17,6 @@ internal class FileChangeLog(
         if (steps.isEmpty()) return
         changed(steps)
         val place = FileNotices.placeOf(stateHolder.current, steps)
-        stateHolder.tell(FileNotices.changed(line, place))
+        stateHolder.tell(FileNotices.changed(line, place, steps))
     }
 }

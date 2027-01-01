@@ -10,6 +10,7 @@ import dev.icode.mobile.domain.notices.AssistantNotices
 import dev.icode.mobile.domain.notices.Notice
 import dev.icode.mobile.domain.notices.NoticePlace
 import dev.icode.mobile.domain.notices.NoticeRules
+import dev.icode.mobile.domain.who
 import dev.icode.mobile.domain.writing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -38,9 +39,10 @@ internal class AssistantPage(
      */
     fun show(workspace: String?, running: Pair<String?, String>?) {
         val sessions = chats.sessions(workspace)
+        val active = running ?: current.turn?.let { it.workspace to it.session }
         val session = when {
             current.opened && current.workspace == workspace -> current.session
-            else -> running?.takeIf { it.first == workspace }?.second ?: sessions.firstOrNull()?.id
+            else -> active?.takeIf { it.first == workspace }?.second ?: sessions.firstOrNull()?.id
         }
         display(workspace, session, sessions)
     }
@@ -142,7 +144,7 @@ internal class AssistantPage(
         val chat = NoticePlace(AssistantPlace.name(workspace), workspace, subject = chats.sessions(workspace).firstOrNull { it.id == session }?.title)
         when {
             failure != null -> if (!shown) tell(AssistantNotices.stopped(failure, chat))
-            !stopped && took >= NoticeRules.LONG_WORK_MILLIS -> tell(AssistantNotices.finished(chat))
+            !stopped && took >= NoticeRules.LONG_WORK_MILLIS -> tell(AssistantNotices.finished(stateHolder.current.codingAgents.who, chat))
         }
     }
 }

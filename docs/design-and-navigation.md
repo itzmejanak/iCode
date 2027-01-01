@@ -18,18 +18,45 @@ The drawings are in two folders: `design/v2` has the new look, drawn with the de
 
 Home is the entry point outside a workspace. It provides:
 
-- **Start** actions for Import, Clone Repository, and Workspaces.
-- Up to five recently opened workspaces.
+- **Start**: New Workspace, Clone Git Repository, From This Phone. A new workspace needs a name only; made, it opens.
+- **Recent**: up to five workspaces opened last. At the end of a row stands what goes on there, else when it was last opened. ⋮ or a long press opens its sheet. More… opens all of them in Files.
+- A search through all workspaces, by a part of the name. The keyboard's Go opens the first one found.
+- One line of news above the bottom bar, when there is something to say.
 - Settings.
-- Runtime status and installation entry points.
-- Home Terminal, Assistant, and Notifications actions in the status area.
+- A bar at the bottom: iCode's mark for Linux, amber while Linux waits for the user, then Terminal, Assistant, Downloads and the bell.
 
-**Private** and **Shared** are places in the file explorer. Private is iCode-owned app storage and contains workspaces. Shared is primary phone storage and is where Import starts. They are not workspace types.
+iCode's mark stands behind the page only while there is no workspace, so nothing is read on top of it.
+
+**Private** and **Shared** are places in the file explorer. Private is iCode-owned app storage and contains workspaces. Shared is primary phone storage. In the app they are called **Workspaces** and **This phone**. They are not workspace types.
+
+### Files
+
+Files has four places at its foot: Workspaces, This phone, Recent, and Trash. In its head stand +, search, and the sliders for how the list looks; the way to the folder shown stands under its name. A row's ⋮ or a long press opens the same item sheet as on Home; a tap on its icon chooses several. Pinned folders stand above the list at the top of each place. What is being carried takes the line of news until it is placed or put down.
+
+**From this phone** and **In which one?** go through folders with the same rows and say at their foot what their button does now. They keep their own place, so Files stays where it was.
 
 Terminal and Assistant can also open without a workspace. A Home terminal starts in the Linux login home directory. A Home assistant chat has no workspace and uses the login home directory for relative paths. Run, Problems, Output, language services, workspace MCP configuration, and workspace instruction files remain workspace features. After a workspace opens, the outside-workspace Terminal and Assistant pages are removed from the Back path.
 
+**What goes on in a workspace** is worked out in one place, `WorkspaceNow.of`, the most important first: the assistant asks, it works, Git runs, files are not saved, a server runs.
+
+**The line of news** is picked in one place too, `News.of`. Home and Files show it. It never opens anything by itself.
+
+| Comes | What it says |
+|---|---|
+| for 10 seconds, before all others | Undo, after something was deleted |
+| 1 | the assistant has a question; iCode needs an update |
+| 2 | a job failed |
+| 3 | files were not saved when iCode was closed before |
+| 4 | a job runs; a tap shows its output |
+| 5 | something is ready, or one step is left to you |
+| 6, on Home only | an offer: a new version, an assistant, Linux |
+
+× puts a line away. It stays away until that has ended and comes again; an update stays away until there is a newer one. Notifications and Downloads keep what was put away. Something new to say is one more entry in `News.all`.
+
 Maintainer entry points:
 
+- `app/src/main/java/dev/icode/mobile/domain/news/News.kt`
+- `app/src/main/java/dev/icode/mobile/ui/NewsDock.kt`
 - `app/src/main/java/dev/icode/mobile/ui/screens/entry/LauncherScreen.kt`
 - `app/src/main/java/dev/icode/mobile/ui/screens/entry/FilesScreen.kt`
 - `app/src/main/java/dev/icode/mobile/navigation/Navigation.kt`
@@ -87,7 +114,7 @@ Maintainer entry points:
 
 ### Floating assistant
 
-The pear floats over iCode's own pages and, with phone control on, over other apps. It gives way to the hub, to a page's bars and to a list's +, never the other way round. Its place and its panel are described in [Bubble, glow, and system overlays](voice-and-phone-control.md#bubble-glow-and-system-overlays), its look in [The assistant's pear](#the-assistants-pear).
+The pear floats over iCode's own pages and, with phone control on, over other apps. It gives way to the hub and to a page's bars, never the other way round. Its place and its panel are described in [Bubble, glow, and system overlays](voice-and-phone-control.md#bubble-glow-and-system-overlays), its look in [The assistant's pear](#the-assistants-pear).
 
 ## Sheets, overlays, and pill state
 

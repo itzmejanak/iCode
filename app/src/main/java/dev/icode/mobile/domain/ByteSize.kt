@@ -9,6 +9,13 @@ package dev.icode.mobile.domain
 object ByteSize {
     fun fromMegabytes(megabytes: Int): String = format(megabytes.coerceAtLeast(0).toLong() * MIB)
 
+    /** "12 of 480 MB": how far a download is, or what came where its length is not known. */
+    fun progress(done: Long, total: Long): String {
+        if (total <= 0) return format(done)
+        val (came, all) = format(done) to format(total)
+        return if (came.substringAfter(' ') == all.substringAfter(' ')) "${came.substringBefore(' ')} of $all" else "$came of $all"
+    }
+
     fun format(bytes: Long): String = when {
         bytes >= GIB -> "%.1f GB".format(bytes.toDouble() / GIB)
         bytes >= MIB -> scaled(bytes, MIB, "MB")

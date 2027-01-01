@@ -157,11 +157,11 @@ internal fun runPaletteCommand(
     }
     when (command.id) {
         PaletteCommandId.PushBranch -> {
-            dispatch(ICodeIntent.PushRemote)
+            dispatch(ICodeIntent.PushRemote())
             replace(Route.PullFetchProgress)
         }
         PaletteCommandId.PullBranch -> {
-            dispatch(ICodeIntent.PullRemote)
+            dispatch(ICodeIntent.PullRemote())
             replace(Route.PullFetchProgress)
         }
         // A commit requires a message; Source Control owns that form and validation.

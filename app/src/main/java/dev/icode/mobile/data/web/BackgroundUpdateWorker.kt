@@ -53,11 +53,10 @@ internal object BackgroundUpdateScheduler {
         required: Boolean,
         notifiedVersion: String?,
         dismissedVersion: String?,
-        promptedVersion: String?,
         foreground: Boolean,
     ): Boolean {
         if (foreground || notifiedVersion == versionName) return false
-        return required || (dismissedVersion != versionName && promptedVersion != versionName)
+        return required || dismissedVersion != versionName
     }
 }
 
@@ -108,7 +107,6 @@ internal class BackgroundUpdateWorker(
             required = latest.updateRequired,
             notifiedVersion = prefs.notifiedUpdateVersion,
             dismissedVersion = prefs.dismissedUpdateVersion,
-            promptedVersion = prefs.promptedUpdateVersion,
             foreground = WebLiveSync.isAppForeground,
         )
         if (!shouldNotify) return

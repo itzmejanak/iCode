@@ -40,6 +40,9 @@ internal object SetupWords {
     /** Why a part stopped, from [raw]: what the installer said last. */
     fun failure(raw: String?): String = reason(raw) ?: "It could not be installed"
 
+    /** Why, in a few words where that is known, else as it was said. */
+    fun short(raw: String): String = reason(raw) ?: raw
+
     private fun reason(raw: String?): String? {
         val said = raw.orEmpty().lowercase()
         return when {

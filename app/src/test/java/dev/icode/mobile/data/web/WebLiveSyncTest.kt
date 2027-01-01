@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import dev.icode.mobile.domain.UpdateCheck
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -169,13 +170,23 @@ class WebLiveSyncTest {
 
     @Test
     fun `shouldNotifyRelease deduplicates versions respects foreground and allows required`() {
-        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, null, null, null, foreground = true))
-        assertTrue(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, null, null, null, foreground = false))
-        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, "1.1.0", null, null, foreground = false))
-        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, null, "1.1.0", null, foreground = false))
-        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, null, null, "1.1.0", foreground = false))
-        assertTrue(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.1", false, "1.1.0", "1.1.0", "1.1.0", foreground = false))
-        assertTrue(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", true, null, "1.1.0", "1.1.0", foreground = false))
-        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", true, "1.1.0", "1.1.0", "1.1.0", foreground = false))
+        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, null, null, foreground = true))
+        assertTrue(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, null, null, foreground = false))
+        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, "1.1.0", null, foreground = false))
+        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", false, null, "1.1.0", foreground = false))
+        assertTrue(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.1", false, "1.1.0", "1.1.0", foreground = false))
+        assertTrue(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", true, null, "1.1.0", foreground = false))
+        assertFalse(BackgroundUpdateScheduler.shouldNotifyRelease("1.1.0", true, "1.1.0", "1.1.0", foreground = false))
+    }
+
+    @Test
+    fun `dismissUpdateFailure restores offer or idle and ignores active states`() {
+        val offer = UpdateCheck.Available("1.6.0", "https://example.invalid/a.apk", "abc", required = false)
+        assertEquals(offer, WebCoordinator.dismissUpdateFailure(UpdateCheck.Failed("offline", offer)))
+        assertEquals(UpdateCheck.Idle, WebCoordinator.dismissUpdateFailure(UpdateCheck.Failed("offline", null)))
+        val downloading = UpdateCheck.Downloading("1.6.0", 1, 2, "https://example.invalid/a.apk", "abc", false)
+        assertEquals(downloading, WebCoordinator.dismissUpdateFailure(downloading))
+        val ready = UpdateCheck.ReadyToInstall("1.6.0", "/tmp/a.apk", "https://example.invalid/a.apk", "abc", false)
+        assertEquals(ready, WebCoordinator.dismissUpdateFailure(ready))
     }
 }

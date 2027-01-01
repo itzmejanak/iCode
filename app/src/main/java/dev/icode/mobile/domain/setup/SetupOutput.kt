@@ -1,7 +1,7 @@
 package dev.icode.mobile.domain.setup
 
-import dev.icode.mobile.domain.DownloadsRules
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.jobs.WorkJobs
 import dev.icode.mobile.domain.RuntimeState
 
 /** What a part's installer says, as a tap on its row shows it in the terminal sheet. */
@@ -21,15 +21,15 @@ data class SetupOutput(
          * forgets its words once it is done; what it said [before] stays, and that it is ready is added.
          */
         fun of(snapshot: ICodeSnapshot, now: Readiness, shown: List<SetupPart>, before: Map<SetupPart, SetupOutput>): Map<SetupPart, SetupOutput> {
-            val entries = DownloadsRules.of(snapshot).associateBy { it.id }
+            val jobs = WorkJobs.of(snapshot).associateBy { it.id }
             return shown.associateWith { part ->
                 val id = when (part) {
-                    SetupPart.Linux -> DownloadsRules.RUNTIME
-                    SetupPart.Tools -> DownloadsRules.TOOLS
-                    SetupPart.Assistant -> now.agent?.let(DownloadsRules::agentId)
-                    SetupPart.Listening -> snapshot.setup.wishes.listening?.let(DownloadsRules::voiceId)
+                    SetupPart.Linux -> WorkJobs.LINUX
+                    SetupPart.Tools -> WorkJobs.TOOLS
+                    SetupPart.Assistant -> now.agent?.let(WorkJobs::agentId)
+                    SetupPart.Listening -> snapshot.setup.wishes.listening?.let(WorkJobs::voiceId)
                 }
-                entries[id]?.let { SetupOutput(it.title, it.subtitle, it.terminalLog) } ?: still(snapshot, now, part, before[part])
+                jobs[id]?.let { SetupOutput(it.title, it.words, it.output) } ?: still(snapshot, now, part, before[part])
             }
         }
 
@@ -44,7 +44,7 @@ data class SetupOutput(
                 is PartState.Missing -> "Not asked for"
             }
             val said = when {
-                part == SetupPart.Linux && snapshot.runtime is RuntimeState.Ready -> DownloadsRules.runtimeLog(snapshot.runtime)
+                part == SetupPart.Linux && snapshot.runtime is RuntimeState.Ready -> WorkJobs.linuxOutput(snapshot.runtime)
                 part == SetupPart.Assistant -> now.agent?.let { snapshot.codingAgents.statusOf(it).installJob?.logLines }?.ifEmpty { null } ?: before?.said
                 else -> before?.said
             }.orEmpty()

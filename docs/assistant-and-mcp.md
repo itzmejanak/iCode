@@ -124,6 +124,7 @@ The user interface and the assistant call the same typed data-layer owners. The 
 | Capability | Shared owner or path |
 |---|---|
 | Workspace files | `WorkspaceFileSource` and workspace writers |
+| Trash: deleting, listing, bringing back | `FileOperationsCoordinator`, as `AssistantFileTrash`. Deleting for good and emptying Trash stay the user's. What was deleted in other workspaces is listed only on request, as a read outside the workspace. |
 | Search | `WorkspaceSearchEngine` |
 | Git reads | `CliGitService` |
 | Run commands and Build & Run | `RunCoordinator` |

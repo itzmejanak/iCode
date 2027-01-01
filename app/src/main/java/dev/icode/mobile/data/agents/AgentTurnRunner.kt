@@ -220,7 +220,7 @@ internal class AgentTurnRunner(
                     page.state { it.copy(turn = it.turn?.answered(result.callId, thinking)?.copy(changedFiles = it.turn.changedFiles || result.changes != null)) }
                 }
                 override fun onApprovalNeeded(action: AgentPendingAction) {
-                    val tagged = action.copy(localSessionId = session)
+                    val tagged = action.copy(localSessionId = session, workspace = workspace)
                     attention?.add(tagged) ?: update { it.copy(pendingActions = it.pendingActions.filterNot { a -> a.id == tagged.id } + tagged) }
                 }
                 override fun onPermissionRequest(request: AgentPermissionRequest) {

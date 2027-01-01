@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.files
 
 import dev.icode.mobile.data.storage.PhoneStorage
+import dev.icode.mobile.data.storage.WorkspacePaths
 import java.io.File
 
 /**
@@ -8,6 +9,11 @@ import java.io.File
  * storage — the files of each, and which one a location is in.
  */
 internal class FilePlaces(val workspaces: File, val storage: PhoneStorage) {
+    private val paths = WorkspacePaths(workspaces)
+
+    /** [location] as the screens show it: a workspace's by its runtime path, the phone's as it is. */
+    fun shown(location: String): String = paths.runtimePathOf(location)
+
     val privateFiles = PlaceFiles(workspaces, gitOwnsDotGit = true)
     val sharedFiles = PlaceFiles(storage.root, gitOwnsDotGit = false)
 

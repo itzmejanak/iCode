@@ -42,6 +42,12 @@ class NoticeStoreTest {
         assertEquals(listOf(problem(2), pulled), NoticeStore(preferences).notices.value)
     }
 
+    @Test fun `Undo is kept with what it brings back`() {
+        val deleted = problem(1).copy(actions = listOf(NoticeAction.Undo(listOf("t1", "t2"))))
+        NoticeStore(preferences).add(deleted)
+        assertEquals(deleted, NoticeStore(preferences).notices.value.single())
+    }
+
     @Test fun `one is read, and only that one`() {
         val store = NoticeStore(preferences)
         store.add(problem(1))

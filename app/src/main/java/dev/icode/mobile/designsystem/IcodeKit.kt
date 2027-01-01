@@ -77,6 +77,7 @@ object IcodeKit {
     /** The assistant's face: alone on a page that only says something, above a page's rows, in a sheet's head, in the bar. */
     val PearState = 140.dp
     val PearRows = 112.dp
+    val PearEmpty = 96.dp
     val PearHead = 52.dp
     val PearDock = 42.dp
 
@@ -99,13 +100,12 @@ enum class ButtonTone { Go, Other, Over, Quiet, Remove }
 @Composable
 fun IcodeButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: ButtonTone = ButtonTone.Go, mini: Boolean = false, enabled: Boolean = true, busy: Boolean = false, leading: Boolean = false, icon: ImageVector? = null) {
     val ground = when (tone) {
-        ButtonTone.Go -> if (enabled || busy) IcodeColors.AccentFill else IcodeColors.SurfaceElevated
+        ButtonTone.Go -> IcodeColors.AccentFill
         ButtonTone.Other -> IcodeColors.SurfaceTrack
         ButtonTone.Over -> IcodeColors.TextPrimary.copy(alpha = OVER_ALPHA)
         ButtonTone.Quiet, ButtonTone.Remove -> Color.Transparent
     }
     val ink = when {
-        !enabled -> IcodeColors.TextMuted
         tone == ButtonTone.Go -> IcodeColors.OnAccent
         tone == ButtonTone.Other || tone == ButtonTone.Over -> IcodeColors.TextPrimary
         tone == ButtonTone.Remove -> IcodeColors.Error
@@ -113,7 +113,7 @@ fun IcodeButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     }
     val side = if (tone == ButtonTone.Quiet || tone == ButtonTone.Remove) 8.dp else if (mini) 13.dp else 18.dp
     Row(
-        modifier.heightIn(min = if (mini) 34.dp else 44.dp).clip(IcodeKit.Button).background(ground)
+        modifier.heightIn(min = if (mini) 34.dp else 44.dp).alpha(if (enabled || busy) 1f else OFF_ALPHA).clip(IcodeKit.Button).background(ground)
             .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick).busySemantics(busy).padding(horizontal = side, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, if (leading) Alignment.Start else Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
@@ -125,6 +125,9 @@ fun IcodeButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 }
 
 private const val OVER_ALPHA = 0.11f
+
+/** What cannot be pressed yet stays what it is, fainter. */
+private const val OFF_ALPHA = 0.45f
 
 /** A key with only an icon at a row's end, as the one that plays a voice: easy to hit, and the row grows no taller for it. */
 @Composable
@@ -187,9 +190,13 @@ fun OptionEnd(text: String, good: Boolean = false) =
 private fun OptionRing(chosen: Boolean) =
     Box(Modifier.size(20.dp).border(if (chosen) 6.dp else 2.dp, if (chosen) IcodeColors.Accent else IcodeColors.TextMuted, IcodeShapes.Pill))
 
-/** A setting or a choice as a card: what it is, how it stands ([tone]: amber where it does not fit), and at its [end] what changes it. Without [words] it is a thin one. */
+/**
+ * A setting or a choice as a card: what it is, how it stands ([tone]: amber where it does not fit), and at its [end] what changes
+ * it. Without [words] it is a thin one. [iconTint]: where the icon says how something went, a notification's;
+ * [lead] stands in its place where it is not one of the kit's, a folder's.
+ */
 @Composable
-fun IcodeChoice(icon: ImageVector, title: String, words: String, modifier: Modifier = Modifier, tone: IcodeTone = IcodeTone.Neutral, titleLines: Int = 1, onClick: (() -> Unit)? = null, end: @Composable RowScope.() -> Unit = {}) {
+fun IcodeChoice(icon: ImageVector, title: String, words: String, modifier: Modifier = Modifier, tone: IcodeTone = IcodeTone.Neutral, titleLines: Int = 1, onClick: (() -> Unit)? = null, iconTint: Color = IcodeColors.TextSecondary, lead: (@Composable () -> Unit)? = null, end: @Composable RowScope.() -> Unit = {}) {
     val thin = words.isEmpty()
     Row(
         modifier.fillMaxWidth().clip(IcodeKit.Card).background(IcodeColors.Surface)
@@ -198,7 +205,7 @@ fun IcodeChoice(icon: ImageVector, title: String, words: String, modifier: Modif
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconLg))
+        if (lead != null) lead() else Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(IcodeSizes.IconLg))
         Words(title, words, tone, titleLines)
         end()
     }
@@ -224,7 +231,8 @@ fun IcodeJob(
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Icon(icon, contentDescription = null, tint = if (tone == IcodeTone.Error || tone == IcodeTone.Warning) tone.tint() else IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconLg))
-        Words(title, words, tone)
+        // Red words are for what went wrong; what waits for the user says so with its icon and ground.
+        Words(title, words, if (tone == IcodeTone.Error) tone else IcodeTone.Neutral)
         end()
         if (opens) Chevron()
     }
@@ -241,26 +249,29 @@ fun IcodeDock(
     modifier: Modifier = Modifier,
     fraction: Float? = null,
     tone: IcodeTone = IcodeTone.Accent,
+    /** Its words alone can warn, where the bar itself goes on. */
+    wordsTone: IcodeTone = if (tone == IcodeTone.Error) tone else IcodeTone.Neutral,
     onClick: (() -> Unit)? = null,
     onLeave: (() -> Unit)? = null,
     /** Nothing stands under it. */
     last: Boolean = false,
     lead: @Composable () -> Unit,
-    end: @Composable RowScope.() -> Unit = { if (onClick != null && onLeave == null) Chevron(Modifier.offset(x = 4.dp)) },
+    /** Its button; without one, a bar that opens something shows that it does. */
+    end: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Column(modifier.floor().fillMaxWidth().background(IcodeColors.Surface)) {
         EdgeLine()
         Row(
             Modifier.fillMaxWidth().filled(fraction, tone).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-                .heightIn(min = IcodeLines.Row).padding(end = if (onLeave == null) 10.dp else 4.dp, top = 12.dp, bottom = if (last) IcodeKit.Edge else 12.dp),
+                .heightIn(min = IcodeLines.Row).padding(end = if (onLeave == null) IcodeKit.Edge else IcodeKit.Edge - 3.dp, top = 12.dp, bottom = if (last) IcodeKit.Edge else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // A face is taller than two lines; the line does not grow for it.
-            Box(Modifier.width(IcodeLines.Lead).heightIn(max = 38.dp).wrapContentHeight(unbounded = true), contentAlignment = Alignment.Center) { lead() }
+            Box(Modifier.width(IcodeLines.Lead).heightIn(max = 38.dp).wrapContentHeight(unbounded = true).padding(start = 4.dp), contentAlignment = Alignment.Center) { lead() }
             // What was heard stands here too, and is longer than a name.
-            Words(title, words, tone, titleLines = 2, modifier = Modifier.padding(start = IcodeLines.LeadGap, end = 12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                end()
+            Words(title, words, wordsTone, titleLines = 2, modifier = Modifier.padding(start = IcodeLines.LeadGap, end = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (onLeave == null) 8.dp else 0.dp)) {
+                if (end != null) end() else if (onClick != null && onLeave == null) Chevron(Modifier.offset(x = 6.dp))
                 if (onLeave != null) IcodeIconKey(Icons.Outlined.Close, "Put away", onLeave, tint = IcodeColors.TextSecondary)
             }
         }
@@ -291,14 +302,15 @@ fun IcodeFoot(words: String?, modifier: Modifier = Modifier, wordsColor: Color =
 
 /**
  * A short question over the page: its face and words, then its ways on, each as wide as the sheet. One with a
- * list to search is [tall]: it keeps its height however short the list gets, and only the keyboard lifts it.
+ * list to search is [tall]: it keeps its height however short the list gets, and only the keyboard lifts it. [tone]: its
+ * words in red, where what was answered was wrong.
  */
 @Composable
-fun IcodeAskSheet(title: String, words: String, onClose: () -> Unit, face: @Composable () -> Unit, tall: Boolean = false, ways: @Composable ColumnScope.() -> Unit) {
+fun IcodeAskSheet(title: String, words: String, onClose: () -> Unit, face: @Composable () -> Unit, tall: Boolean = false, tone: IcodeTone = IcodeTone.Neutral, ways: @Composable ColumnScope.() -> Unit) {
     IcodeModalSheet(onClose = onClose) {
         val height = if (tall) Modifier.padding(top = IcodeKit.Edge).heightIn(max = IcodeKit.TallSheet).fillMaxHeight() else Modifier
         IcodeAskBody(onClose, Modifier.align(Alignment.BottomCenter).then(height)) {
-            IcodeAskHead(title, words, face = face)
+            IcodeAskHead(title, words, tone = tone, face = face)
             ways()
         }
     }
@@ -331,12 +343,12 @@ internal fun IcodeGrab(modifier: Modifier = Modifier) = Box(modifier.size(34.dp,
 
 /** The head of a sheet: the assistant's face, or the icon of what it is about, beside its name and a line on it. */
 @Composable
-fun IcodeAskHead(title: String, words: String, modifier: Modifier = Modifier, face: @Composable () -> Unit) {
+fun IcodeAskHead(title: String, words: String, modifier: Modifier = Modifier, tone: IcodeTone = IcodeTone.Neutral, face: @Composable () -> Unit) {
     Row(modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         face()
         Column(Modifier.weight(1f)) {
             Text(title, style = IcodeType.SheetTitle)
-            if (words.isNotEmpty()) Text(words, style = IcodeType.Small)
+            if (words.isNotEmpty()) Text(words, style = if (tone == IcodeTone.Neutral) IcodeType.Small else IcodeType.Small.copy(color = tone.tint()))
         }
     }
 }

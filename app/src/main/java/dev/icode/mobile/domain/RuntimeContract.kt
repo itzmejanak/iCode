@@ -35,10 +35,7 @@ sealed interface RuntimeState {
         /** Null when the server did not report a length. */
         val fraction: Float? = if (totalBytes > 0) (receivedBytes.toFloat() / totalBytes) else null
 
-        /** "12 MB / 480 MB", or what arrived when the length is unknown. */
-        val transferred: String get() =
-            if (totalBytes > 0) "${ByteSize.format(receivedBytes)} / ${ByteSize.format(totalBytes)}"
-            else ByteSize.format(receivedBytes)
+        val transferred: String get() = ByteSize.progress(receivedBytes, totalBytes)
     }
 
     /**
@@ -63,6 +60,9 @@ sealed interface RuntimeState {
     data class Ready(val release: String) : RuntimeState
 
     data class Failed(val reason: String, val recoverable: Boolean = true) : RuntimeState
+
+    /** Nothing goes on by itself: it waits for the user to set it up, or to try again. */
+    val needsUser: Boolean get() = this is NotInstalled || this is Failed
 
     /**
      * Whether onboarding still has runtime work to show the user.

@@ -40,4 +40,35 @@ object GitRemoteRules {
             "Leave the account out of the address; save a token in Git credentials instead"
         else -> null
     }
+
+    /** A repository address parsed once for Clone and inline account recovery: host, folder name, and normalized URL. */
+    data class ParsedGitUrl(val host: String, val name: String, val normalizedUrl: String)
+
+    /**
+     * Reads HTTPS, SSH (`ssh://...`), SCP (`git@host:owner/repo`), or bare `host/owner/repo`
+     * addresses; returns null when the host or repository path is incomplete or invalid.
+     */
+    fun parseAddress(input: String): ParsedGitUrl? {
+        val raw = input.trim().trimEnd('/')
+        if (raw.isEmpty() || urlError(raw) != null) return null
+        val match = ADDRESS.matchEntire(raw) ?: return null
+        val scheme = match.groupValues[1]
+        val host = match.groupValues[2]
+        val path = match.groupValues[3].removeSuffix(".git").trimEnd('/')
+        if (path.isEmpty() || (scheme.isEmpty() && '/' !in path)) return null
+        val name = path.substringAfterLast('/')
+        if (name.isEmpty()) return null
+        val normalized = if (scheme.isEmpty()) "https://$raw" else raw
+        return ParsedGitUrl(host, name, normalized)
+    }
+
+    /** Extracts Git's proposed folder name from any repository URL (including single-segment SCP paths). */
+    fun directoryName(url: String): String {
+        val trimmed = url.trim().trimEnd('/')
+        if (trimmed.isEmpty()) return ""
+        return parseAddress(trimmed)?.name
+            ?: trimmed.substringAfterLast('/').substringAfterLast(':').removeSuffix(".git")
+    }
+
+    private val ADDRESS = Regex("^(https?://|ssh://(?:[^/@]+@)?|git@)?([A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+(?::\\d{1,5})?)[:/](.+)$")
 }

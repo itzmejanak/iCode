@@ -1,25 +1,46 @@
 package dev.icode.mobile.domain
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * How long ago something happened, in the largest whole unit: "just now", "5m ago", "3h ago",
- * "2d ago", "3w ago", "2mo ago", "1y ago" — a month taken as 30 days, a year as 365.
+ * How long ago something happened, in the words every page has: "just now", "5 min ago", "3 h ago", "yesterday",
+ * "3 days ago", "2 weeks ago" — a month taken as 30 days, a year as 365. From a day on, the days of the calendar count.
  */
 object RelativeTime {
-    fun since(epochMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
+    fun since(epochMillis: Long, nowMillis: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
         val elapsed = (nowMillis - epochMillis).coerceAtLeast(0)
         val minutes = TimeUnit.MILLISECONDS.toMinutes(elapsed)
         val hours = TimeUnit.MILLISECONDS.toHours(elapsed)
-        val days = TimeUnit.MILLISECONDS.toDays(elapsed)
+        if (minutes < 1) return "just now"
+        if (hours < 1) return "$minutes min ago"
+        if (hours < DAY) return "$hours h ago"
+        val days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate(), Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate())
         return when {
-            minutes < 1 -> "just now"
-            hours < 1 -> "${minutes}m ago"
-            days < 1 -> "${hours}h ago"
-            days < WEEK -> "${days}d ago"
-            days < MONTH -> "${days / WEEK}w ago"
-            days < YEAR -> "${days / MONTH}mo ago"
-            else -> "${days / YEAR}y ago"
+            days <= 1 -> "yesterday"
+            days < WEEK -> "$days days ago"
+            days < MONTH -> ago(days / WEEK, "week")
+            days < YEAR -> ago(days / MONTH, "month")
+            else -> ago(days / YEAR, "year")
+        }
+    }
+
+    private fun ago(count: Long, what: String) = if (count == 1L) "1 $what ago" else "$count ${what}s ago"
+
+    /** The day it happened, as one says it: "yesterday", "Monday" within a week, "28 Dec", "28 Dec 2025"; null for today, which has a time. */
+    fun day(epochMillis: Long, nowMillis: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String? {
+        val day = Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val days = ChronoUnit.DAYS.between(day, today)
+        return when {
+            days <= 0 -> null
+            days == 1L -> "yesterday"
+            days < WEEK -> DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH).format(day)
+            else -> DateTimeFormatter.ofPattern(if (day.year == today.year) "d MMM" else "d MMM yyyy", Locale.ENGLISH).format(day)
         }
     }
 
@@ -37,6 +58,7 @@ object RelativeTime {
         }
     }
 
+    private const val DAY = 24L
     private const val WEEK = 7L
     private const val MONTH = 30L
     private const val YEAR = 365L

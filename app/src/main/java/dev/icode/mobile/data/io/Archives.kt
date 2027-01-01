@@ -2,6 +2,7 @@ package dev.icode.mobile.data.io
 
 import dev.icode.mobile.domain.files.ArchiveFormat
 import dev.icode.mobile.domain.files.ArchiveFormats
+import dev.icode.mobile.domain.files.SkippedItems
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -32,8 +33,8 @@ internal class Unpacking(
     val onEntry: (path: String) -> Unit = {},
 )
 
-/** What unpacking wrote, and how many entries it left out: links leading out, names a folder could not hold twice. */
-internal class Unpacked(val entries: Long, val skipped: Int)
+/** What unpacking wrote, how many entries it left out, and up to [SkippedItems.MAX_LISTED] of them by name. */
+internal class Unpacked(val entries: Long, val skipped: Int, val skippedItems: List<String> = emptyList())
 
 /** An archive's entries and their size, from its own index — a zip's or a 7z's; a tar is a stream and has none. */
 internal class ArchiveIndex(val entries: Long, val bytes: Long)
@@ -72,13 +73,20 @@ internal object Archives {
     }
 
     /** A 7z whose contents, or whose very index, can be read only with its password. */
-    fun locked(archive: File): Boolean = runCatching {
-        sevenZFile(archive, null).use { seven ->
-            val first = generateSequence { seven.nextEntry }.firstOrNull { it.hasStream() } ?: return@use false
-            seven.getInputStream(first).use { it.read() }
-            false
+    fun locked(archive: File): Boolean = runCatching { tried(archive, null) }.exceptionOrNull() is PasswordRequiredException
+
+    /** [password] opens [archive], a 7z: a wrong one decodes to nonsense, which its own checks refuse. */
+    fun opens(archive: File, password: CharArray): Boolean = runCatching { tried(archive, password) }.isSuccess
+
+    /** Reads the index of a 7z and its first file, or the start of a large one. */
+    private fun tried(archive: File, password: CharArray?) = sevenZFile(archive, password).use { seven ->
+        val first = generateSequence { seven.nextEntry }.firstOrNull { it.hasStream() } ?: return@use
+        seven.getInputStream(first).use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var left = TRIED_BYTES
+            while (left > 0) left -= input.read(buffer).takeIf { it > 0 } ?: break
         }
-    }.getOrElse { it is PasswordRequiredException }
+    }
 
     private fun decompressed(archive: File, format: ArchiveFormat): InputStream {
         val raw = archive.inputStream().buffered()
@@ -140,6 +148,9 @@ internal object Archives {
     private fun sevenZFile(archive: File, password: CharArray?): SevenZFile =
         SevenZFile.builder().setFile(archive).apply { password?.let(::setPassword) }.get()
 
+    /** As much of a file as tells a right password from a wrong one. */
+    private const val TRIED_BYTES = 4 * 1024 * 1024
+
     /** Owner, group and other execute bits. */
     const val EXECUTE_BITS = 0b001_001_001
 }
@@ -149,8 +160,14 @@ private class EntryWriter(target: File, private val unpacking: Unpacking) {
     private val root: File = target.apply { mkdirs() }.canonicalFile
     private var entries = 0L
     private var skipped = 0
+    private val skippedItems = mutableListOf<String>()
     private val namesSeen = HashMap<String, String>()
     private val hardLinks = mutableListOf<Pair<File, String>>()
+
+    private fun noteSkipped(entry: String) {
+        skipped++
+        if (skippedItems.size < SkippedItems.MAX_LISTED) skippedItems += entry
+    }
 
     fun folder(name: String) {
         val destination = destination(name) ?: return
@@ -171,14 +188,15 @@ private class EntryWriter(target: File, private val unpacking: Unpacking) {
 
     fun symbolicLink(name: String, link: String) {
         val destination = destination(name) ?: return
-        val linkPath = runCatching { Paths.get(link) }.getOrNull() ?: return run { skipped++ }
+        val linkPath = runCatching { Paths.get(link) }.getOrNull() ?: return noteSkipped("$name → $link")
         val points = (if (linkPath.isAbsolute) linkPath else destination.toPath().resolveSibling(linkPath)).normalize()
         val made = when (unpacking.links) {
             ArchiveLinks.AsWritten -> true
             ArchiveLinks.Inside -> points.startsWith(root.toPath()) && points != root.toPath()
             ArchiveLinks.None -> false
         }
-        if (!made || twin(destination)) return run { skipped++ }
+        if (!made) return noteSkipped("$name → $link")
+        if (twin(destination)) return
         destination.parentFile?.mkdirs()
         runCatching {
             Files.deleteIfExists(destination.toPath())
@@ -200,7 +218,7 @@ private class EntryWriter(target: File, private val unpacking: Unpacking) {
             source.copyTo(destination, overwrite = true)
             written(destination)
         }
-        return Unpacked(entries, skipped)
+        return Unpacked(entries, skipped, skippedItems.toList())
     }
 
     private fun destination(name: String): File? = unpacking.place(name)?.let(::resolve)
@@ -216,7 +234,9 @@ private class EntryWriter(target: File, private val unpacking: Unpacking) {
     private fun twin(destination: File): Boolean {
         if (!unpacking.caseInsensitive) return false
         val seen = namesSeen.putIfAbsent(destination.path.lowercase(), destination.path) ?: return false
-        return (seen != destination.path).also { if (it) skipped++ }
+        val dup = seen != destination.path
+        if (dup) noteSkipped("${root.toPath().relativize(destination.toPath())} (same name, different case)")
+        return dup
     }
 
     private fun written(destination: File) {

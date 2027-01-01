@@ -162,7 +162,7 @@ object IcodeSizes {
      * The watermark's canvas: the themed icon's 108-unit square, whose silhouette stands in its
      * middle 44 units — at this size the logo itself is about 160 dp tall.
      */
-    val Watermark = 400.dp
+    val Watermark = 190.dp
 
     /** The runtime install's ring ([ProgressRing]): about half a phone's width, inside the logo behind it. */
     val ProgressRing = 176.dp

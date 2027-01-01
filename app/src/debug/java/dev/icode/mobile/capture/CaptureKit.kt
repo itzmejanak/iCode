@@ -35,7 +35,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.HighlightOff
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
@@ -54,7 +53,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -71,15 +69,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import dev.icode.mobile.designsystem.*
+import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.WorkspacePreferences
 import dev.icode.mobile.ui.FileTypeIcon
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalTerminalSessions
 import dev.icode.mobile.ui.LocalWorkspacePreferences
-import dev.icode.mobile.designsystem.pear.Pear
-import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
 import dev.icode.mobile.ui.TerminalOutputSheet
 import dev.icode.mobile.ui.phone.PearTheme
@@ -180,7 +178,7 @@ private fun Workspace(place: ToolsPlace, empty: Boolean = false) = IcodeFrame(
     news = if (empty) null else {
         { IcodeDock("The build has 3 errors", "npm run build", fraction = 1f, tone = IcodeTone.Error, onLeave = no, lead = { KitIcon(Icons.Outlined.WarningAmber, IcodeColors.Error) }) { IcodeButton("Show", no, mini = true) } }
     },
-    bar = { Status() },
+    bar = { Status(place) },
 ) {
     if (empty) return@IcodeFrame
     IcodeFold("Files", open = true, onToggle = no)
@@ -207,12 +205,23 @@ private fun Files() {
 }
 
 @Composable
-private fun Status(end: @Composable () -> Unit = { IcodeBarKey(Icons.Outlined.Notifications, "Notifications", no, size = 21.dp, dot = true) }) = IcodeStatusBar(end = { end() }) {
+private fun Status(
+    place: ToolsPlace = ToolsPlace.Left,
+    corner: Boolean = false,
+    end: @Composable () -> Unit = {
+        IcodeBarKey(
+            Icons.Outlined.Notifications,
+            "Notifications",
+            no,
+            size = 21.dp,
+            dot = true,
+            align = if (place == ToolsPlace.Right) BarKeyAlign.Center else BarKeyAlign.End,
+        )
+    },
+) = IcodeStatusBar(end = { end() }) {
     IcodeMarkKey("Linux", no)
-    IcodeBarName("main", "Branch main", IcodeIcons.Branch, no)
-    IcodeBarItem("1↓ 2↑", "Pull and push", no, icon = Icons.Outlined.Sync)
-    IcodeBarItem("2", "Problems", no, icon = Icons.Outlined.HighlightOff)
-    IcodeBarItem("1", "Warnings", no, icon = Icons.Outlined.WarningAmber)
+    IcodeBarGit("main", no, behind = 1, ahead = 2, onSync = no.takeUnless { corner })
+    IcodeBarProblems(errors = 2, warnings = 1, onClick = no)
 }
 
 @Composable
@@ -256,7 +265,7 @@ private fun Open() = Chevron()
 
 @Composable
 private fun HomeTop() = IcodeHomeTop {
-    IcodeBarKey(Icons.Outlined.Search, "Search workspaces", no, wide = 44.dp)
+    IcodeBarKey(Icons.Outlined.Search, "Search workspaces", no, wide = IcodeLines.Beside)
     IcodeBarKey(Icons.Outlined.Settings, "Settings", no)
 }
 
@@ -267,19 +276,19 @@ private val leave: @Composable () -> Unit = { IcodeBarKey(BarLeave.Back.icon, Ba
 private fun HomePage() = IcodeFrame(
     head = { HomeTop() },
     bar = {
-        IcodeStatusBar(end = { IcodeBarKey(Icons.Outlined.Notifications, "Notifications", no, dot = true) }) {
+        IcodeStatusBar(end = { IcodeBarKey(Icons.Outlined.Notifications, "Notifications", no, dot = true, align = BarKeyAlign.End) }) {
             IcodeMarkKey("Linux", no)
-            IcodeBarKey(Icons.Outlined.Terminal, "Terminal", no, wide = 52.dp, count = 2)
-            IcodeBarKey(IcodeIcons.Assistant, "Assistant", no, wide = 52.dp)
-            IcodeBarKey(Icons.Outlined.Download, "Downloads", no, wide = 52.dp)
+            IcodeBarKey(Icons.Outlined.Terminal, "Terminal", no, wide = IcodeLines.Tool, count = 2)
+            IcodeBarKey(IcodeIcons.Assistant, "Assistant", no, wide = IcodeLines.Tool)
+            IcodeBarKey(Icons.Outlined.Download, "Downloads", no, wide = IcodeLines.Tool)
         }
     },
 ) {
-    Text("Start", Modifier.padding(start = IcodeKit.Edge, top = 8.dp, bottom = 4.dp), style = IcodeType.SheetTitle)
+    IcodeHomeLabel("Start", first = true)
     IcodeLinkLine("New Workspace…", no, icon = Icons.Outlined.CreateNewFolder)
     IcodeLinkLine("Clone Git Repository…", no, icon = IcodeIcons.Branch)
     IcodeLinkLine("From This Phone…", no, icon = Icons.Outlined.PhoneAndroid)
-    Text("Recent", Modifier.padding(start = IcodeKit.Edge, top = 20.dp, bottom = 4.dp), style = IcodeType.SheetTitle)
+    IcodeHomeLabel("Recent")
     Recent()
     IcodeLinkLine("More…", no)
 }
@@ -338,11 +347,11 @@ private fun Tops() {
 private fun Bars() {
     IcodeDock("Claude has a question", "In storage-driver", fraction = 1f, tone = IcodeTone.Warning, lead = { Pear(PearState.Asking, Modifier.size(IcodeKit.PearDock)) }) { IcodeButton("Answer", no, mini = true) }
     IcodeDock("legacy-plugin", "In Trash for 30 days", onLeave = no, lead = { KitIcon(Icons.Outlined.Delete, IcodeColors.TextSecondary) }) { IcodeButton("Undo", no, tone = ButtonTone.Other, mini = true) }
-    IcodeDock("Cloning icode-web", "18 of 41 MB", fraction = 0.44f, onClick = no, lead = { KitIcon(IcodeIcons.Branch, IcodeColors.Accent) })
+    IcodeDock("Cloning icode-web", "18 of 41 MB", fraction = 0.44f, onClick = no, lead = { KitIcon(IcodeIcons.Branch, IcodeColors.TextSecondary) })
     Status()
-    Status { IcodeCorner("Save", Icons.Outlined.Save, no) }
-    Status { IcodeCorner("Stop", Icons.Outlined.Save, no, runs = true) }
-    Status { IcodeCorner("Commit", Icons.Outlined.CheckCircle, no, enabled = false) }
+    Status(corner = true) { IcodeCorner("Save", Icons.Outlined.Save, no) }
+    Status(corner = true) { IcodeCorner("Stop", Icons.Outlined.Save, no, runs = true) }
+    Status(corner = true) { IcodeCorner("Commit", Icons.Outlined.CheckCircle, no, enabled = false) }
 }
 
 @Composable

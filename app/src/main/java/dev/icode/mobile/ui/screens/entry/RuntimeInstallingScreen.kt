@@ -29,9 +29,9 @@ import dev.icode.mobile.designsystem.PageHeading
 import dev.icode.mobile.designsystem.PrimaryButton
 import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.ByteSize
-import dev.icode.mobile.domain.DownloadsRules
 import dev.icode.mobile.domain.RuntimeInstallReason
 import dev.icode.mobile.domain.RuntimeState
+import dev.icode.mobile.domain.jobs.WorkJobs
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.OnboardingRoute
 import dev.icode.mobile.navigation.Route
@@ -138,7 +138,7 @@ fun RuntimeInstallingScreen(actions: NavigationActions) {
         TerminalOutputSheet(
             title = "Linux",
             words = failed?.reason ?: runtimeStepLabel(runtime),
-            lines = DownloadsRules.runtimeLog(runtime),
+            lines = WorkJobs.linuxOutput(runtime),
             onClose = { showSheet = false },
             tone = if (failed != null) IcodeTone.Error else IcodeTone.Neutral,
             fraction = if (failed != null) 1f else runtimeFractionOf(runtime),

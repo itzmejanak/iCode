@@ -5,6 +5,7 @@ import dev.icode.mobile.domain.AssistantLive
 import dev.icode.mobile.domain.AssistantLiveState
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.news.News
 import dev.icode.mobile.domain.notices.Notice
 import dev.icode.mobile.domain.voice.LiveTranscript
 import java.util.UUID
@@ -43,7 +44,14 @@ internal class ICodeStateHolder {
      */
     val mutations = Mutex()
 
-    fun update(change: (ICodeSnapshot) -> ICodeSnapshot) = mutableSnapshot.update(change)
+    fun update(change: (ICodeSnapshot) -> ICodeSnapshot) = mutableSnapshot.update { before ->
+        val next = change(before)
+        if (next === before || next.newsPutAway.isEmpty()) next
+        else {
+            val kept = next.newsPutAway intersect News.ids(next)
+            if (kept.size == next.newsPutAway.size) next else next.copy(newsPutAway = kept)
+        }
+    }
 
     /** Publishes per-token assistant streaming output without mutating [snapshot]. */
     fun setAssistantLive(workspace: String?, session: String?, live: AssistantLive?) {

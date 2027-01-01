@@ -74,10 +74,12 @@ fun IcodeLine(
             if (sub.isNotEmpty()) Text(sub, Modifier.alignByBaseline().weight(1f, fill = false), style = IcodeType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (busy) IcodeSpinner(Modifier.padding(end = 6.dp), size = 13.dp)
+        // What needs the user is seen without its colour, too.
+        if (tone == IcodeTone.Warning && word.isNotEmpty()) Box(Modifier.padding(end = 4.dp)) { StatusDot(tone.tint(), 5.dp) }
         if (word.isNotEmpty()) Text(word, style = IcodeType.Small.copy(color = tone.tint()), maxLines = 1)
         if (onMore != null) {
             Spacer(Modifier.width(6.dp))
-            IcodeBarKey(Icons.Outlined.MoreVert, "More for $name", onMore, tint = IcodeColors.TextMuted)
+            IcodeBarKey(Icons.Outlined.MoreVert, "More for $name", onMore, tint = IcodeColors.TextMuted, align = BarKeyAlign.End)
         }
     }
 }
@@ -143,7 +145,7 @@ fun IcodeFileLine(
             val place = if (onMore != null) Modifier.offset(x = 2.dp).width(20.dp) else Modifier.width(IcodeLines.End)
             Text(it.letter, place.semantics { contentDescription = it.word }, style = IcodeType.Small.copy(color = ink), textAlign = TextAlign.Center, maxLines = 1)
         }
-        if (onMore != null) IcodeBarKey(Icons.Outlined.MoreVert, "More for $name", onMore)
+        if (onMore != null) IcodeBarKey(Icons.Outlined.MoreVert, "More for $name", onMore, align = BarKeyAlign.End)
     }
 }
 

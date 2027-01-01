@@ -60,6 +60,7 @@ object IcodeType {
     val PageWords: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Normal, fontSize = scaled(11.5f), color = IcodeColors.TextSecondary)
     val Group: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.SemiBold, fontSize = scaled(11.5f), color = IcodeColors.TextSecondary)
     val Line: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(14.5f), color = IcodeColors.TextPrimary)
+    val FileName: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(15f), color = IcodeColors.TextPrimary)
     val Tab: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(13.5f), color = IcodeColors.TextPrimary)
     val Tile: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(13f), color = IcodeColors.TextPrimary)
     val Bar: TextStyle @Composable get() = TextStyle(fontFamily = ChakraPetch, fontWeight = FontWeight.Medium, fontSize = scaled(12.5f), color = IcodeColors.TextSecondary)

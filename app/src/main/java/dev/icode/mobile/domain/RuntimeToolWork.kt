@@ -29,6 +29,8 @@ data class RuntimeToolWork(
     /** Asked for with [tools], and here before this run began; or having their turn after it. */
     val before: Int = 0,
     val after: Int = 0,
+    /** The licences the user accepted for it: Retry asks with the same, never with more. */
+    val accepted: Set<String> = emptySet(),
 ) {
     private val all: Int get() = before + tools.size + after
 
@@ -52,12 +54,12 @@ data class RuntimeToolWork(
 
     /**
      * Concise single-line 1-by-1 title for notifications and Downloads:
-     * `"Installing SSH client"` for one tool, `"Installing Android SDK · 5 of 10"` for batches.
+     * `"Installing SSH client"` for one tool, `"Installing Android SDK, 5 of 10"` for batches.
      */
     val headline: String
         get() = when {
             tools.isEmpty() -> verb
-            else -> listOfNotNull("$verb ${activeTool?.name ?: tools.first().name}", place).joinToString(" · ")
+            else -> listOfNotNull("$verb ${activeTool?.name ?: tools.first().name}", place).joinToString(", ")
         }
 
     /**

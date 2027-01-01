@@ -8,7 +8,9 @@ import dev.icode.mobile.domain.GitOperationState
 import dev.icode.mobile.domain.GitProgress
 import dev.icode.mobile.domain.GitRef
 import dev.icode.mobile.domain.GitRefKind
+import dev.icode.mobile.domain.GitTransfer
 import dev.icode.mobile.domain.GitTransferLabel
+import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.McpServer
 import dev.icode.mobile.domain.McpServerState
@@ -43,10 +45,10 @@ internal object CapturePages {
         "no-file" -> of.copy(activeDocument = null, openDocuments = emptyList())
         "history" -> of.copy(gitHistory = GitHistory(checkNotNull(of.activeWorkspaceLocation), of.gitRepository?.lastCommit?.id, GitGraph.layout(commits), complete = true))
         "repositories" -> of.copy(gitRepositories = listOf("", "/packages/auth", "/packages/ui").map { of.activeWorkspaceLocation + it })
-        "pulling" -> of.copy(gitOperation = GitOperationState.Running(GitTransferLabel.PULLING, GitProgress("Receiving objects", 0.62f), listOf("remote: Enumerating objects: 48, done.", "Receiving objects:  62% (30/48)")))
+        "pulling" -> of.copy(gitTransfer = GitTransfer(of.activeWorkspace, of.activeWorkspaceLocation, ICodeIntent.PullRemote()), gitOperation = GitOperationState.Running(GitTransferLabel.PULLING, GitProgress("Receiving objects", 0.62f), listOf("remote: Enumerating objects: 48, done.", "Receiving objects:  62% (30/48)")))
         "mcp" -> of.copy(mcp = McpState(servers = listOf(docs), states = mapOf(docs.id to McpServerState(McpStatus.Ready, serverInfo = "github 1.4.0", tools = tools)), editing = docs))
         "storage" -> of.copy(explorer = of.explorer.copy(storage = storage()))
-        else -> null
+        else -> CaptureNews.snapshot(of, name) ?: CaptureFiles.snapshot(of, name)
     }
 
     private fun ICodeSnapshot.at(page: SetupPage) = copy(setup = setup.copy(loaded = true, answered = SetupPage.entries.take(page.ordinal).toSet()))

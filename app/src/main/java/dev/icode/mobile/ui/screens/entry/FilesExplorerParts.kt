@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DriveFolderUpload
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,19 +25,21 @@ import androidx.compose.ui.unit.Dp
 import dev.icode.mobile.designsystem.IcodeCheckbox
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeFileRow
+import dev.icode.mobile.designsystem.IcodeKit
 import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeSpinner
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.busySemantics
 import dev.icode.mobile.designsystem.rememberShownWhileBusy
+import dev.icode.mobile.designsystem.tint
 import dev.icode.mobile.domain.FileTypes
 import dev.icode.mobile.domain.FileViewer
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
-import dev.icode.mobile.domain.RelativeTime
 import dev.icode.mobile.domain.files.BrowsedItem
 import dev.icode.mobile.domain.files.StoragePlace
 import dev.icode.mobile.domain.isOpening
@@ -54,60 +53,54 @@ import dev.icode.mobile.ui.ThumbnailKind
 import dev.icode.mobile.ui.parentName
 import dev.icode.mobile.ui.rememberThumbnail
 
-/** `..`: up a folder, as Back. */
-@Composable
-internal fun UpRow(compact: Boolean, onClick: () -> Unit) {
-    FileRow(
-        leading = { UpIcon(if (compact) IcodeSizes.IconMd else IcodeSizes.IconXl) },
-        name = "..",
-        detail = null,
-        end = null,
-        compact = compact,
-        onClick = onClick,
-    )
-}
-
-/** `..` as a grid's tile. */
-@Composable
-internal fun UpTile(onClick: () -> Unit) {
-    FileTile(picture = { UpIcon(IcodeSizes.GridTilePicture) }, name = "..", selected = false, onClick = onClick)
-}
-
-@Composable
-private fun UpIcon(size: Dp) = Icon(Icons.Outlined.DriveFolderUpload, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(size))
-
 /**
- * One folder or file, in a workspace or on phone storage — at Private's top, a workspace; in a view,
- * gathered from anywhere — as a row with its [detail], or [compact]: one line, a smaller icon, its
- * size or count at the end. Selecting, a tap or a long press ticks it. Otherwise a tap opens it
- * ([ListingTaps.onOpen]), a tap on its icon starts selecting with it, and a long press asks for its
- * sheet.
+ * One folder or file in Files (design/v2/entry/Files Redesign.html): in List view, icon (tap to
+ * start choosing), name over its [detail] (in [detailColor]), and ⋮ for its sheet when not choosing
+ * or carrying; in Small view ([compact]), one line with a smaller icon and [compactDetail] at the
+ * end. Long-press always opens its sheet (or toggles it while choosing).
  */
 @Composable
-internal fun ItemRow(item: BrowsedItem, taps: ListingTaps, compact: Boolean, detail: String) {
+internal fun ItemRow(
+    item: BrowsedItem,
+    taps: ListingTaps,
+    compact: Boolean,
+    detail: String,
+    compactDetail: String = detail,
+    detailTone: IcodeTone = IcodeTone.Neutral,
+) {
     val acts = itemActs(item, taps)
     val size = if (compact) IcodeSizes.IconMd else IcodeSizes.IconXl
     val opening = LocalICodeSnapshot.current.isOpening(item.location)
-    FileRow(
+    val detailColor = if (detailTone == IcodeTone.Neutral) IcodeColors.TextSecondary else detailTone.tint()
+    val showSpinner = rememberShownWhileBusy(opening)
+    val canMore = !compact && acts.ticked == null && taps.showMore && taps.onActions != null
+    IcodeFileRow(
+        name = item.name,
         leading = {
             when {
-                acts.ticked != null -> IcodeCheckbox(acts.ticked, onCheckedChange = null, modifier = Modifier.size(size))
-                rememberShownWhileBusy(opening) -> Box(Modifier.size(size), contentAlignment = Alignment.Center) { IcodeSpinner() }
-                else -> FileIcon(item, size, Modifier.then(acts.onIcon?.let { Modifier.clickable(onClickLabel = "Select ${item.name}", onClick = it) } ?: Modifier))
+                acts.ticked != null -> IcodeCheckbox(acts.ticked, onCheckedChange = null, modifier = Modifier.size(IcodeSizes.IconMd))
+                showSpinner -> IcodeSpinner()
+                else -> FileIcon(item, size)
             }
         },
         modifier = Modifier.busySemantics(opening),
-        name = item.name,
         detail = detail,
-        end = item.changedAt,
-        compact = compact,
+        detailColor = detailColor,
         selected = acts.ticked == true,
+        selectionBackground = IcodeColors.Accent.copy(alpha = IcodeKit.FILL_ALPHA),
+        compact = compact,
+        onLeadingClick = if (acts.ticked == null && !showSpinner) acts.onIcon else null,
+        leadingClickLabel = "Choose ${item.name}",
+        beforeTitle = if (acts.ticked != null) ({ if (showSpinner) IcodeSpinner() else FileIcon(item, size) }) else null,
         onClick = acts.onClick,
         onLongClick = acts.onLongClick,
+        onMore = if (canMore) ({ taps.onActions!!.invoke(item) }) else null,
+        opens = taps.opens && item.folder && acts.ticked == null,
+        trailing = if (compact) ({ Text(compactDetail, style = IcodeType.Small.copy(color = detailColor), maxLines = 1) }) else null,
     )
 }
 
-/** One item as a grid's tile: its icon or thumbnail, and its name on two lines; ticked, in selection. */
+/** One item as a grid's tile: its icon or thumbnail, and its name on two lines; highlighted when chosen. */
 @Composable
 internal fun ItemTile(item: BrowsedItem, taps: ListingTaps) {
     val acts = itemActs(item, taps)
@@ -115,7 +108,7 @@ internal fun ItemTile(item: BrowsedItem, taps: ListingTaps) {
         picture = {
             val opening = LocalICodeSnapshot.current.isOpening(item.location)
             Box(Modifier.busySemantics(opening), contentAlignment = Alignment.TopEnd) {
-                FileIcon(item, IcodeSizes.GridTilePicture, Modifier.then(acts.onIcon?.let { Modifier.clickable(onClickLabel = "Select ${item.name}", onClick = it) } ?: Modifier))
+                FileIcon(item, IcodeSizes.GridTilePicture, Modifier.then(acts.onIcon?.let { Modifier.clickable(onClickLabel = "Choose ${item.name}", onClick = it) } ?: Modifier))
                 if (acts.ticked != null) IcodeCheckbox(acts.ticked, onCheckedChange = null)
                 else if (rememberShownWhileBusy(opening)) IcodeSpinner()
             }
@@ -136,7 +129,7 @@ private fun itemActs(item: BrowsedItem, taps: ListingTaps): ItemActs {
     return ItemActs(
         ticked = ticked,
         onClick = if (ticked != null && tick != null) tick else ({ taps.onOpen(item) }),
-        onLongClick = if (ticked != null) tick else taps.onActions?.let { { it(item) } },
+        onLongClick = if (ticked != null) tick else taps.onActions?.let { { it(item) } } ?: tick,
         onIcon = tick.takeIf { ticked == null },
     )
 }
@@ -158,10 +151,9 @@ internal fun FileIcon(item: BrowsedItem, size: Dp, modifier: Modifier = Modifier
 
 /**
  * What opening an item does, wherever it is listed: a folder goes into the list; a file of a
- * workspace into the editor, which hands one it cannot show to another app (docs/workspaces-and-files.md);
- * one on phone storage, having no editor, into iCode's viewer when it has one for it
- * (docs/workspaces-and-files.md), and into Recent. [inIcode] is null for a file with nowhere in iCode
- * to open, which a tap ([tap]) hands to another app.
+ * workspace into the editor; one on phone storage into iCode's viewer when it has one for it, and
+ * into Recent. [inIcode] is null for a file with nowhere in iCode to open, which [tap] hands to
+ * another app.
  */
 internal class Opening(
     private val context: Context,
@@ -188,53 +180,20 @@ internal class Opening(
 internal fun opening(browse: (String) -> Unit) =
     Opening(LocalContext.current, LocalICodeGateway.current, requireNotNull(LocalFileViewer.current) { "FileViewerState was not provided" }, browse)
 
-/**
- * A flat row, as ZArchiver's ([IcodeFileRow], every list of files' row): [leading] — the type's icon
- * or thumbnail, or a tick — then the name over its detail, and when it changed ([end]) at the end;
- * [compact], one line, the detail at the end.
- */
-@Composable
-private fun FileRow(
-    leading: @Composable () -> Unit,
-    name: String,
-    detail: String?,
-    end: Long?,
-    compact: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    selected: Boolean = false,
-) {
-    IcodeFileRow(
-        name = name,
-        leading = leading,
-        onClick = onClick,
-        modifier = modifier,
-        detail = detail,
-        selected = selected,
-        compact = compact,
-        onLongClick = onLongClick,
-        trailing = {
-            val said = if (compact) detail else end?.let(RelativeTime::since)
-            said?.let { Text(it, style = IcodeType.Caption) }
-        },
-    )
-}
-
-/** A grid's tile: [picture] over the name on two lines, ticked when [selected]. */
+/** A grid's tile: [picture] over the name on two lines, highlighted when [selected]. */
 @Composable
 private fun FileTile(picture: @Composable () -> Unit, name: String, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     Column(
         Modifier
             .padding(IcodeSpacing.Space1)
             .clip(IcodeShapes.Small)
-            .background(if (selected) IcodeColors.SurfaceElevated else Color.Transparent)
+            .background(if (selected) IcodeColors.Accent.copy(alpha = IcodeKit.FILL_ALPHA) else Color.Transparent)
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .padding(IcodeSpacing.Space2),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1),
     ) {
         picture()
-        Text(name, style = IcodeType.Caption.copy(color = IcodeColors.TextPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(name, style = IcodeType.Small.copy(color = IcodeColors.TextPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }

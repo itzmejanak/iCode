@@ -15,9 +15,11 @@ object FileNotices {
     fun placeOf(snapshot: ICodeSnapshot, steps: List<FileStep>): NoticePlace? =
         steps.firstOrNull()?.paths?.firstOrNull()?.let { NoticePlaces.of(snapshot, it) }
 
-    /** A completed file change, kept silently on Notifications ("Moved notes.md to Trash"). */
-    fun changed(line: String, place: NoticePlace?) =
-        Notice(NoticeTone.Done, NoticeSource.Files, line, place)
+    /** A completed file change, kept silently on Notifications ("Moved notes.md to Trash"); what went to Trash can come back from there. */
+    fun changed(line: String, place: NoticePlace?, steps: List<FileStep> = emptyList()): Notice {
+        val trashed = steps.filterIsInstance<FileStep.Trashed>().map { it.id }
+        return Notice(NoticeTone.Done, NoticeSource.Files, line, place, actions = listOfNotNull(NoticeAction.Undo(trashed).takeIf { trashed.isNotEmpty() }))
+    }
 
     /** Out of Trash for good. */
     fun deletedForGood(names: List<String>, place: NoticePlace?) =
@@ -36,8 +38,8 @@ object FileNotices {
             FileTask.Rename -> "rename $subject" to null
             FileTask.Trash -> "move $subject to Trash" to null
             FileTask.Restore -> "restore $subject" to null
-            FileTask.Compress -> "compress $subject" to null
-            FileTask.Extract -> "extract $subject" to null
+            FileTask.Compress -> "pack $subject" to null
+            FileTask.Extract -> "unpack $subject" to null
             FileTask.DeleteForGood -> "delete $subject for good" to null
         }
         return Notice(NoticeTone.Problem, NoticeSource.Files, "Couldn't $what", place, detail)

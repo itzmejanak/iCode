@@ -1,6 +1,7 @@
 package dev.icode.mobile.data.tasks
 
-import dev.icode.mobile.domain.isAtOrUnder
+import dev.icode.mobile.domain.TaskEnd
+import dev.icode.mobile.domain.files.ItemInUse
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.WorkTask
 import dev.icode.mobile.domain.ICodeIntent
@@ -32,7 +33,6 @@ internal class TaskRunner(
 ) {
     private val ids = AtomicLong(0)
     private val jobs = ConcurrentHashMap<Long, Job>()
-    private val claims = ConcurrentHashMap<Long, List<String>>()
 
     /** What a task's work reports as it goes. */
     inner class Progress internal constructor(private val id: Long) {
@@ -67,29 +67,17 @@ internal class TaskRunner(
     }
 
     /** The running task holding [location], or a folder above or below it. */
-    fun claimedBy(location: String): WorkTask? {
-        val id = claims.entries.firstOrNull { (_, paths) ->
-            paths.any { location.isAtOrUnder(it) || it.isAtOrUnder(location) }
-        }?.key ?: return null
-        return stateHolder.current.tasks.firstOrNull { it.id == id }
-    }
+    fun claimedBy(location: String): WorkTask? = stateHolder.current.tasks.firstOrNull { it.holds(location) }
 
-    /**
-     * Why [location] must wait: a running task holds it, or a folder above or below it. The user ran
-     * into that task, so a hidden one comes back into view to show what it is doing. Null when
-     * nothing holds it.
-     */
-    fun waitReason(location: String): String? {
-        val task = claimedBy(location) ?: return null
-        if (task.hidden || task.quiet) update(task.id) { it.copy(hidden = false, quiet = false) }
-        return "${task.title.removeSuffix("…")} ${task.subject} — wait for it to finish"
-    }
+    /** Why [location] must wait: a running task holds it, or a folder above or below it. Null when nothing does. */
+    fun waitReason(location: String): String? = claimedBy(location)?.let { ItemInUse.of(it).sentence }
 
     /**
      * Starts [work] as a task over [paths], and applies [finished] under the
      * mutation lock when it ends — with null, the cancellation, or the failure.
      * A failure is told as [failed], the error's own words its output, and stays
-     * shown in the sheet, as those words or [failed]'s title, until dismissed.
+     * in its line, as those words or [failed]'s title, until put away. [shown] gives its line its words,
+     * [ends] what the line says once it is done: none, it goes at once.
      */
     fun start(
         title: String,
@@ -99,9 +87,10 @@ internal class TaskRunner(
         failed: Notice,
         work: suspend (Progress) -> Unit,
         finished: suspend (Throwable?) -> Unit,
+        shown: (WorkTask) -> WorkTask = { it },
+        ends: () -> TaskEnd? = { null },
     ): Long {
         val id = ids.incrementAndGet()
-        claims[id] = paths
         var thrown: Throwable? = null
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             try {
@@ -112,10 +101,12 @@ internal class TaskRunner(
             }
         }
         // However it ends — done, failed, or cancelled before its body ever ran — it is settled.
-        job.invokeOnCompletion { cause -> settle(id, thrown ?: cause, failed, finished) }
+        job.invokeOnCompletion { cause -> settle(id, thrown ?: cause, failed, finished, ends) }
         // Registered before the task can be seen, so a Cancel on its first frame reaches it.
         jobs[id] = job
-        stateHolder.update { it.copy(tasks = it.tasks + WorkTask(id, title, subject, cancellable = cancellable, quiet = true)) }
+        val task = shown(WorkTask(id, title, subject, cancellable = cancellable, quiet = true, paths = paths))
+        // What ended before has been seen, and a Retry takes the place of what stopped.
+        stateHolder.update { state -> state.copy(tasks = state.tasks.filterNot { it.ended != null || (it.failure != null && it.again != null && it.again == task.again) } + task) }
         job.start()
         // Still running a moment later: now its sheet and notification show.
         scope.launch {
@@ -126,18 +117,18 @@ internal class TaskRunner(
     }
 
     /** Frees [id]'s paths and says how it ended; its result is applied under the mutation lock. */
-    private fun settle(id: Long, outcome: Throwable?, failed: Notice, finished: suspend (Throwable?) -> Unit) {
-        claims.remove(id)
+    private fun settle(id: Long, outcome: Throwable?, failed: Notice, finished: suspend (Throwable?) -> Unit, ends: () -> TaskEnd?) {
         jobs.remove(id)
         val told = when (outcome) {
             null, is CancellationException -> {
-                stateHolder.update { state -> state.copy(tasks = state.tasks.filterNot { it.id == id }) }
+                val end = if (outcome == null) ends() else null
+                if (end != null) update(id) { it.copy(ended = end, quiet = false) }
+                else stateHolder.update { state -> state.copy(tasks = state.tasks.filterNot { it.id == id }) }
                 null
             }
             else -> {
                 val reason = stateHolder.failureText("tasks", failed.title, outcome)
-                // Said in the sheet: a hidden task comes back to say why it stopped.
-                update(id) { it.copy(failure = reason, hidden = false, quiet = false) }
+                update(id) { it.copy(failure = reason, quiet = false) }
                 failed.copy(output = reason.takeIf { it != failed.title })
             }
         }
@@ -149,13 +140,10 @@ internal class TaskRunner(
 
     fun handle(intent: ICodeIntent.TaskIntent) {
         when (intent) {
-            // A failure stays shown until dismissed, even when it landed before this Hide did.
-            is ICodeIntent.HideTask -> update(intent.id) { if (it.failure != null) it else it.copy(hidden = true) }
-            is ICodeIntent.ShowTask -> update(intent.id) { it.copy(hidden = false) }
             is ICodeIntent.CancelTask ->
                 if (stateHolder.current.tasks.any { it.id == intent.id && it.cancellable }) jobs[intent.id]?.cancel()
             is ICodeIntent.DismissTask -> stateHolder.update { state ->
-                state.copy(tasks = state.tasks.filterNot { it.id == intent.id && it.failure != null })
+                state.copy(tasks = state.tasks.filterNot { it.id == intent.id && (it.failure != null || it.ended != null) })
             }
         }
     }

@@ -1,19 +1,19 @@
 package dev.icode.mobile.ui.screens.entry
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.IcodeActionSheet
-import dev.icode.mobile.designsystem.IcodeBottomSheet
-import dev.icode.mobile.designsystem.IcodeConfirmSheet
-import dev.icode.mobile.designsystem.IcodeMenuAction
-import dev.icode.mobile.designsystem.rememberSheetPages
+import dev.icode.mobile.designsystem.ButtonTone
+import dev.icode.mobile.designsystem.IcodeAskList
+import dev.icode.mobile.designsystem.IcodeAskOnce
+import dev.icode.mobile.designsystem.IcodeAskSheet
+import dev.icode.mobile.designsystem.IcodeButton
+import dev.icode.mobile.designsystem.IcodeKit
+import dev.icode.mobile.designsystem.pear.Pear
 import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.FilesIntent
-import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.files.FileProperties
 import dev.icode.mobile.domain.files.FileWords
 import dev.icode.mobile.domain.files.FilesRules
@@ -24,72 +24,65 @@ import dev.icode.mobile.ui.PropertyLine
 import dev.icode.mobile.ui.SheetIcon
 
 /**
- * What Trash's items do (docs/workspaces-and-files.md), from an item's sheet or a selection's bar:
- * Restore — back where each was, ending it ([onActed]) — then [properties] where there is one, and
- * Delete permanently, asked first ([onForGood]).
+ * One of Trash's items (design/v2/entry/Files Redesign.html): where it came from, its facts,
+ * Bring Back to restore it, and Delete for Good (which asks once via [onForGood]).
  */
-internal fun trashActions(
-    ids: List<String>,
-    dispatch: (ICodeIntent) -> Unit,
-    onForGood: () -> Unit,
-    onActed: () -> Unit,
-    properties: IcodeMenuAction? = null,
-): List<IcodeMenuAction> = listOfNotNull(
-    IcodeMenuAction("Restore", Icons.Outlined.RestoreFromTrash, { dispatch(FilesIntent.Restore(ids)); onActed() }),
-    properties,
-    IcodeMenuAction("Delete permanently", Icons.Outlined.DeleteForever, onForGood, destructive = true),
-)
-
-private enum class TrashPage { Properties }
-
-/** One of Trash's items, its sheet: where it was and its size over [trashActions], and its Properties within it. */
 @Composable
-internal fun TrashSheet(item: TrashedItem, onForGood: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+internal fun TrashSheet(item: TrashedItem, onForGood: () -> Unit, onClose: () -> Unit) {
     val gateway = LocalICodeGateway.current
-    val pages = rememberSheetPages<TrashPage>(item.id)
-    when (pages.current) {
-        null -> IcodeActionSheet(
-            title = item.name,
-            actions = trashActions(
-                listOf(item.id),
-                gateway::dispatch,
-                onForGood,
-                onActed = {},
-                properties = IcodeMenuAction("Properties", Icons.Outlined.Info, { pages.open(TrashPage.Properties) }, opensPage = true),
-            ),
-            onClose = onClose,
-            modifier = modifier,
-            detail = FilesRules.gatheredDetail(item.row),
-            leading = { SheetIcon(item.row.name, item.row.folder) },
-        )
-        TrashPage.Properties -> IcodeBottomSheet(title = "Properties", onClose = onClose, modifier = modifier, subtitle = item.name, onBack = pages.back) {
+    IcodeAskSheet(
+        title = item.name,
+        words = "From ${FilesRules.inside(item.path)}",
+        onClose = onClose,
+        face = { SheetIcon(item.row.name, item.row.folder) },
+    ) {
+        IcodeAskList {
             FileProperties.trashed(item, System.currentTimeMillis()).forEach { PropertyLine(it) }
         }
+        IcodeButton(
+            "Bring Back",
+            {
+                gateway.dispatch(FilesIntent.Restore(listOf(item.id)))
+                onClose()
+            },
+            Modifier.fillMaxWidth(),
+        )
+        IcodeButton(
+            "Delete for Good",
+            {
+                onClose()
+                onForGood()
+            },
+            Modifier.fillMaxWidth(),
+            tone = ButtonTone.Other,
+        )
     }
 }
 
 /**
- * Delete permanently, or with [all] Empty Trash, asked first: [items] are gone for good, with
- * no way back. Confirmed, the selection it came from ends ([onActed]).
+ * Delete for good, or with [all] Empty Trash, asked once: [items] cannot be brought back.
+ * Confirmed, any selection it came from ends ([onActed]).
  */
 @Composable
 internal fun ForGoodSheet(items: List<TrashedItem>, all: Boolean, onActed: () -> Unit, onDismiss: () -> Unit) {
     val gateway = LocalICodeGateway.current
     val what = FileWords.subject(items.map { it.name })
-    IcodeConfirmSheet(
-        title = if (all) "Empty Trash?" else "Delete permanently?",
-        message = if (all) {
-            "Everything in Trash ($what, ${ByteSize.format(TrashRules.summary(items).bytes)}) is deleted for good."
-        } else {
-            "$what is deleted for good."
-        },
-        confirmLabel = if (all) "Empty Trash" else "Delete",
-        onConfirm = {
+    val words = if (all) {
+        "$what, ${ByteSize.format(TrashRules.summary(items).bytes)}. They cannot be brought back."
+    } else {
+        if (items.size == 1) "It cannot be brought back." else "They cannot be brought back."
+    }
+    IcodeAskOnce(
+        title = if (all) "Empty Trash?" else "Delete $what for good?",
+        words = words,
+        yes = if (all) "Empty Trash" else "Delete for Good",
+        no = "Keep",
+        onYes = {
             gateway.dispatch(if (all) FilesIntent.EmptyTrash else FilesIntent.DeleteForGood(items.map { it.id }))
             onActed()
             onDismiss()
         },
-        onDismiss = onDismiss,
-        detail = items.singleOrNull()?.path,
+        onClose = onDismiss,
+        face = { Pear(PearState.Asking, Modifier.size(IcodeKit.PearHead)) },
     )
 }

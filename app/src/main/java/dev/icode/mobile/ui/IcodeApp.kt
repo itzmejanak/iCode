@@ -206,8 +206,9 @@ fun IcodeApp(
                     // The permission screen walks on to its next step by itself.
                     is ICodeEffect.SystemPermissionResolved -> Unit
                     // What made the workspace gives way to it, so Back returns to the launcher.
-                    is ICodeEffect.WorkspaceOpened -> navigation.opened(effect.location)
+                    is ICodeEffect.WorkspaceOpened -> navigation.opened(effect.location, effect.tool)
                     is ICodeEffect.WorkspaceTerminalOpened -> navigation.opened(effect.location, WorkspaceTool.Terminal)
+                    ICodeEffect.FilesShown -> navigation.actions.navigate(Route.Workspaces)
                     ICodeEffect.TerminalOutsideWorkspace -> navigation.showOutside(Route.TerminalExpanded)
                     // The creation sheet consumes these request-scoped results.
                     is ICodeEffect.WorkspaceItemChanged, is ICodeEffect.WorkspaceItemFailed -> Unit
@@ -260,12 +261,10 @@ fun IcodeApp(
                 // Every sheet opened from anywhere — iCode has no sheets — is drawn over all of it.
                 IcodeSheetHost {
                     ICodeQuestionSheets(questions, snapshot, gateway, navigation.current, navigation.actions.navigate)
-                    TaskSheets(snapshot.tasks, gateway, asking = snapshot.explorer.question != null)
                     // A discard is confirmed over whatever asked for it, in the app's one confirmation sheet.
                     snapshot.pendingDiscard?.let { DiscardChangesSheet(it, gateway) }
                     // gpg-agent's question, over whatever asked it: a commit, the terminal, the assistant.
                     snapshot.gpgPrompts.firstOrNull()?.let { GpgPromptSheet(it, gateway) }
-                    AppUpdatePromptHost(snapshot, gateway, navigation.current, resumeGeneration, busy = captureMode || questions.hasAny || snapshot.pendingDiscard != null || snapshot.gpgPrompts.isNotEmpty() || snapshot.explorer.question != null) { navigation.actions.navigate(Route.Downloads) }
                     FileViewerHost(fileViewer) {
                         val pageOpen = navigation.current == Route.Notifications
                         val toAll = { navigation.actions.navigate(Route.Notifications) }

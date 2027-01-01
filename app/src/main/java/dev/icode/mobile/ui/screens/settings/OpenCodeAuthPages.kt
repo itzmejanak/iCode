@@ -70,7 +70,7 @@ internal fun OpenCodeAccountsPage(
     var selectedMethodKey by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var confirmDisconnectId by rememberSaveable { mutableStateOf<String?>(null) }
-    var apiKey by rememberSaveable { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
     var accountLabel by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     var submitting by rememberSaveable(flow?.loginId, flow?.state, flow?.error) { mutableStateOf(false) }

@@ -55,8 +55,6 @@ class RuntimeProcessesTest {
         // As printed, colours and all: the terminal that follows it draws them.
         until { log("p1").contains("Uvicorn running on \u001B[1mhttp://127.0.0.1:8000\u001B[0m") }
         assertEquals("/tmp/icode/processes/p1.log", processes.logOf("p1"))
-        assertTrue(processes.runsIn("/w/app"))
-        assertFalse(processes.runsIn("/w/other"))
         fake.exit(0)
         until { published.single().state is ManagedProcessState.Ended }
         assertEquals(ManagedProcessState.Ended(0, (published.single().state as ManagedProcessState.Ended).at, stopped = false), published.single().state)

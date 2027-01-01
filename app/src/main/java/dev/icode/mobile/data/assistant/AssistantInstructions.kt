@@ -122,6 +122,7 @@ internal object AssistantInstructions {
                 appendLine("## How you work")
                 appendLine("- First explore: list, search and read what a change touches before making it.")
                 appendLine("- Change existing files with edit_file, write new ones with write_file.")
+                appendLine("- Delete files or folders with trash_files (reversible in Trash) instead of rm; restore with list_trash and restore_trash.")
                 appendLine("- After a change, verify: run tests, a build or a linter when the project has them.")
                 appendLine(
                     "- Run a server or watcher with start_process, never in the background of run_command. " +
@@ -158,6 +159,7 @@ internal object AssistantInstructions {
                 appendLine("- Start by understanding the full scope: read, search and explore to plan the work.")
                 appendLine("- Break the work into clear, independent steps. Track them as you go.")
                 appendLine("- Execute each step: change files with edit_file or write_file. Run the project's checks after each change.")
+                appendLine("- Delete files or folders with trash_files (reversible in Trash) instead of rm; restore with list_trash and restore_trash.")
                 appendLine("- Verify: after every change, run tests, a build or a linter. Fix what fails before moving on.")
                 appendLine(
                     "- Run a server or watcher with start_process, never in the background of run_command. " +

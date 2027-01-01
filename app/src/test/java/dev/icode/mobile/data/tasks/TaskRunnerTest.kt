@@ -2,6 +2,7 @@ package dev.icode.mobile.data.tasks
 
 import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.TaskEnd
 import dev.icode.mobile.domain.WorkTask
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
@@ -22,7 +23,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -98,7 +98,7 @@ class TaskRunnerTest {
         release.countDown()
     }
 
-    @Test fun `a failure is told, stays, comes back from the background, and goes when dismissed`() = runBlocking {
+    @Test fun `a failure is told, stays, and goes when dismissed`() = runBlocking {
         val told = async { stateHolder.effects.first { it is ICodeEffect.Told } as ICodeEffect.Told }
         yield()
         val id = runner.start(
@@ -106,17 +106,12 @@ class TaskRunnerTest {
             work = { throw IOException("No space left on device") },
             finished = {},
         )
-        runner.handle(ICodeIntent.HideTask(id))
 
         until { task()?.failure != null }
         assertEquals("No space left on device", task()?.failure)
         val notice = withTimeout(5_000) { told.await() }.notice
         assertEquals("Couldn't copy it" to "No space left on device", notice.title to notice.output)
-        assertFalse(task()!!.hidden)
         assertNull("its paths are free again", runner.claimedBy("/w/src"))
-
-        runner.handle(ICodeIntent.HideTask(id))
-        assertFalse("a Hide that comes after the failure does not hide it", task()!!.hidden)
 
         runner.handle(ICodeIntent.DismissTask(id))
         assertTrue(stateHolder.current.tasks.isEmpty())
@@ -152,19 +147,16 @@ class TaskRunnerTest {
         }
     }
 
-    @Test fun `running into a hidden task brings its dialog back, with the reason to wait`() {
+    @Test fun `running into a task reports why to wait`() {
         val release = CountDownLatch(1)
-        val id = runner.start(
+        runner.start(
             "Deleting…", "lib", listOf("/w/src/lib"), cancellable = false, failed = failed("delete"),
             work = { release.await(5, TimeUnit.SECONDS) },
             finished = {},
         )
-        runner.handle(ICodeIntent.HideTask(id))
-        until { task()?.hidden == true }
+        until { task() != null }
         assertNull(runner.waitReason("/w/docs"))
-        assertTrue(task()!!.hidden)
-        assertEquals("Deleting lib — wait for it to finish", runner.waitReason("/w/src"))
-        assertFalse(task()!!.hidden)
+        assertEquals("Deleting lib. It ends by itself", runner.waitReason("/w/src"))
         release.countDown()
         until { task() == null }
     }
@@ -193,18 +185,34 @@ class TaskRunnerTest {
         assertTrue("a cancelled task is not a failure", stateHolder.current.tasks.isEmpty())
     }
 
-    @Test fun `hide and show move a task between its dialog and the background`() {
-        val release = CountDownLatch(1)
+    @Test fun `a TaskEnd stays until dismissed or replaced by another task`() {
         val id = runner.start(
-            "Deleting…", "a", listOf("/w/a"), cancellable = false, failed = failed("delete"),
-            work = { release.await(5, TimeUnit.SECONDS) },
+            "Copying…", "a", listOf("/w/a"), cancellable = true, failed = failed("copy"),
+            work = {},
+            finished = {},
+            ends = { TaskEnd("a is there", "In lib") },
+        )
+        until { task()?.ended != null }
+        assertEquals(TaskEnd("a is there", "In lib"), task()?.ended)
+        assertNull("its paths are free once ended", runner.claimedBy("/w/a"))
+
+        runner.handle(ICodeIntent.DismissTask(id))
+        assertTrue(stateHolder.current.tasks.isEmpty())
+
+        runner.start(
+            "Copying…", "b", listOf("/w/b"), cancellable = true, failed = failed("copy"),
+            work = {},
+            finished = {},
+            ends = { TaskEnd("b is there", "In lib") },
+        )
+        until { task()?.subject == "b" && task()?.ended != null }
+        val gate = CountDownLatch(1)
+        runner.start(
+            "Copying…", "c", listOf("/w/c"), cancellable = true, failed = failed("copy"),
+            work = { gate.await(5, TimeUnit.SECONDS) },
             finished = {},
         )
-        until { task() != null }
-        runner.handle(ICodeIntent.HideTask(id))
-        assertTrue(task()!!.hidden)
-        runner.handle(ICodeIntent.ShowTask(id))
-        assertFalse(task()!!.hidden)
-        release.countDown()
+        until { stateHolder.current.tasks.size == 1 && task()?.subject == "c" }
+        gate.countDown()
     }
 }

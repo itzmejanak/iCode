@@ -41,6 +41,8 @@ data class TerminalSessionState(
      * is what the finish alert tells and the dock suggests (docs/design-and-navigation.md).
      */
     val longRunsEnded: Int = 0,
+    /** The workspace it was opened in, by its location; null for one in none. */
+    val workspace: String? = null,
 ) {
     val isRunning: Boolean get() = status == TerminalStatus.Running
 

@@ -237,7 +237,7 @@ data class AgentPendingAction(
     val title: String,
     val detail: String,
     val options: List<String> = emptyList(),
-    val localSessionId: String? = null,
+    val localSessionId: String? = null, val workspace: String? = null,
 )
 
 /** Summary of an automatic pre-turn workspace checkpoint. */

@@ -6,7 +6,6 @@ import dev.icode.mobile.domain.BackgroundWorkRules
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.CodingAgentsState
-import dev.icode.mobile.domain.DownloadsRules
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.RuntimeInventory
 import dev.icode.mobile.domain.RuntimeState
@@ -15,6 +14,7 @@ import dev.icode.mobile.domain.RuntimeToolDownload
 import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.RuntimeToolsState
+import dev.icode.mobile.domain.jobs.WorkJobs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,23 +98,23 @@ class SetupToolsTest {
         val first = RuntimeToolWork(RuntimeToolAction.Install, RuntimeTools.all.filter { it.recommended }, activeToolId = "git")
         val none = RuntimeToolsState(RuntimeInventory(emptySet()), work = first)
         fun words(snapshot: ICodeSnapshot) = (Readiness.of(snapshot).tools as PartState.Coming).words
-        assertEquals("Installing Git · 1 of 3", words(at(none, SetupWishes(tools = RuntimeTools.standard))))
+        assertEquals("Installing Git, 1 of 3", words(at(none, SetupWishes(tools = RuntimeTools.standard))))
         val wishes = SetupWishes(tools = RuntimeTools.standard + setOf("nodejs", "curl"))
         val installing = at(none, wishes)
-        assertEquals("Installing Git · 1 of 5", words(installing))
-        assertEquals("Installing Git · 1 of 5", DownloadsRules.of(installing).first { it.id == DownloadsRules.TOOLS }.title)
-        assertEquals("Installing Git · 1 of 5", BackgroundWorkRules.of(installing).first { it.title.startsWith("Installing Git") }.title)
+        assertEquals("Installing Git, 1 of 5", words(installing))
+        assertEquals("Installing Git, 1 of 5", WorkJobs.of(installing).first { it.id == WorkJobs.TOOLS }.title)
+        assertEquals("Installing Git, 1 of 5", BackgroundWorkRules.of(installing).first { it.title.startsWith("Installing Git") }.title)
         assertEquals(5, SetupTools.asked(installing).size)
         // The run of what was added goes on from there.
         val second = RuntimeToolWork(RuntimeToolAction.Install, listOf(node, RuntimeTools.Curl), activeToolId = "nodejs")
         val then = at(RuntimeToolsState(standard, work = second), wishes)
-        assertEquals("Installing Node.js ${RuntimeTools.NODE_VERSION} · 4 of 5", words(then))
+        assertEquals("Installing Node.js ${RuntimeTools.NODE_VERSION}, 4 of 5", words(then))
         assertEquals(0.6f, (Readiness.of(then).tools as PartState.Coming).fraction)
         // Between the two runs the row neither empties nor says it is done.
         assertEquals(PartState.Coming("Starting…", 0.6f, due = true), Readiness.of(at(RuntimeToolsState(standard), wishes)).tools)
         // One alone needs no count, and removing counts only itself.
         assertEquals("Installing curl", words(at(RuntimeToolsState(standard, work = second.copy(tools = listOf(RuntimeTools.Curl), activeToolId = "curl")), SetupWishes(tools = setOf("curl")))))
         val removing = second.copy(action = RuntimeToolAction.Remove)
-        assertEquals("Removing Node.js ${RuntimeTools.NODE_VERSION} · 1 of 2", SetupTools.work(at(RuntimeToolsState(standard, work = removing), wishes))?.headline)
+        assertEquals("Removing Node.js ${RuntimeTools.NODE_VERSION}, 1 of 2", SetupTools.work(at(RuntimeToolsState(standard, work = removing), wishes))?.headline)
     }
 }

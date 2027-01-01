@@ -1,7 +1,6 @@
 package dev.icode.mobile.data.runtime
 
 import androidx.annotation.MainThread
-import dev.icode.mobile.domain.isAtOrUnder
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.ManagedProcess
 import dev.icode.mobile.domain.notices.NoticePlace
@@ -201,11 +200,6 @@ internal class TerminalCoordinator(
                 if (error is CancellationException) throw error
                 stateHolder.tell(TerminalNotices.notStarted(placeOf(location)), "terminal", error)
             }
-    }
-
-    /** Whether a session opened in [location], or in a folder inside it, still runs. */
-    suspend fun runsIn(location: String): Boolean = withContext(main) {
-        terminals.snapshot.value.sessions.any { it.isRunning && terminals.workspaceOf(it.id)?.isAtOrUnder(location) == true }
     }
 
     suspend fun select(id: String) = withContext(main) { terminals.select(id) }

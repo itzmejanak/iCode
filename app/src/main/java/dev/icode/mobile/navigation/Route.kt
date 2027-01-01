@@ -32,7 +32,6 @@ enum class Route(
     // The first start's four pages, and "Getting ready" from Home's bar (docs/first-start-and-setup.md).
     FirstStart("3:90", "First start", RouteGroup.ENTRY),
     LauncherHome("3:124", "Launcher home", RouteGroup.ENTRY, leavesWorkspace = true),
-    LauncherEmpty("3:202", "Launcher empty", RouteGroup.ENTRY, leavesWorkspace = true),
     // Owner's request (2026-09-25): notices move off the launcher onto their own page.
     Notifications(null, "Notifications", RouteGroup.ENTRY),
     // Unified Downloads page: active runtime, tools, app updates, Git transfers and background tasks.
@@ -43,10 +42,10 @@ enum class Route(
     // Owner's request (2026-10-01, 2026-10-14): every workspace, managed in one place, and phone storage
     // beside it — the file explorer of both places, drawing Open Folder's frame (docs/workspaces-and-files.md).
     Workspaces("2003:117", "Workspaces", RouteGroup.ENTRY),
-    // The same file explorer, choosing where a clone goes (docs/workspaces-and-files.md).
-    ChooseDestination(null, "Choose where", RouteGroup.ENTRY),
-    CloneRepository("3:239", "Clone repository", RouteGroup.ENTRY),
-    CloneProgress("3:278", "Clone progress", RouteGroup.ENTRY, makesWorkspace = true),
+    // Folders of the phone that become workspaces, and the folder a clone goes in (design/v2/entry/Import and Clone Redesign.html).
+    Import(null, "From this phone", RouteGroup.ENTRY),
+    ChooseDestination(null, "In which one", RouteGroup.ENTRY),
+    CloneRepository("3:239", "Clone repository", RouteGroup.ENTRY, makesWorkspace = true),
     WorkspaceExplorer("3:456", "Workspace explorer", RouteGroup.WORKSPACE, tool = WorkspaceTool.Explorer),
     WorkspaceEditor("3:519", "Workspace editor", RouteGroup.WORKSPACE, tool = WorkspaceTool.Editor),
     WorkspaceSearch("3:586", "Workspace search", RouteGroup.WORKSPACE, tool = WorkspaceTool.Search),

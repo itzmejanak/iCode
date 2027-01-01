@@ -21,6 +21,15 @@ class GitNoticesTest {
         assertNull(counting.detail)
     }
 
+    @Test fun `tried again and failed again is one piece of news, but not with what iCode fetched itself`() {
+        fun List<Notice>.then(notice: Notice, at: Long) = NoticeRules.added(this, notice.copy(id = "n$at", at = at))
+        val clone = GitNotices.notCloned("app", "https://me:secret@github.com/acme/app.git", "fatal", emptyList())
+        assertEquals(listOf(3), emptyList<Notice>().then(clone, 1).then(clone, 2).then(clone, 3).map { it.repeats })
+        assertEquals("clone:github.com/acme/app", clone.repeatKey)
+        fun fetch(automatic: Boolean) = GitNotices.transferFailed(GitTransferLabel.FETCHING, "fatal", emptyList(), target, null, automatic)
+        assertEquals(2, emptyList<Notice>().then(fetch(automatic = false), 1).then(fetch(automatic = true), 2).size)
+    }
+
     @Test fun `what Git printed is the output, or its reason when it printed nothing`() {
         assertEquals("fatal: early EOF", GitNotices.transferFailed(GitTransferLabel.PULLING, "fatal: early EOF", emptyList(), target, null).output)
     }
@@ -28,7 +37,7 @@ class GitNoticesTest {
     @Test fun `a transfer cut short names the branch it pulled into, when it was kept`() {
         val cut = GitNotices.cutShort(GitTransferLabel.PULLING, "/workspace/phone", "main", "origin/main")
         assertEquals("The pull into main didn't finish", cut.title)
-        assertEquals("phone · main → origin/main", cut.place?.line)
+        assertEquals("phone · main to origin/main", cut.place?.line)
         assertEquals("The pull didn't finish", GitNotices.cutShort(GitTransferLabel.PULLING, "/workspace/phone").title)
     }
 }

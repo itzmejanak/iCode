@@ -44,7 +44,7 @@ class WorkspaceNameRulesTest {
     fun `a new workspace's name is a folder name, not iCode's staging, and not taken`() {
         val taken = setOf("app")
         assertNull(WorkspaceNameRules.newWorkspaceError(" site ") { it in taken })
-        assertEquals("A workspace named app already exists", WorkspaceNameRules.newWorkspaceError(" app ") { it in taken })
+        assertEquals("app is there already", WorkspaceNameRules.newWorkspaceError(" app ") { it in taken })
         assertEquals("A workspace name cannot start with a dot", WorkspaceNameRules.newWorkspaceError(".clone-1") { false })
         assertNotNull(WorkspaceNameRules.newWorkspaceError("a/b") { false })
     }
@@ -53,9 +53,9 @@ class WorkspaceNameRulesTest {
     fun `a project's name is checked where it will land, and its path says where`() {
         val tools = ProjectDestination("/data/w/tools", "/workspace/tools", taken = setOf("cli"))
         val workspaces = setOf("tools")
-        assertEquals("A workspace named tools already exists", WorkspaceNameRules.projectNameError("tools", null) { it in workspaces })
+        assertEquals("tools is there already", WorkspaceNameRules.projectNameError("tools", null) { it in workspaces })
         assertEquals(null, WorkspaceNameRules.projectNameError("tools", tools) { it in workspaces })
-        assertEquals("“cli” is already in /workspace/tools", WorkspaceNameRules.projectNameError("cli", tools) { false })
+        assertEquals("cli is there already", WorkspaceNameRules.projectNameError("cli", tools) { false })
         assertEquals(null, WorkspaceNameRules.projectNameError(".config", tools) { false })
         assertEquals("/workspace/tools/api", WorkspaceRuntimePath.of("api", tools))
         assertEquals("/workspace/api", WorkspaceRuntimePath.of("api", null))

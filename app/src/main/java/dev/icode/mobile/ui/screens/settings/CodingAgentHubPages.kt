@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,7 +61,7 @@ internal fun HubSignInPage(
     var copied by rememberSaveable(flow?.userCode) { mutableStateOf(false) }
     var openedUrl by rememberSaveable(kind.id) { mutableStateOf<String?>(null) }
     var dshEnv by rememberSaveable { mutableStateOf(DSH_KEY_ENVS.first()) }
-    var dshKey by rememberSaveable { mutableStateOf("") }
+    var dshKey by remember { mutableStateOf("") }
     var dshSaved by rememberSaveable(kind.id) { mutableStateOf(false) }
 
     // Auto-open browser once for OAuth/pairing URLs; leave Device Code on screen so the user can copy it first.

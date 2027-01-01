@@ -5,8 +5,8 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -23,17 +23,17 @@ import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.PearState
 import dev.icode.mobile.domain.SpeechIntent
 import dev.icode.mobile.domain.SystemPermission
+import dev.icode.mobile.domain.VoiceIntent
 import dev.icode.mobile.domain.voice.Heard
-import dev.icode.mobile.domain.voice.languageName
-import dev.icode.mobile.domain.voice.phoneLanguage
 import dev.icode.mobile.domain.voice.SpeechProvider
 import dev.icode.mobile.domain.voice.SpeechRules
 import dev.icode.mobile.domain.voice.SpeechWay
 import dev.icode.mobile.domain.voice.VoiceFrom
 import dev.icode.mobile.domain.voice.VoiceRows
 import dev.icode.mobile.domain.voice.VoiceState
-import dev.icode.mobile.domain.VoiceIntent
-import dev.icode.mobile.ui.setup.DockFace
+import dev.icode.mobile.domain.voice.languageName
+import dev.icode.mobile.domain.voice.phoneLanguage
+import dev.icode.mobile.ui.DockFace
 
 /**
  * Voice tried out where it is set up: iCode shows what it heard and says it back. What is heard here goes nowhere

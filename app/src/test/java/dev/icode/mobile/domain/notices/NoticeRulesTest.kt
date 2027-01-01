@@ -108,18 +108,22 @@ class NoticeRulesTest {
 
     @Test fun `the page filters by kind and by place`() {
         val here = notice(1, NoticeTone.Problem).copy(place = NoticePlace(workspace = "phone"))
-        val there = notice(2, NoticeTone.Done).copy(place = NoticePlace(workspace = "Phone storage"))
+        val there = notice(2, NoticeTone.Done).copy(place = NoticePlace(workspace = "This phone"))
         val nowhere = notice(3, NoticeTone.Info)
         val all = listOf(nowhere, there, here)
         assertEquals(listOf(here), all.filter(NoticeFilter.NeedsYou::matches))
         assertEquals(listOf(nowhere, there), all.filter(NoticeFilter.Done::matches))
         assertEquals(listOf(here), all.filter(NoticeFilter.At("phone")::matches))
         assertEquals(listOf(nowhere), all.filter(NoticeFilter.Elsewhere::matches))
-        assertEquals(listOf("Phone storage", "phone"), NoticeFilter.placesOf(all))
+        // A kind and a place together: what is shown, and what Clear takes away.
+        assertEquals(listOf(here), all.filter(NoticeFilter.Both(NoticeFilter.NeedsYou, NoticeFilter.At("phone"))::matches))
+        assertEquals(emptyList<Notice>(), all.filter(NoticeFilter.Both(NoticeFilter.Done, NoticeFilter.At("phone"))::matches))
+        assertEquals(all, all.filter(NoticeFilter.Both(NoticeFilter.All, NoticeFilter.All)::matches))
+        assertEquals(listOf("This phone", "phone"), NoticeFilter.placesOf(all))
     }
 
     @Test fun `a place reads as one line, the branch going where it goes`() {
-        assertEquals("phone · app · main → origin/main", NoticePlace("phone", repository = "app", branch = "main", remote = "origin/main").line)
+        assertEquals("phone · app · main to origin/main", NoticePlace("phone", repository = "app", branch = "main", remote = "origin/main").line)
         assertEquals("phone · src", NoticePlace("phone", subject = "src").line)
     }
 }

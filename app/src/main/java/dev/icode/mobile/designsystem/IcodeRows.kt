@@ -7,14 +7,22 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -213,12 +220,15 @@ fun DetailRow(
 }
 
 /**
- * One file or folder, the same height in every list of them (docs/design-and-navigation.md): the
- * explorer's, Recent's, Find's. [leading] — its type's icon or thumbnail, or a tick — then its [name]
- * over its [detail], one line each, and [trailing] at its end. A detail that is a folder
- * ([detailIsPath]) loses its start rather than its end, so the folders nearest the file show.
- * [compact]: the name alone. Drawn edge to edge, rows selected together are one band.
+ * One file or folder, standing on [IcodeLines] under a page head (design/v2/kit/iCode Design Kit.html,
+ * 11): its [leading] icon or tick centred on [IcodeLines.Lead] (middle 24 dp), its [name] over its
+ * [detail] starting at 58 dp ([IcodeLines.Lead] + [IcodeLines.LeadGap]), and either [onMore]'s ⋮
+ * centred on [IcodeLines.End] (middle 342 dp), › there where it [opens] something, or [trailing] inset by [IcodeKit.Edge]. Optional
+ * [beforeTitle] sits at 58 dp ahead of the name (the file icon while a tick occupies [leading]).
+ * [onLeadingClick] turns the full [IcodeLines.Lead] slot into a touch target (tap icon to choose).
+ * Drawn edge to edge, rows selected together are one band.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun IcodeFileRow(
     name: String,
@@ -227,37 +237,68 @@ fun IcodeFileRow(
     modifier: Modifier = Modifier,
     detail: String? = null,
     detailIsPath: Boolean = false,
+    detailColor: Color = IcodeColors.TextSecondary,
     nameColor: Color = IcodeColors.TextPrimary,
     selected: Boolean = false,
-    inset: Dp = IcodeSpacing.Gutter,
+    selectionBackground: Color = IcodeColors.SurfaceElevated,
     compact: Boolean = false,
+    onLeadingClick: (() -> Unit)? = null,
+    leadingClickLabel: String? = null,
+    beforeTitle: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
+    opens: Boolean = false,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    IcodeListRow(
-        modifier = modifier,
-        selected = selected,
-        rowShape = RectangleShape,
-        inset = inset,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        leading = leading,
-        compact = compact,
-        content = {
-            Column(Modifier.weight(1f).then(if (compact) Modifier.padding(vertical = IcodeSpacing.Space2) else Modifier)) {
-                Text(name, style = IcodeType.Body.copy(color = nameColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!compact && detail != null) {
-                    Text(
-                        detail,
-                        style = IcodeType.Caption,
-                        maxLines = 1,
-                        overflow = if (detailIsPath) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
-                    )
-                }
+    val endMore = trailing == null && (onMore != null || opens)
+    val announced = modifier.then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
+    Row(
+        modifier = announced
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .heightIn(min = if (compact) IcodeLines.LinkLine else IcodeLines.FileRow)
+            .background(if (selected) selectionBackground else Color.Transparent)
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+                else Modifier.clickable(role = Role.Button, onClick = onClick),
+            )
+            .padding(end = if (endMore) 0.dp else IcodeKit.Edge),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(IcodeLines.Lead)
+                .fillMaxHeight()
+                .then(if (onLeadingClick != null) Modifier.clickable(onClickLabel = leadingClickLabel, onClick = onLeadingClick) else Modifier)
+                .padding(start = IcodeKit.Edge),
+            contentAlignment = Alignment.CenterStart,
+        ) { leading() }
+        Spacer(Modifier.width(IcodeLines.LeadGap))
+        if (beforeTitle != null) {
+            beforeTitle()
+            Spacer(Modifier.width(IcodeLines.LeadGap))
+        }
+        Column(Modifier.weight(1f).padding(vertical = IcodeSpacing.Space2)) {
+            Text(name, style = IcodeType.FileName.copy(color = nameColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!compact && detail != null) {
+                Text(
+                    detail,
+                    style = IcodeType.Small.copy(color = detailColor),
+                    maxLines = 1,
+                    overflow = if (detailIsPath) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
+                )
             }
-        },
-        trailing = trailing,
-    )
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(IcodeSpacing.Space2))
+            trailing()
+        } else if (onMore != null) {
+            Spacer(Modifier.width(IcodeSpacing.Space1))
+            IcodeBarKey(Icons.Outlined.MoreVert, "More for $name", onMore, tint = IcodeColors.TextSecondary, align = BarKeyAlign.End)
+        } else if (opens) {
+            Box(Modifier.width(IcodeLines.End).padding(end = IcodeKit.Edge), contentAlignment = Alignment.CenterEnd) { Chevron(Modifier.offset(x = 6.dp)) }
+        }
+    }
 }
 
 /** Square badge holding an icon, used as a row or header leading element. */

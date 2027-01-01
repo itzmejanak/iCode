@@ -113,11 +113,14 @@ data class NoticePlace(
     val remote: String? = null,
     val subject: String? = null,
 ) {
-    /** "phone · src", "phone · main → origin/main": the place in one line. */
-    val line: String get() = listOfNotNull(workspace, repository, git, subject).joinToString(" · ")
+    /** "phone · src", "phone · main to origin/main": the place in one line. */
+    val line: String get() = parts.joinToString(" · ")
+
+    /** From the workspace inwards, each that is known. */
+    val parts: List<String> get() = listOfNotNull(workspace, repository, git, subject)
 
     private val git: String? get() = when {
-        branch != null && remote != null -> "$branch → $remote"
+        branch != null && remote != null -> "$branch to $remote"
         else -> branch ?: remote
     }
 }
@@ -137,20 +140,25 @@ sealed interface NoticeAction {
     data class OpenUrl(val url: String, override val label: String = "Open Link") : NoticeAction
 
     data class Run(val command: NoticeCommand, override val label: String) : NoticeAction
+
+    /** Brings back what was deleted: these items of Trash, by their ids, while it still has one of them. */
+    data class Undo(val trashed: List<String>) : NoticeAction {
+        override val label: String get() = "Undo"
+    }
 }
 
-/** A page a notice leads to. */
+/** A page a notice leads to, by its name: it stands on a third of the width. */
 enum class NoticeTarget(val label: String) {
-    SourceControl("Open Source Control"),
-    Terminal("Open Terminal"),
-    Output("Show Output"),
-    RuntimeTools("Open Runtime Tools"),
-    Languages("Open Language Servers"),
-    McpServers("Open MCP Servers"),
-    Voice("Open Voice"),
-    Assistant("Open Assistant"),
+    SourceControl("Source Control"),
+    Terminal("Terminal"),
+    Output("Output"),
+    RuntimeTools("Runtime Tools"),
+    Languages("Language Servers"),
+    McpServers("MCP Servers"),
+    Voice("Voice"),
+    Assistant("Assistant"),
     /** The Assistant outside the workspace, where a chat in no workspace is (docs/design-and-navigation.md). */
-    AssistantOutside("Open Assistant"),
+    AssistantOutside("Assistant"),
 }
 
 /** Something a notice can do again, with nothing more to say. */

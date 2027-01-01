@@ -42,9 +42,7 @@ sealed interface UpdateCheck {
         val required: Boolean,
     ) : UpdateCheck {
         val fraction: Float? get() = if (totalBytes > 0L) (receivedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else null
-        val transferred: String
-            get() = if (totalBytes > 0L) "${ByteSize.format(receivedBytes)} / ${ByteSize.format(totalBytes)}"
-            else ByteSize.format(receivedBytes)
+        val transferred: String get() = ByteSize.progress(receivedBytes, totalBytes)
     }
     /** Downloaded and SHA-256 verified, ready for Android's installer prompt. */
     data class ReadyToInstall(
@@ -54,7 +52,8 @@ sealed interface UpdateCheck {
         val sha256: String,
         val required: Boolean,
     ) : UpdateCheck
-    data class Failed(val reason: String) : UpdateCheck
+    /** [offer]: the release whose download stopped, to ask for it again; null when asking for one failed. */
+    data class Failed(val reason: String, val offer: Available? = null) : UpdateCheck
 }
 
 enum class ReportKind(val wire: String, val label: String) { Bug("bug", "Bug"), Issue("issue", "Issue"), Suggestion("suggestion", "Suggestion") }
@@ -97,8 +96,6 @@ data class WebState(
     val update: UpdateCheck = UpdateCheck.Idle,
     /** Optional update version dismissed from standing status surfaces until a newer version arrives. */
     val dismissedUpdateVersion: String? = null,
-    /** Optional update version whose centered auto-notify prompt was already acknowledged. */
-    val promptedUpdateVersion: String? = null,
     /** The runtime manifest in use: the website's override, or the built-in one. */
     val manifest: ManifestOrigin = ManifestOrigin(),
     val report: ReportState = ReportState(),
@@ -128,6 +125,6 @@ sealed interface WebIntent : ICodeIntent {
     data object InstallDownloadedUpdate : WebIntent
     /** Dismisses an optional update offer for [versionName] from standing status surfaces. */
     data class DismissUpdate(val versionName: String) : WebIntent
-    /** Records that the user acknowledged the auto-opened modal prompt for this optional version. */
-    data class AcknowledgeUpdatePrompt(val versionName: String) : WebIntent
+    /** Clears a failed in-app update download from Downloads, restoring its release offer when kept. */
+    data object DismissUpdateFailure : WebIntent
 }

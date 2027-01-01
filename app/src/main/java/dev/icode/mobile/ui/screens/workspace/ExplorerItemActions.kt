@@ -38,7 +38,6 @@ import dev.icode.mobile.domain.DiagnosticRules
 import dev.icode.mobile.domain.FileEntry
 import dev.icode.mobile.domain.FileKind
 import dev.icode.mobile.domain.FileTypes
-import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.Severity
 import dev.icode.mobile.domain.files.FileSelection
@@ -48,7 +47,6 @@ import dev.icode.mobile.ui.FileTypeIcon
 import dev.icode.mobile.ui.ItemSheet
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
-import dev.icode.mobile.ui.ScreenActions
 import dev.icode.mobile.ui.SheetFolder
 import dev.icode.mobile.ui.SheetIcon
 import dev.icode.mobile.ui.parentName
@@ -68,7 +66,7 @@ internal fun ExplorerItemSheet(
     onSelect: ((List<String>) -> Unit)?,
     onActed: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
+    onLostText: () -> Unit = {},
 ) {
     val state = LocalICodeSnapshot.current
     val gateway = LocalICodeGateway.current
@@ -88,19 +86,19 @@ internal fun ExplorerItemSheet(
     }
     ItemSheet(
         targets = targets,
-        title = one?.name ?: "${entries.size} selected",
+        title = one?.name ?: "${entries.size} chosen",
         detail = one?.let { state.runtimePathOf(it.path) } ?: FileSelection.counted(folders, entries.size - folders),
         leading = { if (one != null) SheetIcon(one.name, one.kind == FileKind.Folder, one.path) else SheetIcon(Icons.Outlined.Checklist, IcodeColors.Accent) },
         onClose = onClose,
-        modifier = modifier,
         folder = folder,
         onActed = onActed,
+        onLostText = onLostText,
     ) { rename, pages ->
         FileItemActions.of(
             context = context,
             dispatch = gateway::dispatch,
             targets = targets,
-            explorer = state.explorer,
+            snapshot = state,
             onRename = rename,
             pages = pages,
             open = one?.let { entry ->
@@ -114,8 +112,7 @@ internal fun ExplorerItemSheet(
                     FileItemActions.openFile { gateway.dispatch(ICodeIntent.OpenFile(entry.path)) }
                 }
             },
-            onPaste = one?.let { entry -> { creationParentLocation(root, entry.path, state.files)?.let { gateway.dispatch(FilesIntent.Paste(it)) } } },
-            screen = ScreenActions(pick = null, select = onSelect),
+            onSelect = onSelect,
         )
     }
 }

@@ -57,7 +57,7 @@ fun IcodeTerminalSheet(
                     if (onOpenTerminal != null) {
                         IcodeBarKey(Icons.Outlined.Terminal, "Open in Terminal", { onClose(); onOpenTerminal() }, wide = 44.dp, tint = IcodeColors.Accent)
                     }
-                    IcodeBarKey(Icons.Outlined.Close, "Close", onClose)
+                    IcodeBarKey(Icons.Outlined.Close, "Close", onClose, align = BarKeyAlign.End)
                 }
             }
             if (fraction != null) {
