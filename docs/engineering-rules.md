@@ -154,7 +154,7 @@ git clone https://github.com/itzmejanak/iCodeScreens.git screens
 
 - A picture is `theme/domain/category/page/state`, with a group before the state where a page has many: `dark/settings/assistant/voice/try-it/heard`. Every state is taken in each theme: dark and AMOLED (the variant Graphite with the accent Lime), and light with the release's accent, not the debug build's own. Border lines are off. The domains are those of `ui/screens` and `RouteGroup`. Each has a list, `tools/screens/<domain>.txt`: a page with its route, and under it one line a picture, with its fixture, larger text if asked for, and the taps that open a sheet. The UI guard refuses a route without a picture.
 - `tools/capture-screens.py settings/assistant/voice` takes that page's pictures in every theme on the connected phone and writes the galleries; `light/settings/assistant/voice` takes one theme's. Each is a window of its own over the fixtures: a tap changes nothing, no microphone opens, nothing moves, and the status bar is left out. What floats over another screen is pictured over a blurred one, so that it stands out. A page that did not change gives the same file again, so the other repository's history shows what changed.
-- A step that changes a page adds its new states and sheets to the list, takes that page's pictures once it is done, compares them with the drawing in `design/v2`, and commits them to iCodeScreens. All pages are taken again only when something they share changes, such as a colour or a font.
+- A step that changes a page adds its new states and sheets to the list, takes that page's pictures once it is done, compares them with the drawing in `design/v2/<domain>`, and commits them to iCodeScreens. All pages are taken again only when something they share changes, such as a colour or a font.
 - A document here shows a picture by its link, and so always the newest one: `<img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/default.webp" alt="The Voice page" width="260">`. The guard refuses a link to a picture that is not in the lists.
 - Only sample data is shown. Look at each new picture before it is pushed: that repository is public.
 
@@ -162,7 +162,7 @@ git clone https://github.com/itzmejanak/iCodeScreens.git screens
 
 The owning feature assembles user-facing notice text in `app/src/main/java/dev/icode/mobile/domain/notices/`. `data/notices/NoticeStore.kt` may reconstruct persisted notices. Screens and coordinators do not construct `Notice` text at the display site.
 
-A text fits the place it stands in: a menu's row is one line of up to 40 letters, a hint or an empty page one or two short sentences, a question what goes and what stays. What is true of a whole menu is said once, under it; the docs explain the rest (`design/v2/Text That Fits.html`).
+A text fits the place it stands in: a menu's row is one line of up to 40 letters, a hint or an empty page one or two short sentences, a question what goes and what stays. What is true of a whole menu is said once, under it; the docs explain the rest (`design/v2/kit/Text That Fits.html`).
 
 User-facing results flow through the notice model, `ui/NoticeHost.kt`, the Notifications page, and Android notification channels as appropriate. Do not use Android toasts.
 
