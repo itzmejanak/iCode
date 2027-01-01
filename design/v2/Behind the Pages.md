@@ -179,16 +179,129 @@ Each step is finished on the phone, with its pictures, before the next begins. A
 
 | | Step | Needs |
 |---|---|---|
-| 1 | **Shared:** S1 job, S2 news, S3 Undo, S5 what goes on | Nothing |
-| 2 | **Home, Files, import and clone** | 1 |
+| 1 | **Shared:** S1 job, S2 news, S3 Undo, S5 what goes on. Built, tried on the phone 2027-01-01. | Nothing |
+| 2 | **Home, Files, import and clone.** Built, tried on the phone 2027-01-01. | 1 |
 | 3 | **Inside a workspace:** S6 and the frame, tree, then editor and search | 1 |
 | 4 | **Source Control, then terminal** | 3 |
 | 5 | **Chat:** S4 question, S8 copies, queue. Then the panel. | 1 |
-| 6 | **Unsaved work:** S7, then the page shared with conflicts | 4, your yes |
-| 7 | **Settings:** S9 list, S11 accounts, then page by page | 1, your yes |
-| 8 | **First start** | 7, your yes |
+| 6 | **Unsaved work:** S7, then the page shared with conflicts | 4 |
+| 7 | **Settings:** S9 list, S11 accounts, then page by page | 1 |
+| 8 | **First start** | 7 |
 
 Left for the end, because most work and least used: replace in all files, files of a commit, times of commands.
+
+### Step 1, piece by piece
+
+Each piece replaces something and is used at once. Nothing is built for later.
+
+| | Piece | It is used by | What goes away |
+|---|---|---|---|
+| 1.1 | **One job.** `WorkJobs.of` makes one record of each: Linux, tools, agents, voice models, the update, Git, files. Same words everywhere. A Git transfer knows its name, its workspace and how to ask for it again. | Downloads, the phone's notifications, the sheets of the first start | `DownloadsRules`, and the same six rows a second time in `BackgroundWorkRules` |
+| 1.2 | **What goes on in a workspace.** `WorkspaceNow.of`: a question waits, the assistant works, Git runs, files are not saved, servers run. Most important first. | The rows under Recent | Nothing, it is new |
+| 1.3 | **Undo.** `NoticeAction.Undo` with what brings it back. It is offered only while that is still in Trash. | Deleting a workspace, a file or a folder | The silent note as the only trace |
+| 1.4 | **One line of news.** `News.of` picks one from all there is, by rank. Put away stays put away, until it is new again. | Home and Files | `SetupBar` and `SetupDock`, the update in the top bar and its card that opens by itself |
+| 1.5 | **On the phone,** with and without internet. Then the pictures. | | |
+
+**The words of a job**
+
+| | While it runs | When it failed |
+|---|---|---|
+| Linux | Setting up Linux, Repairing Linux, Starting fresh | Linux was not set up |
+| A tool, an agent | Installing Codex, Updating, Removing | Codex was not installed, updated, removed |
+| A voice model, the update | Downloading TinyASR | TinyASR was not downloaded |
+| A clone | Cloning icode-web | icode-web was not cloned |
+| The rest of Git | Pulling my-app | Pull did not work |
+| Files | Copying RevPlayer | RevPlayer was not copied |
+
+Below stands how far it is, “14 of 41 MB”, or why it failed. Stop is the word everywhere. What iCode fetched by itself and could not get is no failed job: nobody asked for it.
+
+**The ranks of the news:** a question or an update that has to be, then what failed, then lost text, then what runs, then what is done, then offers. Undo stands above them for the seconds it counts.
+
+**Settled while building it**
+
+| | How it is | Why |
+|---|---|---|
+| × on a failed job | hides the line; Downloads keeps the job, with Put Away | nothing is lost by a tap |
+| × on lost text | hides it until iCode starts again | the text is still there |
+| Sign In, Add a key | stand after failures, in amber | a failure is never hidden by a setup step |
+| Linux is missing | stands last, without × | it goes once Linux is there |
+| An update | “A new version”, not its size | the website does not say the size |
+| Files | shows no offers | Home is the place for them |
+| Why Git did not work | one list, `GitTrouble`, for the notice and the line: no internet, server not reached, it needs an account, no such repository, the remote is ahead, both sides moved on, your changes are in the way | the page for a clone asks for the account from the same list in step 2 |
+| Tried again, failed again | one notification that counts | Retry is a tap away now |
+
+**Left for step 2, because the pages are built there:** Retry for a copy or a move, “icode-web is there” with Open, the copy's sheet that opens by itself, how many MB of a clone, the mark and the bell in Home's bottom bar. The assistant can delete only with a command, so nothing of it is in Trash and it cannot restore: one tool for both comes with Files.
+
+### Step 2, piece by piece
+
+The same rule: each piece replaces something, and the page is built with what stands behind it.
+
+| | Piece | What stands behind it | What goes away |
+|---|---|---|---|
+| 2.1 | **Home.** Start, Recent with ⋮, More…, its search, a new workspace | `CreateWorkspace` makes it and opens it. The search goes through the workspaces iCode already knows, nothing is read while typing. | The top bar, the mark behind the rows, the sheet “New folder” for a workspace |
+| 2.2 | **Notifications.** New, Earlier, from where | The groups are one rule. Where a notification comes from is known already. | The dot in each row |
+| 2.3 | **The sheet of an item.** On Home, in Files and in the tree | One function says what is greyed, why, and what helps. It asks the same rules that refuse today. Packing gets a place to go to. | The long list of actions, the refusal after the tap |
+| 2.4 | **Files.** Four places at the bottom, the way above the list, pins, one sheet for the look | A folder, Recent, Trash, duplicates and a kind are all a list with a name | The menu at the title, ☰ and ⋮, the page of its own for the views |
+| 2.5 | **What you carry.** Copy, Move, Place Here, Once More, Retry | One state: what, from where, what for. One function says where it may go. | `FileClipboard`, `FolderPick`, Cut and Paste, the copy's sheet that opens by itself |
+| 2.6 | **A workspace comes.** From a folder, a packed file or an address | One job with Stop and Retry. Made in a hidden folder, renamed at the end. What was left out, by name. | Three ways to do it |
+| 2.7 | **Clone.** One field, the account asked for when the server asks | The address is read by one function. Git's answer says what helps, and the same clone goes on. | The progress page, two of three fields |
+| 2.8 | **The assistant** deletes to Trash and brings back | The same functions as the sheet | |
+| 2.9 | **On the phone,** with and without internet. Then the pictures. | | |
+
+**Settled while building it**
+
+| | How it is | Why |
+|---|---|---|
+| A tap on a workspace | opens it, in Files too; “Show its files” is in its sheet | the same tap does the same everywhere |
+| + | stands at the head of Files, not over the list | nothing covers the last row |
+| “Choose several” | under How it looks; a tap on an icon does the same | the sheet of one item is about that item |
+| From this phone | always copies; Move in Files still moves | the folder on the phone is never the only copy that goes |
+| A packed file | stands in the same list and is unpacked; `.git` is no place for a clone | one way in for everything |
+| What stayed out | by name and why, with Copy the List | nothing is missing without a word |
+| A workspace packed from Files | goes to the phone's Download | the workspaces hold only workspaces |
+| A clone | is a line on Home, nothing opens by itself; its token is asked for when the server asks, and the same clone goes on | it was the only page that held you |
+| A clone inside a workspace | shows in the open tree at once | the same function that follows every file |
+| A wrong address | Fix goes back to the page with what was typed | one letter is changed, not all of it |
+| A token | is never kept with a page's state | Android writes that to the disk |
+| The place of a name | “In my-app”, never the whole path | it fits, and says enough |
+| What cannot be pressed yet | is the same button, fainter | it is seen what it will be |
+| Notifications | name the places as Files does: Workspaces, This phone | one place has one name |
+| Trash | the assistant lists it, deletes to it and brings back; deleting for good is only yours | nothing it does is lost |
+
+**Left for the next steps:** the tree's own sheet and its choosing (3), the account's own page (Source Control, 4 and 7).
+
+### Step 3, piece by piece
+
+The tree, the editor and the search are one pull request. The frame, its bars and the rows are in the kit already.
+
+| | Piece | What works behind it | What goes away |
+|---|---|---|---|
+| 3.1 | **The frame around the tree.** Name, search, New File and ⋮ on the page's own ground; the rail; the line of news; the status bar with the mark, branch, pull and push, problems, bell (its parts are in the kit: `IcodeBarGit`, `IcodeBarProblems`) | The news of step 1 get what belongs to this workspace. The status bar only reads what is known already. | The top bar with the path, the pill on this page |
+| 3.2 | **The rows.** Folders that hold one folder share a row, the open file is bright, folders are as you left them, what Git ignores is grey | The rule from Source Control moves to `domain/`. Open folders are kept with the open files, at most 200, and follow a new name. `git check-ignore` is asked once for the rows on screen. | The dot and the letters of its own |
+| 3.3 | **Names typed in the tree, and Open Editors** | The checks of the sheet, while typing. Open Editors reads the open files. | `CreateWorkspaceItemSheet`, the sheet for a new name |
+| 3.4 | **The sheet of an item, choosing several, Copy and Move** | All of it from Files, nothing twice. Trash is under ⋯. | `ExplorerItemActions`, `SelectionBar`, the bar of its own while carrying |
+| 3.5 | **Find a file, and the commands** (S10) | The index of today, asked from the top line: what you opened last comes first, `>` lists the commands | The pages `QuickOpen` and `CommandPalette` |
+| 3.6 | **Layout** (S6) | One record, for every workspace or for one, as the indent is. Only the frame and the rows read it. | Nothing, it is new |
+| 3.7 | **The editor's page.** Tabs on top, Save in the corner, the keys while you type | The same frame. The last tab closes into the tree. | `EditorEmpty`, the status line of its own |
+| 3.8 | **A word, a line, a symbol.** Its sheet, the way back, Quick Fix, Ask the Assistant | One place opens at once. The last 50 places are kept while the workspace is open. Without an answer of the language server there is no button. | The list with one place in it |
+| 3.9 | **The sheets:** a change, a tab, two texts, Problems | One question for a file changed on disk and for a draft; nothing is saved before the answer | Two sheets that ask the same |
+| 3.10 | **Search in files** | Words, choices, folded files and the place stay with the workspace. The switch for ignored files is off at first. | `WorkspaceFind` with its two modes |
+| 3.11 | **On the phone,** with a large project and without Git. Then the pictures. | | |
+
+**What was said before, and counts here**
+
+| | In step 3 |
+|---|---|
+| Top way D, no bar; no page has a search field as its top | 3.1, 3.5: the magnifier turns the line into the field, and back |
+| Save at the bottom right, and Stop in the same button | 3.7 |
+| The Git icon starts no repository without asking | 3.1: stays as it is |
+| One line above the bottom bar for what is new, nothing opens by itself | 3.1 |
+| The feel of VS Code, laid out by the user in the workspace's settings | 3.2, 3.6 |
+| Icons of the rail, the rows and the bars on one line | 3.1: measured on the picture, in all three places of the tools |
+| The pill at the edge | gone on the tree and in the editor; the other tools keep it until step 4 |
+| The pear | floats as it does now |
+
+**Left for the end:** replace in all files.
 
 **A row is done when**
 

@@ -66,7 +66,7 @@ If something can be left out, leave it out.
 - **A mistake is said at its field,** not at the top and not on another page.
 - **A long list has a search,** and keeps its height while you type.
 - **A state is shown once.** No second line that repeats it, no status dots, no "Saved" footers.
-- **Everything stands on a few lines.** Icons share one line, texts the next, and what is at the right end (⋮, ✕, a dot, a letter, the bell) has one middle. Bars that meet have the same width. The lines are numbers: in the kit page under 11, in the code `IcodeLines`. A page takes them from there and sets none of its own. Measure it, do not guess.
+- **Everything stands on a few lines.** Icons share one line, texts the next, and what sits at the left and right edges (←, folders, cards, ⋮, ✕, sliders, gear, bell) stays inside one symmetric `18` outer margin on both sides (`x = 18` left ink edge, `x = 58` text start, `x = 342` right ink edge — touch targets still reach 44–48 to the screen edge). Aligning right-edge icons by their right optical edge keeps wider top-bar icons (sliders, gear) from sticking past narrow row `⋮` dots and gives generous breathing room inside rounded screen corners. Where every row already ends with ⋮, the page head uses sliders for view options instead of repeating ⋮, and `+` lives in the head (at most three icons) rather than floating over the list. The lines are numbers: in the kit page under 11, in the code `IcodeLines`. A page takes them from there and sets none of its own. Measure it, do not guess.
 
 ### Home and the inside of a workspace: VS Code
 
