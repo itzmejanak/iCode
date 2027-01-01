@@ -8,6 +8,7 @@ import dev.icode.mobile.data.assistant.AssistantToolException
 import dev.icode.mobile.data.workspace.WorkspaceDocument
 import dev.icode.mobile.data.workspace.WorkspaceFileSource
 import dev.icode.mobile.domain.AssistantCode
+import dev.icode.mobile.domain.AssistantDiff
 import dev.icode.mobile.domain.AssistantToolKind
 import dev.icode.mobile.domain.AssistantToolName
 import dev.icode.mobile.domain.LineChanges
@@ -78,6 +79,8 @@ internal class WriteFileTool(private val writer: WorkspaceWriter) : AssistantToo
 
     override var lastChanges: LineChanges? = null
         private set
+    override var lastDiff: AssistantDiff? = null
+        private set
 
     override fun summary(arguments: JSONObject): String = "Write ${arguments.textOrNull("path") ?: "a file"}"
 
@@ -93,11 +96,14 @@ internal class WriteFileTool(private val writer: WorkspaceWriter) : AssistantToo
 
     override suspend fun run(arguments: JSONObject): String {
         lastChanges = null
+        lastDiff = null
         val file = writer.target(arguments.text("path"))
         val content = arguments.text("content")
         val current = writer.read(file)
         writer.write(file, current, content)
-        val changes = LineChanges.between(current?.text, content).also { lastChanges = it }
+        val hunks = LineChanges.hunks(current?.text, content)
+        val changes = LineChanges.of(hunks).also { lastChanges = it }
+        lastDiff = AssistantDiff.of(hunks)
         return "${if (current == null) "Created" else "Replaced"} ${arguments.text("path")}: ${said(changes)}"
     }
 }
@@ -116,6 +122,8 @@ internal class EditFileTool(private val writer: WorkspaceWriter) : AssistantTool
 
     override var lastChanges: LineChanges? = null
         private set
+    override var lastDiff: AssistantDiff? = null
+        private set
 
     override fun summary(arguments: JSONObject): String = "Edit ${arguments.textOrNull("path") ?: "a file"}"
 
@@ -130,6 +138,7 @@ internal class EditFileTool(private val writer: WorkspaceWriter) : AssistantTool
 
     override suspend fun run(arguments: JSONObject): String {
         lastChanges = null
+        lastDiff = null
         val path = arguments.text("path")
         val file = writer.target(path)
         val document = writer.read(file) ?: throw AssistantToolException("$path does not exist; write_file creates a file")
@@ -142,7 +151,9 @@ internal class EditFileTool(private val writer: WorkspaceWriter) : AssistantTool
         }
         val edited = if (all) document.text.replace(oldText, newText) else document.text.replaceFirst(oldText, newText)
         writer.write(file, document, edited)
-        val changes = LineChanges.between(document.text, edited).also { lastChanges = it }
+        val hunks = LineChanges.hunks(document.text, edited)
+        val changes = LineChanges.of(hunks).also { lastChanges = it }
+        lastDiff = AssistantDiff.of(hunks)
         return "Edited $path${if (all && count > 1) " in $count places" else ""}: ${said(changes)}"
     }
 

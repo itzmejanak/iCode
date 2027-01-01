@@ -115,7 +115,10 @@ internal class AgentTurnAccumulator(
         openTools.remove(id)
         val tool = toolNames[id] ?: AgentEventParser.normalizeToolName(fallbackTool, fallbackInput)
         val changes = if (failed) null else AgentEventParser.extractLineChanges(toolInputs[id], output, structuredPatch)
-        listener.onToolResult(AssistantResult(id, tool, output, failed = failed, changes = changes, stopped = failed && AgentEventParser.isStoppedToolStatus(status)))
+        val diff = if (failed) null else AgentEventDiff.extract(toolInputs[id], output, structuredPatch, cwd)
+        listener.onToolResult(
+            AssistantResult(id, tool, output, failed = failed, changes = changes, diff = diff, stopped = failed && AgentEventParser.isStoppedToolStatus(status)),
+        )
         if (stepFinalized) {
             clearStepBuffers()
             stepFinalized = false

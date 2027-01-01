@@ -2,6 +2,7 @@ package dev.icode.mobile.data.assistant
 
 import dev.icode.mobile.domain.AssistantCall
 import dev.icode.mobile.domain.AssistantCode
+import dev.icode.mobile.domain.AssistantDiff
 import dev.icode.mobile.domain.AssistantEffort
 import dev.icode.mobile.domain.AssistantMessage
 import dev.icode.mobile.domain.AssistantModel
@@ -194,7 +195,13 @@ internal class AssistantHandedOn(val tool: AssistantTool, val arguments: JSONObj
 /** A tool that changes a file: by how many lines its last [AssistantTool.run] changed it, or null when it changed none. */
 internal interface AssistantFileChanger {
     val lastChanges: LineChanges?
+
+    /** The last change's hunks, bounded for its step's page; null when none or not provided. */
+    val lastDiff: AssistantDiff? get() = null
 }
+
+/** One call's file change: its line counts and, when available, its bounded diff. */
+internal data class AssistantFileChange(val changes: LineChanges, val diff: AssistantDiff? = null)
 
 /**
  * A parameter's type: the JSON Schema shapes carried to every provider (docs/assistant-and-mcp.md).

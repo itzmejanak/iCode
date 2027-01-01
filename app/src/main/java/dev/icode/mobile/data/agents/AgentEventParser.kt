@@ -180,9 +180,13 @@ internal object AgentEventParser {
         return AssistantCall(id, normTool, normInput?.toString().orEmpty(), summary, kind, relFile, command.takeIf { kind == AssistantToolKind.Command })
     }
 
-    /** Computes `+added / -removed` line counts from structured patches, edit args, or unified diffs. */
+    /** Computes `+added / -removed` line counts from structured patches, Codex changes, edit args, or unified diffs. */
     fun extractLineChanges(input: JsonObject?, result: String = "", structuredPatch: JsonArray? = null): LineChanges? {
         structuredPatch?.flatMap { it.asObj()?.arr("lines").orEmpty() }?.let { lines -> marked(lines.asSequence().map { it.toString().trim('"') }) }?.let { return it }
+        AgentEventDiff.changeHunks(input)?.let { hunks ->
+            val changes = LineChanges.of(hunks)
+            if (changes.added > 0 || changes.removed > 0) return changes
+        }
         val oldText = input?.str("old_string") ?: input?.str("oldText") ?: input?.str("oldString")
         val newText = input?.str("new_string") ?: input?.str("newText") ?: input?.str("newString")
         if (oldText != null || newText != null) {

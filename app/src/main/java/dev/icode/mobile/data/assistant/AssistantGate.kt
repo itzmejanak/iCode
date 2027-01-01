@@ -9,7 +9,6 @@ import dev.icode.mobile.domain.AssistantPermission
 import dev.icode.mobile.domain.AssistantPermissions
 import dev.icode.mobile.domain.AssistantReach
 import dev.icode.mobile.domain.AssistantToolKind
-import dev.icode.mobile.domain.LineChanges
 import dev.icode.mobile.domain.phone.PhoneNeeds
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -35,8 +34,8 @@ internal class AssistantGate(
     private val calling: () -> AssistantCall?,
     /** Shared assistant & phone-control policy tiers (#82). */
     private val policy: () -> AgentPolicy = { AgentPolicy() },
-    /** A file change's lines, counted by the call that made them. */
-    private val counted: (AssistantCall, LineChanges) -> Unit,
+    /** A file change's counts and diff, from the call that made them. */
+    private val counted: (AssistantCall, AssistantFileChange) -> Unit,
 ) : AssistantTool by tool {
     /** Asked of a tool before it gets its gate: [tool]'s own answer would have none. */
     override val reading: AssistantTool? get() = null
@@ -105,7 +104,11 @@ internal class AssistantGate(
             AssistantPermissions.ask(permission(), AssistantToolKind.Read, outside = !AssistantPermissions.placeAllowed(allowed, place)) == null
         }
         return withContext(onItsWay) { tool.run(arguments) }.also {
-            (tool as? AssistantFileChanger)?.lastChanges?.let { changes -> calling()?.let { counted(it, changes) } }
+            (tool as? AssistantFileChanger)?.let { changer ->
+                changer.lastChanges?.let { changes ->
+                    calling()?.let { counted(it, AssistantFileChange(changes, changer.lastDiff)) }
+                }
+            }
         }
     }
 

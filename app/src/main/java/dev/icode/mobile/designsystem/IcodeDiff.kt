@@ -36,22 +36,24 @@ fun DiffKind.tint(): Color = when (this) {
     DiffKind.ConflictIncoming -> IcodeColors.Blue
 }
 
-/** Diff line with dual line numbers on its kind's background; [content]'s parts with no colour of their own take [contentColor]. */
+/** Diff line with dual line numbers on its kind's background, or none when [numbers] is null; [content]'s parts with no colour of their own take [contentColor]. */
 @Composable
 fun DiffRow(
-    numbers: String,
+    numbers: String?,
     content: AnnotatedString,
     kind: DiffKind,
     modifier: Modifier = Modifier,
     contentColor: Color = kind.tint(),
 ) {
     Row(modifier = modifier.fillMaxWidth().background(kind.surface()).padding(vertical = 3.dp)) {
-        MonoLine(
-            text = numbers,
-            modifier = Modifier.width(56.dp * LocalCodeTextScale.current).padding(horizontal = IcodeSpacing.Space1),
-            color = IcodeColors.TextSecondary,
-            style = IcodeType.MonoSmall,
-        )
+        if (numbers != null) {
+            MonoLine(
+                text = numbers,
+                modifier = Modifier.width(56.dp * LocalCodeTextScale.current).padding(horizontal = IcodeSpacing.Space1),
+                color = IcodeColors.TextSecondary,
+                style = IcodeType.MonoSmall,
+            )
+        }
         MonoLine(content, color = contentColor)
     }
 }

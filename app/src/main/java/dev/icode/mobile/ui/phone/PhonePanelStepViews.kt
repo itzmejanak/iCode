@@ -62,6 +62,7 @@ import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PanelMenuTarget
 import dev.icode.mobile.domain.phone.StepWords
 import dev.icode.mobile.domain.statusLabel
+import dev.icode.mobile.ui.AssistantDiffRows
 import dev.icode.mobile.ui.copyText
 import java.io.File
 
@@ -149,6 +150,10 @@ internal fun InlineStepDetailView(
                             if (gitChange != null) DetailPillChip(Icons.Outlined.Difference, "Show Changes") { actions.openDiffInICode(gitChange) }
                         }
                     }
+                }
+
+                step.diff?.let { diff ->
+                    DetailSectionCard("DIFF") { AssistantDiffRows(diff, step.call.file) }
                 }
 
                 if (liveSessionId != null) {

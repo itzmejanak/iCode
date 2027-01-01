@@ -147,6 +147,8 @@ data class AssistantResult(
     val output: String,
     val failed: Boolean,
     val changes: LineChanges? = null,
+    /** For a file change, its lines in bounded hunks for the step's difference view. */
+    val diff: AssistantDiff? = null,
     /** What a command printed, as printed — colours and all, bounded: its step replays it as a terminal (docs/assistant-and-mcp.md). */
     val printed: String? = null,
     /** A stop cut it short: for the model it [failed], but it is no error of its own. */

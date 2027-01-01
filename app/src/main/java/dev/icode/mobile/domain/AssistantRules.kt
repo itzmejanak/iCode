@@ -24,6 +24,8 @@ sealed interface AssistantEntry {
         val output: String? = null,
         /** For a change to a file, the lines it added and removed. */
         val changes: LineChanges? = null,
+        /** For a change to a file, its lines in bounded hunks for the step page. */
+        val diff: AssistantDiff? = null,
         /** For a command, what it printed, as printed: its replay (docs/assistant-and-mcp.md). */
         val printed: String? = null,
     ) : AssistantEntry
@@ -86,7 +88,7 @@ object AssistantRules {
                             else -> AssistantStepStatus.Queued
                         }
                         if (result == null) firstOpen = false
-                        add(AssistantEntry.Step("m${index}c$position", call, status, result?.output ?: CUT_SHORT.takeIf { !state.runningHere }, result?.changes, result?.printed))
+                        add(AssistantEntry.Step("m${index}c$position", call, status, result?.output ?: CUT_SHORT.takeIf { !state.runningHere }, result?.changes, result?.diff, result?.printed))
                     }
                 }
                 is AssistantMessage.Results -> Unit
