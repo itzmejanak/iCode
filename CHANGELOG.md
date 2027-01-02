@@ -76,6 +76,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - Quick file search and `>` commands open inline in the top line instead of separate Quick Open and Command Palette pages; the floating workspace pill is hidden on Explorer, Editor and Search.
 - Editor puts document tabs in the top line, Save in the bottom-right corner, inline Find & Replace, inline Problems panel, unified two-text recovery sheet and a pinned Save key beside the typing keys row; single Definition/References results open directly.
 - Workspace Search keeps your query, options, folded files and scroll position while the workspace stays open.
+- Workspace Search is case-insensitive by default; tap Aa to match case.
 
 ### Fixed
 

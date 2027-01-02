@@ -24,3 +24,4 @@ app/libs/*.aar
 
 # The pictures of the pages: a repository of its own, cloned here (tools/capture-screens.py).
 /screens/
+.claude/

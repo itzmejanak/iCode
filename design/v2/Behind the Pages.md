@@ -303,7 +303,16 @@ The tree, the editor and the search are one pull request. The frame, its bars an
 
 **Left for the end:** replace in all files.
 
-**A row is done when**
+**Settled while building step 3**
+
+| | How it is | Why |
+|---|---|---|
+| Search `Aa` (Match case) | off at first (`false`), matching VS Code and `Search Redesign.html` | most searches are case-insensitive; tap `Aa` when case matters |
+| Drafts and external changes | `TwoTextsSheet` is used when the file changed outside iCode; unchanged leftover drafts keep the direct Restore confirmation | avoids framing a clean draft as a conflict; Step 6 adds `S7` three-way merge and persisted base text |
+| Expanded folders over 200 | tapping folder 201 still expands it in memory; persistence saves the most recent 200 | keeps the tree usable without unbounded saved state |
+| Captures and checks | `explorer`, `editor` and `search` were captured in dark, light and AMOLED in `iCodeScreens`; quick search, sheets and the typing key row were verified on-device and in unit tests | matches the three live workspace routes after retiring the old modal pages |
+
+**A row is done when** *(standing criteria applied to every step)*
 
 - [ ] the function behind it has tests for the good case, for each failure, and for Stop
 - [ ] the assistant can do it too, or it stands in `userOnlyBoundaries`
