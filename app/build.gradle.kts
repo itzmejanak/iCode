@@ -231,7 +231,7 @@ dependencies {
     implementation("com.github.termux.termux-app:terminal-view:v0.118.3") {
         exclude(module = "terminal-emulator")
     }
-    implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
