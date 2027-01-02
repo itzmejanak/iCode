@@ -41,6 +41,10 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - A clone asks for the account when the server wants one, and goes on with the same clone. It can go into a folder of a workspace, and takes an address in any form, `owner/name` too.
 - The assistant deletes to Trash, lists what is there and brings it back. Deleting for good stays yours.
 - A file edit shows its red and green lines in the step's sheet and in Phone Control, with the old and new line numbers when they are known. It works for iCode's edit and write tools and for coding agents' edits, including multi-file patches and Codex file changes, and stays in the saved chat. Edits known only from the old and new text show no line numbers. Large diffs are shortened to fit a phone screen.
+- Workspace Layout in workspace settings and the Explorer/Editor menu: choose where the tools stand (left, right or bottom), whether tools stay beside code, roomy or compact rows, badges, Open Editors and the status bar, for all workspaces or one.
+- Go to a line (`:12` or tapping `Ln` in the editor's status bar), go to a symbol (`@` in quick search), and jump back through the last 50 places you visited with ←.
+- Ask the Assistant directly from a selected word or a line's problem, and run line-level Quick Fix when the language server offers one.
+- Switch in workspace Search to include files Git ignores, kept with the workspace.
 
 ### Changed
 
@@ -67,6 +71,11 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - A clone that is done opens nothing by itself. The line on Home and in Files has Open.
 - Several packed files are unpacked as one job. A locked one is asked about first, and a wrong password is asked for again.
 - A workspace is packed into the phone's Download folder unless you choose another place.
+- Explorer, Editor and Search share the workspace frame, left/right/bottom tools rail and bottom status bar with Linux, branch, pull/push, problems and notifications.
+- Explorer keeps expanded folders per workspace, compacts single-child folder chains into one row, greys Git-ignored files, supports inline creating and renaming with live checks, shows Open Editors and uses the shared item sheet, multi-select bar and Carry flow.
+- Quick file search and `>` commands open inline in the top line instead of separate Quick Open and Command Palette pages; the floating workspace pill is hidden on Explorer, Editor and Search.
+- Editor puts document tabs in the top line, Save in the bottom-right corner, inline Find & Replace, inline Problems panel, unified two-text recovery sheet and a pinned Save key beside the typing keys row; single Definition/References results open directly.
+- Workspace Search keeps your query, options, folded files and scroll position while the workspace stays open.
 
 ### Fixed
 
@@ -84,6 +93,7 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - A workspace that came back from Trash no longer shows a raw path in Notifications.
 - A voice model that waits its turn says so in Downloads. Until now it looked as if it was coming.
 - The floating handle stays at the bottom of the Files page in a workspace. Until now it could stand at the top, beside +.
+- Editor key row no longer expands over the code and tab strip while the soft keyboard is open.
 
 ## [1.5.1] - 2026-12-31
 

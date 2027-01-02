@@ -181,7 +181,7 @@ Each step is finished on the phone, with its pictures, before the next begins. A
 |---|---|---|
 | 1 | **Shared:** S1 job, S2 news, S3 Undo, S5 what goes on. Built, tried on the phone 2027-01-01. | Nothing |
 | 2 | **Home, Files, import and clone.** Built, tried on the phone 2027-01-01. | 1 |
-| 3 | **Inside a workspace:** S6 and the frame, tree, then editor and search | 1 |
+| 3 | **Inside a workspace:** S6 and the frame, tree, then editor and search. Built, tried on the phone 2027-01-03. | 1 |
 | 4 | **Source Control, then terminal** | 3 |
 | 5 | **Chat:** S4 question, S8 copies, queue. Then the panel. | 1 |
 | 6 | **Unsaved work:** S7, then the page shared with conflicts | 4 |
