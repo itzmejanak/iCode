@@ -253,7 +253,7 @@ dependencies {
     implementation("io.github.rosemoe:oniguruma-native")
     // Markdown as GitHub reads it, math included, for the preview and the assistant's answers
     // (docs/editor-and-language-services.md). Pure Kotlin; depends only on kotlin-stdlib.
-    implementation("org.jetbrains:markdown:0.7.17")
+    implementation("org.jetbrains:markdown:0.7.18")
     // Unified Ktor 3.6.3 HTTP engine shared by the native assistant engine, MCP, voice, and agentd.
     implementation("io.ktor:ktor-client-okhttp:3.6.3")
     // MCP servers' tools for the assistant (docs/assistant-and-mcp.md): client + local Streamable HTTP server bridge for coding agents.
