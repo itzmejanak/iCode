@@ -5,6 +5,7 @@ import dev.icode.mobile.domain.files.ConflictAnswer
 import dev.icode.mobile.domain.files.ConflictSide
 import dev.icode.mobile.domain.files.FileConflict
 import dev.icode.mobile.domain.files.FileStep
+import dev.icode.mobile.domain.files.SkippedItems
 import dev.icode.mobile.domain.files.TrashedItem
 import java.io.File
 import java.io.IOException
@@ -33,6 +34,9 @@ internal class FileBatch(
 
     /** What the result says besides: what a merge left where it was, and why. */
     val notes: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    /** Named entries skipped while copying across storage or unpacking an archive. */
+    val skipped: MutableList<SkippedItems> = Collections.synchronizedList(mutableListOf())
 
     /** "Do this for the other N": the answer given for every question after. */
     private var always: ConflictAnswer? = null
@@ -68,6 +72,12 @@ internal class FileBatch(
             }
         }
     }
+
+    /** [location] copied as [target], a name nothing has. */
+    suspend fun copy(location: String, target: String) = place(location, target, How.Copy)
+
+    /** How many entries [locations] hold together. */
+    fun count(locations: Collection<String>): Long = locations.sumOf { operator.places.of(it).count(it) }
 
     /** Each of [locations] beside itself, under a free name; it never asks. */
     suspend fun duplicate(locations: List<String>) = locations.forEach { location ->
@@ -124,8 +134,8 @@ internal class FileBatch(
 
     private suspend fun place(location: String, target: String, how: How) {
         steps += when (how) {
-            How.Move -> operator.move(location, target, progress)
-            How.Copy -> operator.copy(location, target, progress)
+            How.Move -> operator.move(location, target, progress, skipped::add)
+            How.Copy -> operator.copy(location, target, progress, skipped::add)
             How.Settle -> operator.settle(location, target, progress)
         }
     }
@@ -154,7 +164,7 @@ internal class FileBatch(
         val thereSide = side(there)
         val first = if (comingSide.folder && thereSide.folder) ConflictAnswer.Merge else ConflictAnswer.Replace
         val answer = always ?: run {
-            val conflict = { id: Long -> FileConflict(id, File(there).name, File(there).parent.orEmpty(), comingSide, thereSide, others) }
+            val conflict = { id: Long -> FileConflict(id, File(there).name, operator.places.shown(File(there).parent.orEmpty()), comingSide, thereSide, others) }
             val answered = questions.ask(conflict, progress) ?: throw CancellationException("Stopped")
             if (answered.forAll) always = answered.answer
             answered.answer

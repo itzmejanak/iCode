@@ -34,11 +34,20 @@ private const val TILES = 4
  * the sheet, but for one that opens a page of it.
  */
 @Composable
-fun IcodeItemSheet(title: String, words: String, tiles: List<IcodeMenuAction>, lines: List<IcodeMenuAction>, onClose: () -> Unit, lead: @Composable () -> Unit) {
+fun IcodeItemSheet(
+    title: String,
+    words: String,
+    tiles: List<IcodeMenuAction>,
+    lines: List<IcodeMenuAction>,
+    onClose: () -> Unit,
+    held: (@Composable () -> Unit)? = null,
+    lead: @Composable () -> Unit,
+) {
     IcodeModalSheet(onClose) {
         IcodeAskBody(onClose, Modifier.align(Alignment.BottomCenter)) {
             IcodeAskHead(title, words, face = { Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { lead() } })
             IcodeTiles(tiles, onClose)
+            held?.invoke()
             IcodeAskList { Column { lines.forEach { IcodeSheetLine(it, onClose) } } }
         }
     }
@@ -75,7 +84,7 @@ fun IcodeSheetLine(action: IcodeMenuAction, onClose: () -> Unit, modifier: Modif
         Icon(action.icon, contentDescription = null, tint = if (action.enabled) IcodeColors.TextSecondary else ink, modifier = Modifier.size(IcodeSizes.IconLg))
         Column(Modifier.weight(1f)) {
             Text(action.label, style = IcodeType.Name.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            action.detail?.let { Text(it, style = IcodeType.Small, maxLines = 1, overflow = TextOverflow.StartEllipsis) }
+            action.detail?.let { Text(it, style = if (action.detailTone == IcodeTone.Neutral) IcodeType.Small else IcodeType.Small.copy(color = action.detailTone.tint()), maxLines = 1, overflow = TextOverflow.StartEllipsis) }
         }
         if (action.checked) Icon(Icons.Outlined.Check, contentDescription = null, tint = IcodeColors.Accent, modifier = Modifier.size(IcodeSizes.IconLg))
         if (action.opensPage) Chevron()

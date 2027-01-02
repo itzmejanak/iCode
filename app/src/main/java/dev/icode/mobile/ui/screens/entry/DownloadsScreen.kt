@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -40,18 +40,19 @@ import dev.icode.mobile.designsystem.IcodeShapes
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTextButton
-import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.LiquidTone
 import dev.icode.mobile.domain.BackgroundPlace
-import dev.icode.mobile.domain.DownloadEntry
-import dev.icode.mobile.domain.DownloadKind
-import dev.icode.mobile.domain.DownloadStatus
-import dev.icode.mobile.domain.DownloadsRules
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.jobs.JobKind
+import dev.icode.mobile.domain.jobs.JobState
+import dev.icode.mobile.domain.jobs.JobStep
+import dev.icode.mobile.domain.jobs.WorkJob
+import dev.icode.mobile.domain.jobs.WorkJobs
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.ui.JobSheet
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.TerminalOutputSheet
@@ -65,10 +66,10 @@ import dev.icode.mobile.ui.TerminalOutputSheet
 fun DownloadsScreen(actions: NavigationActions) {
     val state = LocalICodeSnapshot.current
     val gateway = LocalICodeGateway.current
-    val entries = DownloadsRules.of(state)
-    val active = entries.filter { it.status == DownloadStatus.Active }
-    val ready = entries.filter { it.status == DownloadStatus.Ready }
-    val failed = entries.filter { it.status == DownloadStatus.Failed }
+    val entries = WorkJobs.of(state).filterNot { it.state == JobState.Done }
+    val active = entries.filter { it.state == JobState.Running || it.state == JobState.Waiting }
+    val ready = entries.filter { it.state == JobState.Ready }
+    val failed = entries.filter { it.state == JobState.Failed }
     var sheetEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     val sheetEntry = entries.firstOrNull { it.id == sheetEntryId }
 
@@ -87,9 +88,9 @@ fun DownloadsScreen(actions: NavigationActions) {
             BackgroundPlace.RuntimeTools -> actions.navigate(Route.RuntimeTools)
             BackgroundPlace.CodingAgents -> actions.navigate(Route.CodingAgents)
             BackgroundPlace.Voice -> actions.navigate(Route.VoiceSettings)
-            BackgroundPlace.Clone -> actions.navigate(Route.CloneProgress)
+            BackgroundPlace.Clone -> sheetEntryId = WorkJobs.GIT
             BackgroundPlace.Sync -> actions.navigate(Route.PullFetchProgress)
-            is BackgroundPlace.Task -> gateway.dispatch(ICodeIntent.ShowTask(place.id))
+            is BackgroundPlace.Task -> sheetEntryId = "task:${place.id}"
             else -> Unit
         }
     }
@@ -116,7 +117,7 @@ fun DownloadsScreen(actions: NavigationActions) {
                                 DownloadEntryCard(
                                     entry = entry,
                                     onDispatch = gateway::dispatch,
-                                    onOpen = { entry.openPlace?.let(::openPlace) },
+                                    onOpen = { openPlace(entry.place) },
                                     onShowOutput = { sheetEntryId = entry.id },
                                 )
                             }
@@ -130,7 +131,7 @@ fun DownloadsScreen(actions: NavigationActions) {
                                 DownloadEntryCard(
                                     entry = entry,
                                     onDispatch = gateway::dispatch,
-                                    onOpen = { entry.openPlace?.let(::openPlace) },
+                                    onOpen = { openPlace(entry.place) },
                                     onShowOutput = { sheetEntryId = entry.id },
                                 )
                             }
@@ -144,7 +145,7 @@ fun DownloadsScreen(actions: NavigationActions) {
                                 DownloadEntryCard(
                                     entry = entry,
                                     onDispatch = gateway::dispatch,
-                                    onOpen = { entry.openPlace?.let(::openPlace) },
+                                    onOpen = { openPlace(entry.place) },
                                     onShowOutput = { sheetEntryId = entry.id },
                                 )
                             }
@@ -155,65 +156,46 @@ fun DownloadsScreen(actions: NavigationActions) {
         }
     }
 
-    if (sheetEntry != null) {
-        TerminalOutputSheet(
-            title = sheetEntry.title,
-            words = sheetEntry.subtitle,
-            lines = sheetEntry.terminalLog,
-            onClose = { sheetEntryId = null },
-            tone = when (sheetEntry.status) {
-                DownloadStatus.Active -> IcodeTone.Neutral
-                DownloadStatus.Ready -> IcodeTone.Success
-                DownloadStatus.Failed -> IcodeTone.Error
-            },
-            fraction = sheetEntry.fraction,
-            onOpenTerminal = if (state.runtimeHealthy) {
-                { gateway.dispatch(ICodeIntent.OpenOutputInTerminal(sheetEntry.id, sheetEntry.title, sheetEntry.terminalLog)) }
-            } else {
-                null
-            },
-        )
-    }
+    sheetEntry?.let { JobSheet(it) { sheetEntryId = null } }
 }
 
 @Composable
 private fun DownloadEntryCard(
-    entry: DownloadEntry,
+    entry: WorkJob,
     onDispatch: (ICodeIntent) -> Unit,
     onOpen: () -> Unit,
     onShowOutput: () -> Unit,
 ) {
-    val tone = when (entry.status) {
-        DownloadStatus.Active -> LiquidTone.Accent
-        DownloadStatus.Ready -> LiquidTone.Done
-        DownloadStatus.Failed -> LiquidTone.Error
+    val tone = when (entry.state) {
+        JobState.Running, JobState.Waiting -> LiquidTone.Accent
+        JobState.Ready, JobState.Done -> LiquidTone.Done
+        JobState.Failed -> LiquidTone.Error
     }
-    val tint = when (entry.status) {
-        DownloadStatus.Active -> if (entry.kind == DownloadKind.AppUpdate) IcodeColors.Blue else IcodeColors.Accent
-        DownloadStatus.Ready -> IcodeColors.Green
-        DownloadStatus.Failed -> IcodeColors.Error
+    val tint = when (entry.state) {
+        JobState.Running, JobState.Waiting -> if (entry.kind == JobKind.Update) IcodeColors.Blue else IcodeColors.Accent
+        JobState.Ready, JobState.Done -> IcodeColors.Green
+        JobState.Failed -> IcodeColors.Error
     }
 
-    val hasActions = entry.terminalLog.isNotEmpty() || entry.openPlace != null || entry.actionIntent != null || entry.cancelIntent != null
+    // The update's place is this page.
+    val opens = entry.place != BackgroundPlace.Downloads
+    val hasActions = entry.output.isNotEmpty() || opens || entry.next != null || entry.putAway != null || entry.stop != null
     IcodeLiquidCard(
-        progress = entry.fraction,
+        progress = if (entry.state == JobState.Failed) 1f else entry.fraction,
         tone = tone,
         modifier = Modifier.fillMaxWidth(),
-        onClick = entry.openPlace?.let { onOpen },
+        onClick = onOpen.takeIf { opens },
         footer = if (hasActions) {
             {
-                if (entry.terminalLog.isNotEmpty()) {
+                if (entry.output.isNotEmpty()) {
                     IcodeTextButton("Output", onShowOutput, compact = true)
                 }
-                if (entry.openPlace != null) {
-                    IcodeTextButton(if (entry.kind == DownloadKind.Tools) "Queue" else "Open", onOpen, compact = true)
+                if (opens) {
+                    IcodeTextButton(if (entry.kind == JobKind.Tools) "Queue" else "Open", onOpen, compact = true)
                 }
                 Spacer(Modifier.weight(1f))
-                if (entry.actionLabel != null && entry.actionIntent != null) {
-                    IcodeTextButton(entry.actionLabel, { onDispatch(entry.actionIntent) }, compact = true)
-                }
-                if (entry.cancelIntent != null) {
-                    IcodeTextButton("Cancel", { onDispatch(entry.cancelIntent) }, compact = true)
+                listOfNotNull(entry.putAway?.let { JobStep("Put Away", it) }, entry.stop?.let { JobStep("Stop", it) }, entry.next).forEach { step ->
+                    IcodeTextButton(step.label, { onDispatch(step.intent) }, compact = true)
                 }
             }
         } else {
@@ -244,7 +226,7 @@ private fun DownloadEntryCard(
                     Text(entry.readout, style = IcodeType.MonoSmall.copy(color = tint))
                 }
                 Text(
-                    entry.subtitle,
+                    entry.words,
                     style = IcodeType.MonoSmall.copy(color = IcodeColors.TextSecondary),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -254,12 +236,12 @@ private fun DownloadEntryCard(
     }
 }
 
-private fun iconFor(kind: DownloadKind): ImageVector = when (kind) {
-    DownloadKind.Runtime -> IcodeIcons.Runtime
-    DownloadKind.Tools -> Icons.Outlined.Extension
-    DownloadKind.CodingAgent -> Icons.Outlined.SmartToy
-    DownloadKind.Voice -> Icons.Outlined.GraphicEq
-    DownloadKind.AppUpdate -> Icons.Outlined.SystemUpdate
-    DownloadKind.Git -> IcodeIcons.Branch
-    DownloadKind.Transfer -> Icons.Outlined.FolderCopy
+private fun iconFor(kind: JobKind): ImageVector = when (kind) {
+    JobKind.Linux -> IcodeIcons.Runtime
+    JobKind.Tools -> Icons.Outlined.Extension
+    JobKind.Agent -> Icons.Outlined.SmartToy
+    JobKind.Voice -> Icons.Outlined.GraphicEq
+    JobKind.Update -> Icons.Outlined.SystemUpdate
+    JobKind.Git -> IcodeIcons.Branch
+    JobKind.Files -> Icons.Outlined.ContentCopy
 }

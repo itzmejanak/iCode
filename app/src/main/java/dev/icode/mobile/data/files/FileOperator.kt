@@ -6,6 +6,7 @@ import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.notices.FileNotices
 import dev.icode.mobile.domain.notices.NoticePlaces
 import dev.icode.mobile.domain.files.FileStep
+import dev.icode.mobile.domain.files.SkippedItems
 import dev.icode.mobile.domain.files.TrashedItem
 import java.io.File
 import java.io.IOException
@@ -31,13 +32,18 @@ internal class FileOperator(
     private val follower: FileFollower,
 ) {
     /** [from] to [to]: a rename in one place, carried between the two. */
-    suspend fun move(from: String, to: String, progress: TaskRunner.Progress): FileStep.Moved {
+    suspend fun move(from: String, to: String, progress: TaskRunner.Progress, onSkipped: (SkippedItems) -> Unit = {}): FileStep.Moved {
         val crossing = transfers.crosses(from, to)
         if (!crossing) progress.item(File(from).name)
         val reopen = locked { follower.leaving(from) }
         try {
-            if (crossing) said(transfers.carry(File(from), File(to), cut = true, progress).summary(cut = true), to)
-            else places.of(from).move(from, to)
+            if (crossing) {
+                val done = transfers.carry(File(from), File(to), cut = true, progress)
+                done.toSkippedItems()?.let(onSkipped)
+                said(done.summary(cut = true), to)
+            } else {
+                places.of(from).move(from, to)
+            }
         } catch (stopped: Throwable) {
             locked { follower.stayed(from, reopen) }
             throw stopped
@@ -47,15 +53,23 @@ internal class FileOperator(
     }
 
     /** [from] copied as [to], in its place or into the other. */
-    suspend fun copy(from: String, to: String, progress: TaskRunner.Progress): FileStep.Made {
-        if (transfers.crosses(from, to)) said(transfers.carry(File(from), File(to), cut = false, progress).summary(cut = false), to)
-        else places.of(from).copy(from, to, progress::item)
+    suspend fun copy(from: String, to: String, progress: TaskRunner.Progress, onSkipped: (SkippedItems) -> Unit = {}): FileStep.Made {
+        if (transfers.crosses(from, to)) {
+            val done = transfers.carry(File(from), File(to), cut = false, progress)
+            done.toSkippedItems()?.let(onSkipped)
+            said(done.summary(cut = false), to)
+        } else {
+            places.of(from).copy(from, to, progress::item)
+        }
         return FileStep.Made(to)
     }
 
     /** [location] into its place's Trash, measured first: a whole workspace is closed before and retired after. */
-    suspend fun trash(location: String, progress: TaskRunner.Progress): FileStep.Trashed {
-        progress.item(File(location).name)
+    suspend fun trash(location: String, progress: TaskRunner.Progress): FileStep.Trashed = trash(location, progress::item)
+
+    /** [location] into its place's Trash, reporting progress to [onItem]. */
+    suspend fun trash(location: String, onItem: (String) -> Unit = {}): FileStep.Trashed {
+        onItem(File(location).name)
         val bytes = measureTree(File(location), MEASURED_ENTRIES).bytes
         val reopen = locked { follower.leaving(location) }
         val item = try {
@@ -69,8 +83,11 @@ internal class FileOperator(
     }
 
     /** [item] back from Trash, at [to]. */
-    suspend fun restore(item: TrashedItem, to: String, progress: TaskRunner.Progress): FileStep.Restored {
-        progress.item(item.name)
+    suspend fun restore(item: TrashedItem, to: String, progress: TaskRunner.Progress): FileStep.Restored = restore(item, to, progress::item)
+
+    /** [item] back from Trash, at [to], reporting progress to [onItem]. */
+    suspend fun restore(item: TrashedItem, to: String, onItem: (String) -> Unit = {}): FileStep.Restored {
+        onItem(item.name)
         trash.restore(item, to)
         return FileStep.Restored(item.id, to)
     }

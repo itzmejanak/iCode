@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -24,9 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 
 /** Application shell: background, content clamp and system-bar insets. */
 @Composable
@@ -81,12 +80,12 @@ fun IcodePageColumn(modifier: Modifier = Modifier, content: @Composable ColumnSc
 /**
  * Workspace, page and sheet header with optional back and action slots.
  *
- * On [IcodeLines]: its button's middle 24 from the side, its title from 58. Its [EdgeLine] closes the header. Pass an [AnnotatedString] title to style parts of it (e.g.
- * the product wordmark) independently from the rest of the text. [onTitleClick]
- * makes the title a choice, marked ▾ (the file explorer's places), and
- * [titleMenu] is drawn anchored under it. [leaving] says what [onBack]'s
- * button does: ← back, or ✕ out of a mode. [subtitleContent] stands where
- * [subtitle] would: a breadcrumb.
+ * On [IcodeLines]: its leading key aligns its left optical edge with [IcodeKit.Edge] (18 dp) inside
+ * [IcodeLines.Lead] (48 dp), its title starts at 58 dp, and its trailing key aligns its right
+ * optical edge with [IcodeKit.Edge] via [BarKeyAlign.End] (or [IcodeHeadAction] / [IcodeHeadWord]).
+ * Its [EdgeLine] closes the header. Pass an [AnnotatedString] title to style parts of it
+ * independently. [leaving] says what [onBack]'s button does: ← back, or ✕ out of a mode.
+ * [subtitleContent] stands where [subtitle] would: a breadcrumb.
  */
 @Composable
 fun IcodeTopBar(
@@ -94,8 +93,6 @@ fun IcodeTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
-    onTitleClick: (() -> Unit)? = null,
-    titleMenu: @Composable () -> Unit = {},
     leaving: BarLeave = BarLeave.Back,
     subtitleContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
@@ -108,28 +105,17 @@ fun IcodeTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
-                IcodeBarKey(leaving.icon, leaving.label, onBack, wide = IcodeLines.Lead, tint = IcodeColors.TextPrimary)
+                IcodeBarKey(leaving.icon, leaving.label, onBack, wide = IcodeLines.Lead, tint = IcodeColors.TextPrimary, align = BarKeyAlign.Start)
             }
             // Without Back, the title starts where the content under it does.
-            Box(Modifier.weight(1f).padding(start = if (onBack == null) IcodeKit.Edge else IcodeLines.LeadGap)) {
-                Column(
-                    modifier = if (onTitleClick == null) Modifier else Modifier.clip(IcodeShapes.Small).clickable(role = Role.Button, onClick = onTitleClick),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, style = IcodeType.PageTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (onTitleClick != null) {
-                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Choose", tint = IcodeColors.TextSecondary)
-                        }
-                    }
-                    when {
-                        subtitleContent != null -> subtitleContent()
-                        subtitle != null -> Text(subtitle, style = IcodeType.PageWords, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            Column(Modifier.weight(1f).padding(start = if (onBack == null) IcodeKit.Edge else IcodeLines.LeadGap)) {
+                Text(title, style = IcodeType.PageTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                when {
+                    subtitleContent != null -> subtitleContent()
+                    subtitle != null -> Text(subtitle, style = IcodeType.PageWords, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                titleMenu()
             }
-            // An icon button is wider than its icon: moved out, the last icon stands on the last line.
-            Row(Modifier.offset(x = (IcodeSizes.TouchTarget - IcodeLines.End) / 2), verticalAlignment = Alignment.CenterVertically, content = actions)
+            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
         }
         EdgeLine()
     }
@@ -142,19 +128,24 @@ fun IcodeTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
-    onTitleClick: (() -> Unit)? = null,
-    titleMenu: @Composable () -> Unit = {},
     leaving: BarLeave = BarLeave.Back,
     subtitleContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    IcodeTopBar(AnnotatedString(title), modifier, subtitle, onBack, onTitleClick, titleMenu, leaving, subtitleContent, actions)
+    IcodeTopBar(AnnotatedString(title), modifier, subtitle, onBack, leaving, subtitleContent, actions)
 }
 
 /** A word at a page's head instead of an icon: how what it shows stands. */
 @Composable
 fun IcodeHeadWord(text: String, color: Color) =
-    Text(text, Modifier.padding(end = IcodeKit.Edge + (IcodeSizes.TouchTarget - IcodeLines.End) / 2), style = IcodeType.Bar.copy(color = color), maxLines = 1)
+    Text(text, Modifier.padding(end = IcodeKit.Edge), style = IcodeType.Bar.copy(color = color), maxLines = 1)
+
+/** A word at a page's head that does something to all of the page: Clear. It ends where the cards under it do. */
+@Composable
+fun IcodeHeadAction(text: String, onClick: () -> Unit) = Box(
+    Modifier.padding(end = IcodeKit.Edge - 12.dp).heightIn(min = IcodeSizes.TouchTarget).clip(IcodeKit.Button).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+    contentAlignment = Alignment.Center,
+) { Text(text, style = IcodeType.SmallAction.copy(color = IcodeColors.TextPrimary), maxLines = 1) }
 
 /** What a top bar's leading button does: ← back, or ✕ out of a mode — selection (docs/workspaces-and-files.md). */
 enum class BarLeave(val icon: ImageVector, val label: String) {

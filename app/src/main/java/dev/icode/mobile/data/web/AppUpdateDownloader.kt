@@ -29,7 +29,8 @@ internal class AppUpdateDownloader(
     @Volatile private var activeJob: Job? = null
 
     fun start() {
-        val available = stateHolder.current.web.update as? UpdateCheck.Available ?: return
+        val now = stateHolder.current.web.update
+        val available = now as? UpdateCheck.Available ?: (now as? UpdateCheck.Failed)?.offer ?: return
         if (activeJob?.isActive == true) return
         val dir = File(appContext.cacheDir, "updates").apply { mkdirs() }
         val safeName = available.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -90,7 +91,7 @@ internal class AppUpdateDownloader(
                 publish(available)
             } catch (error: Throwable) {
                 target.delete()
-                publish(UpdateCheck.Failed(error.message?.takeIf(String::isNotBlank) ?: "Update download failed"))
+                publish(UpdateCheck.Failed(error.message?.takeIf(String::isNotBlank) ?: "Update download failed", available))
             }
         }
     }

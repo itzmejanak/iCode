@@ -31,6 +31,15 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - Every voice can be heard before you choose it, and has a name instead of a code.
 - "Try it" on the Voice page: say something, iCode shows what it heard and says it back.
 - The first start also asks who speaks.
+- Undo after you delete a workspace, a file or a folder: on Home and in Files for 10 seconds, and in its notification as long as Trash has it.
+- One line at the foot of Home and Files says what is new: a question, what failed, files that were not saved, what runs, an update. × puts it away.
+- A workspace under Recent says what goes on there: the assistant works or asks, Git runs, files are not saved, a server runs.
+- A clone, a pull or an install that failed has Retry and Put Away in Downloads.
+- From this phone: folders and packed files of the phone become workspaces, several at once. iCode says at the end how much came, and by name what stayed out.
+- Copy, move, pack or unpack to another place: pick it up, go there, Place Here. The bar says what happens in the folder you see, or why it cannot go there.
+- Duplicate, Rename several and Details in one sheet, the same on Home and in Files.
+- A clone asks for the account when the server wants one, and goes on with the same clone. It can go into a folder of a workspace, and takes an address in any form, `owner/name` too.
+- The assistant deletes to Trash, lists what is there and brings it back. Deleting for good stays yours.
 - A file edit shows its red and green lines in the step's sheet and in Phone Control, with the old and new line numbers when they are known. It works for iCode's edit and write tools and for coding agents' edits, including multi-file patches and Codex file changes, and stays in the saved chat. Edits known only from the old and new text show no line numbers. Large diffs are shortened to fit a phone screen.
 
 ### Changed
@@ -48,6 +57,16 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - What an install, a clone or a Git command prints opens in one terminal sheet, with Copy.
 - An open file's tab shows the file's icon, and a dot while it is not saved.
 - Files and Git have new icons, the ones you know from VS Code.
+- A new version no longer opens a card over your page. It stands in the line on Home, in Settings and in About.
+- What iCode installs, downloads, clones or copies has the same words in Downloads, in the phone's notifications and on Home. Stop is the word everywhere.
+- Home starts with what you do first: a new workspace, a clone, a folder from the phone. Its bar with Linux, Terminal, Assistant, Downloads and the bell is at the bottom.
+- A new workspace needs a name only, and opens.
+- Files has four places at the bottom: Workspaces, This phone, Recent and Trash. The way to the folder stands under its name, and your pinned folders above the list.
+- Notifications are in two groups, New and Earlier, and say where each comes from.
+- What cannot be done with a file or a workspace now is grey and says why, before you tap it.
+- A clone that is done opens nothing by itself. The line on Home and in Files has Open.
+- Several packed files are unpacked as one job. A locked one is asked about first, and a wrong password is asked for again.
+- A workspace is packed into the phone's Download folder unless you choose another place.
 
 ### Fixed
 
@@ -59,6 +78,11 @@ Notable user-visible changes to iCode are recorded here. The format follows [Kee
 - Phone Control turns on again with Shizuku after Android has marked its service as crashed (#104, thanks to mdtawhidislamtg).
 - The assistant's reasoning shows its formatting, such as bold text and lists, not the raw marks (#105, thanks to mdtawhidislamtg).
 - In a new chat with a coding agent, your first message is on the page from the start. Until now it showed only later.
+- A clone in Downloads keeps its name when you type another one into the form.
+- An update whose download stopped can be tried again at once.
+- A clone, a pull or a push that did not work says why in a few words: no internet, it needs an account, no such repository. Tried again, it is one notification, not several.
+- A workspace that came back from Trash no longer shows a raw path in Notifications.
+- A voice model that waits its turn says so in Downloads. Until now it looked as if it was coming.
 - The floating handle stays at the bottom of the Files page in a workspace. Until now it could stand at the top, beside +.
 
 ## [1.5.1] - 2026-12-31

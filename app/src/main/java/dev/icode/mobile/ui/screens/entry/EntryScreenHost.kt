@@ -7,8 +7,7 @@ import dev.icode.mobile.navigation.Route
 /**
  * Entry, setup, permission and launcher frames.
  *
- * `LauncherHome` and `LauncherEmpty` share [LauncherScreen]; `else`: the routes of the other
- * groups, which their own hosts draw.
+ * `else`: the routes of the other groups, which their own hosts draw.
  */
 @Composable
 fun EntryScreenHost(screen: Route, actions: NavigationActions) {
@@ -17,14 +16,13 @@ fun EntryScreenHost(screen: Route, actions: NavigationActions) {
         Route.RuntimeInstalling -> RuntimeInstallingScreen(actions)
         Route.RuntimeTools -> RuntimeToolsScreen(actions)
         Route.FirstStart -> FirstStartScreen(actions)
-        Route.LauncherHome -> LauncherScreen(actions, empty = false)
-        Route.LauncherEmpty -> LauncherScreen(actions, empty = true)
+        Route.LauncherHome -> LauncherScreen(actions)
         Route.Workspaces -> FilesScreen(actions)
-        Route.ChooseDestination -> FilesScreen(actions, choosing = true)
+        Route.Import -> ImportScreen(actions)
+        Route.ChooseDestination -> ClonePlaceScreen(actions)
         Route.Notifications -> NotificationsScreen(actions)
         Route.Downloads -> DownloadsScreen(actions)
         Route.CloneRepository -> CloneRepositoryScreen(actions)
-        Route.CloneProgress -> CloneProgressScreen(actions)
         else -> Unit
     }
 }

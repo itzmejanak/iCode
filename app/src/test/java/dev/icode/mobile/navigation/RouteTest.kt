@@ -20,8 +20,10 @@ class RouteTest {
      */
     private val framesRenderedAsStates = mapOf(
         "3:55" to "Runtime error — the Failed state of Runtime installing (3:27)",
+        "3:202" to "Launcher empty — Home (3:124) while there is no workspace",
         "2003:77" to "Create folder — the New Folder dialog on the Workspaces page",
         "2003:731" to "Delete confirmation — the discard dialog over the requesting screen",
+        "3:278" to "Clone progress — now the news line and terminal sheet on Home",
     )
 
     /** Pages the design does not have, each added at the owner's request. */
@@ -29,7 +31,8 @@ class RouteTest {
         Route.Notifications, // 2026-09-25: notices off the launcher
         Route.Downloads, // 2026-12-10: unified Downloads page (runtime, tools, app updates, Git transfers)
         Route.RuntimeTools, // 2026-09-30: choose the runtime's tools, as Android Studio's setup (docs/runtime-and-terminal.md)
-        Route.ChooseDestination, // 2026-10-01: the file explorer choosing where a project goes (docs/workspaces-and-files.md)
+        Route.Import, // 2027-01-01: folders of the phone that become workspaces (design/v2/entry/Import and Clone Redesign.html)
+        Route.ChooseDestination, // 2026-10-01: the folder a clone goes in (docs/workspaces-and-files.md)
         Route.RepositorySelector, // 2026-10-01: the repository chosen as the branch is (docs/workspaces-and-files.md)
         Route.GitHistory, // 2026-10-22: HEAD's history from Last Commit's corner (docs/source-control.md)
         Route.Assistant, // 2026-10-01: iCode's own assistant (docs/assistant-and-mcp.md)
@@ -82,7 +85,7 @@ class RouteTest {
     @Test
     fun `each tool opens on one of its own main screens, and only the Launcher leaves the workspace`() {
         dev.icode.mobile.domain.WorkspaceTool.entries.forEach { tool -> assertEquals(tool, tool.home.tool) }
-        assertEquals(setOf(Route.LauncherHome, Route.LauncherEmpty), Route.entries.filter { it.leavesWorkspace }.toSet())
+        assertEquals(setOf(Route.LauncherHome), Route.entries.filter { it.leavesWorkspace }.toSet())
         assertTrue(Route.entries.filter { it.leavesWorkspace || it.makesWorkspace || it.sheet }.all { it.tool == null })
     }
 

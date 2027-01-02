@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,19 +21,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.ActivityRail
 import dev.icode.mobile.designsystem.ActivityRailEntry
 import dev.icode.mobile.designsystem.BarLeave
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeMenuAction
-import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSpacing
 import dev.icode.mobile.designsystem.IcodeTopBar
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.SectionLabel
-import dev.icode.mobile.designsystem.behindSheet
 import dev.icode.mobile.domain.BusyAction
 import dev.icode.mobile.domain.DiagnosticRules
 import dev.icode.mobile.domain.FileEntry
@@ -49,7 +45,7 @@ import dev.icode.mobile.domain.isBusy
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.navigation.ToolPanelTab
-import dev.icode.mobile.ui.ClipboardBar
+import dev.icode.mobile.ui.CarryBar
 import dev.icode.mobile.ui.ExplorerSelection
 import dev.icode.mobile.ui.FileItemActions
 import dev.icode.mobile.ui.LocalICodeGateway
@@ -86,18 +82,16 @@ fun WorkspaceExplorerScreen(actions: NavigationActions) {
         FileSelection.covering(ticked.map { it.path }).mapNotNull { path -> ticked.firstOrNull { it.path == path } }
     }
     BackHandler(enabled = selection.selecting) { selection.leave() }
-    // iCode's one clipboard: cut or copied here, in another workspace, or on the Workspaces page.
-    val clipboard = state.explorer.clipboard
+    val carried = state.explorer.carried
     val rootSelectionInteraction = remember { MutableInteractionSource() }
     val root = state.activeWorkspaceLocation
-    // The folder + makes in and the bar's Paste goes into: the selected folder, or the selected file's.
+    // The folder + makes in and CarryBar places into: the selected folder, or the selected file's.
     val selectedFolder = creationParentLocation(root, selectedPath, state.files)
-    val pasteHere = { selectedFolder?.let { gateway.dispatch(FilesIntent.Paste(it)) } }
+    val folderName = selectedFolder?.let { if (it == root) state.activeWorkspace else it.substringAfterLast('/') }.orEmpty()
     // One row's sheet, or the selection's; gone with what it is about.
     val problemCounts = remember(state.diagnostics, state.languageDiagnostics, root) { DiagnosticRules.countsByLocation(state.problems, root) }
     val sheetEntries = if (selection.sheet) covered.orEmpty() else listOfNotNull(state.files.firstOrNull { it.path == actionsFor })
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().behindSheet(sheetEntries.isNotEmpty())) {
+    Column(Modifier.fillMaxSize()) {
             WorkspaceHeader(
                 selection,
                 creation = FileItemActions.creation(
@@ -187,23 +181,19 @@ fun WorkspaceExplorerScreen(actions: NavigationActions) {
                         selectionActions(covered.map { it.path }, gateway::dispatch, selection::leave) { selection.sheet = true },
                     )
                 }
-                // The Workspaces page's bar too: into the selected folder, as the header's Paste, and it says so.
-                clipboard != null && selectedFolder != null -> ClipboardBar(clipboard, destination = state.runtimePathOf(selectedFolder), onPaste = { pasteHere() })
+                carried != null && selectedFolder != null ->
+                    CarryBar(carried, selectedFolder, folderName, top = false, onPlace = { gateway.dispatch(FilesIntent.PlaceHere(selectedFolder)) }, last = true)
             }
-        }
-        // One row's sheet, or the selection's, over the whole screen, as in the file explorer.
-        if (sheetEntries.isNotEmpty()) {
-            val close = { actionsFor = null; selection.sheet = false }
-            IcodeSheetOverlay(onClose = close) {
-                ExplorerItemSheet(
-                    sheetEntries,
-                    onSelect = selection::start.takeUnless { selection.sheet },
-                    onActed = selection.acted,
-                    onClose = close,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
-        }
+    }
+    if (sheetEntries.isNotEmpty()) {
+        val close = { actionsFor = null; selection.sheet = false }
+        ExplorerItemSheet(
+            sheetEntries,
+            onSelect = selection::start.takeUnless { selection.sheet },
+            onActed = selection.acted,
+            onClose = close,
+            onLostText = { actions.navigate(Route.DocumentRecovery) },
+        )
     }
     createType?.let { type ->
         CreateWorkspaceItemSheet(type, createParent, onDismiss = { createType = null })

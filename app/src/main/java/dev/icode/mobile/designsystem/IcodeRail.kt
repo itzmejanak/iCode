@@ -2,6 +2,7 @@ package dev.icode.mobile.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -108,3 +110,38 @@ private fun ToolIcon(entry: ActivityRailEntry, off: Color, on: Color) {
 
 private val ACTIVE_LINE = 2.5.dp
 private val RING = RoundedCornerShape(6.dp)
+
+/** One entry in a bottom tab or action bar (design/v2/entry/Files Redesign.html, `.tabs4`). */
+@Immutable
+data class BottomTabEntry(
+    val icon: ImageVector,
+    val label: String,
+    val active: Boolean = false,
+    val enabled: Boolean = true,
+    val strong: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/** Equal-width bottom bar with icon over short label: Files' four places and selection actions. */
+@Composable
+fun IcodeBottomTabs(entries: List<BottomTabEntry>, modifier: Modifier = Modifier, tabs: Boolean = true) = InBar {
+    Row(modifier.floor().fillMaxWidth().background(IcodeColors.Surface).padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 8.dp)) {
+        entries.forEach { entry ->
+            val ink = when {
+                entry.active -> IcodeColors.Accent
+                entry.strong && entry.enabled -> IcodeColors.TextPrimary
+                else -> IcodeColors.TextSecondary
+            }
+            val tap = if (tabs) Modifier.selectable(entry.active, enabled = entry.enabled, role = Role.Tab, onClick = entry.onClick)
+            else Modifier.clickable(enabled = entry.enabled, role = Role.Button, onClick = entry.onClick)
+            Column(
+                Modifier.weight(1f).alpha(if (entry.enabled) 1f else IcodeKit.OFF_ALPHA).then(tap).defaultMinSize(minHeight = IcodeLines.Title),
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(entry.icon, contentDescription = entry.label, tint = ink, modifier = Modifier.size(IcodeSizes.IconLg))
+                Text(entry.label, style = IcodeType.PageWords.copy(color = ink), maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
+            }
+        }
+    }
+}

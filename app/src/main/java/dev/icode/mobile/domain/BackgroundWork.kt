@@ -1,8 +1,8 @@
 package dev.icode.mobile.domain
 
-import dev.icode.mobile.domain.setup.SetupTools
-import dev.icode.mobile.domain.setup.SetupWords
-import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.jobs.JobState
+import dev.icode.mobile.domain.jobs.WorkJob
+import dev.icode.mobile.domain.jobs.WorkJobs
 
 // Background work (docs/runtime-and-terminal.md): everything iCode is doing that must outlive
 // its screen, as the foreground service keeps it alive and its notifications carry it.
@@ -11,9 +11,9 @@ import dev.icode.mobile.domain.voice.LocalModelCatalog
 data class BackgroundItem(
     /** Stable while the work lasts: `task:12`, `git`, `runtime`, `runtime-tools`. */
     val key: String,
-    /** "Deleting…", "Cloning…", "Installing the Linux runtime". */
+    /** "Cloning icode-web", "Setting up Linux". */
     val title: String,
-    /** The item or step in hand: "node_modules/is-callable/.editorconfig", "icode · Receiving objects". */
+    /** The item or step in hand: "node_modules/is-callable/.editorconfig", "Receiving objects". */
     val detail: String,
     /** "1207 / 11813" when the work counts items. */
     val counts: String? = null,
@@ -27,7 +27,7 @@ data class BackgroundItem(
     /** False for what runs until it is stopped — a server — which has no progress to show. */
     val progresses: Boolean = true,
     /** What [cancel]'s button says. */
-    val cancelLabel: String = "Cancel",
+    val cancelLabel: String = "Stop",
 ) {
     /**
      * Whether the phone stays awake for it with the screen off, where Android would let it sleep and
@@ -36,7 +36,7 @@ data class BackgroundItem(
      */
     val keepsAwake: Boolean get() = progresses && question == null
 
-    /** The notification's title: "Deleting… (1207 / 11813)", "Cloning… 45%", or the title alone. */
+    /** The notification's title: "Deleting photos (1207 / 11813)", "Cloning icode-web 45%", or the title alone. */
     val heading: String get() = when {
         counts != null -> "$title ($counts)"
         fraction != null -> "$title ${percentOf(fraction)}"
@@ -46,19 +46,12 @@ data class BackgroundItem(
 
 object BackgroundWorkRules {
     /**
-     * Everything running in [snapshot]: each task, the Git transfer, the runtime install, the tools
-     * apt is installing or removing, the assistant's turn, the managed processes that run, and gpg's
-     * question waiting on its sheet. What stopped short is not carried: its page says why, and so
-     * does its notice (docs/engineering-rules.md).
+     * Everything running in [snapshot]: every job ([WorkJobs]), the assistant's turn, the managed
+     * processes, and gpg's question waiting on its sheet. What stopped short is not carried: its page
+     * says why, and so does its notice (docs/engineering-rules.md).
      */
     fun of(snapshot: ICodeSnapshot): List<BackgroundItem> = buildList {
-        snapshot.tasks.filterNot { it.quiet || it.failure != null }.forEach { add(task(it)) }
-        git(snapshot)?.let(::add)
-        runtime(snapshot)?.let(::add)
-        SetupTools.work(snapshot)?.takeIf { it.failure == null }?.let { add(runtimeTools(it)) }
-        codingAgents(snapshot.codingAgents).forEach(::add)
-        voice(snapshot)?.let(::add)
-        appUpdate(snapshot)?.let(::add)
+        WorkJobs.of(snapshot).filter { it.state == JobState.Running }.mapTo(this, ::job)
         snapshot.assistant.turn?.let { add(assistant(it, snapshot.assistant, snapshot.mcp.question)) }
         processes(snapshot.processes.filter { it.running })?.let(::add)
         snapshot.gpgPrompts.firstOrNull()?.let { add(gpg(it)) }
@@ -111,99 +104,8 @@ object BackgroundWorkRules {
         question = state.approval?.let { "${it.call.summary}?" } ?: state.pause?.kind?.question
             ?: state.clarification?.let { "${AssistantQuestionRules.TITLE}: ${AssistantQuestionRules.asked(it)}" }
             ?: asked?.let { "${it.server} asks: ${it.message.lineSequence().firstOrNull().orEmpty()}" },
-        cancelLabel = "Stop",
     )
 
-    /** Its progress shows on the tools' page, in Downloads, and on a button waiting for it. */
-    private fun runtimeTools(work: RuntimeToolWork) = BackgroundItem(
-        key = "runtime-tools",
-        title = work.headline,
-        detail = listOfNotNull(work.step, work.item).joinToString(" · "),
-        counts = work.counts.takeIf { work.tools.size == 1 },
-        fraction = work.overallFraction,
-        cancel = ICodeIntent.CancelRuntimeTools.takeIf { work.cancellable },
-        place = BackgroundPlace.RuntimeTools,
-    )
-
-    private fun codingAgents(state: CodingAgentsState): List<BackgroundItem> =
-        state.statuses.values.mapNotNull { status ->
-            val job = status.installJob?.takeIf { it.running } ?: return@mapNotNull null
-            val verb = when (job.kind) {
-                "update" -> "Updating"
-                "uninstall", "remove" -> "Removing"
-                else -> "Installing"
-            }
-            BackgroundItem(
-                key = "coding-agent:${status.kind.id}",
-                title = "$verb ${status.kind.displayName}",
-                detail = SetupWords.job(job),
-                fraction = job.fraction,
-                place = BackgroundPlace.CodingAgents,
-            )
-        }
-
-    private fun voice(snapshot: ICodeSnapshot): BackgroundItem? {
-        val download = snapshot.voice.localModels.downloading ?: return null
-        val title = "Downloading ${LocalModelCatalog.byId(download.modelId)?.name ?: "a voice model"}"
-        return BackgroundItem("voice", title, download.words, fraction = download.progress, cancel = LocalModelIntent.CancelDownload(download.modelId), place = BackgroundPlace.Voice)
-    }
-
-    private fun appUpdate(snapshot: ICodeSnapshot): BackgroundItem? {
-        val dl = snapshot.web.update as? UpdateCheck.Downloading ?: return null
-        return BackgroundItem(
-            key = "app-update",
-            title = "Downloading iCode ${dl.versionName}",
-            detail = dl.transferred,
-            fraction = dl.fraction,
-            cancel = WebIntent.CancelUpdateDownload,
-            place = BackgroundPlace.Downloads,
-        )
-    }
-
-    private fun task(task: WorkTask) = BackgroundItem(
-        key = "task:${task.id}",
-        title = task.title,
-        detail = task.currentItem ?: if (task.total == null) "Counting ${task.subject}" else task.subject,
-        counts = task.counts,
-        fraction = task.fraction,
-        cancel = ICodeIntent.CancelTask(task.id).takeIf { task.cancellable },
-        place = BackgroundPlace.Task(task.id),
-    )
-
-    private fun git(snapshot: ICodeSnapshot): BackgroundItem? {
-        val operation = snapshot.gitOperation as? GitOperationState.Running ?: return null
-        val label = operation.label
-        // Installing Git is the tools' run, carried as theirs.
-        if (label !in GitTransferLabel.ALL) return null
-        val clone = label == GitTransferLabel.CLONING
-        val subject = if (clone) snapshot.cloneName else snapshot.activeWorkspace
-        val progress = operation.progress
-        return BackgroundItem(
-            key = "git",
-            title = "$label…",
-            detail = listOfNotNull(subject.ifEmpty { null }, progress?.phase).joinToString(" · ").ifEmpty { label },
-            fraction = progress?.fraction,
-            cancel = ICodeIntent.CancelGitTransfer,
-            place = if (clone) BackgroundPlace.Clone else BackgroundPlace.Sync,
-        )
-    }
-
-    private fun runtime(snapshot: ICodeSnapshot): BackgroundItem? {
-        val title = when (snapshot.runtimeInstallReason) {
-            RuntimeInstallReason.Initial -> "Installing the Linux runtime"
-            RuntimeInstallReason.Repair -> "Repairing the Linux runtime"
-            RuntimeInstallReason.Reset -> "Resetting the Linux runtime"
-        }
-        return when (val state = snapshot.runtime) {
-            is RuntimeState.Downloading -> BackgroundItem(
-                "runtime", title, "${state.label} · ${state.transferred}", fraction = state.fraction,
-                place = BackgroundPlace.Runtime,
-            )
-            is RuntimeState.Installing -> BackgroundItem(
-                "runtime", title, state.label, counts = state.counts, fraction = state.fraction,
-                place = BackgroundPlace.Runtime,
-            )
-            else -> null
-        }
-    }
+    private fun job(job: WorkJob) =
+        BackgroundItem(job.id, job.title, job.detail, job.counts, job.fraction, job.stop, job.place)
 }

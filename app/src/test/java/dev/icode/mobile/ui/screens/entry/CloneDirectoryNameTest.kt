@@ -1,6 +1,8 @@
 package dev.icode.mobile.ui.screens.entry
 
+import dev.icode.mobile.domain.GitRemoteRules
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -8,6 +10,29 @@ import org.junit.Test
  * creates, or the workspace opened afterwards points at nothing.
  */
 class CloneDirectoryNameTest {
+
+    @Test
+    fun `parseAddress reads HTTPS, SSH, SCP, and bare host-owner-repo addresses`() {
+        assertEquals(
+            GitRemoteRules.ParsedGitUrl("github.com", "icode-site", "https://github.com/itzmejanak/icode-site"),
+            GitRemoteRules.parseAddress("github.com/itzmejanak/icode-site"),
+        )
+        assertEquals(
+            GitRemoteRules.ParsedGitUrl("github.com", "repo", "https://github.com/owner/repo.git"),
+            GitRemoteRules.parseAddress("https://github.com/owner/repo.git/"),
+        )
+        assertEquals(
+            GitRemoteRules.ParsedGitUrl("github.com", "icodeTest", "git@github.com:itzmejanak/icodeTest.git"),
+            GitRemoteRules.parseAddress("git@github.com:itzmejanak/icodeTest.git"),
+        )
+        assertEquals(
+            GitRemoteRules.ParsedGitUrl("host.example", "repo", "ssh://git@host.example/owner/repo.git"),
+            GitRemoteRules.parseAddress("ssh://git@host.example/owner/repo.git"),
+        )
+        assertNull(GitRemoteRules.parseAddress("github.com/onlyhost"))
+        assertNull(GitRemoteRules.parseAddress("https://user:secret@github.com/owner/repo"))
+        assertNull(GitRemoteRules.parseAddress("https://github.com/owner/my repo"))
+    }
 
     @Test
     fun `https url drops the git suffix`() {

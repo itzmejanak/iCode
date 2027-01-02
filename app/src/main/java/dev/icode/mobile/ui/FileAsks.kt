@@ -1,5 +1,7 @@
 package dev.icode.mobile.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -7,84 +9,98 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.DetailRow
-import dev.icode.mobile.designsystem.IcodeBottomSheet
-import dev.icode.mobile.designsystem.IcodeCheckbox
-import dev.icode.mobile.designsystem.IcodeListRow
-import dev.icode.mobile.designsystem.IcodeSheetOverlay
-import dev.icode.mobile.designsystem.LabeledTextField
-import dev.icode.mobile.designsystem.PrimaryButton
-import dev.icode.mobile.designsystem.SecondaryButton
+import dev.icode.mobile.designsystem.ButtonTone
+import dev.icode.mobile.designsystem.IcodeAskSheet
+import dev.icode.mobile.designsystem.IcodeButton
+import dev.icode.mobile.designsystem.IcodeFactRow
+import dev.icode.mobile.designsystem.IcodeField
+import dev.icode.mobile.designsystem.IcodeKit
+import dev.icode.mobile.designsystem.IcodeSwitchRow
+import dev.icode.mobile.designsystem.IcodeTone
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.ICodeGateway
+import dev.icode.mobile.domain.files.ConflictAnswer
 import dev.icode.mobile.domain.files.ExplorerState
 import dev.icode.mobile.domain.files.FileConflict
+import dev.icode.mobile.domain.files.FilesRules
 import dev.icode.mobile.domain.files.PasswordAsk
 
 /**
- * What an explorer's operation asks, over whatever screen is open, each a sheet on the one base
- * (docs/workspaces-and-files.md): a name already there, which its task waits on, or a 7z's
- * password. The task's own sheet steps aside while the question is open ([TaskSheets]).
+ * What an explorer's operation asks, over whatever screen is open (design/v2/entry/Files Redesign.html):
+ * a name already there, which its task waits on, or a locked archive's password.
  */
 @Composable
 internal fun FileAsks(explorer: ExplorerState, gateway: ICodeGateway) {
     val question = explorer.question
     val password = explorer.password
     when {
-        question != null -> IcodeSheetOverlay(onClose = { gateway.dispatch(FilesIntent.Answer(question.id, null)) }) {
-            QuestionSheet(question, gateway, Modifier.align(Alignment.BottomCenter))
-        }
-        password != null -> IcodeSheetOverlay(onClose = { gateway.dispatch(FilesIntent.DismissPassword) }) {
-            PasswordSheet(password, gateway, Modifier.align(Alignment.BottomCenter))
-        }
+        question != null -> QuestionSheet(question, gateway)
+        password != null -> PasswordSheet(password, gateway)
     }
 }
 
 /**
- * A name already there: the two side by side, and the answers — Replace, putting the one there
- * in Trash, or Merge two folders; Keep both; Skip — the same for the rest when ticked. ✕ stops the
- * operation, which keeps what it did, one step to undo.
+ * A name already there: both sides, Keep Both as the bright action so nothing is lost by a quick tap,
+ * Replace/Merge and Skip below, and a switch for the rest when more may follow.
  */
 @Composable
-private fun QuestionSheet(question: FileConflict, gateway: ICodeGateway, modifier: Modifier) {
+private fun QuestionSheet(question: FileConflict, gateway: ICodeGateway) {
     var forAll by rememberSaveable(question.id) { mutableStateOf(false) }
     val now = System.currentTimeMillis()
-    IcodeBottomSheet(
-        title = "“${question.name}” is already there",
+    val otherWays = question.answers.filterNot { it == ConflictAnswer.KeepBoth }
+    IcodeAskSheet(
+        title = "${question.name} is there already",
+        words = "In ${FilesRules.inside("${question.into}/")}",
         onClose = { gateway.dispatch(FilesIntent.Answer(question.id, null)) },
-        modifier = modifier,
-        subtitle = "In ${question.into}",
-        footer = {
-            question.forOthers?.let { label ->
-                IcodeListRow(title = label, onClick = { forAll = !forAll }, leading = { IcodeCheckbox(forAll, onCheckedChange = null) })
-            }
-            question.answers.forEachIndexed { index, answer ->
-                val answered = { gateway.dispatch(FilesIntent.Answer(question.id, answer, forAll)) }
-                if (index == 0) PrimaryButton(answer.label, answered, Modifier.fillMaxWidth())
-                else SecondaryButton(answer.label, answered, Modifier.fillMaxWidth())
-            }
-        },
+        face = { SheetIcon(question.name, question.coming.folder) },
     ) {
-        DetailRow("Coming", question.coming.said(now))
-        DetailRow("There", question.there.said(now))
+        IcodeFactRow("The one that comes", question.coming.said(now))
+        IcodeFactRow("The one there", question.there.said(now))
+        question.forOthers?.let { label ->
+            IcodeSwitchRow(label, forAll, card = true) { forAll = it }
+        }
+        IcodeButton(
+            ConflictAnswer.KeepBoth.label,
+            { gateway.dispatch(FilesIntent.Answer(question.id, ConflictAnswer.KeepBoth, forAll)) },
+            Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IcodeKit.RowGap)) {
+            otherWays.forEach { answer ->
+                IcodeButton(
+                    answer.label,
+                    { gateway.dispatch(FilesIntent.Answer(question.id, answer, forAll)) },
+                    Modifier.weight(1f),
+                    tone = ButtonTone.Other,
+                )
+            }
+        }
     }
 }
 
-/** A 7z locked by a password: asked here, sent with Extract and never kept — not even in saved state. */
+/** A 7z locked by a password: asked here, tried at once, and never kept — not even in saved state. */
 @Composable
-private fun PasswordSheet(ask: PasswordAsk, gateway: ICodeGateway, modifier: Modifier) {
+private fun PasswordSheet(ask: PasswordAsk, gateway: ICodeGateway) {
     var password by remember(ask) { mutableStateOf("") }
-    IcodeBottomSheet(
-        title = "${ask.archive.substringAfterLast('/')} is locked",
+    var trying by remember(ask) { mutableStateOf(false) }
+    val name = ask.archive.substringAfterLast('/')
+    IcodeAskSheet(
+        title = "$name is locked",
+        words = if (ask.tries == 0) "Its password opens it" else "That password did not open it",
+        tone = if (ask.tries == 0) IcodeTone.Neutral else IcodeTone.Error,
         onClose = { gateway.dispatch(FilesIntent.DismissPassword) },
-        modifier = modifier,
-        subtitle = "Its password opens it",
-        footer = {
-            PrimaryButton("Extract", { gateway.dispatch(FilesIntent.Extract(ask.archive, ask.folder, password)) }, Modifier.fillMaxWidth(), enabled = password.isNotEmpty())
-        },
+        face = { SheetIcon(name, folder = false) },
     ) {
-        LabeledTextField("Password", password, { password = it }, secret = true)
+        IcodeField("Password", password, { password = it }, secret = true)
+        IcodeButton(
+            "Unpack",
+            {
+                trying = true
+                gateway.dispatch(FilesIntent.Password(password))
+            },
+            Modifier.fillMaxWidth(),
+            enabled = password.isNotEmpty(),
+            busy = trying,
+        )
     }
 }

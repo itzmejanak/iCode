@@ -6,14 +6,14 @@ sealed interface ICodeEffect {
     data class RequestSystemPermission(val permission: SystemPermission) : ICodeEffect
     data class SystemPermissionResolved(val permission: SystemPermission, val granted: Boolean) : ICodeEffect
     data class OpenSystemSettings(val permission: SystemPermission) : ICodeEffect
-    data class WorkspaceOpened(val location: String) : ICodeEffect
+    data class WorkspaceOpened(val location: String, val tool: WorkspaceTool? = null) : ICodeEffect
     data class WorkspaceTerminalOpened(val location: String) : ICodeEffect
     /** A tab in no workspace was shown: Terminal opens outside the workspace (docs/design-and-navigation.md). */
     data object TerminalOutsideWorkspace : ICodeEffect
     /** The answer to the sheet that asked, by request id: created or renamed, and where it is now. */
     data class WorkspaceItemChanged(val requestId: String, val location: String) : ICodeEffect
     data class WorkspaceItemFailed(val requestId: String, val message: String) : ICodeEffect
-    data class ConfirmWorkspaceSwitch(val location: String, val openTerminal: Boolean, val dirtyCount: Int) : ICodeEffect
+    data class ConfirmWorkspaceSwitch(val location: String, val openTerminal: Boolean, val dirtyCount: Int, val tool: WorkspaceTool? = null) : ICodeEffect
     data class DocumentOpened(val location: String, val lineNumber: Int? = null, val column: Int? = null) : ICodeEffect
     data class ConfirmDraftRecovery(
         val location: String,
@@ -30,6 +30,9 @@ sealed interface ICodeEffect {
 
     /** A chat was exported: its transcript, to be shared as text. */
     data class ShareChat(val title: String, val text: String) : ICodeEffect
+
+    /** Files goes to a folder asked for from another page. */
+    data object FilesShown : ICodeEffect
 
     /** A file asked to open that has a viewer of its own, shown in it (docs/workspaces-and-files.md). */
     data class ViewFile(val location: String, val viewer: FileViewer) : ICodeEffect

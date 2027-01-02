@@ -14,8 +14,8 @@ class CommandPaletteExecutionTest {
 
     @Test fun pushAndPullRunTheirOwnIntentThenOpenProgress() {
         for ((id, expectedIntent) in listOf(
-            PaletteCommandId.PushBranch to ICodeIntent.PushRemote,
-            PaletteCommandId.PullBranch to ICodeIntent.PullRemote,
+            PaletteCommandId.PushBranch to ICodeIntent.PushRemote(),
+            PaletteCommandId.PullBranch to ICodeIntent.PullRemote(),
         )) {
             val calls = mutableListOf<Any>()
             val command = PaletteCommands.search(snapshot, "").first { it.id == id }

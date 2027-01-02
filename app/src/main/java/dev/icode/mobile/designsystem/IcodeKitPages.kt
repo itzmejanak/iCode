@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -20,6 +21,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.icode.mobile.designsystem.pear.Pear
+import dev.icode.mobile.domain.PearState
 
 // The kit's whole pages (design/v2/entry/First Start and Setup.html).
 
@@ -50,6 +53,19 @@ fun IcodeStateBody(modifier: Modifier = Modifier, centred: Boolean = false, cont
         verticalArrangement = Arrangement.spacedBy(IcodeKit.Gap, if (centred) Alignment.CenterVertically else Alignment.Top),
         content = content,
     )
+}
+
+/** A page with nothing to show: the pear, why, and the [way] out of it where there is one. */
+@Composable
+fun IcodeEmpty(title: String, words: String, state: PearState, modifier: Modifier = Modifier, way: (@Composable () -> Unit)? = null) = Column(
+    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 30.dp, vertical = IcodeKit.Edge),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+) {
+    Pear(state, Modifier.size(IcodeKit.PearEmpty))
+    Text(title, style = IcodeType.StateTitle, textAlign = TextAlign.Center)
+    Text(words, style = IcodeType.Body.copy(color = IcodeColors.TextSecondary), textAlign = TextAlign.Center)
+    way?.invoke()
 }
 
 /** The head of a page: a face, and under it what the page is about. */

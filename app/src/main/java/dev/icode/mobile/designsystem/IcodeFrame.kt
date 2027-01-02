@@ -1,7 +1,6 @@
 package dev.icode.mobile.designsystem
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Stop
@@ -32,15 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +64,7 @@ fun IcodeFrame(
     bar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val back: @Composable () -> Unit = { if (onBack != null) IcodeBarKey(leaving.icon, leaving.label, onBack, wide = IcodeLines.Lead, tint = IcodeColors.TextPrimary) }
+    val back: @Composable () -> Unit = { if (onBack != null) IcodeBarKey(leaving.icon, leaving.label, onBack, wide = IcodeLines.Lead, tint = IcodeColors.TextPrimary, align = BarKeyAlign.Start) }
     val atTools = tools != null && place == ToolsPlace.Left
     Column(modifier.fillMaxSize().background(IcodeColors.Background)) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -121,12 +116,17 @@ fun IcodeHomeTop(end: @Composable RowScope.() -> Unit) {
     }
 }
 
+/** The name over some lines of Home: Start, Recent. */
+@Composable
+fun IcodeHomeLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false) =
+    Text(text, modifier.padding(start = IcodeKit.Edge, top = if (first) 8.dp else 20.dp, bottom = 4.dp).semantics { heading() }, style = IcodeType.SheetTitle)
+
 /**
  * The top line while one searches: the field takes the name's place, and what is found that of the page. Its text stands on the
- * line of the names under it, [beside] the tools or without them.
+ * line of the names under it, [beside] the tools or without them. [onGo]: what the keyboard's Go does, the first that was found.
  */
 @Composable
-fun IcodeTopSearch(value: String, onValueChange: (String) -> Unit, placeholder: String, onLeave: () -> Unit, modifier: Modifier = Modifier, beside: Boolean = true, inputModifier: Modifier = Modifier) = InBar {
+fun IcodeTopSearch(value: String, onValueChange: (String) -> Unit, placeholder: String, onLeave: () -> Unit, modifier: Modifier = Modifier, beside: Boolean = true, inputModifier: Modifier = Modifier, onGo: (() -> Unit)? = null) = InBar {
     Row(modifier.fillMaxWidth().height(IcodeLines.Title).padding(start = if (beside) IcodeLines.LeadGap else IcodeKit.Edge), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).height(IcodeLines.TopField).background(IcodeColors.Surface, IcodeKit.Button).padding(start = if (beside) 22.dp else 7.dp, end = 12.dp),
@@ -134,9 +134,9 @@ fun IcodeTopSearch(value: String, onValueChange: (String) -> Unit, placeholder: 
             horizontalArrangement = Arrangement.spacedBy(if (beside) 8.dp else 7.dp),
         ) {
             Icon(Icons.Outlined.Search, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconMd))
-            TypedText(value, onValueChange, Modifier.weight(1f), placeholder, IcodeType.Body, singleLine = true, inputModifier.semantics { contentDescription = placeholder }, secret = false, literal = true)
+            TypedText(value, onValueChange, Modifier.weight(1f), placeholder, IcodeType.Body, singleLine = true, inputModifier.semantics { contentDescription = placeholder }, secret = false, literal = true, onGo = onGo)
         }
-        IcodeBarKey(Icons.Outlined.Close, "Stop searching", onLeave)
+        IcodeBarKey(Icons.Outlined.Close, "Stop searching", onLeave, align = BarKeyAlign.End)
     }
 }
 
@@ -149,62 +149,5 @@ fun IcodeTopTabs(tabs: List<BottomBarItem>, back: @Composable () -> Unit, modifi
             tabs.forEach { BottomBarEntry(it) }
         }
         end()
-    }
-}
-
-/**
- * The bar at the bottom of every page: its [content] from the left, the one thing to do next ([IcodeCorner]) or the bell
- * at its [end]. What has no room is cut off at the right, a branch's name first.
- */
-@Composable
-fun IcodeStatusBar(modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}, content: @Composable RowScope.() -> Unit) = InBar {
-    Row(modifier.floor().fillMaxWidth().height(IcodeLines.Bar).background(IcodeColors.Surface), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).fillMaxHeight().clipToBounds(), verticalAlignment = Alignment.CenterVertically, content = content)
-        end()
-    }
-}
-
-/** iCode's mark at the start of the bottom bar: Linux, and amber while it is not [ready]. */
-@Composable
-fun IcodeMarkKey(description: String, onClick: () -> Unit, modifier: Modifier = Modifier, ready: Boolean = true) {
-    Box(
-        modifier.width(IcodeLines.Lead).fillMaxHeight().background(if (ready) IcodeColors.AccentFill else IcodeColors.Amber).clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { IcodeMark(description, tint = IcodeColors.OnAccent, modifier = Modifier.size(27.dp)) }
-}
-
-/** One thing in the bottom bar and how it stands: a branch, what to pull and push, problems. [opens]: it shows ▾, for a choice. */
-@Composable
-fun IcodeBarItem(text: String, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, tone: IcodeTone = IcodeTone.Neutral, strong: Boolean = false, opens: Boolean = false, enabled: Boolean = true) {
-    val ink = if (!enabled) IcodeColors.TextMuted else if (strong) IcodeColors.TextPrimary else tone.tint()
-    Row(
-        modifier.fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = description }.padding(horizontal = if (strong) 10.dp else 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        icon?.let { Icon(it, contentDescription = null, tint = if (strong) IcodeColors.TextSecondary else ink, modifier = Modifier.size(17.dp)) }
-        if (text.isNotEmpty()) Text(text, Modifier.weight(1f, fill = false), style = (if (strong) IcodeType.Tile else IcodeType.Bar).copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (opens) Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, tint = ink, modifier = Modifier.size(IcodeSizes.IconSm))
-    }
-}
-
-/** The branch in the bottom bar: a long name gives way to what stands beside it. */
-@Composable
-fun RowScope.IcodeBarName(text: String, description: String, icon: ImageVector, onClick: () -> Unit) =
-    IcodeBarItem(text, description, onClick, Modifier.weight(1f, fill = false).widthIn(max = 112.dp), icon)
-
-/** The next step, always in the bottom bar's corner: Save, Stage, Commit — and Stop, with its own icon, while it [runs]. */
-@Composable
-fun IcodeCorner(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, runs: Boolean = false, busy: Boolean = false) {
-    val ground = if (runs) IcodeColors.SurfaceTrack else if (enabled || busy) IcodeColors.AccentFill else Color.Transparent
-    val ink = if (runs) IcodeColors.TextPrimary else if (enabled || busy) IcodeColors.OnAccent else IcodeColors.TextMuted
-    Row(
-        modifier.fillMaxHeight().background(ground).clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick).busySemantics(busy).padding(start = 12.dp, end = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        if (rememberShownWhileBusy(busy)) IcodeSpinner(color = ink)
-        else Icon(if (runs) Icons.Rounded.Stop else icon, contentDescription = null, tint = if (runs) IcodeColors.Error else ink, modifier = Modifier.size(19.dp))
-        Text(text, style = IcodeType.Action.copy(color = ink), maxLines = 1)
     }
 }

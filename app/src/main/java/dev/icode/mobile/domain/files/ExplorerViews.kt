@@ -72,7 +72,7 @@ object ExplorerViews {
 
     /**
      * How [view] groups its [shown] rows: Duplicates by its sets of copies ([groups]) — the largest
-     * waste first, each set's copies the oldest first, under "3 copies · 24 MB each"; any other as a
+     * waste first, each set's copies the oldest first, under "3 copies, 24 MB each"; any other as a
      * folder is ([FilesRules.grouped]).
      */
     fun grouped(view: ExplorerView, shown: List<BrowsedItem>, sort: FilesSort, groups: List<DuplicateGroup>): List<RowGroup> {
@@ -80,18 +80,20 @@ object ExplorerViews {
         val listed = shown.associateBy { it.location }
         return groups.mapNotNull { group ->
             val rows = group.locations.mapNotNull(listed::get).ifEmpty { return@mapNotNull null }
-            RowGroup("${countOf(group.locations.size, "copy", "copies")} · ${ByteSize.format(group.bytes)} each", rows)
+            RowGroup("${countOf(group.locations.size, "copy", "copies")}, ${ByteSize.format(group.bytes)} each", rows)
         }
     }
 
-    /**
-     * A view's subtitle: where it looked, and how much it found — "All · 1204 files · 3.2 GB";
-     * Trash's, how long it keeps what it holds.
-     */
-    fun found(view: ExplorerView, rows: List<BrowsedItem>): String {
+    /** What [view] says under its title: what it is, how much there is, or where it looked. */
+    fun subtitle(view: ExplorerView, rows: List<BrowsedItem>, groups: List<DuplicateGroup> = emptyList()): String {
         val size = ByteSize.format(rows.sumOf { it.bytes ?: 0 })
-        val count = if (view == ExplorerView.Trash) countOf(rows.size, "item") else countOf(rows.size, "file")
-        val keeps = "removed after ${TrashRules.KEEP_DAYS} days".takeIf { view == ExplorerView.Trash }
-        return listOfNotNull(view.scope?.label, count, size, keeps).joinToString(" · ")
+        val extra = groups.sumOf { it.extraBytes }
+        return when (view) {
+            ExplorerView.Recent -> "Files you opened"
+            ExplorerView.Trash -> if (rows.isEmpty()) "" else "${countOf(rows.size, "item")}, $size"
+            is ExplorerView.Category -> if (rows.isEmpty()) view.scope.where else "${countOf(rows.size, "file")}, $size"
+            is ExplorerView.Duplicates -> if (extra > 0) "${ByteSize.format(extra)} more than needed" else view.scope.where
+            is ExplorerView.Largest -> view.scope.where
+        }
     }
 }

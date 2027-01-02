@@ -15,8 +15,8 @@ enum class ArchiveFormat(val suffixes: List<String>, val unreadable: String? = n
     Gz(listOf(".gz")),
     Bz2(listOf(".bz2")),
     Xz(listOf(".xz")),
-    Rar(listOf(".rar"), unreadable = "iCode cannot open .rar archives: their format is UnRAR's own"),
-    Zst(listOf(".tar.zst", ".zst"), unreadable = "iCode cannot open .zst archives"),
+    Rar(listOf(".rar"), unreadable = "iCode cannot open .rar"),
+    Zst(listOf(".tar.zst", ".zst"), unreadable = "iCode cannot open .zst"),
     ;
 
     /** One compressed file rather than an archive of many: it extracts to the name without its suffix. */
@@ -25,12 +25,12 @@ enum class ArchiveFormat(val suffixes: List<String>, val unreadable: String? = n
 
 /**
  * What Compress makes: a zip by default, a 7z, or a tar.gz. A zip and a tar.gz keep links and
- * executable bits; a 7z entry can hold neither ([note], as Compress… says it).
+ * executable bits; a 7z entry can hold neither ([note], as its row says it).
  */
 enum class CompressFormat(val format: ArchiveFormat, val extension: String, val label: String, val note: String) {
-    Zip(ArchiveFormat.Zip, ".zip", "Zip", "Opens anywhere, and keeps links and executable bits"),
-    SevenZ(ArchiveFormat.SevenZ, ".7z", "7z", "Smallest, but holds no links and no executable bits"),
-    TarGz(ArchiveFormat.TarGz, ".tar.gz", "Tar.gz", "As Linux keeps files, with links and executable bits"),
+    Zip(ArchiveFormat.Zip, ".zip", "zip", "Opens everywhere"),
+    SevenZ(ArchiveFormat.SevenZ, ".7z", "7z", "Smallest, without links"),
+    TarGz(ArchiveFormat.TarGz, ".tar.gz", "tar.gz", "As Linux keeps files"),
 }
 
 object ArchiveFormats {

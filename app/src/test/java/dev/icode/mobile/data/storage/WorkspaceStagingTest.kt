@@ -40,7 +40,7 @@ class WorkspaceStagingTest {
         File(tools, "taken").mkdir()
         assertEquals(null, staging.nameProblem("api", tools))
         assertEquals("“taken” is already in cli", staging.nameProblem("taken", tools))
-        assertEquals("A workspace named tools already exists", staging.nameProblem("tools"))
+        assertEquals("tools is there already", staging.nameProblem("tools"))
 
         val folder = staging.reserve("clone").apply { mkdir() }
         File(folder, "README.md").writeText("api")

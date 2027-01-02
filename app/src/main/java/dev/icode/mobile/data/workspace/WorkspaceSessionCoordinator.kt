@@ -8,6 +8,7 @@ import dev.icode.mobile.data.search.SearchCoordinator
 import dev.icode.mobile.domain.ContentSearchState
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.WorkspaceTool
 import dev.icode.mobile.domain.notices.WorkspaceNotices
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -66,6 +67,7 @@ internal class WorkspaceSessionCoordinator(
         dirtyChoiceResolved: Boolean = false,
         /** False when reopening the last session: nothing navigates. */
         announce: Boolean = true,
+        tool: WorkspaceTool? = null,
     ) {
         if (!source.isWorkspace(location)) {
             stateHolder.tell(WorkspaceNotices.gone(location))
@@ -77,14 +79,14 @@ internal class WorkspaceSessionCoordinator(
             if (announce) {
                 stateHolder.emit(
                     if (openTerminal) ICodeEffect.WorkspaceTerminalOpened(location)
-                    else ICodeEffect.WorkspaceOpened(location),
+                    else ICodeEffect.WorkspaceOpened(location, tool),
                 )
             }
             return
         }
         val dirtyCount = stateHolder.current.openDocuments.count { it.dirty }
         if (dirtyCount > 0 && !dirtyChoiceResolved) {
-            stateHolder.emit(ICodeEffect.ConfirmWorkspaceSwitch(location, openTerminal, dirtyCount))
+            stateHolder.emit(ICodeEffect.ConfirmWorkspaceSwitch(location, openTerminal, dirtyCount, tool))
             return
         }
         runCatching {
@@ -118,7 +120,7 @@ internal class WorkspaceSessionCoordinator(
             if (announce) {
                 stateHolder.emit(
                     if (openTerminal) ICodeEffect.WorkspaceTerminalOpened(location)
-                    else ICodeEffect.WorkspaceOpened(location),
+                    else ICodeEffect.WorkspaceOpened(location, tool),
                 )
             }
         }.onFailure { error ->
@@ -170,7 +172,7 @@ internal class WorkspaceSessionCoordinator(
             val dirty = stateHolder.current.openDocuments.filter { it.dirty }
             for (document in dirty) if (!documents.save(document.location)) return
         }
-        open(intent.path, persist = true, openTerminal = intent.openTerminal, dirtyChoiceResolved = true)
+        open(intent.path, persist = true, openTerminal = intent.openTerminal, dirtyChoiceResolved = true, tool = intent.tool)
     }
 
     fun requestRefresh(rebuildIndex: Boolean) {

@@ -15,7 +15,7 @@ import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
 
 /**
- * Whole workspaces made and renamed (docs/workspaces-and-files.md): New Folder, and Rename
+ * Whole workspaces made and renamed (docs/workspaces-and-files.md): New Workspace, and Rename
  * from any list. A workspace in use is not pulled from under what uses it ([WorkspaceUsage]). The
  * open workspace is closed first, and a renamed one opens again with its tabs. A workspace that
  * moves or goes — renamed, cut into another, put in Trash — is [release]d before, and [renamed] or
@@ -37,7 +37,7 @@ internal class WorkspaceLifecycleCoordinator(
     /** What to open again once a workspace closed for a move is back: its tabs, and the one selected. */
     class Reopen(val tabs: List<String>, val selected: String?)
 
-    /** New Folder: an empty workspace, which appears in the list as a file manager's new folder does. */
+    /** An empty workspace, made and then opened; the sheet that asked is answered first, by its request id. */
     suspend fun create(intent: ICodeIntent.CreateWorkspace) {
         val name = intent.name.trim()
         WorkspaceNameRules.newWorkspaceError(name, ::exists)?.let { return fail(intent.requestId, it) }
@@ -46,9 +46,10 @@ internal class WorkspaceLifecycleCoordinator(
             source.workspacesRoot.mkdirs()
             if (!target.mkdir()) throw IOException(WorkspaceNameRules.newWorkspaceError(name, ::exists) ?: "The workspace could not be created")
         }.onSuccess {
-            changes.record(FileWords.made(name, folder = true), listOf(FileStep.Made(target.path)))
+            changes.record(FileWords.madeWorkspace(name), listOf(FileStep.Made(target.path)))
             library.refresh()
             stateHolder.emit(ICodeEffect.WorkspaceItemChanged(intent.requestId, target.path))
+            session.open(target.path, persist = true)
         }.onFailure { error -> fail(intent.requestId, stateHolder.failureText("workspace", "Unable to create the workspace", error)) }
     }
 

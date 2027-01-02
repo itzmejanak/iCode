@@ -17,7 +17,7 @@ object WorkspaceNameRules {
 
     /** A new workspace's name: [workspaceNameError], or that [taken] says a workspace has it. */
     fun newWorkspaceError(rawName: String, taken: (name: String) -> Boolean): String? =
-        workspaceNameError(rawName) ?: rawName.trim().takeIf(taken)?.let { "A workspace named $it already exists" }
+        workspaceNameError(rawName) ?: rawName.trim().takeIf(taken)?.let { "$it is there already" }
 
     /**
      * A new project's name where it will land: a new workspace's when [destination] is none, else a
@@ -26,7 +26,7 @@ object WorkspaceNameRules {
     fun projectNameError(rawName: String, destination: ProjectDestination?, workspaceTaken: (name: String) -> Boolean): String? =
         if (destination == null) newWorkspaceError(rawName, workspaceTaken)
         else workspaceFolderValidationError(rawName)
-            ?: rawName.trim().takeIf { it in destination.taken }?.let { "“$it” is already in ${destination.displayPath}" }
+            ?: rawName.trim().takeIf { it in destination.taken }?.let { "$it is there already" }
 
     private fun nameError(rawName: String, kind: String): String? {
         val name = rawName.trim()

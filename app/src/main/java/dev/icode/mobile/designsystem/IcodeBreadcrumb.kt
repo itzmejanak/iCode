@@ -13,26 +13,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 
 /**
- * A path in segments, as a top bar's subtitle (docs/workspaces-and-files.md): "/workspace ›
- * RevPlayer › src". A tap on a segment goes there ([onCrumb], by its index); the last is where it is.
- * A long path scrolls, its end in view.
+ * Ancestor path segments under a folder's title (design/v2/entry/Files Redesign.html):
+ * "Workspaces › my-app", or "… › my-app › src" when [trimmed]. Each segment goes directly there
+ * ([onCrumb], by its index in [labels]). A long path scrolls with its end in view.
  */
 @Composable
-fun IcodeBreadcrumb(labels: List<String>, onCrumb: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun IcodeBreadcrumb(labels: List<String>, onCrumb: (Int) -> Unit, modifier: Modifier = Modifier, trimmed: Boolean = false) {
     val scroll = rememberScrollState()
     LaunchedEffect(labels, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Row(modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+        if (trimmed) Text("… › ", style = IcodeType.PageWords.copy(color = IcodeColors.TextMuted))
         labels.forEachIndexed { index, label ->
-            if (index > 0) Text(" › ", style = IcodeType.Caption.copy(color = IcodeColors.TextMuted))
-            if (index == labels.lastIndex) {
-                Text(label, style = IcodeType.Caption)
-            } else {
-                Text(
-                    label,
-                    style = IcodeType.Caption.copy(color = IcodeColors.Accent),
-                    modifier = Modifier.clip(IcodeShapes.Small).clickable(role = Role.Button) { onCrumb(index) },
-                )
-            }
+            if (index > 0) Text(" › ", style = IcodeType.PageWords.copy(color = IcodeColors.TextMuted))
+            Text(
+                label,
+                style = IcodeType.PageWords.copy(color = IcodeColors.Accent),
+                modifier = Modifier.clip(IcodeShapes.Small).clickable(role = Role.Button) { onCrumb(index) },
+            )
         }
     }
 }

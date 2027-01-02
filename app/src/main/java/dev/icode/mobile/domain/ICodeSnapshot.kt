@@ -81,6 +81,8 @@ data class ICodeSnapshot(
     val terminal: TerminalSnapshot = TerminalSnapshot(),
     /** The Notifications page, newest first. */
     val notices: List<Notice> = emptyList(),
+    /** The news put away, by id, as long as what it tells of lasts ([dev.icode.mobile.domain.news.News]). */
+    val newsPutAway: Set<String> = emptySet(),
     /** Where the next clone goes; none, a new workspace (docs/workspaces-and-files.md). */
     val projectDestination: ProjectDestination? = null,
     /** Every explorer's clipboard, question, undo and redo, and Trash (docs/workspaces-and-files.md). */
@@ -119,6 +121,8 @@ data class ICodeSnapshot(
     val pendingDiscard: GitDiscard? = null,
     /** Progress of a running Git operation such as clone, fetch, pull or push. */
     val gitOperation: GitOperationState = GitOperationState.Idle,
+    /** What [gitOperation] works on, while that is a transfer with a remote. */
+    val gitTransfer: GitTransfer? = null,
     /** Remote authentication state; never carries the secret itself. */
     val gitAuth: GitAuthState = GitAuthState(),
     /** Git's guest-wide defaults and this repository's explicit overrides. */

@@ -1,6 +1,7 @@
 package dev.icode.mobile.domain.notices
 
 import dev.icode.mobile.domain.GitTransferLabel
+import dev.icode.mobile.domain.GitTrouble
 import dev.icode.mobile.domain.countOf
 
 /**
@@ -55,35 +56,32 @@ object GitNotices {
      */
     fun transferFailed(label: String, reason: String, output: List<String>, target: Target, place: NoticePlace?, automatic: Boolean = false): Notice {
         val said = (output + reason).joinToString("\n")
-        val rejected = "[rejected]" in said || "fetch first" in said || "non-fast-forward" in said
-        val title = when (label) {
-            GitTransferLabel.PULLING -> "Couldn't pull into ${target.branchName}"
-            GitTransferLabel.PUSHING -> "Couldn't push ${target.branchName} to ${target.remoteName}"
-            GitTransferLabel.COMMITTING -> "Couldn't commit to ${target.branchName}"
-            else -> "Couldn't fetch ${target.remoteName}"
-        }
+        val trouble = GitTrouble.of(said)
+        val rejected = trouble == GitTrouble.Behind
         val detail = when {
-            label == GitTransferLabel.PUSHING && rejected -> "${target.remoteName} has commits ${target.branchName} does not. Pull first."
-            "Not possible to fast-forward" in said -> "${target.branchName} and ${target.upstream ?: target.remoteName} have both moved on. Merge or rebase them in the terminal."
-            "Authentication failed" in said || "could not read Username" in said || "returned error: 403" in said ->
+            label == GitTransferLabel.PUSHING && rejected -> "${target.remoteName} has commits you do not have. Pull them first, then push again."
+            trouble == GitTrouble.Apart -> "${target.branchName} and ${target.upstream ?: target.remoteName} have both moved on. Merge or rebase them in the terminal."
+            trouble == GitTrouble.Account ->
                 "Git couldn't sign in to ${target.remoteName}. Check the token in Git credentials."
-            "Could not resolve host" in said || "unable to access" in said -> "Git couldn't reach ${target.remoteName}. Check the connection."
+            trouble == GitTrouble.Unreachable -> "Git couldn't reach ${target.remoteName}. Check the connection."
             else -> null
         }
-        val action = when {
+        val helps = when {
             label == GitTransferLabel.PUSHING && rejected -> NoticeAction.Run(NoticeCommand.Pull, "Pull")
             label == GitTransferLabel.FETCHING -> NoticeAction.Run(NoticeCommand.Fetch, "Fetch Again")
-            else -> NoticeAction.Show(NoticeTarget.SourceControl)
+            else -> null
         }
         return Notice(
             if (automatic) NoticeTone.Info else NoticeTone.Problem,
             NoticeSource.Git,
-            title,
+            GitTransferLabel.stopped(label, ""),
             place,
             detail,
             output = gitSaid(output, reason),
-            actions = listOf(action),
+            actions = listOfNotNull(helps, NoticeAction.Show(NoticeTarget.SourceControl)),
             keep = if (automatic) NoticeKeep.Done else NoticeKeep.NeedsYou,
+            // One iCode fetched by itself never takes the place of one the user asked for.
+            repeatKey = "git:$label:$automatic:${place?.workspaceLocation}:${place?.repository}",
         )
     }
 
@@ -93,13 +91,15 @@ object GitNotices {
     )
 
     fun notCloned(name: String, url: String, reason: String, output: List<String>) = Notice(
-        NoticeTone.Problem, NoticeSource.Git, "Couldn't clone ${name.ifEmpty { addressOf(url) }}",
+        NoticeTone.Problem, NoticeSource.Git, GitTransferLabel.stopped(GitTransferLabel.CLONING, name.ifEmpty { addressOf(url) }),
         detail = "From ${addressOf(url)}. Nothing of it was kept.",
         output = gitSaid(output, reason),
+        // Tried again, it is the same news.
+        repeatKey = "clone:${addressOf(url)}",
     )
 
     /** What Git printed; its [reason] alone when it printed nothing — the reason is its last words. */
-    private fun gitSaid(output: List<String>, reason: String): String? = output.ifEmpty { listOf(reason) }.joinToString("\n").ifBlank { null }
+    private fun gitSaid(output: List<String>, reason: String): String? = output.ifEmpty { listOf(reason) }.joinToString("\n") { it.trim().replace(Regex("\\s+"), " ") }.ifBlank { null }
 
     /** One transfer at a time: what to do about the one asked for while [label]'s runs. */
     fun busy(label: String, place: NoticePlace?) = Notice(

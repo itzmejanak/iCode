@@ -55,6 +55,7 @@ internal class CodingAgentsCoordinator(
         CodexDriver(client), ClaudeDriver(client), DshDriver(client), AntigravityDriver(client),
     ).associateBy { it.kind }
     private val pollJobs = ConcurrentHashMap<CodingAgentKind, Job>()
+    private val dismissedJobs = ConcurrentHashMap<CodingAgentKind, AgentInstallJob>()
     @Volatile private var lastForegroundRefreshAt = 0L
     private val runner: AgentTurnRunner
     val single: AgentSingleAnswer
@@ -135,6 +136,7 @@ internal class CodingAgentsCoordinator(
             }
             is CodingAgentIntent.InstallAgent -> runInstallAction(intent.kind, if (intent.update) "update" else "install") { management.startInstall(it, intent.kind, intent.update) }
             is CodingAgentIntent.UninstallAgent -> runInstallAction(intent.kind, "uninstall") { management.uninstall(it, intent.kind, intent.purgeData) }
+            is CodingAgentIntent.DismissInstallJob -> dismissInstallJob(intent.kind)
             is CodingAgentIntent.StartAgent -> { val ep = ensureReady(); management.startOrRestart(ep, intent.kind, false); refreshOne(ep, intent.kind); if (intent.kind == CodingAgentKind.LarpCode) larpNet.load() }
             is CodingAgentIntent.RestartAgent -> { val ep = ensureReady(); management.startOrRestart(ep, intent.kind, true); refreshOne(ep, intent.kind); if (intent.kind == CodingAgentKind.LarpCode) larpNet.load() }
             is CodingAgentIntent.ChooseAgent -> activateAgent(intent.kind, explicit = true)
@@ -182,9 +184,7 @@ internal class CodingAgentsCoordinator(
             is CodingAgentIntent.RunLarpCodeEgressAction -> larpNet.runAction(intent.action)
             is CodingAgentIntent.OpenAgentWeb -> authCoord.openAgentWeb(intent.kind)
             is CodingAgentIntent.SyncAgentMcp -> syncMcp(intent.kind)
-            is CodingAgentIntent.AnswerAgentAction -> {
-                attention.answer(ensureReady(), intent.action, intent.decision, intent.message, intent.answer)
-            }
+            is CodingAgentIntent.AnswerAgentAction -> attention.answer(ensureReady(), intent.action, intent.decision, intent.message, intent.answer)
             is CodingAgentIntent.KillAgentCommand -> { val ep = ensureReady(); drivers[intent.kind]?.killCommand(ep, ledger.sessionOf(intent.kind, page.current.workspace, intent.sessionId)?.remoteSessionId ?: intent.sessionId, intent.commandId) }
             is CodingAgentIntent.LoadCheckpoints -> { val list = management.fetchCheckpoints(ensureReady(), guestDirOf(intent.workspace)); update { it.copy(checkpoints = list) } }
             is CodingAgentIntent.RewindCheckpoint -> { val ep = ensureReady(); management.restoreCheckpoint(ep, guestDirOf(intent.workspace), intent.checkpointId); val list = management.fetchCheckpoints(ep, guestDirOf(intent.workspace)); update { it.copy(checkpoints = list) } }
@@ -232,11 +232,7 @@ internal class CodingAgentsCoordinator(
             .onFailure { update { state -> state.copy(checking = false) } }.getOrThrow()
         val merged = statuses.mapValues { (k, fresh) ->
             val prev = stateHolder.current.codingAgents.statusOf(k)
-            fresh.copy(
-                mcpConnected = prev.mcpConnected && !ledger.isMcpDisabled(k),
-                mcpEnabled = !ledger.isMcpDisabled(k),
-                providerCount = if (fresh.providerCount == 0 && k == CodingAgentKind.DeepSeekHarness) prev.providerCount else fresh.providerCount,
-            )
+            fresh.copy(installJob = hideDismissed(k, fresh.installJob), mcpConnected = prev.mcpConnected && !ledger.isMcpDisabled(k), mcpEnabled = !ledger.isMcpDisabled(k), providerCount = if (fresh.providerCount == 0 && k == CodingAgentKind.DeepSeekHarness) prev.providerCount else fresh.providerCount)
         }
         update { it.copy(hostRunning = true, checking = false, checked = true, statuses = merged) }
         attention.sync(ep)
@@ -253,14 +249,20 @@ internal class CodingAgentsCoordinator(
     private suspend fun isInstalled(ep: AgentdEndpoint, kind: CodingAgentKind): Boolean =
         stateHolder.current.codingAgents.statusOf(kind).installed || run { refreshOne(ep, kind); stateHolder.current.codingAgents.statusOf(kind).installed }
     private suspend fun refreshOne(ep: AgentdEndpoint, kind: CodingAgentKind, probeAccount: Boolean = false) {
-        val prev = stateHolder.current.codingAgents.statusOf(kind)
-        val enabled = !ledger.isMcpDisabled(kind)
-        val fresh = management.fetchStatus(ep, kind, probeAccount, prev.providerCount).copy(mcpConnected = prev.mcpConnected && enabled, mcpEnabled = enabled)
+        val prev = stateHolder.current.codingAgents.statusOf(kind); val enabled = !ledger.isMcpDisabled(kind)
+        val fresh = management.fetchStatus(ep, kind, probeAccount, prev.providerCount).let { it.copy(installJob = hideDismissed(kind, it.installJob), mcpConnected = prev.mcpConnected && enabled, mcpEnabled = enabled) }
         update { it.copy(statuses = it.statuses + (kind to fresh)) }
         maybeAutoActivate()
     }
 
+    private fun hideDismissed(kind: CodingAgentKind, job: AgentInstallJob?): AgentInstallJob? =
+        if (job != null && dismissedJobs[kind] == job) null else job.also { if (job != null) dismissedJobs.remove(kind) }
+    private fun dismissInstallJob(kind: CodingAgentKind) {
+        val job = stateHolder.current.codingAgents.statusOf(kind).installJob?.takeIf { !it.running && (it.exitCode ?: 0) != 0 } ?: return
+        dismissedJobs[kind] = job; update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(installJob = null))) }
+    }
     private suspend fun runInstallAction(kind: CodingAgentKind, action: String, block: suspend (AgentdEndpoint) -> AgentInstallJob) {
+        dismissedJobs.remove(kind)
         update { it.copy(statuses = it.statuses + (kind to it.statusOf(kind).copy(installJob = AgentInstallJob(kind = action, running = true, phase = "Starting…")))) }
         val (ep, job) = runCatching { ensureReady().let { it to block(it) } }.getOrElse { failed ->
             if (failed is CancellationException) throw failed

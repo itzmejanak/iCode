@@ -125,11 +125,14 @@ internal class AgentAttentionHub(
     }
 
     private fun enrich(action: AgentPendingAction): AgentPendingAction {
-        if (!action.localSessionId.isNullOrBlank()) return action
-        val match = ledger.snapshot().sessions.entries.firstOrNull { (key, rec) ->
-            key.agent == action.agent && rec.remoteSessionId == action.chatId
-        }?.key?.session
-        return if (match != null) action.copy(localSessionId = match) else action
+        if (!action.localSessionId.isNullOrBlank() && action.workspace != null) return action
+        val key = ledger.snapshot().sessions.entries.firstOrNull { (k, rec) ->
+            k.agent == action.agent && rec.remoteSessionId == action.chatId
+        }?.key ?: return action
+        return action.copy(
+            localSessionId = action.localSessionId?.takeIf(String::isNotBlank) ?: key.session,
+            workspace = action.workspace ?: key.workspace,
+        )
     }
 
     private companion object {

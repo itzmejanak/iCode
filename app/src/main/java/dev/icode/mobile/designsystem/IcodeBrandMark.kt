@@ -4,7 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import dev.icode.mobile.R
 
 /**
@@ -43,19 +44,17 @@ fun IcodeMark(contentDescription: String?, tint: Color, modifier: Modifier = Mod
 }
 
 /**
- * The logo as a letterpress behind empty space, as VS Code marks an empty editor: the themed icon's
- * silhouette in the text colour, faint enough to read as texture in every palette. Decorative —
- * nothing to tap, nothing for a screen reader. It may be wider than its parent: the canvas around
- * the logo is empty.
+ * The logo as a letterpress where a page has nothing else, as VS Code marks an empty editor: faint enough to read as
+ * texture in every palette. Nothing to tap, nothing for a screen reader, and never behind something one reads.
  */
 @Composable
 fun IcodeWatermark(modifier: Modifier = Modifier) {
     Image(
-        painter = painterResource(R.drawable.ic_launcher_monochrome),
+        painter = painterResource(R.drawable.ic_notification),
         contentDescription = null,
         colorFilter = ColorFilter.tint(IcodeColors.TextPrimary.copy(alpha = WATERMARK_ALPHA)),
-        modifier = modifier.requiredSize(IcodeSizes.Watermark),
+        modifier = modifier.padding(end = 4.dp, bottom = 38.dp).size(IcodeSizes.Watermark),
     )
 }
 
-private const val WATERMARK_ALPHA = 0.06f
+private const val WATERMARK_ALPHA = 0.05f

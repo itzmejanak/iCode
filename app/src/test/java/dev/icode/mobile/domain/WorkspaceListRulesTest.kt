@@ -18,6 +18,13 @@ class WorkspaceListRulesTest {
         assertEquals(listOf(bigBoy, revPlayer, notes), WorkspaceListRules.recent(all))
     }
 
+    @Test fun `a part of the name finds every workspace, the one opened last first`() {
+        assertEquals(listOf(revPlayer), WorkspaceListRules.named(all, "play"))
+        assertEquals(listOf(bigBoy, notes), WorkspaceListRules.named(all, " O "))
+        assertEquals(listOf(bigBoy, revPlayer, notes), WorkspaceListRules.named(all, ""))
+        assertEquals(emptyList<WorkspaceSummary>(), WorkspaceListRules.named(all, "xyz"))
+    }
+
     @Test fun `the summary totals only what is measured whole`() {
         val measured = mapOf(
             notes.location to StorageMeasurement(1_000_000),

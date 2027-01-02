@@ -12,8 +12,8 @@ import org.junit.Test
 class BackgroundWorkRulesTest {
     private val empty = ICodeStateHolder.emptySnapshot()
 
-    private fun task(id: Long, done: Long = 0, total: Long? = null, item: String? = null, cancellable: Boolean = false, hidden: Boolean = false, failure: String? = null) =
-        WorkTask(id, "Deleting…", "node_modules", item, done, total, cancellable, hidden, failure)
+    private fun task(id: Long, done: Long = 0, total: Long? = null, item: String? = null, cancellable: Boolean = false, failure: String? = null) =
+        WorkTask(id, "Deleting…", "node_modules", item, done, total, cancellable, failure)
 
     @Test fun `nothing running is nothing to carry`() {
         assertTrue(BackgroundWorkRules.of(empty).isEmpty())
@@ -22,16 +22,16 @@ class BackgroundWorkRulesTest {
     @Test fun `a task says its counts, its item, and the Cancel it allows`() {
         val item = BackgroundWorkRules.of(empty.copy(tasks = listOf(task(12, 1207, 11813, "node_modules/a/b.js", cancellable = true)))).single()
         assertEquals("task:12", item.key)
-        assertEquals("Deleting… (1207 / 11813)", item.heading)
+        assertEquals("Deleting node_modules (1207 / 11813)", item.heading)
         assertEquals("node_modules/a/b.js", item.detail)
         assertEquals(ICodeIntent.CancelTask(12), item.cancel)
         assertEquals(BackgroundPlace.Task(12), item.place)
     }
 
-    @Test fun `while counting it says so, and a delete has no Cancel, even hidden`() {
-        val item = BackgroundWorkRules.of(empty.copy(tasks = listOf(task(3, hidden = true)))).single()
-        assertEquals("Deleting…", item.heading)
-        assertEquals("Counting node_modules", item.detail)
+    @Test fun `while counting it says so, and a delete has no Cancel`() {
+        val item = BackgroundWorkRules.of(empty.copy(tasks = listOf(task(3)))).single()
+        assertEquals("Deleting node_modules", item.heading)
+        assertEquals("Counting…", item.detail)
         assertNull(item.fraction)
         assertNull(item.cancel)
     }
@@ -42,24 +42,25 @@ class BackgroundWorkRulesTest {
 
     @Test fun `a clone is carried with Git's phase and share, and opens its own page`() {
         val snapshot = empty.copy(
-            cloneName = "icode",
+            gitTransfer = GitTransfer("icode", null, ICodeIntent.CloneRepository("https://example.com/icode", "icode")),
             gitOperation = GitOperationState.Running(GitTransferLabel.CLONING, GitProgress("Receiving objects", 0.45f)),
         )
         val item = BackgroundWorkRules.of(snapshot).single()
-        assertEquals("Cloning… 45%", item.heading)
-        assertEquals("icode · Receiving objects", item.detail)
+        assertEquals("Cloning icode 45%", item.heading)
+        assertEquals("Receiving objects", item.detail)
         assertEquals(ICodeIntent.CancelGitTransfer, item.cancel)
         assertEquals(BackgroundPlace.Clone, item.place)
     }
 
     @Test fun `a pull opens the sync page, and a finished transfer is not carried`() {
-        val pulling = empty.copy(activeWorkspace = "app", gitOperation = GitOperationState.Running(GitTransferLabel.PULLING))
+        val pull = GitTransfer("app", "/w/app", ICodeIntent.PullRemote())
+        val pulling = empty.copy(gitTransfer = pull, gitOperation = GitOperationState.Running(GitTransferLabel.PULLING))
         assertEquals(BackgroundPlace.Sync, BackgroundWorkRules.of(pulling).single().place)
-        val done = empty.copy(gitOperation = GitOperationState.Succeeded(GitTransferLabel.PULLING))
+        val done = empty.copy(gitTransfer = pull, gitOperation = GitOperationState.Succeeded(GitTransferLabel.PULLING))
         assertTrue(BackgroundWorkRules.of(done).isEmpty())
-        val failed = empty.copy(gitOperation = GitOperationState.Failed(GitTransferLabel.PULLING, "rejected"))
+        val failed = empty.copy(gitTransfer = pull, gitOperation = GitOperationState.Failed(GitTransferLabel.PULLING, "rejected"))
         assertTrue("a transfer that stopped short is told, not carried", BackgroundWorkRules.of(failed).isEmpty())
-        val installingGit = empty.copy(gitOperation = GitOperationState.Running("Installing Git"))
+        val installingGit = empty.copy(gitTransfer = pull, gitOperation = GitOperationState.Running("Installing Git"))
         assertTrue("installing Git is the tools' run, carried as theirs", BackgroundWorkRules.of(installingGit).isEmpty())
     }
 
@@ -70,16 +71,16 @@ class BackgroundWorkRulesTest {
         )
         val item = BackgroundWorkRules.of(snapshot).single()
         assertEquals("runtime", item.key)
-        assertEquals("Repairing the Linux runtime 50%", item.heading)
+        assertEquals("Repairing Linux 50%", item.heading)
         assertEquals(BackgroundPlace.Runtime, item.place)
         assertNull(item.cancel)
 
         val extracting = snapshot.copy(runtime = RuntimeState.Installing("Extracting Ubuntu base", RuntimeInstallStep.Extracting, 1024, 4096))
         val counted = BackgroundWorkRules.of(extracting).single()
-        assertEquals("Repairing the Linux runtime (1024 / 4096)", counted.heading)
+        assertEquals("Repairing Linux (1024 / 4096)", counted.heading)
         assertEquals(0.25f, counted.fraction)
         val configuring = snapshot.copy(runtime = RuntimeState.Installing("Configuring the runtime", RuntimeInstallStep.Configuring))
-        assertEquals("Repairing the Linux runtime", BackgroundWorkRules.of(configuring).single().heading)
+        assertEquals("Repairing Linux", BackgroundWorkRules.of(configuring).single().heading)
         assertTrue(BackgroundWorkRules.of(snapshot.copy(runtime = RuntimeState.Failed("No space left"))).isEmpty())
     }
 
@@ -92,7 +93,7 @@ class BackgroundWorkRulesTest {
         val item = BackgroundWorkRules.of(empty.copy(runtimeTools = RuntimeToolsState(work = downloading))).single()
         assertEquals("runtime-tools", item.key)
         assertEquals("Installing SSH client", item.heading)
-        assertEquals("Downloading 1238 kB · libcbor0.10", item.detail)
+        assertEquals("Downloading 1238 kB, libcbor0.10", item.detail)
         assertEquals(ICodeIntent.CancelRuntimeTools, item.cancel)
         assertEquals(BackgroundPlace.RuntimeTools, item.place)
 
@@ -204,7 +205,7 @@ class BackgroundWorkRulesTest {
             completedIds = setOf(RuntimeTools.Git.id, RuntimeTools.SshClient.id),
         )
         val item = BackgroundWorkRules.of(empty.copy(runtimeTools = RuntimeToolsState(work = work))).single()
-        assertEquals("Installing Android SDK · 3 of 3", item.title)
+        assertEquals("Installing Android SDK, 3 of 3", item.title)
         assertEquals("Installing SDK Platform 36", item.detail)
         assertNull(item.counts)
         assertEquals(BackgroundPlace.RuntimeTools, item.place)

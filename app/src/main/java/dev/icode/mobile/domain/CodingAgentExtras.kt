@@ -61,6 +61,7 @@ sealed interface CodingAgentIntent : ICodeIntent.AssistantIntent {
     data object RestartSupervisor : CodingAgentIntent
     data class InstallAgent(val kind: CodingAgentKind, val update: Boolean = false) : CodingAgentIntent
     data class UninstallAgent(val kind: CodingAgentKind, val purgeData: Boolean = false) : CodingAgentIntent
+    data class DismissInstallJob(val kind: CodingAgentKind) : CodingAgentIntent
     data class StartAgent(val kind: CodingAgentKind) : CodingAgentIntent
     data class RestartAgent(val kind: CodingAgentKind) : CodingAgentIntent
     data class ChooseAgent(val kind: CodingAgentKind?) : CodingAgentIntent
@@ -140,3 +141,6 @@ sealed interface CodingAgentIntent : ICodeIntent.AssistantIntent {
     data class LoadCheckpoints(val workspace: String) : CodingAgentIntent
     data class RewindCheckpoint(val workspace: String, val checkpointId: String) : CodingAgentIntent
 }
+
+/** Who works, by name: an agent, or iCode's own assistant. */
+val CodingAgentsState.who: String get() = activeAgent?.displayName ?: "The assistant"

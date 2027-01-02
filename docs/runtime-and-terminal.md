@@ -238,6 +238,8 @@ The terminal uses a real PTY with ANSI/VT emulation and the configured login she
 
 ## Foreground service and process-death truth
 
+Work with an end, such as an install, a download, a clone or a copy, is one job (`WorkJobs.of`): Downloads, the line of news, the terminal sheet and the notifications read the same record and say it in the same words.
+
 Starting a terminal ensures `RuntimeForegroundService` is running. The service observes process-wide terminal sessions and background work such as runtime installation, Runtime Tools, Git transfers, and long operations. It posts a foreground notification while either set is nonempty and stops itself when both become empty.
 
 Each running terminal can have a notification row with Exit and an optional partial wake-lock toggle. A foreground service improves Android process priority and provides visible control. It does not keep the CPU running with the screen off or defeat every manufacturer freezer. So the service holds a partial wake lock while work that ends by itself runs: the assistant's or a coding agent's turn, an install, a download, a Git transfer, a file task (`BackgroundItem.keepsAwake`). It lets go while that work waits for an answer, and it holds none for a managed process such as a server. For a terminal the wake lock is user-controlled, because a session can stay open for days and it costs battery. Even a wake lock cannot guarantee progress on every device.

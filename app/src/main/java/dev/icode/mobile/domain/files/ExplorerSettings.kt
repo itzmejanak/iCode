@@ -1,9 +1,13 @@
 package dev.icode.mobile.domain.files
 
 /** How the explorer draws what it lists (docs/workspaces-and-files.md): rows with detail, single lines, or tiles. */
-enum class FilesView { Detailed, Compact, Grid }
+enum class FilesView(val label: String) {
+    Detailed("List"),
+    Compact("Small"),
+    Grid("Grid"),
+}
 
-/** A list's view and order: what the ☰ panel chooses. */
+/** A list's view and order: what the look sheet chooses. */
 data class FilesLook(
     val view: FilesView = FilesView.Detailed,
     val sort: FilesSort = FilesSort.Date,
@@ -12,12 +16,18 @@ data class FilesLook(
     /** Ordered by [sort] instead, the way it reads first: names A→Z, the largest and the newest first. */
     fun sortedBy(sort: FilesSort): FilesLook = copy(sort = sort, descending = sort.descendingFirst)
 
+    /** Tapping [sort] in the look sheet: a second tap on the active order turns it around. */
+    fun tapped(sort: FilesSort): FilesLook = if (this.sort == sort) copy(descending = !descending) else sortedBy(sort)
+
     /** As settings keep it: "Grid,Size,desc". */
     val encoded: String get() = "${view.name},${sort.name},${if (descending) DESCENDING else ASCENDING}"
 
     companion object {
         private const val DESCENDING = "desc"
         private const val ASCENDING = "asc"
+
+        /** The sort order offered in the v2 look sheet. */
+        val SORT_ORDER: List<FilesSort> = listOf(FilesSort.Name, FilesSort.Date, FilesSort.Size, FilesSort.Type)
 
         /** What [encoded] kept; null for anything else, which reads as no choice made. */
         fun decode(text: String): FilesLook? {
@@ -36,7 +46,11 @@ data class FilesLook(
 }
 
 /** Where Manage storage looks: both places, or one. */
-enum class ScanScope(val label: String) { All("All"), Private("Private"), Shared("Shared") }
+enum class ScanScope(val label: String, val where: String) {
+    All("All", "In iCode and on the phone"),
+    Private("Private", "In iCode"),
+    Shared("Shared", "On the phone"),
+}
 
 /**
  * The explorer's settings, app-wide: whether names starting with "." are listed, the

@@ -4,80 +4,70 @@ import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.FileType
 import dev.icode.mobile.domain.FileTypes
 import dev.icode.mobile.domain.RelativeTime
-import dev.icode.mobile.domain.countOf
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/** One line of Properties (docs/workspaces-and-files.md): what it says; a [path] has Copy beside it. */
+/** One line of Details (docs/workspaces-and-files.md): what it says; a [path] has Copy beside it. */
 data class PropertyRow(val label: String, val value: String, val path: Boolean = false)
 
 object FileProperties {
-    /**
-     * Properties of [facts]. One item: its [name], kind — a workspace with its [branch], a link with
-     * where it points, a file by its kind and extension — where it is, its size, when it changed and,
-     * a file in Private, whether it runs. Many: how many, their size, and the folder they are in.
-     * [path] is the one item's runtime path, or that folder's — none for many a view gathered from
-     * more than one. No creation time: Android keeps none.
-     */
-    fun rows(facts: FileFacts, name: String, path: String?, branch: String?, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<PropertyRow> {
-        if (facts.kind == null) return listOfNotNull(PropertyRow("Items", items(facts)), PropertyRow("Size", size(facts)), path?.let { PropertyRow("In", it, path = true) })
-        return listOfNotNull(
-            PropertyRow("Name", name),
-            PropertyRow("Kind", kind(facts.kind, name, facts.linkTarget, branch, facts.type)),
-            path?.let { PropertyRow("Location", it, path = true) },
-            PropertyRow("Size", size(facts)),
-            facts.modifiedAt?.let { PropertyRow("Modified", said(it, now, zone)) },
-            facts.executable?.let { PropertyRow("Executable", if (it) "Yes" else "No") },
-        )
-    }
-
-    /**
-     * Properties of what Trash holds, as it was deleted: its name, kind, where it was — where
-     * Restore puts it — its size, when it was deleted, and until when Trash keeps it.
-     */
-    fun trashed(item: TrashedItem, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<PropertyRow> {
-        val kind = when {
-            item.workspace -> FactKind.Workspace
-            item.folder -> FactKind.Folder
-            else -> FactKind.File
-        }
-        return listOf(
-            PropertyRow("Name", item.name),
-            PropertyRow("Kind", kind(kind, item.name, null, null)),
-            PropertyRow("Deleted from", item.path, path = true),
-            PropertyRow("Size", item.bytes?.let { bytes(it, single = !item.folder) } ?: UNREAD),
-            PropertyRow("Deleted", said(item.deletedAt, now, zone)),
-            PropertyRow("Kept until", DATE.withZone(zone).format(Instant.ofEpochMilli(TrashRules.removedAt(item)))),
-        )
-    }
-
-    /** "3 items · 2 folders, 1 file". */
-    fun items(facts: FileFacts): String =
-        "${countOf(facts.locations.size, "item")} · ${FileSelection.counted(facts.folders, facts.locations.size - facts.folders)}"
-
-    private fun kind(kind: FactKind, name: String, linkTarget: String?, branch: String?, type: FileType? = null): String = when (kind) {
+    /** What [facts] are about, under their name: "Workspace", "Link to ../lib", "Code, .kt"; many, how many of each. */
+    fun kind(facts: FileFacts, name: String): String = when (facts.kind) {
+        null -> FileSelection.counted(facts.folders, facts.locations.size - facts.folders)
         FactKind.Folder -> "Folder"
-        FactKind.Workspace -> branch?.let { "Workspace · $it" } ?: "Workspace"
-        FactKind.Link -> linkTarget?.let { "Link to $it" } ?: "Link"
-        FactKind.File -> FileCategories.of(type ?: FileTypes.of(name), name).one + FilesRules.extension(name).let { if (it.isEmpty()) "" else " · .$it" }
+        FactKind.Workspace -> "Workspace"
+        FactKind.Link -> facts.linkTarget?.let { "Link to $it" } ?: "Link"
+        FactKind.File -> kindOf(facts.type ?: FileTypes.of(name), name)
     }
 
-    /** A file's "1.2 MB (1,234,567 bytes)"; a folder's or many items' "340 MB · 1234 files, 56 folders"; until measured, so said. */
-    private fun size(facts: FileFacts): String {
-        val measured = facts.measured ?: return "Measuring…"
+    /**
+     * Details of [facts]: a workspace's [branch], the size — what is inside apart, where it is a folder or many —
+     * whether a file in Workspaces may run, when it changed, and its place, [path]; none for many a view gathered
+     * from more than one folder. No creation time: Android keeps none.
+     */
+    fun rows(facts: FileFacts, path: String?, branch: String?, zone: ZoneId = ZoneId.systemDefault()): List<PropertyRow> {
         val single = facts.kind == FactKind.File || facts.kind == FactKind.Link
-        val bytes = measured.bytes?.let { bytes(it, single) } ?: UNREAD
-        return if (single) bytes else "$bytes · ${countOf(measured.files, "file")}, ${countOf(measured.folders, "folder")}"
+        val measured = facts.measured
+        return listOfNotNull(
+            branch?.let { PropertyRow("Branch", it) },
+            PropertyRow("Size", if (measured == null) "Measuring…" else size(measured.bytes, single)),
+            measured?.takeUnless { single }?.let { PropertyRow("Inside", "${counted(it.files, "file")}, ${counted(it.folders, "folder")}") },
+            facts.executable?.let { PropertyRow("May run", if (it) "Yes" else "No") },
+            facts.modifiedAt?.let { PropertyRow("Changed", TIME.withZone(zone).format(Instant.ofEpochMilli(it))) },
+            path?.let { PropertyRow("Place", it, path = true) },
+        )
+    }
+
+    /** Details of what Trash holds: when it was deleted, until when it stays, and its size. */
+    fun trashed(item: TrashedItem, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<PropertyRow> {
+        val deleted = Instant.ofEpochMilli(item.deletedAt)
+        val day = RelativeTime.day(item.deletedAt, now, zone)?.replaceFirstChar(Char::uppercase) ?: "Today"
+        return listOf(
+            PropertyRow("Deleted", "$day, ${CLOCK.withZone(zone).format(deleted)}"),
+            PropertyRow("Stays until", DAY.withZone(zone).format(Instant.ofEpochMilli(TrashRules.removedAt(item)))),
+            PropertyRow("Size", size(item.bytes, single = !item.folder)),
+        )
+    }
+
+    private fun kindOf(type: FileType, name: String): String {
+        val one = FileCategories.of(type, name).one
+        val ending = FilesRules.extension(name)
+        return if (ending.isEmpty()) one else "$one, .$ending"
     }
 
     /** One file's "1.2 MB (1,234,567 bytes)"; else "340 MB". */
-    private fun bytes(bytes: Long, single: Boolean) = if (single) "${ByteSize.format(bytes)} (${"%,d".format(bytes)} bytes)" else ByteSize.format(bytes)
+    private fun size(bytes: Long?, single: Boolean) = when {
+        bytes == null -> "A folder could not be read"
+        single -> "${ByteSize.format(bytes)} (${"%,d".format(Locale.ENGLISH, bytes)} bytes)"
+        else -> ByteSize.format(bytes)
+    }
 
-    /** "28 Oct 2026, 14:05 · 2h ago". */
-    private fun said(at: Long, now: Long, zone: ZoneId) = "${DATE.withZone(zone).format(Instant.ofEpochMilli(at))} · ${RelativeTime.since(at, now)}"
+    /** "1,234 files". */
+    private fun counted(count: Long, one: String) = "${"%,d".format(Locale.ENGLISH, count)} ${if (count == 1L) one else one + "s"}"
 
-    private const val UNREAD = "Unknown, a folder could not be read"
-
-    private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
+    private val TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH)
+    private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+    private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 }

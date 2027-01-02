@@ -1,6 +1,7 @@
 package dev.icode.mobile.domain.notices
 
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.files.StoragePlace
 import dev.icode.mobile.domain.isAtOrUnder
 import java.io.File
 
@@ -9,9 +10,6 @@ import java.io.File
  * so that it still says where after another workspace is opened.
  */
 object NoticePlaces {
-    /** Phone storage, and iCode's own, as the file explorer names them. */
-    const val PHONE_STORAGE = "Phone storage"
-    const val ICODE_STORAGE = "iCode storage"
     const val RUNTIME = "Linux runtime"
 
     /** The open workspace, with [subject] when there is one; null with none open. */
@@ -20,20 +18,21 @@ object NoticePlaces {
 
     /**
      * Where [location] is: in a workspace, that workspace and the folder it is in (or itself, a folder,
-     * when [inside] is false); outside them, phone storage or iCode's own and the folder.
+     * when [inside] is false); outside them, the place as Files names it, and on the phone the folder.
      */
     fun of(snapshot: ICodeSnapshot, location: String, inside: Boolean = true): NoticePlace {
         val folder = if (inside) location.substringBeforeLast('/', location) else location
-        val workspace = workspaceOf(snapshot, location)
+        // A workspace itself is in no workspace.
+        val workspace = workspaceOf(snapshot, folder)
         if (workspace != null) {
             val relative = folder.removePrefix(workspace.second).trimStart('/').takeIf { it.isNotEmpty() }
             return NoticePlace(workspace.first, workspace.second, subject = relative)
         }
         val shared = snapshot.filesBrowser?.sharedRoot?.takeIf { it.isNotEmpty() && location.isAtOrUnder(it) }
         return if (shared != null) {
-            NoticePlace(PHONE_STORAGE, subject = folder.removePrefix(shared).trimStart('/').takeIf { it.isNotEmpty() })
+            NoticePlace(StoragePlace.Shared.label, subject = folder.removePrefix(shared).trimStart('/').takeIf { it.isNotEmpty() })
         } else {
-            NoticePlace(ICODE_STORAGE, subject = File(folder).name.takeIf { it.isNotEmpty() })
+            NoticePlace(StoragePlace.Private.label)
         }
     }
 

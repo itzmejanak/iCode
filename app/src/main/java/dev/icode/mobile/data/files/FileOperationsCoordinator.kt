@@ -10,7 +10,9 @@ import dev.icode.mobile.data.workspace.WorkspaceUsage
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.files.BatchRename
 import dev.icode.mobile.domain.files.ExplorerSettings
-import dev.icode.mobile.domain.files.FileClipboard
+import dev.icode.mobile.domain.files.Carried
+import dev.icode.mobile.domain.files.CarryWork
+import dev.icode.mobile.domain.jobs.JobStep
 import dev.icode.mobile.domain.files.FileSelection
 import dev.icode.mobile.domain.files.FileStep
 import dev.icode.mobile.domain.files.FileTask
@@ -21,13 +23,16 @@ import dev.icode.mobile.domain.files.RenameSource
 import dev.icode.mobile.domain.files.TrashedItem
 import dev.icode.mobile.domain.files.paths
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * The explorers' operations on their files (docs/workspaces-and-files.md): the clipboard,
@@ -47,11 +52,13 @@ internal class FileOperationsCoordinator(
     private val refusals: FileRefusals,
     private val tasks: FileTasks,
     private val archives: FileArchives,
+    private val passwords: ArchivePasswords,
     private val insights: FileInsightsCoordinator,
     private val shortcuts: FileShortcuts,
-) {
+) : AssistantFileTrash {
     val places = operator.places
     private val trash = operator.trash
+    private val imports = WorkspaceImport(places.workspaces, refusals, passwords, archives, tasks)
 
     /**
      * At start: what has been in Trash 30 days goes, and what was left there without its record; then
@@ -95,16 +102,17 @@ internal class FileOperationsCoordinator(
 
     private suspend fun act(intent: FilesIntent) {
         when (intent) {
-            is FilesIntent.Cut -> hold(intent.locations, cut = true)
-            is FilesIntent.Copy -> hold(intent.locations, cut = false)
-            FilesIntent.ClearClipboard -> clipboard(null)
-            is FilesIntent.Paste -> stateHolder.current.explorer.clipboard?.let { transfer(it.items, intent.folder, it.cut, pasted = true) }
-            is FilesIntent.Transfer -> transfer(FileSelection.covering(intent.locations).map(::held), intent.folder, intent.move, pasted = false)
+            is FilesIntent.Carry -> carry(intent.work, intent.locations)
+            is FilesIntent.PlaceHere -> stateHolder.current.explorer.carried?.let { if (place(it, intent.folder)) carrying(null) }
+            FilesIntent.PutDown -> carrying(null)
+            is FilesIntent.Transfer -> transfer(FileSelection.covering(intent.locations).map(::held), intent.folder, intent.move)
+            is FilesIntent.Import -> imports.start(intent)
             is FilesIntent.Duplicate -> duplicate(FileSelection.covering(intent.locations))
             is FilesIntent.RenameMany -> renameMany(intent.locations, intent.rule)
-            is FilesIntent.Compress -> archives.compress(FileSelection.covering(intent.locations), intent.format, intent.name)
+            is FilesIntent.Compress -> archives.compress(FileSelection.covering(intent.locations).map(::held), intent)
             is FilesIntent.Extract -> archives.extract(intent)
-            FilesIntent.DismissPassword -> archives.asking(null)
+            is FilesIntent.Password -> passwords.tried(intent.text)
+            FilesIntent.DismissPassword -> passwords.dismiss()
             is FilesIntent.Trash -> trash(FileSelection.covering(intent.locations))
             is FilesIntent.Restore -> restore(intent.ids.mapNotNull(trash::item))
             is FilesIntent.DeleteForGood -> tasks.deleteForGood(intent.ids.mapNotNull(trash::item))
@@ -113,31 +121,42 @@ internal class FileOperationsCoordinator(
         }
     }
 
-    /** Held for Paste; nothing moves yet. */
-    private suspend fun hold(locations: List<String>, cut: Boolean) {
+    private suspend fun carry(work: CarryWork, locations: List<String>) {
         val items = FileSelection.covering(locations).map(::held)
         items.firstOrNull { !fileExists(it.location) }?.let { return said("${it.name} no longer exists", it.location) }
-        clipboard(FileClipboard(items, cut).takeIf { items.isNotEmpty() })
+        carrying(Carried(work, items).takeIf { items.isNotEmpty() })
     }
 
-    /** [items] into the folder [into]; a cut [pasted] leaves the clipboard once it moved anything. */
-    private suspend fun transfer(items: List<HeldItem>, into: String, move: Boolean, pasted: Boolean) {
-        refusals.transfer(items, into, move)?.let { return said(it, items.firstOrNull()?.location) }
+    /** What is [carried] gets its place in [folder]; false when it was refused, and stays in hand. */
+    private suspend fun place(carried: Carried, folder: String): Boolean {
+        val locations = carried.items.map { it.location }
+        return when (val work = carried.work) {
+            CarryWork.Copy, CarryWork.Move -> transfer(carried.items, folder, move = work == CarryWork.Move)
+            is CarryWork.Pack -> archives.compress(carried.items, FilesIntent.Compress(locations, work.format, work.name, folder))
+            CarryWork.Unpack -> archives.extract(FilesIntent.Extract(locations, folder))
+        }
+    }
+
+    /** [items] into the folder [into]; false when that was refused. */
+    private suspend fun transfer(items: List<HeldItem>, into: String, move: Boolean): Boolean {
+        refusals.transfer(items, into, move)?.let { said(it, items.firstOrNull()?.location); return false }
         val names = items.map { it.name }
         val locations = items.map { it.location }
         val crossing = locations.any { operator.transfers.crosses(it, into) }
         tasks.run(
             task = if (move) FileTask.Move else FileTask.Copy,
             subject = FileWords.subject(names),
-            paths = locations + into,
+            paths = locations + names.map { File(into, it).path },
             into = refusals.nameOf(into),
             counted = locations.takeIf { !move || crossing },
             keep = { steps ->
                 val line = if (move) FileWords.moved(names, refusals.nameOf(into)) else FileWords.copied(names, refusals.nameOf(into))
                 changes.record(line, steps)
-                if (pasted && move && steps.isNotEmpty()) clipboard(null)
             },
+            again = FilesIntent.Transfer(locations, into, move),
+            ends = { steps -> tasks.placed(steps, into, refusals.nameOf(into), JobStep("Once More", FilesIntent.Carry(CarryWork.Copy, locations)).takeUnless { move }) },
         ) { carry(locations, into, move) }
+        return true
     }
 
     private suspend fun duplicate(locations: List<String>) {
@@ -175,7 +194,51 @@ internal class FileOperationsCoordinator(
         tasks.run(FileTask.Restore, FileWords.subject(names), items.map { it.from }, keep = tasks.kept(FileWords.restored(names))) { restore(items) }
     }
 
-    private fun clipboard(clipboard: FileClipboard?) = stateHolder.update { it.copy(explorer = it.explorer.copy(clipboard = clipboard)) }
+    override suspend fun trashDirect(locations: List<String>): List<TrashedItem> {
+        val targets = FileSelection.covering(locations)
+        stateHolder.mutations.withLock { refusals.changes(targets)?.let { throw IOException(it) } }
+        val steps = each(targets, FileWords::trashed, { File(it).name }) { operator.trash(it) }
+        return steps.mapNotNull { trash.item(it.id) }
+    }
+
+    override suspend fun listTrash(): List<TrashedItem> {
+        runCatching { trash.purge(orphans = false) }
+        tasks.publishTrash()
+        return stateHolder.current.explorer.trash
+    }
+
+    override fun inTrash(id: String): TrashedItem? = trash.item(id)
+
+    override suspend fun restoreDirect(ids: List<String>): List<TrashedItem> {
+        val items = ids.distinct().map { trash.item(it) ?: throw IOException("Nothing in Trash has the id $it") }
+        stateHolder.mutations.withLock {
+            refusals.restore(items)?.let { throw IOException(it) }
+            items.firstOrNull { fileExists(it.from) }?.let { throw IOException("${it.path} is there already. Move it first") }
+        }
+        each(items, FileWords::restored, { it.name }) { operator.restore(it, it.from) }
+        return items
+    }
+
+    /** [act] on each of [items]; whatever ends it, what it did by then is kept as one change, and said. */
+    private suspend fun <T, S : FileStep> each(items: List<T>, words: (List<String>) -> String, name: (T) -> String, act: suspend (T) -> S): List<S> {
+        val steps = mutableListOf<S>()
+        try {
+            items.forEach { steps += act(it) }
+        } catch (failed: IOException) {
+            throw if (steps.isEmpty()) failed else IOException("${words(items.take(steps.size).map(name))}. Then it stopped: ${failed.message}", failed)
+        } finally {
+            withContext(NonCancellable) {
+                stateHolder.mutations.withLock {
+                    changes.record(words(items.take(steps.size).map(name)), steps)
+                    tasks.publishTrash()
+                    follower.refresh(steps.flatMap { it.paths })
+                }
+            }
+        }
+        return steps
+    }
+
+    private fun carrying(carried: Carried?) = stateHolder.update { it.copy(explorer = it.explorer.copy(carried = carried)) }
 
     private fun held(location: String) =
         HeldItem(location, File(location).name, Files.isDirectory(File(location).toPath(), LinkOption.NOFOLLOW_LINKS), follower.isWorkspace(location))
@@ -204,9 +267,10 @@ internal class FileOperationsCoordinator(
             val questions = FileQuestions(stateHolder)
             val refusals = FileRefusals(places, trash, tasks, usage, follower, layout.workspaces.root)
             val operations = FileTasks(stateHolder, tasks, operator, questions, usage, follower, changes)
-            val archives = FileArchives(stateHolder, places, trash, transfers, refusals, operations, changes)
+            val passwords = ArchivePasswords(stateHolder)
+            val archives = FileArchives(places, trash, transfers, refusals, operations, changes, passwords)
             val insights = FileInsightsCoordinator(stateHolder, scope, places, follower, StorageScan(places, trash), layout.workspaces)
-            return FileOperationsCoordinator(stateHolder, scope, follower, changes, operator, questions, refusals, operations, archives, insights, shortcuts)
+            return FileOperationsCoordinator(stateHolder, scope, follower, changes, operator, questions, refusals, operations, archives, passwords, insights, shortcuts)
         }
     }
 }

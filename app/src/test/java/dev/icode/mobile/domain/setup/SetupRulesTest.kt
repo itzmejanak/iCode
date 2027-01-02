@@ -14,6 +14,9 @@ import dev.icode.mobile.domain.RuntimeToolAction
 import dev.icode.mobile.domain.RuntimeToolWork
 import dev.icode.mobile.domain.RuntimeTools
 import dev.icode.mobile.domain.RuntimeToolsState
+import dev.icode.mobile.domain.SetupIntent
+import dev.icode.mobile.domain.news.NewsRank
+import dev.icode.mobile.domain.news.NewsWay
 import dev.icode.mobile.domain.voice.LocalModelCatalog
 import dev.icode.mobile.domain.voice.LocalModelDownloadState
 import dev.icode.mobile.domain.voice.LocalVoiceInventory
@@ -91,7 +94,9 @@ class SetupRulesTest {
         val snapshot = at(wishes = SetupWishes(agent = larp), agents = larpcode(cut), ran = setOf(SetupPart.Assistant))
         assertEquals(PartState.Failed("The download was cut off", 0.62f), Readiness.of(snapshot).assistant)
         assertEquals(emptySet<SetupStep>(), SetupRules.next(snapshot))
-        assertEquals(SetupBar.Failed(SetupPart.Assistant, "LarpCode is missing", "The download was cut off", 0.62f), SetupRules.bar(snapshot))
+        val news = checkNotNull(SetupRules.news(snapshot))
+        assertEquals(listOf("LarpCode is missing", "The download was cut off", 0.62f, NewsRank.Failed), listOf(news.title, news.words, news.fraction, news.rank))
+        assertEquals(NewsWay.Ask(SetupIntent.Retry(SetupPart.Assistant)), news.step?.way)
         // Retry forgets that it ran: the old failure is no reason to wait.
         assertEquals(setOf(SetupStep.InstallAgent(larp)), SetupRules.next(snapshot.copy(setup = snapshot.setup.copy(ran = emptySet()))))
     }
@@ -101,28 +106,30 @@ class SetupRulesTest {
         val broken = RuntimeState.Failed("dial tcp: no such host", recoverable = true)
         val now = Readiness.of(at(broken, SetupWishes(agent = larp)))
         assertEquals(SetupPart.Linux to PartState.Failed("No internet"), now.failed)
-        assertEquals("Linux is missing", SetupRules.bar(at(broken, SetupWishes(agent = larp)))?.title)
+        assertEquals("Linux is missing", SetupRules.news(at(broken, SetupWishes(agent = larp)))?.title)
         assertNull(Readiness.of(at(absent, SetupWishes(agent = larp))).failed)
     }
 
     @Test
     fun `the bar says how far the whole is, and which part is at work`() {
         val half = AgentInstallJob("install", running = true, fraction = 0.48f)
-        val bar = SetupRules.bar(at(wishes = SetupWishes(agent = larp), agents = larpcode(half)))
+        val bar = SetupRules.news(at(wishes = SetupWishes(agent = larp), agents = larpcode(half)))
         assertEquals("LarpCode, 116 of 243 MB", bar?.words)
-        assertTrue(bar!!.title.startsWith("Getting ready · "))
-        assertEquals(SetupBar.Ready, SetupRules.bar(at(wishes = SetupWishes(), agents = larpcode(installed = true, active = larp), news = SetupNews.Ready)))
-        assertEquals("Free to start, 273 MB", SetupRules.bar(at(absent, SetupWishes(), news = SetupNews.Offer))?.words)
-        assertNull(SetupRules.bar(at(absent, SetupWishes())))
+        assertTrue(bar!!.title.startsWith("Getting ready, "))
+        val ready = SetupRules.news(at(wishes = SetupWishes(), agents = larpcode(installed = true, active = larp), news = SetupNews.Ready))
+        assertEquals("setup:ready", ready?.id)
+        assertTrue("read once is enough", ready!!.passing)
+        assertEquals("Free to start, 273 MB", SetupRules.news(at(absent, SetupWishes(), news = SetupNews.Offer))?.words)
+        assertNull(SetupRules.news(at(absent, SetupWishes())))
     }
 
     @Test
     fun `a model of their own is asked for at once, and Linux comes meanwhile`() {
         val own = SetupWishes(linux = true, model = AssistantProviderKind.Anthropic)
-        val coming = SetupRules.bar(at(RuntimeState.Downloading(1, 2, ""), own))
-        assertEquals(SetupBar.AddModel(AssistantProviderKind.Anthropic), coming)
-        assertEquals("With its API key", coming?.words)
-        assertEquals("With its address", SetupBar.AddModel(AssistantProviderKind.Ollama).words)
+        val asked = SetupRules.news(at(RuntimeState.Downloading(1, 2, ""), own))
+        assertEquals(NewsWay.AddProvider(AssistantProviderKind.Anthropic), asked?.opens)
+        assertEquals("Add Anthropic" to "With its API key", asked?.title to asked?.words)
+        assertEquals("With its address", SetupRules.news(at(wishes = own.copy(model = AssistantProviderKind.Ollama)))?.words)
         assertEquals(setOf(SetupStep.Done(SetupPart.Linux), SetupStep.Done(SetupPart.Assistant)), SetupRules.next(at(wishes = own, agents = larpcode(installed = true, active = larp))))
     }
 
@@ -133,13 +140,13 @@ class SetupRulesTest {
             wishes = SetupWishes(), news = SetupNews.Ready,
             agents = CodingAgentsState(checked = true, activeAgent = codex, statuses = mapOf(codex to CodingAgentStatus(codex, installed = true, signedIn = signedIn, providerCount = providers))),
         )
-        assertEquals(SetupBar.SignIn(codex), SetupRules.bar(here(signedIn = false)))
-        assertEquals("With your OpenAI account", SetupRules.bar(here(signedIn = null))?.words)
-        assertEquals(SetupBar.Ready, SetupRules.bar(here(signedIn = true)))
+        assertEquals(NewsWay.SignIn(codex), SetupRules.news(here(signedIn = false))?.step?.way)
+        assertEquals("With your OpenAI account", SetupRules.news(here(signedIn = null))?.words)
+        assertEquals("setup:ready", SetupRules.news(here(signedIn = true))?.id)
         // A provider of iCode's answers in its place.
-        assertEquals(SetupBar.Ready, SetupRules.bar(here(signedIn = false, providers = 1)))
+        assertEquals("setup:ready", SetupRules.news(here(signedIn = false, providers = 1))?.id)
         // Who had it before is told nothing on Home.
-        assertNull(SetupRules.bar(here(signedIn = false).run { copy(setup = setup.copy(news = null)) }))
+        assertNull(SetupRules.news(here(signedIn = false).run { copy(setup = setup.copy(news = null)) }))
         assertNull(Readiness.of(at(agents = larpcode(installed = true, active = larp))).signIn)
     }
 

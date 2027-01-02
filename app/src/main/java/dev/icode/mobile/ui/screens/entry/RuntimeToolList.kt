@@ -84,7 +84,7 @@ private fun ToolNode(
             if (node.needs.isNotEmpty()) add("Needs ${spoken(node.needs.map { it.name })}")
             if (node.children.isNotEmpty() && !opened) {
                 val ticked = RuntimeToolTree.tickedBeneath(node, choice)
-                add(if (ticked == 0) "${node.children.size} add-ons" else "$ticked selected")
+                add(if (ticked == 0) "${node.children.size} add-ons" else "$ticked chosen")
             }
         }
         if (meta.isNotEmpty()) {

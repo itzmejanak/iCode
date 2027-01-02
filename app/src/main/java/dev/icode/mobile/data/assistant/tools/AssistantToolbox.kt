@@ -6,6 +6,7 @@ import dev.icode.mobile.data.assistant.AssistantTool
 import dev.icode.mobile.data.assistant.agentPolicyCapability
 import dev.icode.mobile.data.capabilities.BackendCapabilities
 import dev.icode.mobile.data.capabilities.capability
+import dev.icode.mobile.data.files.AssistantFileTrash
 import dev.icode.mobile.data.git.CliGitService
 import dev.icode.mobile.data.language.LanguageServices
 import dev.icode.mobile.data.language.languageServiceCapability
@@ -52,6 +53,8 @@ internal class AssistantToolbox(
     runtimeTools: RuntimeToolsCoordinator,
     /** Shared assistant rules & policy owner, backing Settings › Assistant › Rules (#69, #70, #71). */
     val policy: AgentPolicyCoordinator,
+    /** Shared Trash/Restore owner, backing Files' item sheet and the assistant's Trash tools. */
+    trash: AssistantFileTrash? = null,
 ) {
     private val terminal = TerminalRuns(terminals)
     private val shell = AssistantShell(execution.environment, execution.processes, terminal)
@@ -59,12 +62,13 @@ internal class AssistantToolbox(
 
     /** Gateway-owned backend capabilities exposed identically to UI and assistant (#62). */
     val capabilities = BackendCapabilities(
-        listOf(
+        listOfNotNull(
             runCommandsCapability(runs),
             languageServiceCapability(languages),
             speechProviderCapability(voice.providers, voice::spokenReplies, voice::setSpokenReplies, voice::fetchChoices),
             runtimeToolsCapability(runtimeTools),
             agentPolicyCapability(policy),
+            trash?.let(::trashCapability),
             // With the old phone tools it is one of them.
             capability("phone_status", "What phone control can do") { _, _, step ->
                 if (PhoneToolChoice.few) listOf(PhoneInternalTools(phone, step, policy::current).capabilities()) else emptyList()

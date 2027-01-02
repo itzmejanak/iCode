@@ -13,6 +13,10 @@ object WorkspaceListRules {
     fun recent(workspaces: List<WorkspaceSummary>): List<WorkspaceSummary> =
         workspaces.sortedByDescending { it.lastOpenedAt }.take(RECENT_ON_HOME)
 
+    /** Every workspace with [part] in its name, the one opened last first. */
+    fun named(workspaces: List<WorkspaceSummary>, part: String): List<WorkspaceSummary> =
+        workspaces.filter { it.name.contains(part.trim(), ignoreCase = true) }.sortedByDescending { it.lastOpenedAt }
+
     /**
      * "3 workspaces · 1.2 GB": the total only once every one is measured whole — a partial sum
      * would be a number nobody measured.

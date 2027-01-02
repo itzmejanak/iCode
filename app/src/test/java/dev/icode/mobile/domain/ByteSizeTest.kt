@@ -43,7 +43,8 @@ class ByteSizeTest {
     }
 
     @Test fun `a download says what arrived of the whole, in the same units`() {
-        assertEquals("12 MB / 480 MB", RuntimeState.Downloading(12L * 1024 * 1024, 480L * 1024 * 1024, "").transferred)
+        assertEquals("12 of 480 MB", RuntimeState.Downloading(12L * 1024 * 1024, 480L * 1024 * 1024, "").transferred)
+        assertEquals("900 KB of 1.2 GB", ByteSize.progress(900L * 1024, (1.2 * 1024 * 1024 * 1024).toLong()))
         assertEquals("3.5 MB", RuntimeState.Downloading(3_670_016L, totalBytes = -1, label = "").transferred)
     }
 }

@@ -1,5 +1,6 @@
 package dev.icode.mobile.ui
 
+import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.notices.NoticeAction
@@ -15,10 +16,11 @@ internal fun act(action: NoticeAction, gateway: ICodeGateway, navigation: Naviga
         is NoticeAction.OpenFile -> gateway.dispatch(ICodeIntent.OpenFile(action.location))
         is NoticeAction.OpenSession -> gateway.dispatch(ICodeIntent.ShowTerminalSession(action.id))
         is NoticeAction.OpenUrl -> gateway.dispatch(ICodeIntent.OpenExternalUrl(action.url))
+        is NoticeAction.Undo -> gateway.dispatch(FilesIntent.Restore(action.trashed))
         is NoticeAction.Run -> gateway.dispatch(
             when (action.command) {
-                NoticeCommand.Pull -> ICodeIntent.PullRemote
-                NoticeCommand.Push -> ICodeIntent.PushRemote
+                NoticeCommand.Pull -> ICodeIntent.PullRemote()
+                NoticeCommand.Push -> ICodeIntent.PushRemote()
                 NoticeCommand.Fetch -> ICodeIntent.FetchRemote()
                 NoticeCommand.InstallRuntime -> ICodeIntent.InstallRuntime
             },

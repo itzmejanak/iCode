@@ -1,5 +1,7 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.files.CarryWork
+import dev.icode.mobile.domain.files.Coming
 import dev.icode.mobile.domain.files.CompressFormat
 import dev.icode.mobile.domain.files.ConflictAnswer
 import dev.icode.mobile.domain.files.ExplorerView
@@ -12,19 +14,20 @@ import dev.icode.mobile.domain.files.ScanScope
  * never waits behind the lock: the operation asking holds what it works on.
  */
 sealed interface FilesIntent : ICodeIntent {
-    /** Held for Paste; nothing moves yet. */
-    data class Cut(val locations: List<String>) : FilesIntent
+    /** [locations] are carried to where [work] is done with them; nothing moves yet, and what was carried before is put down. */
+    data class Carry(val work: CarryWork, val locations: List<String>) : FilesIntent
 
-    data class Copy(val locations: List<String>) : FilesIntent
+    /** What is carried has its place: [folder]. Among the workspaces, each folder becomes one. */
+    data class PlaceHere(val folder: String) : FilesIntent
 
-    /** The clipboard's items into [folder]; into the workspaces' folder, each becomes a workspace. */
-    data class Paste(val folder: String) : FilesIntent
+    /** Nothing is carried any more. */
+    data object PutDown : FilesIntent
 
-    /** Nothing is waiting to be pasted any more. */
-    data object ClearClipboard : FilesIntent
-
-    /** Move to… ([move]) and Copy to…: [locations] into [folder], as a paste of them would go. */
+    /** [locations] into [folder], moved ([move]) or copied: what Place Here does, and its Retry. */
     data class Transfer(val locations: List<String>, val folder: String, val move: Boolean) : FilesIntent
+
+    /** Folders and packed files of the phone become workspaces, each called as it is said: one job, whatever it is made of. */
+    data class Import(val items: List<Coming>) : FilesIntent
 
     /** Each beside itself, under a free name: "name copy". */
     data class Duplicate(val locations: List<String>) : FilesIntent
@@ -33,18 +36,23 @@ sealed interface FilesIntent : ICodeIntent {
     data class RenameMany(val locations: List<String>, val rule: RenameRule) : FilesIntent
 
     /**
-     * [locations] into one archive of [format] in the folder they are in, under a free name: [name],
-     * or as [dev.icode.mobile.domain.files.ArchiveFormats.archiveName] says.
+     * [locations] into one archive of [format] in the folder [into] — the one they are in when none is said — under a free
+     * name: [name], or as [dev.icode.mobile.domain.files.ArchiveFormats.archiveName] says.
      */
-    data class Compress(val locations: List<String>, val format: CompressFormat, val name: String? = null) : FilesIntent
+    data class Compress(val locations: List<String>, val format: CompressFormat, val name: String? = null, val into: String? = null) : FilesIntent
 
     /**
-     * What the archive at [location] holds, into [folder] — the folder it is in by default — as one
-     * folder or file, a name already there asked about. A 7z that needs its [password] waits for it.
+     * What each archive at [locations] holds, into [folder] — the folder it is in by default — as one
+     * folder or file, a name already there asked about. A 7z that is locked asks for its password first.
      */
-    data class Extract(val location: String, val folder: String? = null, val password: String? = null) : FilesIntent
+    data class Extract(val locations: List<String>, val folder: String? = null) : FilesIntent
 
-    /** The archive waiting on its password is not extracted after all. */
+    /** The password of the archive asked about; once every one opens, what was asked for goes on. */
+    data class Password(val text: String) : FilesIntent {
+        override fun toString() = "Password"
+    }
+
+    /** What waits on a password is not unpacked after all. */
     data object DismissPassword : FilesIntent
 
     /** Delete: to Trash, where deleted items remain for 30 days to be restored. */

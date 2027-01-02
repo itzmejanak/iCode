@@ -110,19 +110,6 @@ data class GitProgress(
  * Clone, fetch, pull and push all contact a network the app does not control,
  * so none of them may be reported as finished until Git exits (PR-GIT-12).
  */
-/** What a Git transfer is called while it runs: its state's label, its notice's and its notification's. */
-object GitTransferLabel {
-    const val CLONING = "Cloning"
-    const val FETCHING = "Fetching"
-    const val PULLING = "Pulling"
-    const val PUSHING = "Pushing"
-    /** Commit & Push's first step: local, so not in [ALL]; it moves on to [PUSHING]. */
-    const val COMMITTING = "Committing"
-
-    /** What moves data to or from a remote: background work of its own. */
-    val ALL = setOf(CLONING, FETCHING, PULLING, PUSHING)
-}
-
 sealed interface GitOperationState {
     data object Idle : GitOperationState
 
@@ -146,6 +133,10 @@ sealed interface GitOperationState {
     data class Succeeded(
         val label: String,
         val output: List<String> = emptyList(),
+        /** For a completed clone: the cloned folder on disk, so the news line can offer Open. */
+        val location: String? = null,
+        /** For a completed clone: the requested branch, if any. */
+        val branch: String? = null,
     ) : GitOperationState
 
     /**

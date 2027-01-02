@@ -45,7 +45,6 @@ internal class WebCoordinator(
                     links = prefs.cachedLinks,
                     supportText = prefs.cachedSupportText,
                     dismissedUpdateVersion = prefs.dismissedUpdateVersion,
-                    promptedUpdateVersion = prefs.promptedUpdateVersion,
                     report = ReportState(draft = prefs.reportDraft),
                     manifest = ManifestSource.origin(context.applicationContext),
                 ),
@@ -96,10 +95,8 @@ internal class WebCoordinator(
                 prefs.dismissedUpdateVersion = intent.versionName
                 stateHolder.update { it.copy(web = it.web.copy(dismissedUpdateVersion = intent.versionName)) }
             }
-            is WebIntent.AcknowledgeUpdatePrompt -> {
-                BackgroundUpdateScheduler.clearNotification(context)
-                prefs.promptedUpdateVersion = intent.versionName
-                stateHolder.update { it.copy(web = it.web.copy(promptedUpdateVersion = intent.versionName)) }
+            WebIntent.DismissUpdateFailure -> stateHolder.update { state ->
+                state.copy(web = state.web.copy(update = dismissUpdateFailure(state.web.update)))
             }
         }
     }
@@ -227,6 +224,7 @@ internal class WebCoordinator(
             } else if (current is UpdateCheck.ReadyToInstall && current.versionName == release.versionName) {
                 current
             } else {
+                prefs.notifiedUpdateVersion = release.versionName
                 UpdateCheck.Available(release.versionName, release.downloadUrl, release.sha256, latest.updateRequired)
             }
             stateHolder.update { it.copy(web = it.web.copy(update = next)) }
@@ -242,5 +240,10 @@ internal class WebCoordinator(
         stateHolder.update { it.copy(web = it.web.copy(consent = prefs.consent)) }
         if (shared) reporter.report() else if (previous == DeviceInfoConsent.Shared) reporter.forget()
         reporter.schedule()
+    }
+
+    internal companion object {
+        fun dismissUpdateFailure(update: UpdateCheck): UpdateCheck =
+            (update as? UpdateCheck.Failed)?.let { it.offer ?: UpdateCheck.Idle } ?: update
     }
 }

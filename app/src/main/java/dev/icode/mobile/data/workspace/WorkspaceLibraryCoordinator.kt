@@ -6,6 +6,7 @@ import dev.icode.mobile.data.io.measureTree
 import dev.icode.mobile.data.runtime.RuntimeLayout
 import dev.icode.mobile.data.storage.PhoneStorage
 import dev.icode.mobile.data.storage.WorkspacesProvider
+import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.notices.StorageNotices
 import dev.icode.mobile.domain.notices.WorkspaceNotices
 import dev.icode.mobile.domain.files.BrowsedItem
@@ -20,7 +21,6 @@ import dev.icode.mobile.domain.WorkspaceSummary
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +29,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -59,13 +58,10 @@ internal class WorkspaceLibraryCoordinator(
     private var sizesJob: Job? = null
     private val paths get() = runtimeLayout.workspaces
 
-    /** Where the explorer goes next, decided as each request arrives. */
-    @Volatile private var browsing: String? = null
-    private var browseJob: Job? = null
-    private val browseLock = Any()
+    private val files = FolderBrowser(scope, ::listing) { listed -> stateHolder.update { it.copy(filesBrowser = listed) } }
 
-    /** Where each place was last, for [ICodeIntent.BrowsePlace]. */
-    private val lastIn = ConcurrentHashMap<StoragePlace, String>()
+    /** What a page chooses in, apart from where the explorer is. */
+    private val chooser = FolderBrowser(scope, ::listing) { listed -> stateHolder.update { it.copy(explorer = it.explorer.copy(chooser = listed)) } }
 
     /**
      * After a workspace was made, renamed or deleted, and whenever iCode refreshes after a change —
@@ -83,15 +79,16 @@ internal class WorkspaceLibraryCoordinator(
         runCatching { WorkspacesProvider.changed(appContext) }
     }
 
-    /** The file explorer's folder, read again after a change — iCode's, or one the watcher saw. */
+    /** The folders shown, read again after a change — iCode's, or one the watcher saw. */
     fun refreshFiles() {
-        browsing?.let(::browse)
+        files.again()
+        chooser.again()
     }
 
     /** Phone storage lists its folder once All Files Access is granted, and waits for it again once it is taken back. */
     fun followAccess() = scope.launch {
         stateHolder.snapshot.map { it.systemAccess?.storage == true }.distinctUntilChanged().collect {
-            if (stateHolder.current.filesBrowser?.place == StoragePlace.Shared) refreshFiles()
+            refreshFiles()
         }
     }
 
@@ -145,12 +142,19 @@ internal class WorkspaceLibraryCoordinator(
         when (intent) {
             is ICodeIntent.BrowseFiles -> {
                 showing(null)
-                browse(intent.path ?: browsing ?: paths.root.path)
+                files.go(intent.path ?: files.at ?: paths.root.path)
+            }
+            is ICodeIntent.ShowInFiles -> {
+                showing(null)
+                files.go(intent.path)
+                scope.launch { stateHolder.emit(ICodeEffect.FilesShown) }
             }
             is ICodeIntent.BrowsePlace -> {
                 showing(null)
-                browse(lastIn[intent.place] ?: if (intent.place == StoragePlace.Shared) storage.root.path else paths.root.path)
+                files.go(files.lastIn(intent.place) ?: topOf(intent.place))
             }
+            is ICodeIntent.ChooseFolder -> chooser.go(intent.path ?: topOf(intent.place))
+            ICodeIntent.CloseChooser -> chooser.close()
             is ICodeIntent.BrowseView -> showing(intent.view)
             is ICodeIntent.ChooseDestination -> scope.launch(Dispatchers.IO) { chooseDestination(intent.path) }
             ICodeIntent.RefreshStorage -> refreshStorage()
@@ -170,37 +174,27 @@ internal class WorkspaceLibraryCoordinator(
     /** The explorer showing [view] in place of a folder (docs/workspaces-and-files.md); none, its folder again. */
     private fun showing(view: ExplorerView?) = stateHolder.update { it.copy(explorer = it.explorer.copy(view = view)) }
 
-    /** The explorer goes to [path]; an older listing still running stops, and is never shown after a newer one. */
-    private fun browse(path: String): Unit = synchronized(browseLock) {
-        browsing = path
-        browseJob?.cancel()
-        browseJob = scope.launch(Dispatchers.IO) {
-            val listed = listing(path)
-            synchronized(browseLock) {
-                if (!isActive) return@launch
-                browsing = listed.path
-                lastIn[listed.place] = listed.path
-                stateHolder.update { it.copy(filesBrowser = listed) }
-            }
-        }
-    }
+    private fun topOf(place: StoragePlace) = if (place == StoragePlace.Shared) storage.root.path else paths.root.path
 
     /**
-     * What the explorer shows at [path]: on phone storage every entry, or nothing until All Files
+     * What a folder holds at [path]: on phone storage every entry, or nothing until All Files
      * Access; in iCode's storage the workspaces at the top, and inside one what the Explorer lists
-     * (not `.git`, no link that leads out). Hidden files, as the setting says. A folder gone
-     * meanwhile leaves it at its place's top.
+     * (not `.git`, no link that leads out). Hidden files, as the setting says. A folder that is no
+     * longer there lists its place's top, or, [shown] until now, says so ([FilesBrowserState.gone]).
      */
-    private fun listing(path: String): FilesBrowserState {
+    private fun listing(path: String, shown: Boolean): FilesBrowserState {
         val shared = storage.root.path
         val showHidden = stateHolder.current.explorer.settings.showHidden
         if (storage.contains(path)) {
             if (!storage.hasAccess()) return FilesBrowserState(StoragePlace.Shared, shared, path, access = false, sharedRoot = shared)
-            val at = storage.folder(path)?.path ?: shared
+            val folder = storage.folder(path)
+            if (folder == null && shown) return FilesBrowserState(StoragePlace.Shared, shared, path, sharedRoot = shared, gone = true)
+            val at = folder?.path ?: shared
             return FilesBrowserState(StoragePlace.Shared, shared, at, runCatching { storage.list(at, showHidden) }.getOrDefault(emptyList()), sharedRoot = shared)
         }
         val root = paths.root.path
         val at = path.takeIf { it == root || (paths.workspaceOf(it) != null && File(it).isDirectory) } ?: root
+        if (at != path && shown) return FilesBrowserState(StoragePlace.Private, root, path, sharedRoot = shared, gone = true)
         val items = if (at == root) {
             workspaces().map { BrowsedItem(it.name, it.location, it.path, StoragePlace.Private, folder = true, changedAt = it.lastOpenedAt, entries = File(it.location).list()?.size, branch = it.branch) }
         } else {

@@ -26,9 +26,9 @@ import dev.icode.mobile.domain.BackgroundWorkRules
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.CodingAgentsState
-import dev.icode.mobile.domain.DownloadKind
-import dev.icode.mobile.domain.DownloadStatus
-import dev.icode.mobile.domain.DownloadsRules
+import dev.icode.mobile.domain.jobs.JobKind
+import dev.icode.mobile.domain.jobs.JobState
+import dev.icode.mobile.domain.jobs.WorkJobs
 import dev.icode.mobile.domain.ModelChoice
 import dev.icode.mobile.domain.paletteReadySnapshot
 import io.ktor.client.HttpClient
@@ -390,9 +390,9 @@ class AgentBackendHardeningTest {
         assertEquals(BackgroundPlace.CodingAgents, bg.place)
         assertEquals(0.5f, bg.fraction!!, 0.001f)
 
-        val downloads = DownloadsRules.of(snap).filter { it.kind == DownloadKind.CodingAgent }
+        val downloads = WorkJobs.of(snap).filter { it.kind == JobKind.Agent }
         assertEquals(2, downloads.size)
-        assertTrue(downloads.any { it.status == DownloadStatus.Active && it.readout == "50%" })
-        assertTrue(downloads.any { it.status == DownloadStatus.Failed && it.actionLabel == "Retry" })
+        assertTrue(downloads.any { it.state == JobState.Running && it.readout == "50%" })
+        assertTrue(downloads.any { it.state == JobState.Failed && it.next?.label == "Retry" })
     }
 }

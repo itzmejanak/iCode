@@ -1,8 +1,8 @@
 package dev.icode.mobile.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -22,6 +22,7 @@ import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeMenuAction
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.files.CarryWork
 import dev.icode.mobile.domain.files.FileSelection
 
 /**
@@ -103,7 +104,7 @@ internal fun SelectionActions(selection: ExplorerSelection, shown: List<String>)
 internal fun SelectionBar(count: Int, holds: String, actions: List<IcodeMenuAction>) {
     val any = count > 0
     IcodeActionBar(
-        title = "$count selected",
+        title = "$count chosen",
         caption = if (any) holds else "Tap items to tick them",
         iconLast = true,
     ) {
@@ -120,8 +121,8 @@ internal fun SelectionBar(count: Int, holds: String, actions: List<IcodeMenuActi
  * ([onActed]) — and ⋯ for the selection's sheet.
  */
 internal fun selectionActions(locations: List<String>, dispatch: (ICodeIntent) -> Unit, onActed: () -> Unit, onMore: () -> Unit) = listOf(
-    IcodeMenuAction("Cut", Icons.Outlined.ContentCut, { dispatch(FilesIntent.Cut(locations)); onActed() }),
-    IcodeMenuAction("Copy", Icons.Outlined.ContentCopy, { dispatch(FilesIntent.Copy(locations)); onActed() }),
+    IcodeMenuAction("Move", Icons.AutoMirrored.Outlined.DriveFileMove, { dispatch(FilesIntent.Carry(CarryWork.Move, locations)); onActed() }),
+    IcodeMenuAction("Copy", Icons.Outlined.ContentCopy, { dispatch(FilesIntent.Carry(CarryWork.Copy, locations)); onActed() }),
     IcodeMenuAction("Delete", Icons.Outlined.DeleteOutline, { dispatch(FilesIntent.Trash(locations)); onActed() }, destructive = true),
     IcodeMenuAction("More actions", Icons.Outlined.MoreHoriz, onMore),
 )

@@ -5,7 +5,7 @@ Every page of the app today, and the drawing it is built from. What has to work 
 | Page in the app (`Route`) | Drawing |
 |---|---|
 | Splash, FirstStart, RuntimeInstalling | [First start](entry/First%20Start%20and%20Setup.html) |
-| LauncherHome, LauncherEmpty, Notifications, Downloads | [Home](entry/Home%20Redesign.html) |
+| LauncherHome, Notifications, Downloads | [Home](entry/Home%20Redesign.html) |
 | Workspaces, ChooseDestination | [Files](entry/Files%20Redesign.html) |
 | CloneRepository, CloneProgress | [Import and clone](entry/Import%20and%20Clone%20Redesign.html) |
 | WorkspaceExplorer, EditorEmpty | [Tree](workspace/Tree%20Redesign.html) |

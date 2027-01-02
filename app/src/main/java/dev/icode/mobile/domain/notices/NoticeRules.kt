@@ -63,6 +63,7 @@ object NoticeRules {
                 is NoticeAction.OpenFile, is NoticeAction.Run -> here
                 is NoticeAction.Show -> here || action.target !in IN_A_WORKSPACE
                 is NoticeAction.OpenSession, is NoticeAction.OpenUrl -> true
+                is NoticeAction.Undo -> snapshot.explorer.trash.any { it.id in action.trashed }
             }
         }
     }
@@ -108,6 +109,11 @@ sealed interface NoticeFilter {
     /** Those of no place. */
     data object Elsewhere : NoticeFilter {
         override fun matches(notice: Notice) = notice.place?.workspace == null
+    }
+
+    /** What both let through: a kind, in one place. */
+    data class Both(val one: NoticeFilter, val other: NoticeFilter) : NoticeFilter {
+        override fun matches(notice: Notice) = one.matches(notice) && other.matches(notice)
     }
 
     companion object {

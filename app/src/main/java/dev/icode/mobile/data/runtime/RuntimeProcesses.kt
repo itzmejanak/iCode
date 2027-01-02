@@ -148,9 +148,6 @@ internal class RuntimeProcesses(
     /** Any is running: the runtime is not rebuilt, nor iCode's cache cleared, under it. */
     fun anyRunning(): Boolean = synchronized(lock) { entries.values.any { it.info.running } }
 
-    /** Running in [workspace]: its rename and delete wait (WorkspaceUsage). */
-    fun runsIn(workspace: String): Boolean = synchronized(lock) { entries.values.any { it.info.running && it.info.workspace == workspace } }
-
     fun handle(intent: ICodeIntent.ProcessIntent) {
         when (intent) {
             is ICodeIntent.StopProcess -> stop(intent.id)

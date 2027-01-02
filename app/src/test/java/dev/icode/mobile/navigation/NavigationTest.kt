@@ -153,11 +153,11 @@ class NavigationTest {
     }
 
     @Test fun `the page that made the workspace gives way to it`() {
-        val cloning = Navigation.start(Route.LauncherHome).navigate(Route.CloneRepository).navigate(Route.CloneProgress)
+        val cloning = Navigation.start(Route.LauncherHome).navigate(Route.CloneRepository)
         val made = cloning.opened("/ws/clone")
         assertEquals(Route.WorkspaceExplorer, made.current)
-        // Back from its Explorer is the form it was cloned from, as it was before the tools had histories.
-        assertEquals(listOf(Route.CloneRepository, Route.LauncherHome), made.backs())
+        // Back from its Explorer skips the clone page that made it and returns to Home.
+        assertEquals(listOf(Route.LauncherHome), made.backs())
     }
 
     @Test fun `a terminal opened with its workspace shows Terminal, and Back is that workspace's Explorer`() {

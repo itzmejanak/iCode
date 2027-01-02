@@ -3,9 +3,14 @@ package dev.icode.mobile.data.files
 import dev.icode.mobile.data.tasks.TaskRunner
 import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.data.workspace.WorkspaceUsage
+import dev.icode.mobile.domain.FilesIntent
+import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.TaskEnd
 import dev.icode.mobile.domain.files.FileStep
 import dev.icode.mobile.domain.files.FileTask
 import dev.icode.mobile.domain.files.FileWords
+import dev.icode.mobile.domain.files.SkippedItems
+import dev.icode.mobile.domain.jobs.JobStep
 import dev.icode.mobile.domain.notices.FileNotices
 import dev.icode.mobile.domain.notices.NoticePlaces
 import dev.icode.mobile.domain.files.TrashedItem
@@ -30,7 +35,8 @@ internal class FileTasks(
     /**
      * [work] as a [task] over [paths], [counted] first when it copies; what it did, once it ends, to
      * [keep]. Where it is — the folder of its first path — is read as it starts, for what it
-     * stopped short of, told into the folder [into] for a move or a copy.
+     * stopped short of, told into the folder [into] for a move or a copy. [again] asks for the same after
+     * that, and [ends] is what its line says when it is done.
      */
     fun run(
         task: FileTask,
@@ -38,6 +44,8 @@ internal class FileTasks(
         paths: List<String>,
         into: String? = null,
         counted: List<String>? = null,
+        again: FilesIntent? = null,
+        ends: (List<FileStep>) -> TaskEnd? = { null },
         keep: suspend (List<FileStep>) -> Unit,
         work: suspend FileBatch.() -> Unit,
     ) {
@@ -50,8 +58,10 @@ internal class FileTasks(
             cancellable = true,
             failed = FileNotices.stopped(task, subject, into, place),
             work = { progress ->
-                counted?.let { locations -> progress.counted(locations.sumOf { operator.places.of(it).count(it) }) }
-                FileBatch(operator, questions, progress, usage::edited).also { batch = it }.work()
+                FileBatch(operator, questions, progress, usage::edited).also {
+                    batch = it
+                    if (counted != null) progress.counted(it.count(counted))
+                }.work()
             },
             finished = {
                 val steps = batch?.steps?.toList().orEmpty()
@@ -60,7 +70,20 @@ internal class FileTasks(
                 if (steps.any { it is FileStep.Trashed || it is FileStep.Restored }) publishTrash()
                 follower.refresh(steps.flatMap { it.paths } + paths)
             },
+            shown = { it.copy(running = task.running(subject), stopped = task.stopped(subject), again = again) },
+            ends = { ends(batch?.steps?.toList().orEmpty())?.copy(skipped = SkippedItems.merge(batch?.skipped?.toList().orEmpty())) },
         )
+    }
+
+    /**
+     * What is in the folder [into], called [name], by [steps]: its line says so, with the step after it — a workspace made
+     * is opened, [next] otherwise. No folder: each in its own. Null when nothing came.
+     */
+    fun placed(steps: List<FileStep>, into: String?, name: String?, next: JobStep?): TaskEnd? {
+        val came = steps.mapNotNull { (it as? FileStep.Made)?.location ?: (it as? FileStep.Moved)?.to }.filter { into == null || File(it).parent == into }
+        if (came.isEmpty()) return null
+        val workspace = came.singleOrNull()?.takeIf(follower::isWorkspace)
+        return TaskEnd(FileWords.there(came.map { File(it).name }, if (came.all(follower::isWorkspace)) "workspace" else "item"), if (name == null) "Each in its folder" else "In $name", workspace?.let { JobStep("Open", ICodeIntent.OpenWorkspace(it)) } ?: next)
     }
 
     /** What an operation did, recorded for Recent, Favorites, scans and Notifications. */
@@ -90,6 +113,7 @@ internal class FileTasks(
                 if (outcome == null) stateHolder.tell(FileNotices.deletedForGood(names, place))
                 publishTrash()
             },
+            shown = { it.copy(stopped = FileTask.DeleteForGood.stopped(subject)) },
         )
     }
 

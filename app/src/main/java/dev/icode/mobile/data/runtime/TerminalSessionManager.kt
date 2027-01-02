@@ -260,7 +260,7 @@ internal class TerminalSessionManager private constructor(
 
     private fun publish(selectedId: String?) {
         // Whether a command runs is its shell's marks', as they are read: a session that has ended runs none.
-        val states = entries.values.map { it.state.copy(commandRunning = records[it.id]?.running == true) }
+        val states = entries.values.map { it.state.copy(commandRunning = records[it.id]?.running == true, workspace = it.workspaceHostPath) }
         val resolved = selectedId?.takeIf { candidate -> states.any { it.id == candidate } }
             ?: states.lastOrNull()?.id
         mutableSnapshot.value = TerminalSnapshot(sessions = states, selectedId = resolved)

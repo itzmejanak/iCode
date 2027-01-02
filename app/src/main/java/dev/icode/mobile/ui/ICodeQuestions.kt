@@ -66,11 +66,11 @@ internal fun ICodeQuestionSheets(
             title = "Switch workspace?",
             description = "${countOf(switch.dirtyCount, "file has", "files have")} unsaved changes.",
             onSave = {
-                gateway.dispatch(ICodeIntent.ResolveWorkspaceSwitch(switch.location, switch.openTerminal, saveChanges = true))
+                gateway.dispatch(ICodeIntent.ResolveWorkspaceSwitch(switch.location, switch.openTerminal, saveChanges = true, tool = switch.tool))
                 questions.workspaceSwitch = null
             },
             onDiscard = {
-                gateway.dispatch(ICodeIntent.ResolveWorkspaceSwitch(switch.location, switch.openTerminal, saveChanges = false))
+                gateway.dispatch(ICodeIntent.ResolveWorkspaceSwitch(switch.location, switch.openTerminal, saveChanges = false, tool = switch.tool))
                 questions.workspaceSwitch = null
             },
             onDismiss = { questions.workspaceSwitch = null },

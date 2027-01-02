@@ -29,13 +29,13 @@ object FileSelection {
     }
 
     /**
-     * What a selection of [items] holds, and weighs: "2 folders, 1 file · 12.4 MB" — each one's size
+     * What a selection of [items] holds, and weighs: "2 folders, 1 file, 12.4 MB" — each one's size
      * as far as it is known ([FilesRules.sizeOf]).
      */
     fun summary(items: List<BrowsedItem>, sizes: Map<String, StorageMeasurement>): String {
         val folders = items.count { it.folder }
         val bytes = items.sumOf { FilesRules.sizeOf(it, sizes) ?: 0 }
-        return "${counted(folders, items.size - folders)} · ${ByteSize.format(bytes)}"
+        return "${counted(folders, items.size - folders)}, ${ByteSize.format(bytes)}"
     }
 
     /** "2 folders, 1 file", "1 folder", "3 files": what a selection holds. */

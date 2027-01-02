@@ -9,6 +9,7 @@ import dev.icode.mobile.domain.GitOperationState
 import dev.icode.mobile.domain.GitOutcome
 import dev.icode.mobile.domain.GitRemoteRules
 import dev.icode.mobile.domain.GitSyncAction
+import dev.icode.mobile.domain.GitTransfer
 import dev.icode.mobile.domain.GitTransferLabel
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.notices.GitNotices
@@ -44,8 +45,8 @@ internal class GitTransferCoordinator(
     private val withCredentials: suspend (block: suspend (config: List<String>) -> Unit) -> Unit,
     /** After a sync, what Git now says about the workspace. */
     private val refresh: suspend (workspace: String) -> Unit,
-    /** A finished clone opens as the workspace. */
-    private val openClone: suspend (location: String) -> Unit,
+    /** After a clone: the lists and the tree it went into are read again. Nothing opens by itself. */
+    private val cloned: suspend (location: String) -> Unit,
     /** Commit & Push's commit: null once made, else Git's words. */
     private val commit: suspend (message: String) -> String?,
     private val ledger: TransferLedger,
@@ -59,53 +60,59 @@ internal class GitTransferCoordinator(
 
     /** The transfer [intent] asks for; its job, when one started. */
     fun handle(intent: ICodeIntent.TransferIntent): Job? = when (intent) {
-        is ICodeIntent.FetchRemote -> fetch(intent.automatic)
-        ICodeIntent.PullRemote -> pull()
-        ICodeIntent.PushRemote -> push()
+        is ICodeIntent.FetchRemote -> fetch(intent.automatic, intent.workspace)
+        is ICodeIntent.PullRemote -> pull(intent.workspace)
+        is ICodeIntent.PushRemote -> push(intent.workspace, intent.setUpstream, intent.branch)
         is ICodeIntent.CommitAndPush -> commitAndPush(intent.message)
         is ICodeIntent.CloneRepository -> clone(intent.url, intent.directoryName, intent.branch, intent.into)
         ICodeIntent.CancelGitTransfer -> cancel().let { null }
+        ICodeIntent.DismissGitTransfer -> dismiss().let { null }
     }
 
     /** [automatic]: iCode's own, as a workspace opens or iCode comes back — it says nothing unless it fails, once. */
-    fun fetch(automatic: Boolean = false): Job? = start(GitTransferLabel.FETCHING, automatic) { id ->
-        if (refused(GitTransferLabel.FETCHING, GitSyncAction.Fetch)) return@start
-        runRemote(id, GitTransferLabel.FETCHING, automatic) { workspace, config, onStderr -> git.fetch(workspace, config, onStderr) }
+    fun fetch(automatic: Boolean = false, workspace: String? = null): Job? = start(GitTransferLabel.FETCHING, ICodeIntent.FetchRemote(automatic, workspace), workspace) { id, root ->
+        if (refused(GitTransferLabel.FETCHING, GitSyncAction.Fetch, root)) return@start
+        runRemote(id, GitTransferLabel.FETCHING, root, automatic) { w, config, onStderr -> git.fetch(w, config, onStderr) }
     }
 
-    fun pull(): Job? = start(GitTransferLabel.PULLING) { id ->
-        if (refused(GitTransferLabel.PULLING, GitSyncAction.Pull)) return@start
-        runRemote(id, GitTransferLabel.PULLING) { workspace, config, onStderr -> git.pull(workspace, config, onStderr) }
+    fun pull(workspace: String? = null): Job? = start(GitTransferLabel.PULLING, ICodeIntent.PullRemote(workspace), workspace) { id, root ->
+        if (refused(GitTransferLabel.PULLING, GitSyncAction.Pull, root)) return@start
+        runRemote(id, GitTransferLabel.PULLING, root) { w, config, onStderr -> git.pull(w, config, onStderr) }
     }
 
-    fun push(): Job? = start(GitTransferLabel.PUSHING) { id -> push(id) }
+    fun push(workspace: String? = null, setUpstream: Boolean? = null, branch: String? = null): Job? =
+        start(GitTransferLabel.PUSHING, ICodeIntent.PushRemote(workspace, setUpstream, branch), workspace) { id, root -> push(id, root, setUpstream, branch) }
 
     /** Commits what is staged, then pushes it — one transfer; a commit Git refuses is not pushed. */
-    fun commitAndPush(message: String): Job? = start(GitTransferLabel.COMMITTING) { id ->
+    fun commitAndPush(message: String): Job? = start(GitTransferLabel.COMMITTING, ICodeIntent.CommitAndPush(message)) { id, root ->
         commit(message)?.let { failure ->
-            outcomes.begin(activeRoot(), GitTransferLabel.COMMITTING).failed(failure)
+            outcomes.begin(root, GitTransferLabel.COMMITTING).failed(failure)
             return@start finish(GitOperationState.Failed(GitTransferLabel.COMMITTING, failure))
         }
-        push(id)
+        push(id, root)
     }
 
-    /** Clones into the new workspace [directoryName]; [branch] blank means the remote's default. */
+    /** Clones into [directoryName], a new workspace or a folder [into] one; [branch] blank means the remote's default. */
     fun clone(url: String, directoryName: String, branch: String = "", into: String? = null): Job? =
-        start(GitTransferLabel.CLONING) { id -> clone(id, url.trim(), directoryName.trim(), branch.trim(), into?.let(::File) ?: workspaces.root) }
+        start(GitTransferLabel.CLONING, ICodeIntent.CloneRepository(url, directoryName, branch, into)) { id, _ -> clone(id, url.trim(), directoryName.trim(), branch.trim(), into?.let(::File) ?: workspaces.root) }
 
-    /** Starts [work] as the one transfer, or says which one is still running — unless iCode asked for it itself ([automatic]). */
-    private fun start(label: String, automatic: Boolean = false, work: suspend (id: Long) -> Unit): Job? = synchronized(this) {
+    /** Starts [work] as the one transfer, or says which one is still running — unless iCode [asked] for it itself. */
+    private fun start(label: String, asked: ICodeIntent.TransferIntent, workspace: String? = null, work: suspend (id: Long, root: String?) -> Unit): Job? = synchronized(this) {
+        val clone = (asked as? ICodeIntent.CloneRepository)?.directoryName?.trim()
+        val root = if (clone == null) workspace ?: activeRoot() else null
+        val name = clone ?: if (root != null && root != activeRoot()) File(root).name else stateHolder.current.activeWorkspace
+        val repo = root?.let(::repositoryFor); val push = asked as? ICodeIntent.PushRemote
+        val transfer = GitTransfer(name, root, asked, repo?.let { it.upstream == null } ?: push?.setUpstream, repo?.branch ?: push?.branch)
         if (job?.isActive == true) {
-            val busy = GitNotices.busy(running, NoticePlaces.git(stateHolder.current))
-            if (!automatic) scope.launch { stateHolder.tell(busy) }
+            if (!transfer.automatic) GitNotices.busy(running, NoticePlaces.git(stateHolder.current)).let { scope.launch { stateHolder.tell(it) } }
             return null
         }
         val id = operations.incrementAndGet()
         running = label
-        stateHolder.update { it.copy(gitOperation = GitOperationState.Running(label)) }
+        stateHolder.update { it.copy(gitOperation = GitOperationState.Running(label), gitTransfer = transfer) }
         scope.launch {
             try {
-                work(id)
+                work(id, root)
             } catch (cancelled: CancellationException) {
                 // Stopped wherever it was — even installing Git first — it never stays "running".
                 stateHolder.update { state ->
@@ -125,33 +132,30 @@ internal class GitTransferCoordinator(
         synchronized(this) { job }?.cancel()
     }
 
+    private fun dismiss() = stateHolder.update { if (it.gitOperation is GitOperationState.Failed || it.gitOperation is GitOperationState.Succeeded) it.copy(gitOperation = GitOperationState.Idle, gitTransfer = null) else it }
     private fun isCurrent(id: Long) = id == operations.get()
+    private fun repositoryFor(workspace: String) = stateHolder.current.let { s ->
+        s.gitRepository?.takeIf { s.activeWorkspaceLocation == workspace || (s.activeWorkspaceLocation == null && it.workTreePath == workspace) }
+    }
 
     /**
      * Checked again as the job starts: the screen offered the action by the same
      * rule, but the repository may have changed since. Ends it failed, in its words.
      */
-    private fun refused(label: String, action: GitSyncAction): Boolean {
-        val reason = stateHolder.current.gitRepository?.let { GitActionRules.syncBlocked(action, it) } ?: return false
+    private fun refused(label: String, action: GitSyncAction, workspace: String?): Boolean {
+        val reason = workspace?.let(::repositoryFor)?.let { GitActionRules.syncBlocked(action, it) } ?: return false
         finish(GitOperationState.Failed(label, reason))
         return true
     }
 
     private fun finish(state: GitOperationState) = stateHolder.update { it.copy(gitOperation = state) }
 
-    private suspend fun push(id: Long) {
-        if (refused(GitTransferLabel.PUSHING, GitSyncAction.Push)) return
-        val repository = stateHolder.current.gitRepository
-        val needsUpstream = repository?.upstream == null
-        runRemote(id, GitTransferLabel.PUSHING) { workspace, config, onStderr ->
-            git.push(
-                workspace,
-                setUpstream = needsUpstream,
-                branch = repository?.branch.orEmpty(),
-                config = config,
-                onStderr = onStderr,
-            )
-        }
+    private suspend fun push(id: Long, target: String?, setUpstream: Boolean? = null, branch: String? = null) {
+        if (refused(GitTransferLabel.PUSHING, GitSyncAction.Push, target)) return
+        val repo = target?.let(::repositoryFor)
+        val needsUpstream = repo?.let { it.upstream == null } ?: (setUpstream == true && !branch.isNullOrBlank())
+        val pushBranch = repo?.branch ?: branch.orEmpty()
+        runRemote(id, GitTransferLabel.PUSHING, target) { w, config, onStderr -> git.push(w, setUpstream = needsUpstream, branch = pushBranch, config = config, onStderr = onStderr) }
     }
 
     /**
@@ -207,8 +211,8 @@ internal class GitTransferCoordinator(
         }
         // The clone is whole: what it made is shown before it says so, so the progress screen gives
         // way to it and never to the workspace open before; Cancel no longer applies.
-        withContext(NonCancellable) { openClone(target.path) }
-        stateHolder.update { it.copy(gitOperation = GitOperationState.Succeeded(label, transcript), projectDestination = null) }
+        withContext(NonCancellable) { cloned(target.path) }
+        stateHolder.update { it.copy(gitOperation = GitOperationState.Succeeded(label, transcript, target.path, branch.ifEmpty { GitLocator(workspaces).branchOf(target.path) }), projectDestination = null) }
         told.succeeded(target.path)
     }
 
@@ -227,14 +231,15 @@ internal class GitTransferCoordinator(
     private suspend fun runRemote(
         id: Long,
         label: String,
+        target: String?,
         automatic: Boolean = false,
         operation: suspend (workspace: String, config: List<String>, onStderr: (String) -> Unit) -> Unit,
     ) {
-        val workspace = activeRoot() ?: return finish(GitOperationState.Failed(label, "Open a workspace first"))
+        val workspace = target ?: return finish(GitOperationState.Failed(label, "Open a workspace first"))
         val outcome = outcomes.begin(workspace, label, automatic)
         synchronized(this) { running = label }
         stateHolder.update { it.copy(gitOperation = GitOperationState.Running(label)) }
-        val repository = stateHolder.current.gitRepository?.takeUnless { it.detached }
+        val repository = repositoryFor(workspace)?.takeUnless { it.detached }
         ledger.started(label, workspaces.guestOf(workspace) ?: workspace, repository?.branch, repository?.upstream)
         var transcript = emptyList<String>()
         try {

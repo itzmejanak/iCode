@@ -217,7 +217,7 @@ class RuntimeToolsTest {
             activeToolId = RuntimeTools.AndroidSdk.id,
             completedIds = setOf(git.id, ssh.id),
         )
-        assertEquals("Installing Android SDK · 3 of 4", batch.headline)
+        assertEquals("Installing Android SDK, 3 of 4", batch.headline)
         assertEquals(0.625f, batch.overallFraction ?: -1f, 0.001f)
         assertEquals(ssh.id, batch.toolForPackage("openssh-client:arm64"))
         assertEquals("Installing Git", RuntimeToolWork(RuntimeToolAction.Install, listOf(git)).headline)

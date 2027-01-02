@@ -1,5 +1,6 @@
 package dev.icode.mobile.domain.files
 
+import dev.icode.mobile.domain.countOf
 import java.util.concurrent.TimeUnit
 
 /**
@@ -36,6 +37,20 @@ object TrashRules {
     fun removedAt(item: TrashedItem): Long = item.deletedAt + TimeUnit.DAYS.toMillis(KEEP_DAYS)
 
     fun expired(item: TrashedItem, now: Long): Boolean = now >= removedAt(item)
+
+    /** Days remaining before [item] is purged, rounded up so a fresh deletion starts at [KEEP_DAYS]. */
+    fun daysLeft(item: TrashedItem, now: Long): Long {
+        val remaining = (removedAt(item) - now).coerceAtLeast(0L)
+        if (remaining == 0L) return 0L
+        val day = TimeUnit.DAYS.toMillis(1L)
+        return (remaining + day - 1L) / day
+    }
+
+    /** A Trash row's subtitle: where it came from and how many days it stays. */
+    fun rowDetail(item: TrashedItem, now: Long): String {
+        val days = daysLeft(item, now).coerceAtLeast(1L).toInt()
+        return "${FilesRules.inside(item.path)}, ${countOf(days, "day")} left"
+    }
 
     fun summary(items: List<TrashedItem>): TrashSummary = TrashSummary(items.size, items.sumOf { it.bytes ?: 0L })
 }

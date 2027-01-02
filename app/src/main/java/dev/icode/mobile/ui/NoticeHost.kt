@@ -16,9 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.rememberPillsHidden
 import dev.icode.mobile.designsystem.shownFor
 import dev.icode.mobile.domain.NoticeIntent
@@ -96,22 +94,19 @@ internal fun NoticeHost(
             val notice = notices.firstOrNull { it.id == id }
             LaunchedEffect(id, notice == null) { if (notice == null) state.close() else gateway.dispatch(NoticeIntent.Read(id)) }
             notice?.let {
-                IcodeSheetOverlay(onClose = state::close) {
-                    NoticeSheet(
-                        it,
-                        Modifier.align(Alignment.BottomCenter),
-                        onAct = { action ->
-                            state.close()
-                            onAct(action)
-                        },
-                        onDelete = {
-                            gateway.dispatch(NoticeIntent.Delete(id))
-                            state.close()
-                        },
-                        onAll = if (pageOpen) null else ({ state.close(); onAll() }),
-                        onClose = state::close,
-                    )
-                }
+                NoticeSheet(
+                    it,
+                    onAct = { action ->
+                        state.close()
+                        onAct(action)
+                    },
+                    onDelete = {
+                        gateway.dispatch(NoticeIntent.Delete(id))
+                        state.close()
+                    },
+                    onAll = if (pageOpen) null else ({ state.close(); onAll() }),
+                    onClose = state::close,
+                )
             }
         }
     }

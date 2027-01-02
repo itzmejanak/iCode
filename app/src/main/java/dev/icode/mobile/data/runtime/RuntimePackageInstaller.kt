@@ -97,7 +97,7 @@ internal class RuntimePackageInstaller(
         if (!runtimeReady()) return Outcome.Failed("Install the Linux runtime first")
         val run = synchronized(inFlight) {
             inFlight[tool.id]?.takeIf(Deferred<Outcome>::isActive)
-                ?: queue(listOf(tool)) { settle(RuntimeToolAction.Install, listOf(tool), keepFailure = false) { install(it, emptySet()) } }
+                ?: queue(listOf(tool)) { settle(RuntimeToolAction.Install, listOf(tool), keepFailure = false) { install(it) } }
         }
         return run.await()
     }
@@ -114,7 +114,7 @@ internal class RuntimePackageInstaller(
                 val removed = if (plan.remove.isEmpty()) Outcome.Ready
                 else settle(RuntimeToolAction.Remove, plan.remove, keepFailure = true) { remove(it, plan.removePackages) }
                 if (removed != Outcome.Ready || plan.install.isEmpty()) removed
-                else settle(RuntimeToolAction.Install, plan.install, keepFailure = true) { install(it, accepted) }
+                else settle(RuntimeToolAction.Install, plan.install, keepFailure = true, accepted) { install(it) }
             }
         }
         return run.await()
@@ -148,11 +148,12 @@ internal class RuntimePackageInstaller(
         action: RuntimeToolAction,
         tools: List<RuntimeTool>,
         keepFailure: Boolean,
+        accepted: Set<String> = emptySet(),
         body: suspend (ToolRuns.ToolRun) -> Outcome,
     ): Outcome {
         // The run that held the lock before this one may have brought them.
         if (action == RuntimeToolAction.Install && tools.all(::isInstalled)) return Outcome.Ready
-        val run = runs.begin(RuntimeToolWork(action, tools, activeToolId = tools.firstOrNull()?.id))
+        val run = runs.begin(RuntimeToolWork(action, tools, activeToolId = tools.firstOrNull()?.id, accepted = accepted))
         val outcome = try {
             body(run)
         } catch (cancelled: CancellationException) {
@@ -169,8 +170,8 @@ internal class RuntimePackageInstaller(
         return outcome
     }
 
-    private suspend fun install(run: ToolRuns.ToolRun, accepted: Set<String>): Outcome {
-        run.work.tools.firstOrNull { it.licence != null && it.licence !in accepted }?.let { tool ->
+    private suspend fun install(run: ToolRuns.ToolRun): Outcome {
+        run.work.tools.firstOrNull { it.licence != null && it.licence !in run.work.accepted }?.let { tool ->
             return Outcome.Failed("${tool.name} installs only once its licence is accepted, in Runtime Tools")
         }
         val packages = run.work.tools.flatMap { it.packages }.distinct()

@@ -14,11 +14,11 @@ sealed interface ICodeIntent {
     data class OpenSystemSettings(val permission: SystemPermission) : ICodeIntent
     /** Re-reads what Android allows; it may have changed while iCode was away. */
     data object RefreshSystemAccess : ICodeIntent
-    /** New Folder on the Workspaces page: answered by [requestId], and not opened — it appears in the list. */
+    /** An empty workspace, made and opened; the sheet that asked is answered by [requestId]. */
     data class CreateWorkspace(val name: String, val requestId: String) : ICodeIntent
-    data class OpenWorkspace(val path: String) : ICodeIntent
+    data class OpenWorkspace(val path: String, val tool: WorkspaceTool? = null) : ICodeIntent
     data class OpenWorkspaceTerminal(val path: String) : ICodeIntent
-    data class ResolveWorkspaceSwitch(val path: String, val openTerminal: Boolean, val saveChanges: Boolean) : ICodeIntent
+    data class ResolveWorkspaceSwitch(val path: String, val openTerminal: Boolean, val saveChanges: Boolean, val tool: WorkspaceTool? = null) : ICodeIntent
     /** [lineNumber] is one-based and [column] is zero-based, matching content-search results. */
     data class OpenFile(val path: String, val lineNumber: Int? = null, val column: Int? = null) : ICodeIntent
     data class CreateFile(
@@ -41,8 +41,6 @@ sealed interface ICodeIntent {
     data class RenameWorkspaceItem(val location: String, val newName: String, val requestId: String) : ICodeIntent
     /** A long operation's sheet: Hide sends it to the background, Show brings it back. */
     sealed interface TaskIntent : ICodeIntent { val id: Long }
-    data class HideTask(override val id: Long) : TaskIntent
-    data class ShowTask(override val id: Long) : TaskIntent
     data class CancelTask(override val id: Long) : TaskIntent
     /** A failure, read. */
     data class DismissTask(override val id: Long) : TaskIntent
@@ -125,13 +123,15 @@ sealed interface ICodeIntent {
     /** What talks to a remote: each its own job, one at a time, followed on the sync page or Clone's. */
     sealed interface TransferIntent : ICodeIntent
     /** [automatic]: iCode fetched by itself, as a workspace opened or iCode came back; nothing is told of its success. */
-    data class FetchRemote(val automatic: Boolean = false) : TransferIntent
-    data object PullRemote : TransferIntent
-    data object PushRemote : TransferIntent
+    data class FetchRemote(val automatic: Boolean = false, val workspace: String? = null) : TransferIntent
+    data class PullRemote(val workspace: String? = null) : TransferIntent
+    data class PushRemote(val workspace: String? = null, val setUpstream: Boolean? = null, val branch: String? = null) : TransferIntent
     /** Commits what is staged with [message], then pushes it: one transfer. */
     data class CommitAndPush(val message: String) : TransferIntent
     /** Stops the running clone or sync: Git and everything it started are ended. */
     data object CancelGitTransfer : TransferIntent
+    /** A transfer's failure, read. */
+    data object DismissGitTransfer : TransferIntent
     data class OpenConflict(val path: String) : ICodeIntent
     data object CloseConflict : ICodeIntent
     /** Resolves the one marker block that starts at line [sectionStart] (zero-based). */
@@ -148,8 +148,8 @@ sealed interface ICodeIntent {
 
     data class SelectGitProvider(val provider: GitProvider) : ICodeIntent
     data class SelectGitAuthMethod(val method: GitAuthMethod) : ICodeIntent
-    /** The token is consumed straight into encrypted storage and never echoed back. */
-    data class SaveGitToken(val host: String, val username: String, val token: String) : ICodeIntent
+    /** The token is consumed straight into encrypted storage and never echoed back; [retry] runs once saved. */
+    data class SaveGitToken(val host: String, val username: String, val token: String, val retry: TransferIntent? = null) : ICodeIntent
     data object ClearGitToken : ICodeIntent
     data object GenerateSshKey : GitAuthWorkIntent
     data class TestGitConnection(val url: String) : GitAuthWorkIntent
@@ -169,8 +169,14 @@ sealed interface ICodeIntent {
     sealed interface StorageIntent : ICodeIntent
     /** The file explorer at [path], in whichever place it is — where it was when none, the workspaces folder at first — and not in a view. */
     data class BrowseFiles(val path: String? = null) : StorageIntent
+    /** Files opens, at the folder [path]: the way to what was placed there from any page. */
+    data class ShowInFiles(val path: String) : StorageIntent
     /** The file explorer in [place], where it was last there; at its top the first time. */
     data class BrowsePlace(val place: StoragePlace) : StorageIntent
+
+    /** A page that chooses a folder goes to [path], at first the top of [place]; where the explorer is stays as it is. */
+    data class ChooseFolder(val place: StoragePlace, val path: String? = null) : StorageIntent
+    data object CloseChooser : StorageIntent
     /** The file explorer showing [view] in place of a folder (docs/workspaces-and-files.md); a browse leaves it. */
     data class BrowseView(val view: ExplorerView) : StorageIntent
     /** Where the next clone goes: the folder [path] of a workspace, or none — a new workspace. */
@@ -281,12 +287,7 @@ sealed interface ICodeIntent {
     /** The model that writes commit messages; null: the chat's. */
     data class ChooseCommitModel(val choice: ModelChoice?) : AssistantIntent
     /** Asks a provider's server for its models, with the address and key as typed ([key] null: the saved one of [provider]). */
-    data class ListAssistantModels(
-        val provider: String,
-        val kind: AssistantProviderKind,
-        val baseUrl: String,
-        val key: String?,
-    ) : AssistantIntent {
+    data class ListAssistantModels(val provider: String, val kind: AssistantProviderKind, val baseUrl: String, val key: String?) : AssistantIntent {
         override fun toString(): String = "ListAssistantModels($provider, $kind, $baseUrl, key=${if (key == null) "kept" else "***"})"
     }
 

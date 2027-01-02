@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -89,6 +91,7 @@ internal fun TypedText(
     inputModifier: Modifier,
     secret: Boolean,
     literal: Boolean,
+    onGo: (() -> Unit)? = null,
 ) {
     Box(modifier) {
         if (value.isEmpty() && placeholder != null) {
@@ -118,7 +121,8 @@ internal fun TypedText(
                     keyboardType = KeyboardType.Uri,
                 )
                 else -> KeyboardOptions.Default
-            },
+            }.let { if (onGo == null) it else it.copy(imeAction = ImeAction.Go) },
+            keyboardActions = KeyboardActions(onGo = onGo?.let { go -> { go() } }),
         )
     }
 }

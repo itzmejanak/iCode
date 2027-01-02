@@ -1,14 +1,19 @@
 package dev.icode.mobile.data.workspace
 
-import dev.icode.mobile.domain.isAtOrUnder
 import dev.icode.mobile.data.log.BackendLog
 import dev.icode.mobile.data.tasks.TaskRunner
 import dev.icode.mobile.domain.GitOperationState
 import dev.icode.mobile.domain.GitTransferLabel
 import dev.icode.mobile.domain.LineEnding
+import dev.icode.mobile.domain.ManagedProcess
+import dev.icode.mobile.domain.ManagedProcessState
 import dev.icode.mobile.domain.OpenDocument
 import dev.icode.mobile.domain.RecoverableDraft
+import dev.icode.mobile.domain.TerminalSessionState
+import dev.icode.mobile.domain.TerminalSnapshot
+import dev.icode.mobile.domain.TerminalStatus
 import dev.icode.mobile.domain.TextEncoding
+import dev.icode.mobile.domain.isAtOrUnder
 import dev.icode.mobile.domain.notices.Notice
 import dev.icode.mobile.domain.notices.NoticeSource
 import dev.icode.mobile.domain.notices.NoticeTone
@@ -32,16 +37,10 @@ class WorkspaceUsageTest {
     private val stateHolder = ICodeStateHolder()
     private val tasks = TaskRunner(stateHolder, scope)
     private val app = "/w/app"
-    private var terminals = setOf<String>()
-    private var processes = setOf<String>()
     private var unsaved: String? = null
     private val usage = WorkspaceUsage(
         stateHolder,
-        tasks,
-        terminalRunsIn = { it in terminals },
-        processesRunIn = { it in processes },
         blockingEdits = { location -> unsaved?.takeIf { it.isAtOrUnder(location) }?.let { document(it) } },
-        activeRoot = { app },
     )
 
     @Before fun quietLog() {
@@ -69,26 +68,29 @@ class WorkspaceUsageTest {
     }
 
     @Test fun `a terminal, a process and Git hold a whole workspace, not an item in it`() = runBlocking {
-        terminals = setOf(app)
-        assertEquals("A terminal session is running in app. End it first", usage.holding(app, whole = true))
+        val terminal = TerminalSessionState("t1", "bash", TerminalStatus.Running, workspace = app)
+        stateHolder.update { it.copy(activeWorkspaceLocation = app, terminal = TerminalSnapshot(listOf(terminal))) }
+        assertEquals("A terminal is open in app. End it to rename, move or delete", usage.holding(app, whole = true))
         assertNull(usage.holding("$app/src", whole = false))
-        terminals = emptySet()
-        processes = setOf(app)
-        assertEquals("A process is running in app. Stop it first", usage.holding(app, whole = true))
+
+        val process = ManagedProcess("p1", app, "vite", "vite", "/workspace/app", 1L, ManagedProcessState.Running)
+        stateHolder.update { it.copy(terminal = TerminalSnapshot(), processes = listOf(process)) }
+        assertEquals("vite runs in app. Stop it to rename, move or delete", usage.holding(app, whole = true))
         assertNull(usage.holding("$app/src", whole = false))
-        processes = emptySet()
-        stateHolder.update { it.copy(gitOperation = GitOperationState.Running(GitTransferLabel.PULLING)) }
-        assertEquals("Git is working in app — wait for it to finish", usage.holding(app, whole = true))
+
+        stateHolder.update { it.copy(processes = emptyList(), gitOperation = GitOperationState.Running(GitTransferLabel.PULLING)) }
+        assertEquals("Git works in app. Wait until it is done", usage.holding(app, whole = true))
         assertNull(usage.holding("$app/src", whole = false))
     }
 
     @Test fun `unsaved edits and recovery drafts under it hold it, whole or not`() = runBlocking {
         unsaved = "$app/src/a.kt"
-        assertEquals("a.kt has unsaved edits. Save or close it first", usage.holding("$app/src", whole = false))
-        assertEquals("a.kt has unsaved edits. Save or close it first", usage.holding(app, whole = true))
+        assertEquals("a.kt is not saved. First save it, or close it", usage.holding("$app/src", whole = false))
+        assertEquals("a.kt is not saved. First save it, or close it", usage.holding(app, whole = true))
         unsaved = null
         stateHolder.update { it.copy(recoverableDrafts = listOf(RecoverableDraft("$app/b.kt", "b.kt", 10, 0))) }
-        assertEquals("app has unsaved work waiting in Document Recovery. Restore or discard it first", usage.holding(app, whole = true))
+        assertEquals("b.kt was not saved. First say what to keep", usage.holding(app, whole = true))
+        assertEquals("b.kt was not saved. First say what to keep", usage.holding("$app/b.kt", whole = false))
         assertNull(usage.holding("$app/src", whole = false))
     }
 
@@ -100,7 +102,7 @@ class WorkspaceUsageTest {
         )
         val deadline = System.currentTimeMillis() + 5_000
         while (stateHolder.current.tasks.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(5)
-        assertEquals("Deleting src — wait for it to finish", usage.holding("$app/src/a.kt", whole = false))
+        assertEquals("Deleting src. It ends by itself", usage.holding("$app/src/a.kt", whole = false))
         release.countDown()
     }
 }

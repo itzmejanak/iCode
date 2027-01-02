@@ -8,6 +8,8 @@ import dev.icode.mobile.domain.GitOperationState
 import dev.icode.mobile.domain.GitOutcome
 import dev.icode.mobile.domain.GitProgress
 import dev.icode.mobile.domain.GitRepositoryState
+import dev.icode.mobile.domain.GitTransferLabel
+import dev.icode.mobile.domain.news.News
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
@@ -37,6 +39,7 @@ import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -88,7 +91,7 @@ class GitTransferCoordinatorTest {
                 events += "refresh $it"
                 stateHolder.update(refreshed)
             },
-            openClone = {
+            cloned = {
                 events += "open $it"
                 openedWhile += stateHolder.current.gitOperation
                 opening?.await()
@@ -264,6 +267,97 @@ class GitTransferCoordinatorTest {
         assertTrue(harness.events == listOf("credentials"))
     }
 
+    @Test fun `a transfer keeps what it works on, and its failure goes once it is read`() = runBlocking {
+        val harness = Harness(this, FakeTransfers())
+        harness.stateHolder.update { it.copy(activeWorkspace = "app") }
+        harness.git.failure = IOException("rejected")
+        harness.coordinator.pull()!!.join()
+        harness.stateHolder.update { it.copy(activeWorkspace = "other") }
+        val transfer = checkNotNull(harness.stateHolder.current.gitTransfer)
+        assertEquals("app", transfer.name)
+        assertEquals(ICodeIntent.PullRemote(root), transfer.again(GitTransferLabel.PULLING))
+        harness.coordinator.handle(ICodeIntent.DismissGitTransfer)
+        assertEquals(GitOperationState.Idle, harness.stateHolder.current.gitOperation)
+        assertNull(harness.stateHolder.current.gitTransfer)
+        // Only a failure is put away: what runs goes on.
+        harness.stateHolder.update { it.copy(gitOperation = GitOperationState.Running("Pulling")) }
+        harness.coordinator.handle(ICodeIntent.DismissGitTransfer)
+        assertEquals(GitOperationState.Running("Pulling"), harness.stateHolder.current.gitOperation)
+    }
+
+    @Test fun `retrying failed pull fetch or push targets the original workspace after switching`() = runBlocking {
+        val other = File(workspaces.root, "other").path
+        var currentRoot: String? = root
+        val git = FakeTransfers()
+        val stateHolder = ICodeStateHolder()
+        val events = mutableListOf<String>()
+        val coordinator = GitTransferCoordinator(
+            stateHolder, this, git, workspaces,
+            activeRoot = { currentRoot },
+            withCredentials = { block -> block(emptyList()) },
+            refresh = { events += "refresh $it" },
+            cloned = {},
+            commit = { null },
+            ledger = object : TransferLedger {
+                override fun started(label: String, target: String, branch: String?, upstream: String?) = Unit
+                override fun finished() = Unit
+            },
+        )
+        stateHolder.update { it.copy(activeWorkspace = "app", activeWorkspaceLocation = root, gitRepository = repository(upstream = null)) }
+        git.failure = IOException("offline")
+
+        coordinator.pull()?.join()
+        val retryPull = stateHolder.current.gitTransfer!!.again(GitTransferLabel.PULLING)
+        coordinator.fetch()?.join()
+        val retryFetch = stateHolder.current.gitTransfer!!.again(GitTransferLabel.FETCHING)
+        coordinator.commitAndPush("Fix")?.join()
+        val retryPush = stateHolder.current.gitTransfer!!.again(GitTransferLabel.PUSHING)
+
+        // Switch to a different workspace with a detached HEAD.
+        currentRoot = other
+        val otherRepo = repository(upstream = null).copy(workTreePath = other, detached = true)
+        stateHolder.update { it.copy(activeWorkspace = "other", activeWorkspaceLocation = other, gitRepository = otherRepo) }
+        git.calls.clear()
+        git.failure = null
+
+        val told = Collections.synchronizedList(mutableListOf<Notice>())
+        val listener = CoroutineScope(Dispatchers.Unconfined).launch {
+            stateHolder.effects.collect { (it as? ICodeEffect.Told)?.let { e -> told += e.notice } }
+        }
+        try {
+            coordinator.handle(retryPull as ICodeIntent.TransferIntent)?.join()
+            coordinator.handle(retryFetch as ICodeIntent.TransferIntent)?.join()
+            coordinator.handle(retryPush as ICodeIntent.TransferIntent)?.join()
+        } finally {
+            listener.cancel()
+        }
+
+        assertEquals(listOf("pull $root", "fetch $root", "push $root upstream=true branch=feature"), git.calls)
+        assertTrue(told.all { it.place?.workspace == "app" && it.place.workspaceLocation == root })
+        assertEquals(listOf("refresh $root", "refresh $root", "refresh $root"), events)
+    }
+
+    @Test fun `synchronous retry failure after putting away git failure is shown again`() = runBlocking {
+        val harness = Harness(this, FakeTransfers())
+        harness.stateHolder.update {
+            it.copy(
+                activeWorkspace = "app",
+                activeWorkspaceLocation = root,
+                gitRepository = repository(upstream = null).copy(detached = true),
+            )
+        }
+        harness.coordinator.push()?.join()
+        assertEquals("git:Failed", News.of(harness.stateHolder.current, 0)?.id)
+        harness.stateHolder.update { it.copy(newsPutAway = setOf("git:Failed")) }
+        assertNull(News.of(harness.stateHolder.current, 0))
+
+        harness.coordinator.push()?.join()
+
+        val shown = News.of(harness.stateHolder.current, 0)
+        assertEquals("git:Failed", shown?.id)
+        assertEquals("Check out a branch first", shown?.words)
+    }
+
     @Test fun `a detached HEAD is not pushed`() = runBlocking {
         val harness = Harness(this, FakeTransfers())
         harness.stateHolder.update { it.copy(gitRepository = repository(upstream = null).copy(detached = true)) }
@@ -315,7 +409,7 @@ class GitTransferCoordinatorTest {
 
         assertEquals(GitOperationState.Failed("Committing", "nothing added to commit"), harness.stateHolder.current.gitOperation)
         assertTrue(harness.git.calls.isEmpty())
-        assertEquals(listOf("Couldn't commit to feature" to "nothing added to commit"), told.map { it.title to it.output })
+        assertEquals(listOf("Commit did not work" to "nothing added to commit"), told.map { it.title to it.output })
     }
 
     @Test fun `a clone installs Git first and stops when that fails`() = runBlocking {
@@ -347,7 +441,7 @@ class GitTransferCoordinatorTest {
         File(workspaces.root, "taken").mkdirs()
         val cases = listOf(
             ("--upload-pack=evil" to "repo") to "An address cannot start with a dash",
-            ("https://host/me/taken.git" to "taken") to "A workspace named taken already exists",
+            ("https://host/me/taken.git" to "taken") to "taken is there already",
             ("https://host/me/.hidden.git" to ".hidden") to "A workspace name cannot start with a dot",
             ("https://host/" to "") to "The address does not name a repository folder",
         )
@@ -364,7 +458,7 @@ class GitTransferCoordinatorTest {
 
         harness.coordinator.clone("git@host:me/repo.git", "repo")?.join()
 
-        assertEquals(GitOperationState.Succeeded("Cloning", emptyList()), harness.stateHolder.current.gitOperation)
+        assertEquals(GitOperationState.Succeeded("Cloning", emptyList(), "${workspaces.root.path}/repo", "main"), harness.stateHolder.current.gitOperation)
         // Still running while it opens: the progress screen gives way to the clone, not to what was open.
         assertTrue(harness.openedWhile.single() is GitOperationState.Running)
         // A private repository needs the saved token for its first clone too.
@@ -384,7 +478,7 @@ class GitTransferCoordinatorTest {
         opening.complete(Unit)
         cloning?.join()
 
-        assertEquals(GitOperationState.Succeeded("Cloning", emptyList()), harness.stateHolder.current.gitOperation)
+        assertEquals(GitOperationState.Succeeded("Cloning", emptyList(), "${workspaces.root.path}/repo", "main"), harness.stateHolder.current.gitOperation)
         assertTrue(File(workspaces.root, "repo/.git").isDirectory)
     }
 
@@ -410,7 +504,7 @@ class GitTransferCoordinatorTest {
         val pulled = toldWhile(harness) { harness.coordinator.pull()?.join() }.single()
 
         assertEquals("Pulled 3 commits into feature", pulled.title)
-        assertEquals("app · feature → origin/feature", pulled.place?.line)
+        assertEquals("app · feature to origin/feature", pulled.place?.line)
         assertEquals(listOf(NoticeAction.Show(NoticeTarget.SourceControl)), pulled.actions)
         assertEquals(listOf("$root aaaaaaaaaaaa..bbbbbbbbbbbb"), harness.git.counted)
         assertFalse(NoticeRules.rings(pulled))
@@ -426,7 +520,7 @@ class GitTransferCoordinatorTest {
 
         val pulled = toldWhile(harness) { harness.coordinator.pull()?.join() }.single()
 
-        assertEquals("app · feature → origin/feature", pulled.place?.line)
+        assertEquals("app · feature to origin/feature", pulled.place?.line)
         assertEquals("Pulled into feature", pulled.title)
         assertTrue("nothing counted against another workspace", harness.git.counted.isEmpty())
     }
@@ -466,7 +560,7 @@ class GitTransferCoordinatorTest {
         assertEquals(
             Said(
                 NoticeTone.Problem,
-                "Couldn't pull into feature",
+                "Pull did not work",
                 "feature and origin/feature have both moved on. Merge or rebase them in the terminal.",
                 "fatal: Not possible to fast-forward, aborting.",
             ),
@@ -483,8 +577,8 @@ class GitTransferCoordinatorTest {
 
         val failed = toldWhile(harness) { harness.coordinator.push()?.join() }.single()
 
-        assertEquals("Couldn't push feature to origin" to "origin has commits feature does not. Pull first.", failed.title to failed.detail)
-        assertEquals(listOf(NoticeAction.Run(NoticeCommand.Pull, "Pull")), failed.actions)
+        assertEquals("Push did not work" to "origin has commits you do not have. Pull them first, then push again.", failed.title to failed.detail)
+        assertEquals(listOf(NoticeAction.Run(NoticeCommand.Pull, "Pull"), NoticeAction.Show(NoticeTarget.SourceControl)), failed.actions)
     }
 
     @Test fun `iCode's own fetch says nothing when it works, and a failure once, quietly, until one works`() = runBlocking {
@@ -494,7 +588,7 @@ class GitTransferCoordinatorTest {
 
         harness.git.failure = IOException("Could not resolve host: github.com")
         val failed = toldWhile(harness) { harness.coordinator.fetch(automatic = true)?.join() }.single()
-        assertEquals("Couldn't fetch origin" to NoticeTone.Info, failed.title to failed.tone)
+        assertEquals("Fetch did not work" to NoticeTone.Info, failed.title to failed.tone)
         assertEquals(NoticeKeep.Done, failed.keep)
         assertFalse("never rings", NoticeRules.rings(failed))
         assertTrue("never posted", NoticeRules.posted(listOf(failed.copy(id = "f", at = 1))).isEmpty())
@@ -556,7 +650,7 @@ class GitTransferCoordinatorTest {
             }
             failure?.let { throw it }
             // As Git does: the repository is there once it succeeds.
-            clone?.let { (destination, directory) -> File(destination, "$directory/.git").mkdirs() }
+            clone?.let { (destination, directory) -> File(destination, "$directory/.git").run { mkdirs(); resolve("HEAD").writeText("ref: refs/heads/main\n") } }
         }
 
         override suspend fun isAvailable() = available

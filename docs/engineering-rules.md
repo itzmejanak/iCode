@@ -230,7 +230,7 @@ app/src/main/java/dev/icode/mobile/ui/screens/entry/RuntimeInstallingScreen.kt
 app/src/main/java/dev/icode/mobile/ui/screens/entry/SplashScreen.kt
 ```
 
-and one-count `orphan-route` entries for `EditorEmpty`, `LauncherEmpty`, and `ExternalFileChange`.
+and one-count `orphan-route` entries for `EditorEmpty` and `ExternalFileChange`.
 
 `--update` rewrites the entire allowlist from the sorted current report. The script does not prove that rewritten counts decreased, so review must enforce the ratchet: use `--update` only to record deliberately reduced debt, never to admit a regression.
 

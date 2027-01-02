@@ -3,187 +3,208 @@ package dev.icode.mobile.ui
 import android.content.ContextWrapper
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
+import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.designsystem.IcodeMenuAction
+import dev.icode.mobile.domain.AssistantTurn
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.ICodeIntent
+import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.LineEnding
+import dev.icode.mobile.domain.OpenDocument
+import dev.icode.mobile.domain.TextEncoding
+import dev.icode.mobile.domain.files.CarryWork
 import dev.icode.mobile.domain.files.ExplorerState
 import dev.icode.mobile.domain.files.FavoriteFolder
-import dev.icode.mobile.domain.files.FileClipboard
-import dev.icode.mobile.domain.files.FolderPick
-import dev.icode.mobile.domain.files.HeldItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Every explorer's actions are one list, in one order and its groups, shown in one sheet (docs/workspaces-and-files.md). */
+/** Every explorer's actions are four tiles and one ordered list of lines, gated by ItemInUse. */
 class FileItemActionsTest {
+    private val empty = ICodeStateHolder.emptySnapshot()
     private val sent = mutableListOf<ICodeIntent>()
-    private val held = FileClipboard(listOf(HeldItem("/w/app/README.md", "README.md", folder = false, workspace = false)), cut = true)
     private val opened = mutableListOf<String>()
-    private val pages = SheetPageActions(compress = { opened += "Compress" }, properties = { opened += "Properties" })
-
-    private val picked = mutableListOf<FolderPick>()
     private val selected = mutableListOf<List<String>>()
-    private val screen = ScreenActions(pick = { picked += it }, select = { selected += it })
+    private var carriedCount = 0
+    private val pages = SheetPageActions(compress = { opened += "Pack" }, properties = { opened += "Details" })
+
     private val src = ActionTarget("/w/app/src", "src", folder = true, runtimePath = "/workspace/app/src")
     private val notes = ActionTarget("/w/app/notes.txt", "notes.txt", folder = false, runtimePath = "/workspace/app/notes.txt")
+    private val app = ActionTarget("/w/app", "app", folder = true, runtimePath = "/workspace/app", workspace = true)
 
     private fun actions(
         target: ActionTarget = src,
-        explorer: ExplorerState = ExplorerState(clipboard = held),
+        snapshot: ICodeSnapshot = empty,
         openable: Boolean = true,
         listed: Boolean = false,
+        onSelect: ((List<String>) -> Unit)? = null,
     ) = FileItemActions.of(
         context = ContextWrapper(null),
         dispatch = { sent += it },
         targets = listOf(target),
-        explorer = explorer,
-        onRename = {},
+        snapshot = snapshot,
+        onRename = { opened += "Rename" },
         pages = pages,
         open = IcodeMenuAction("Open", Icons.Outlined.FolderOpen, {}).takeIf { openable },
-        onPaste = {},
         openTerminal = if (target.workspace) ({}) else null,
         showInList = if (listed) ({}) else null,
+        onSelect = onSelect,
+        onCarried = { carriedCount++ },
     )
 
-    /** A selection's sheet in the explorer: many. */
-    private fun many(vararg targets: ActionTarget) = FileItemActions.of(
+    private fun many(
+        vararg targets: ActionTarget,
+        onRename: (() -> Unit)? = { opened += "Rename" },
+        pages: SheetPageActions = this.pages,
+        onSelect: ((List<String>) -> Unit)? = { selected += it },
+    ) = FileItemActions.of(
         context = ContextWrapper(null),
         dispatch = { sent += it },
         targets = targets.toList(),
-        explorer = ExplorerState(),
-        onRename = {},
+        snapshot = empty,
+        onRename = onRename,
         pages = pages,
-        screen = screen,
+        onSelect = onSelect,
     )
 
-    @Test fun `a folder's actions, in the one order, Paste named by what it holds`() {
-        val all = actions()
+    @Test fun `four tiles always lead in order and Copy Move Delete dispatch Carry and Trash`() {
+        val model = actions()
+        assertEquals(listOf("Copy", "Move", "Rename", "Delete"), model.tiles.map { it.label })
+        assertTrue(model.tiles.all { it.enabled })
+        assertTrue(model.tiles.last().destructive)
+        assertTrue(model.tiles[2].opensPage)
+        assertNull(model.held)
+        model.tiles[0].onClick()
+        model.tiles[1].onClick()
+        model.tiles[2].onClick()
+        model.tiles[3].onClick()
         assertEquals(
-            listOf("Open", "Cut", "Copy", "Paste README.md", "Duplicate", "Rename…", "Compress…", "Add to Favorites", "Copy path", "Properties", "Delete"),
-            all.map { it.label },
-        )
-        assertEquals(listOf("Cut", "Rename…", "Compress…", "Add to Favorites", "Copy path"), all.filter { it.beginsGroup }.map { it.label })
-        assertTrue(all.single { it.label.startsWith("Paste") }.enabled)
-        assertTrue(all.last().destructive)
-    }
-
-    @Test fun `Compress is one action, whose page chooses the format, and there are no shortcuts to a format`() {
-        val all = actions()
-        assertEquals(listOf("Compress…"), all.filter { it.label.startsWith("Compress") }.map { it.label })
-        all.single { it.label == "Compress…" }.onClick()
-        assertEquals(listOf("Compress"), opened)
-        assertTrue(sent.isEmpty())
-    }
-
-    @Test fun `Rename, Compress and Properties open pages within the sheet`() {
-        val all = actions()
-        assertEquals(listOf("Rename…", "Compress…", "Properties"), all.filter { it.opensPage }.map { it.label })
-        all.single { it.label == "Properties" }.onClick()
-        assertEquals(listOf("Properties"), opened)
-    }
-
-    @Test fun `with nothing held, Paste is there and greyed, and a folder pinned can be let go`() {
-        val all = actions(explorer = ExplorerState(favorites = listOf(FavoriteFolder("src", "/w/app/src", "/workspace/app/src"))))
-        val paste = all.single { it.label.startsWith("Paste") }
-        assertEquals("Paste", paste.label)
-        assertFalse(paste.enabled)
-        all.single { it.label == "Remove from Favorites" }.onClick()
-        assertEquals(listOf<ICodeIntent>(FilesIntent.Favorite("/w/app/src", pinned = false)), sent)
-    }
-
-    @Test fun `a workspace adds Open Terminal and, listed apart, Show in Workspaces, and is never compressed at Private's top`() {
-        assertEquals(
-            listOf("Open", "Open Terminal", "Show in Workspaces", "Cut", "Copy", "Paste README.md", "Duplicate", "Rename…", "Add to Favorites", "Copy path", "Properties", "Delete"),
-            actions(ActionTarget("/w/app", "app", folder = true, runtimePath = "/workspace/app", workspace = true), listed = true).map { it.label },
-        )
-    }
-
-    @Test fun `a view's file shows its folder, and many gathered from more than one folder are not renamed or compressed`() {
-        assertEquals("Show in folder", actions(notes, listed = true).single { it.label.startsWith("Show in") }.label)
-        val gathered = FileItemActions.of(
-            context = ContextWrapper(null),
-            dispatch = { sent += it },
-            targets = listOf(notes, notes.copy(location = "/phone/Download/b.txt", name = "b.txt")),
-            explorer = ExplorerState(),
-            onRename = null,
-            pages = SheetPageActions(compress = null, properties = {}),
-            screen = screen,
-        )
-        assertEquals(
-            listOf("Share…", "Cut", "Copy", "Move to…", "Copy to…", "Duplicate", "Copy paths", "Properties", "Select", "Delete"),
-            gathered.map { it.label },
-        )
-    }
-
-    @Test fun `a file is handed to other apps, and an archive extracted, or said why not`() {
-        assertEquals(
-            listOf("Open", "Open with…", "Share…", "Cut", "Copy", "Paste README.md", "Duplicate", "Rename…", "Compress…", "Copy path", "Properties", "Delete"),
-            actions(ActionTarget("/w/app/notes.txt", "notes.txt", folder = false, runtimePath = "/workspace/app/notes.txt")).map { it.label },
-        )
-        val archive = actions(ActionTarget("/w/app/site.tar.gz", "site.tar.gz", folder = false, runtimePath = "/workspace/app/site.tar.gz"))
-        assertTrue(archive.none { it.label.startsWith("Compress") })
-        archive.single { it.label == "Extract here" }.onClick()
-        val rar = actions(ActionTarget("/w/app/old.rar", "old.rar", folder = false, runtimePath = "/workspace/app/old.rar")).single { it.label == "Extract here" }
-        assertFalse(rar.enabled)
-        assertTrue(rar.detail!!.contains(".rar"))
-        assertEquals(listOf<ICodeIntent>(FilesIntent.Extract("/w/app/site.tar.gz")), sent)
-    }
-
-    @Test fun `each acts on the item itself, held, copied beside it, and Delete moves it to Trash at once`() {
-        val all = actions()
-        listOf("Cut", "Copy", "Duplicate", "Delete").forEach { label -> all.single { it.label == label }.onClick() }
-        val src = listOf("/w/app/src")
-        assertEquals(
-            listOf<ICodeIntent>(FilesIntent.Cut(src), FilesIntent.Copy(src), FilesIntent.Duplicate(src), FilesIntent.Trash(src)),
+            listOf<ICodeIntent>(
+                FilesIntent.Carry(CarryWork.Copy, listOf(src.location)),
+                FilesIntent.Carry(CarryWork.Move, listOf(src.location)),
+                FilesIntent.Trash(listOf(src.location)),
+            ),
             sent,
         )
+        assertEquals(2, carriedCount)
+        assertEquals(listOf("Rename"), opened)
     }
 
-    @Test fun `a file with nothing to open it in has no Open, and the rest as any other`() {
-        assertEquals("Cut", actions(openable = false).first().label)
+    @Test fun `ItemInUse disables Move Rename and Delete before the tap while Copy stays enabled`() {
+        val busy = empty.copy(assistant = empty.assistant.copy(turn = AssistantTurn(app.location, "app", "s1", "Working…")))
+        val model = actions(target = app, snapshot = busy)
+        assertNotNull(model.held)
+        assertEquals(listOf(true, false, false, false), model.tiles.map { it.enabled })
+        assertEquals(ICodeIntent.StopAssistant, (model.held?.helps?.way as? dev.icode.mobile.domain.news.NewsWay.Ask)?.intent)
+
+        val dirty = OpenDocument("notes.txt", notes.location, "", TextEncoding.entries.first(), LineEnding.entries.first(), dirty = true, readOnly = false)
+        val unsaved = actions(target = notes, snapshot = empty.copy(openDocuments = listOf(dirty)))
+        assertEquals("notes.txt is not saved", unsaved.held?.title)
+        assertEquals(listOf(true, false, false, false), unsaved.tiles.map { it.enabled })
     }
 
-    @Test fun `many have no Open and no Paste, and act on all, one archive made on Compress's page`() {
-        val all = many(src, notes)
+    @Test fun `a folder's lines follow v2 order and Favorites toggles between Pin and Unpin`() {
+        val unpinned = actions(onSelect = { selected += it })
         assertEquals(
-            listOf("Cut", "Copy", "Move to…", "Copy to…", "Duplicate", "Rename…", "Compress…", "Add to Favorites", "Copy paths", "Properties", "Select", "Delete"),
-            all.map { it.label },
+            listOf("Open", "Duplicate", "Pack into one file", "Pin", "Copy the path", "Details", "Choose several"),
+            unpinned.lines.map { it.label },
         )
-        all.single { it.label == "Move to…" }.onClick()
-        all.single { it.label == "Select" }.onClick()
-        all.single { it.label == "Compress…" }.onClick()
-        assertEquals(listOf<FolderPick>(FolderPick.Transfer(listOf(src.held, notes.held), move = true)), picked)
-        assertEquals(listOf(listOf(src.location, notes.location)), selected)
-        assertEquals(listOf("Compress"), opened)
-        assertTrue(sent.isEmpty())
+        assertEquals(listOf("Pack into one file", "Details"), unpinned.lines.filter { it.opensPage }.map { it.label })
+
+        val pinned = actions(snapshot = empty.copy(explorer = ExplorerState(favorites = listOf(FavoriteFolder("src", src.location, src.runtimePath)))))
+        pinned.lines.single { it.label == "Unpin" }.onClick()
+        assertEquals(listOf<ICodeIntent>(FilesIntent.Favorite(src.location, pinned = false)), sent)
     }
 
-    @Test fun `files alone are shared in one share, and archives alone extracted, here or to a folder`() {
-        assertTrue(many(notes, notes.copy(location = "/w/app/b.txt", name = "b.txt")).any { it.label == "Share…" })
-        assertTrue(many(src, notes).none { it.label == "Share…" })
-        val zip = ActionTarget("/w/app/a.zip", "a.zip", folder = false, runtimePath = "/workspace/app/a.zip")
-        val gz = ActionTarget("/w/app/b.tar.gz", "b.tar.gz", folder = false, runtimePath = "/workspace/app/b.tar.gz")
-        val archives = many(zip, gz)
-        archives.single { it.label == "Extract here" }.onClick()
-        archives.single { it.label == "Extract to…" }.onClick()
-        assertEquals(listOf<ICodeIntent>(FilesIntent.Extract(zip.location), FilesIntent.Extract(gz.location)), sent)
-        assertEquals(listOf<FolderPick>(FolderPick.Extract(listOf(zip.location, gz.location))), picked)
-        assertTrue(archives.none { it.label.startsWith("Compress") })
+    @Test fun `a workspace exposes Open in the terminal, Show its files, and Pack into one file`() {
+        val model = actions(target = app, listed = true)
+        assertEquals(
+            listOf("Open", "Open in the terminal", "Show its files", "Duplicate", "Pack into one file", "Pin in Files", "Copy the path", "Details"),
+            model.lines.map { it.label },
+        )
     }
 
-    @Test fun `the IDE tree has Select and no folder picker, so no Move to, Copy to or Extract to`() {
-        val zip = ActionTarget("/w/app/a.zip", "a.zip", folder = false, runtimePath = "/workspace/app/a.zip")
-        val tree = ScreenActions(pick = null, select = { selected += it })
-        val all = FileItemActions.of(ContextWrapper(null), { sent += it }, listOf(zip), ExplorerState(), onRename = {}, pages = pages, screen = tree)
-        assertTrue(all.none { it.label in setOf("Move to…", "Copy to…", "Extract to…") })
-        all.single { it.label == "Select" }.onClick()
-        assertEquals(listOf(listOf(zip.location)), selected)
+    @Test fun `a file offers Open in another app and Share, and archives offer Unpack here or elsewhere`() {
+        val file = actions(target = notes, listed = true)
+        assertEquals(
+            listOf("Open", "Show in its folder", "Open in another app", "Share", "Duplicate", "Pack into one file", "Copy the path", "Details"),
+            file.lines.map { it.label },
+        )
+        val archive = actions(target = ActionTarget("/w/app/site.tar.gz", "site.tar.gz", folder = false, runtimePath = "/workspace/app/site.tar.gz"))
+        assertTrue(archive.lines.none { it.label == "Pack into one file" })
+        archive.lines.single { it.label == "Unpack here" }.onClick()
+        archive.lines.single { it.label == "Unpack elsewhere" }.onClick()
+        assertEquals(
+            listOf<ICodeIntent>(
+                FilesIntent.Extract(listOf("/w/app/site.tar.gz")),
+                FilesIntent.Carry(CarryWork.Unpack, listOf("/w/app/site.tar.gz")),
+            ),
+            sent,
+        )
+        val rar = actions(target = ActionTarget("/w/app/old.rar", "old.rar", folder = false, runtimePath = "/workspace/app/old.rar"))
+            .lines.single { it.label == "Unpack" }
+        assertFalse(rar.enabled)
+        assertTrue(rar.detail!!.contains(".rar"))
     }
 
-    @Test fun `+ makes a folder, and a file where one can go, and Paste is the paste bar's`() {
+    @Test fun `multi-folder selections disable Rename, omit Pack, keep Move and Delete, and explain why`() {
+        val model = many(
+            notes,
+            notes.copy(location = "/phone/Download/b.txt", name = "b.txt"),
+            onRename = null,
+            pages = SheetPageActions(compress = null, properties = {}),
+        )
+        assertEquals(listOf(true, true, false, true), model.tiles.map { it.enabled })
+        assertEquals("They are in several folders", model.held?.title)
+        assertEquals(
+            listOf("Share the files", "Duplicate", "Copy the paths", "Details", "Choose several"),
+            model.lines.map { it.label },
+        )
+        model.lines.single { it.label == "Choose several" }.onClick()
+        assertEquals(listOf(listOf(notes.location, "/phone/Download/b.txt")), selected)
+    }
+
+    @Test fun `a file with nothing to open it in omits Open`() {
+        assertEquals("Duplicate", actions(openable = false).lines.first().label)
+    }
+
+    @Test fun `+ makes a folder, and a file where one can go`() {
         assertEquals(listOf("New folder", "New file"), FileItemActions.creation({}, {}).map { it.label })
         assertEquals(listOf("New folder"), FileItemActions.creation(null, {}).map { it.label })
+    }
+
+    @Test fun `multi-selection sheet includes Choose the others when onInvert is supplied`() {
+        var inverted = false
+        val model = FileItemActions.of(
+            context = ContextWrapper(null),
+            dispatch = { sent += it },
+            targets = listOf(src, notes),
+            snapshot = empty,
+            onRename = { opened += "Rename" },
+            pages = pages,
+            onInvert = { inverted = true },
+        )
+        val invert = model.lines.single { it.label == FileItemActions.INVERT_LABEL }
+        assertFalse(invert.opensPage)
+        invert.onClick()
+        assertTrue(inverted)
+    }
+
+    @Test fun `phone folder exposes Make it a workspace when onMakeWorkspace is provided`() {
+        var imported = false
+        val model = FileItemActions.of(
+            context = ContextWrapper(null),
+            dispatch = { sent += it },
+            targets = listOf(src),
+            snapshot = empty,
+            onRename = { opened += "Rename" },
+            pages = pages,
+            onMakeWorkspace = { imported = true },
+        )
+        model.lines.single { it.label == "Make it a workspace" }.onClick()
+        assertTrue(imported)
     }
 }

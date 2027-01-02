@@ -17,18 +17,112 @@ who-speaks | first-skipped | | tap 120 444
 [start/runtime-tools] RuntimeTools
 default
 [home/launcher] LauncherHome
-default
-[home/launcher-empty] LauncherEmpty
-default
+default | home
+empty | home-empty
+loading | home-loading
+search | home | | tap 302 64
+sheet | home | | tap 337 318; wait 1
+new | home | | tap 120 143
+name-taken | home | | tap 120 143; tap 180 716; type web-site; back
+[home/launcher/news] LauncherHome
+question | news-question
+failed | news-failed
+not-saved | news-lost
+running | news-running
+deleted | news-deleted
+update | news-update
+no-linux | news-linux
 [home/notifications] Notifications
-default
+default | notices
+one | notices | | tap 180 332
+from-where | notices | | tap 70 174
+hidden | notices-hidden
+nothing | notices-none
 [home/downloads] Downloads
 default
-[workspaces/workspaces] Workspaces
-default
-[workspaces/choose-where] ChooseDestination
-default
+[workspaces/files] Workspaces
+default | files-top
+folder | files-folder
+this-phone | files-phone
+no-access | files-no-access
+no-workspaces | files-none
+empty | files-empty
+loading | files-loading
+gone | files-gone
+search | files-folder | | tap 290 68; type re; back
+nothing-found | files-folder | | tap 290 68; type zebra; back
+choosing | files-folder | | wait 1; tap 24 294; tap 24 350
+[workspaces/files/look] Workspaces
+small | files-small
+grid | files-grid
+by-kind | files-kind
+sheet | files-folder | | tap 336 68
+[workspaces/files/recent] Workspaces
+default | files-recent
+nothing | files-recent-none
+[workspaces/files/trash] Workspaces
+default | files-trash
+nothing | files-trash-none
+one | files-trash | | wait 1; tap 336 130
+empty-it | files-trash | | tap 325 68
+[workspaces/files/space] Workspaces
+largest | files-largest
+duplicates | files-duplicates
+copies-chosen | files-duplicates | | wait 1; tap 276 773
+[workspaces/files/new] Workspaces
+default | files-top | | tap 246 68
+in-a-folder | files-folder | | tap 246 68
+[workspaces/files/item] Workspaces
+workspace | files-top | | wait 1; tap 336 182
+file | files-folder | | wait 1; tap 336 294
+packed | files-folder | | wait 1; tap 336 518
+phone-folder | files-phone | | wait 1; tap 336 182
+not-unpackable | files-downloads | | wait 1; tap 336 350
+rename | files-folder | | wait 1; tap 336 294; tap 220 422
+pack | files-folder | | wait 1; tap 336 294; tap 180 658
+details | files-facts | | wait 1; tap 336 182; wait 1; tap 180 767
+several | files-folder | | wait 1; tap 24 294; tap 24 350; tap 310 773
+rename-several | files-folder | | wait 1; tap 24 294; tap 24 350; tap 310 773; wait 1; tap 220 422
+[workspaces/files/carry] Workspaces
+copy | files-carry
+not-here | files-carry-refused
+name-taken | files-taken
+locked | files-locked
+locked-again | files-locked-again
+running | files-running
+done | files-done
+failed | files-failed
+[workspaces/from-this-phone] Import
+default | import-top
+folder | import-folder
+packed | import-packed
+empty | import-empty
+no-access | import-no-access
+two-chosen | import-folder | | wait 1; tap 24 182; tap 24 238
+name-taken | import-folder | | wait 1; tap 24 130; tap 315 773
+[workspaces/from-this-phone/after] LauncherHome
+running | import-running
+done | import-done
+left-out | import-skipped
+phone-full | import-full
+left-out-list | import-skipped | | wait 1; tap 288 736
 [workspaces/clone-repository] CloneRepository
-default
-[workspaces/clone-progress] CloneProgress
-default
+default | files-top
+typed | clone-typed
+name-taken | clone-taken
+in-a-workspace | clone-inside
+account | clone-account
+no-git | clone-no-git
+where | clone-typed | | tap 180 249
+branch | clone-typed | | tap 180 323
+[workspaces/clone-repository/place] ChooseDestination
+default | clone-place
+folder | clone-place-folder
+empty | clone-place-empty
+[workspaces/clone-repository/after] LauncherHome
+running | clone-running
+done | clone-done
+account-asked | clone-account-asked
+not-found | clone-not-found
+no-internet | clone-no-internet
+sign-in | clone-account-asked | | wait 1; tap 284 737

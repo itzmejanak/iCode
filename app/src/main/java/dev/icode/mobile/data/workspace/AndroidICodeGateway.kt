@@ -23,7 +23,6 @@ import dev.icode.mobile.data.phone.PhoneCoordinator
 import dev.icode.mobile.data.run.RunCoordinator
 import dev.icode.mobile.data.runtime.RuntimeCoordinator
 import dev.icode.mobile.data.runtime.RuntimeExecution
-import dev.icode.mobile.data.runtime.RuntimeForegroundService
 import dev.icode.mobile.data.runtime.RuntimeLayout
 import dev.icode.mobile.data.runtime.RuntimeToolsCoordinator
 import dev.icode.mobile.data.runtime.TerminalCoordinator
@@ -131,7 +130,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         withCredentials = { block -> authenticator.withHttpsCredentials(block) },
         // A transfer runs outside the lock; what it changes afterwards takes it.
         refresh = { workspace -> stateHolder.mutations.withLock { gitWorkspace.refresh(workspace) } },
-        openClone = { location -> stateHolder.mutations.withLock { lifecycle.reveal(location) } },
+        cloned = { location -> stateHolder.mutations.withLock { follower.refresh(listOf(location)) } },
         commit = { message -> stateHolder.mutations.withLock { gitWorkspace.commit(message, quiet = true) } },
         ledger = transferLedger,
     )
@@ -153,7 +152,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         stateHolder, scope, source, tree, library, documents, recovery, gitWorkspace, search, terminal, languages,
     )
     /** What may change now, asked the same way by the lifecycle and the Explorer's items. */
-    private val usage = WorkspaceUsage(stateHolder, tasks, terminal::runsIn, execution.processes::runsIn, documents::blockingEdits) { session.activeRoot }
+    private val usage = WorkspaceUsage(stateHolder, documents::blockingEdits)
     private val changes: FileChangeLog = FileChangeLog(stateHolder) { steps -> files.follow(steps) }
     private val lifecycle = WorkspaceLifecycleCoordinator(
         stateHolder, source, library, session, usage, changes, documents::open,
@@ -177,7 +176,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     private val assistant: AssistantCoordinator = AssistantCoordinator.create(
         appContext, stateHolder, scope,
         AssistantToolbox(source, ripgrep, gitCli, execution, runs, runtimeLayout::isInstalled, { documents.blockingEdits(it) != null },
-            changed = { session.requestRefresh(rebuildIndex = true) }, phone = phone.control, terminals = terminals, voice = voice, languages = languages, runtimeTools = runtimeTools, policy = policy),
+            changed = { session.requestRefresh(rebuildIndex = true) }, phone = phone.control, terminals = terminals, voice = voice, languages = languages, runtimeTools = runtimeTools, policy = policy, trash = files),
         activeRoot = { session.activeRoot }, source = source, paths = runtimeLayout.paths, git = gitCli,
     )
 
@@ -253,7 +252,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
                         is ICodeIntent.OpenSystemSettings -> stateHolder.emit(ICodeEffect.OpenSystemSettings(intent.permission))
                         ICodeIntent.RefreshSystemAccess -> { runtime.refreshSystemAccess(); voice.handle(VoiceIntent.Refresh) }
                         is ICodeIntent.CreateWorkspace -> lifecycle.create(intent)
-                        is ICodeIntent.OpenWorkspace -> session.open(intent.path, persist = true)
+                        is ICodeIntent.OpenWorkspace -> session.open(intent.path, persist = true, tool = intent.tool)
                         is ICodeIntent.OpenWorkspaceTerminal -> session.open(intent.path, persist = true, openTerminal = true)
                         is ICodeIntent.ResolveWorkspaceSwitch -> session.resolveSwitch(intent)
                         is ICodeIntent.OpenFile -> lifecycle.reveal(intent.path, intent.lineNumber, intent.column)
@@ -300,7 +299,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
                         is ICodeIntent.UpdateCloneForm -> stateHolder.update { it.copy(cloneUrl = intent.url, cloneName = intent.name, cloneBranch = intent.branch) }
                         is ICodeIntent.SelectGitProvider -> gitAuth.selectProvider(intent.provider)
                         is ICodeIntent.SelectGitAuthMethod -> gitAuth.selectMethod(intent.method)
-                        is ICodeIntent.SaveGitToken -> gitAuth.saveToken(intent.host, intent.username, intent.token)
+                        is ICodeIntent.SaveGitToken -> { gitAuth.saveToken(intent.host, intent.username, intent.token); intent.retry?.let(gitTransfers::handle) }
                         ICodeIntent.ClearGitToken -> gitAuth.clearToken()
                         ICodeIntent.RefreshGitAuth -> gitAuth.refresh()
                         ICodeIntent.InstallRuntime -> runtime.install(RuntimeInstallReason.Initial)

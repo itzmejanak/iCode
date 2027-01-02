@@ -75,7 +75,7 @@ internal class FileTrash(
     }
 
     /** [id], from either trash; null when it is in neither. */
-    fun item(id: String): TrashedItem? = synchronized(lock) {
+    fun item(id: String): TrashedItem? = if ('/' in id) null else synchronized(lock) {
         trashes().firstNotNullOfOrNull { (place, trash) ->
             recordOf(trash, id).takeIf { it.isFile && Files.exists(itemOf(trash, id).toPath(), LinkOption.NOFOLLOW_LINKS) }?.let { read(it, id, place) }
         }

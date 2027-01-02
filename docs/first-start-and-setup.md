@@ -55,11 +55,11 @@ On the first start the voice's rows and sheets work on a draft: until **Use This
 
 **What a part says** is worked out from its installer's own lines (`SetupOutput`), and stays there once the part is done.
 
-**An agent that needs an account** is not ready once it is installed: the last page and Home's bar say "Sign in to Codex" until it has one, or until a provider of iCode's answers in its place (`Readiness.signIn`).
+**An agent that needs an account** is not ready once it is installed: the last page and the line of news say "Sign in to Codex" until it has one, or until a provider of iCode's answers in its place (`Readiness.signIn`).
 
 ## Where it shows
 
-- **Home**: one bar above the bottom bar (`SetupRules.bar`). What needs the user comes before what failed, and that before what is running. "Ready" goes after a tap, or once Home was left.
+- **Home and Files**: the setup's part of the [line of news](design-and-navigation.md#home) (`SetupRules.news`). What it fetches is said once, as the setup. "Ready" goes after a tap, or once Home was left.
 - **Chat and floating panel**: a page or sheet in place of the message field's use, with the one button that sets it up. While it downloads, a message can be written but not sent.
 - **Microphone**: the first tap offers listening on this phone (`ListenRules`).
 - **Commit message**: the button opens the same sheet when nothing can write yet.

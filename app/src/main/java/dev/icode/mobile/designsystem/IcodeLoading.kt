@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 // iCode's one loading vocabulary (docs/design-and-navigation.md). Every wait is one of three:
@@ -118,10 +119,10 @@ fun IcodeLoadingLine(text: String, modifier: Modifier = Modifier) {
 /**
  * Content not read yet, drawn as the [count] rows it will be — a badge and two lines each — pulsing
  * quietly, so the page keeps its shape and nothing jumps when they arrive. Said once as [description].
- * [answers]: they are a sheet's answers ([IcodeOption]), with a ring to choose by.
+ * [answers]: they are a sheet's answers ([IcodeOption]), with a ring to choose by. [lines]: they have no card ([IcodeLine]).
  */
 @Composable
-fun IcodeSkeletonRows(count: Int, modifier: Modifier = Modifier, description: String = "Loading", answers: Boolean = false) {
+fun IcodeSkeletonRows(count: Int, modifier: Modifier = Modifier, description: String = "Loading", answers: Boolean = false, lines: Boolean = false) {
     val pulse = rememberInfiniteTransition(label = "skeleton")
     val alpha by pulse.animateFloat(
         initialValue = SKELETON_LOW,
@@ -131,15 +132,16 @@ fun IcodeSkeletonRows(count: Int, modifier: Modifier = Modifier, description: St
     )
     Column(
         modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(if (answers) IcodeKit.RowGap else IcodeSpacing.ItemGap),
+        verticalArrangement = Arrangement.spacedBy(if (lines) 0.dp else if (answers) IcodeKit.RowGap else IcodeSpacing.ItemGap),
     ) {
         repeat(count) { index ->
             Row(
-                Modifier.fillMaxWidth().alpha(alpha).background(IcodeColors.Surface, if (answers) IcodeKit.Card else IcodeShapes.Small).padding(IcodeSpacing.CardPadding),
+                if (lines) Modifier.fillMaxWidth().alpha(alpha).height(IcodeLines.Line).padding(horizontal = IcodeKit.Edge)
+                else Modifier.fillMaxWidth().alpha(alpha).background(IcodeColors.Surface, if (answers) IcodeKit.Card else IcodeShapes.Small).padding(IcodeSpacing.CardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(IcodeSpacing.Space3),
             ) {
-                if (answers) Box(Modifier.size(IcodeSizes.IconLg).background(IcodeColors.SurfaceTrack, IcodeShapes.Pill))
+                if (answers || lines) Box(Modifier.size(IcodeSizes.IconLg).background(IcodeColors.SurfaceTrack, IcodeShapes.Pill))
                 else Box(Modifier.size(IcodeSizes.BadgeSm).background(IcodeColors.SurfaceTrack, IcodeShapes.Small))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(IcodeSpacing.Space1)) {
                     // Each row a little different, as names are.

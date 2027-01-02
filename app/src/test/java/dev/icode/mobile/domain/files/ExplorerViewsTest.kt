@@ -17,10 +17,13 @@ class ExplorerViewsTest {
         )
     }
 
-    @Test fun `a view says how much it found, Trash how long it keeps it, Manage storage's where it looked`() {
-        assertEquals("1 file · 1.0 KB", ExplorerViews.found(ExplorerView.Recent, listOf(notes)))
-        assertEquals("1 item · 3.0 KB · removed after 30 days", ExplorerViews.found(ExplorerView.Trash, listOf(app.row)))
-        assertEquals("All · 2 files · 2.0 KB", ExplorerViews.found(ExplorerView.Largest(ScanScope.All), listOf(notes, notes)))
+    @Test fun `a view says how much it found, and Manage storage's where it looked`() {
+        assertEquals("Files you opened", ExplorerViews.subtitle(ExplorerView.Recent, listOf(notes)))
+        assertEquals("1 item, 3.0 KB", ExplorerViews.subtitle(ExplorerView.Trash, listOf(app.row)))
+        assertEquals("", ExplorerViews.subtitle(ExplorerView.Trash, emptyList()))
+        assertEquals(ScanScope.All.where, ExplorerViews.subtitle(ExplorerView.Largest(ScanScope.All), listOf(notes, notes)))
+        val twice = listOf(DuplicateGroup(1024, listOf("/a", "/b", "/c")))
+        assertEquals("2.0 KB more than needed", ExplorerViews.subtitle(ExplorerView.Duplicates(ScanScope.All), listOf(notes), twice))
     }
 
     @Test fun `Manage storage's views list what the scan shows them, while it is theirs`() {
@@ -37,7 +40,7 @@ class ExplorerViewsTest {
         val duplicates = ExplorerView.Duplicates(ScanScope.All)
         val groups = listOf(DuplicateGroup(1024, listOf(older.location, newer.location)), DuplicateGroup(1024, listOf(lone.location, "/gone")))
         assertEquals(
-            listOf(RowGroup("2 copies · 1.0 KB each", listOf(older, newer)), RowGroup("2 copies · 1.0 KB each", listOf(lone))),
+            listOf(RowGroup("2 copies, 1.0 KB each", listOf(older, newer)), RowGroup("2 copies, 1.0 KB each", listOf(lone))),
             ExplorerViews.grouped(duplicates, listOf(newer, lone, older), FilesSort.Name, groups),
         )
         assertEquals(listOf(RowGroup(null, listOf(notes))), ExplorerViews.grouped(ExplorerView.Recent, listOf(notes), FilesSort.Name, groups))

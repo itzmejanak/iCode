@@ -14,7 +14,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,7 +27,7 @@ import androidx.compose.ui.unit.dp
 /**
  * One action, as a dropdown, an action sheet ([IcodeActionSheet]) and a floating pill's tab draw it:
  * app typography, color, surface, and destructive grouping. [detail] is a second line under the label
- * (a place's path); [checked] marks the one chosen of a set (a sort). [beginsGroup] puts a line before it.
+ * (a place's path), [detailTone] amber where it says why not; [checked] marks the one chosen of a set (a sort). [beginsGroup] puts a line before it.
  * [opensPage]: in a sheet, it opens a page of the sheet (Rename…, Properties) instead of closing it.
  */
 data class IcodeMenuAction(
@@ -38,6 +37,7 @@ data class IcodeMenuAction(
     val enabled: Boolean = true,
     val destructive: Boolean = false,
     val detail: String? = null,
+    val detailTone: IcodeTone = IcodeTone.Neutral,
     val checked: Boolean = false,
     val beginsGroup: Boolean = false,
     val opensPage: Boolean = false,
@@ -114,23 +114,6 @@ fun IcodeActionMenu(
             )
         }
     }
-}
-
-/**
- * The surface of a popup the design system draws itself — an option panel ([IcodeOptionPanel]) — as
- * [IcodeDropdownMenu] gives Material's menu: so every popup looks the one.
- */
-@Composable
-internal fun IcodePopupSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(
-        modifier = modifier,
-        shape = IcodeShapes.Small,
-        color = IcodeColors.SurfaceElevated,
-        tonalElevation = 0.dp,
-        shadowElevation = 3.dp,
-        border = edgeLine?.let { BorderStroke(1.dp, it) },
-        content = content,
-    )
 }
 
 /** Every popup menu's surface: raised over the screen, its shadow kept, its [edgeLine] drawn. */

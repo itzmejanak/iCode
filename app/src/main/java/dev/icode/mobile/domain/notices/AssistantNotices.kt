@@ -51,8 +51,8 @@ object AssistantNotices {
     )
 
     /** A turn that ran long and ended: kept, and posted should iCode be out of view by then. */
-    fun finished(chat: NoticePlace) = Notice(
-        NoticeTone.Done, NoticeSource.Assistant, "The assistant finished", chat,
+    fun finished(who: String, chat: NoticePlace) = Notice(
+        NoticeTone.Done, NoticeSource.Assistant, "$who is done", chat,
         actions = listOf(NoticeAction.Show(assistantOf(chat))), tellAway = true,
     )
 

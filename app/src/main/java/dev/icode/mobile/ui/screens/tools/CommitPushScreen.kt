@@ -101,7 +101,7 @@ fun CommitPushScreen(actions: NavigationActions) {
                         }
                         PrimaryButton(
                             pushLabel(repository),
-                            { sync(ICodeIntent.PushRemote) },
+                            { sync(ICodeIntent.PushRemote()) },
                             enabled = blocked(GitSyncAction.Push) == null,
                         )
                     }
@@ -155,7 +155,7 @@ fun CommitPushScreen(actions: NavigationActions) {
                 right = {
                     SecondaryButton(
                         "PULL",
-                        { sync(ICodeIntent.PullRemote) },
+                        { sync(ICodeIntent.PullRemote()) },
                         Modifier.fillMaxWidth(),
                         enabled = blocked(GitSyncAction.Pull) == null,
                     )

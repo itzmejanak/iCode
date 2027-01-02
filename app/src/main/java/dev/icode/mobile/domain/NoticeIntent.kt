@@ -13,6 +13,9 @@ sealed interface NoticeIntent : ICodeIntent {
 
     data class Delete(val id: String) : NoticeIntent
 
+    /** The line of news [id] was put away ([dev.icode.mobile.domain.news.News]). */
+    data class PutAway(val id: String) : NoticeIntent
+
     /** Clear all: what [filter] shows. */
     data class Clear(val filter: NoticeFilter = NoticeFilter.All) : NoticeIntent
 

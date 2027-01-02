@@ -61,8 +61,7 @@ internal fun ArrivalEffect(
         when (asked) {
             is Arrival.TerminalSession -> gateway.dispatch(ICodeIntent.ShowTerminalSession(asked.id))
             is Arrival.Work -> when (val place = asked.place) {
-                is BackgroundPlace.Task -> gateway.dispatch(ICodeIntent.ShowTask(place.id))
-                BackgroundPlace.Clone -> show(Route.CloneProgress)
+                is BackgroundPlace.Task, BackgroundPlace.Clone -> show(Route.Downloads)
                 BackgroundPlace.Sync -> show(Route.PullFetchProgress)
                 BackgroundPlace.Runtime -> show(Route.RuntimeInstalling)
                 BackgroundPlace.RuntimeTools -> show(Route.RuntimeTools)

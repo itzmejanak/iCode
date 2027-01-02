@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -26,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -65,12 +65,42 @@ fun IcodeRowsLabel(text: String, modifier: Modifier = Modifier, first: Boolean =
 
 /** A setting that is only on or off: a tap anywhere on it changes it. */
 @Composable
-fun IcodeSwitchRow(text: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) = Row(
-    modifier.fillMaxWidth().clip(IcodeKit.Card).clickable { onChange(!checked) }.heightIn(min = IcodeSizes.TouchTarget).padding(horizontal = IcodeKit.Gap),
+fun IcodeSwitchRow(text: String, checked: Boolean, modifier: Modifier = Modifier, card: Boolean = false, onChange: (Boolean) -> Unit) = Row(
+    modifier.fillMaxWidth().clip(IcodeKit.Card).then(if (card) Modifier.background(IcodeColors.Surface) else Modifier).clickable { onChange(!checked) }
+        .heightIn(min = if (card) IcodeLines.ThinRow else IcodeSizes.TouchTarget).padding(horizontal = if (card) IcodeLines.Card else IcodeKit.Gap),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(text, Modifier.weight(1f), style = IcodeType.Body)
+    Text(text, Modifier.weight(1f), style = if (card) IcodeType.Name else IcodeType.Body)
     IcodeSwitch(checked, onChange = onChange)
+}
+
+/** What something becomes, as a card: the new [title] over what it was, [muted] where nothing changes, or why it cannot be. */
+@Composable
+fun IcodeOutcome(title: String, words: String, modifier: Modifier = Modifier, tone: IcodeTone = IcodeTone.Neutral, muted: Boolean = false) = Column(
+    modifier.fillMaxWidth().background(IcodeColors.Surface, IcodeKit.Card).heightIn(min = IcodeLines.ThinRow).padding(horizontal = IcodeLines.Card, vertical = 8.dp),
+    verticalArrangement = Arrangement.Center,
+) {
+    Text(title, style = if (muted) IcodeType.Name.copy(color = IcodeColors.TextMuted) else IcodeType.Name)
+    Text(words, style = IcodeType.Small.copy(color = if (tone == IcodeTone.Neutral) IcodeColors.TextSecondary else tone.tint()))
+}
+
+/** One fact as a card: what it is, and what it says at the end, or [below] where that is long, with a key of its own. */
+@Composable
+fun IcodeFactRow(label: String, value: String, modifier: Modifier = Modifier, below: Boolean = false, end: @Composable RowScope.() -> Unit = {}) = Row(
+    modifier.fillMaxWidth().background(IcodeColors.Surface, IcodeKit.Card).heightIn(min = if (below) IcodeLines.Row else IcodeLines.ThinRow).padding(horizontal = IcodeLines.Card, vertical = if (below) 12.dp else 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(13.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (below) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = IcodeType.Name)
+            Text(value, style = IcodeType.Small)
+        }
+    } else {
+        Text(label, style = IcodeType.Name)
+        Text(value, Modifier.weight(1f), style = IcodeType.Small, textAlign = TextAlign.End)
+    }
+    end()
 }
 
 /**
@@ -78,7 +108,16 @@ fun IcodeSwitchRow(text: String, checked: Boolean, modifier: Modifier = Modifier
  * as its words. What has no room for its words in large text takes a second line.
  */
 @Composable
-fun <T> IcodeSegments(values: List<T>, chosen: T?, label: (T) -> String, modifier: Modifier = Modifier, inRow: Boolean = false, enabled: Boolean = true, onChoose: (T) -> Unit) = Row(
+fun <T> IcodeSegments(
+    values: List<T>,
+    chosen: T?,
+    label: (T) -> String,
+    modifier: Modifier = Modifier,
+    inRow: Boolean = false,
+    enabled: Boolean = true,
+    trailing: (@Composable (T) -> Unit)? = null,
+    onChoose: (T) -> Unit,
+) = Row(
     modifier.alpha(if (enabled) 1f else IcodeKit.OFF_ALPHA).then(if (inRow) Modifier.background(IcodeColors.SurfaceTrack, InRowShape).padding(3.dp) else Modifier.fillMaxWidth().background(IcodeColors.Surface, IcodeKit.Card).padding(5.dp))
         .height(IntrinsicSize.Min).selectableGroup(),
     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -87,11 +126,15 @@ fun <T> IcodeSegments(values: List<T>, chosen: T?, label: (T) -> String, modifie
         val on = value == chosen
         val ground = if (!on) Color.Transparent else if (inRow) IcodeColors.AccentFill else IcodeColors.SurfaceTrack
         val ink = if (!on) IcodeColors.TextSecondary else if (inRow) IcodeColors.OnAccent else IcodeColors.TextPrimary
-        Box(
+        Row(
             (if (inRow) Modifier.heightIn(min = 32.dp) else Modifier.weight(1f).heightIn(min = 38.dp)).fillMaxHeight().clip(IcodeKit.Button).background(ground)
                 .selectable(on, enabled = enabled, role = Role.RadioButton) { onChoose(value) }.padding(horizontal = if (inRow) 12.dp else 4.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(label(value), style = IcodeType.SmallAction.copy(color = ink), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label(value), style = IcodeType.SmallAction.copy(color = ink), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            trailing?.invoke(value)
+        }
     }
 }
 
@@ -147,6 +190,34 @@ fun IcodeField(
             end()
         }
     }
+}
+
+/** Which of many a list shows, over that list: it opens the choices, and stands in the accent while it is not all of them. */
+@Composable
+fun IcodeFilterKey(text: String, icon: ImageVector, filters: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val ink = if (filters) IcodeColors.OnAccent else IcodeColors.TextPrimary
+    Row(
+        modifier.heightIn(min = 36.dp).clip(IcodeKit.Button).background(if (filters) IcodeColors.AccentFill else IcodeColors.Surface)
+            .clickable(role = Role.DropdownList, onClick = onClick).padding(horizontal = 13.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(IcodeSizes.IconSm))
+        Text(text, Modifier.weight(1f, fill = false), style = IcodeType.Bar.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = ink, modifier = Modifier.size(IcodeSizes.IconSm))
+    }
+}
+
+/** A pinned folder pill in a horizontal strip above a list (design/v2/entry/Files Redesign.html). */
+@Composable
+fun IcodePinPill(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) = Row(
+    modifier.heightIn(min = 36.dp).clip(IcodeKit.Button).background(IcodeColors.Surface)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(7.dp),
+) {
+    Icon(icon, contentDescription = null, tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconSm))
+    Text(text, style = IcodeType.Bar.copy(color = IcodeColors.TextPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** Asked once before something goes: [yes] does it, [no] leaves all as it is. */

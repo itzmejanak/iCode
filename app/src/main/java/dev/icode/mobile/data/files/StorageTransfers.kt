@@ -12,6 +12,7 @@ import dev.icode.mobile.data.workspace.ICodeStateHolder
 import dev.icode.mobile.domain.ByteSize
 import dev.icode.mobile.domain.GitOutcome
 import dev.icode.mobile.domain.countOf
+import dev.icode.mobile.domain.files.SkippedItems
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -72,7 +73,7 @@ internal class StorageTransfers(
         try {
             StorageTransfer.copy(tree, plan, staged ?: target) { progress.item(if (it.isEmpty()) source.name else "${source.name}/$it") }
             val unrepaired = staged?.let { settle(it, target, progress) }
-            return Carried(target, plan.skipped.size, toShared, unrepaired, if (cut) removeSource(source, progress) else null)
+            return Carried(target, plan.skipped.size, toShared, unrepaired, if (cut) removeSource(source, progress) else null, plan.skipped.take(SkippedItems.MAX_LISTED))
         } catch (stopped: Throwable) {
             staged?.let { withContext(NonCancellable) { runCatching { staging.discard(it) } } }
             throw stopped
@@ -120,7 +121,14 @@ internal class StorageTransfers(
         val unrepaired: String?,
         /** A cut's source that could not be removed entirely: why. */
         val leftBehind: String?,
+        val skippedItems: List<String> = emptyList(),
     ) {
+        /** Named skipped entries for the v2 news bar and sheet, or null when nothing stayed out. */
+        fun toSkippedItems(): SkippedItems? = SkippedItems.of(
+            if (toShared) SkippedItems.NOT_ON_THE_PHONE else "Links, or names Linux cannot hold",
+            skippedItems,
+            skipped,
+        )
         /**
          * What was not carried, if anything: "Copied app without 3 items phone storage cannot hold (…)".
          * A transfer that carried everything says nothing, as a paste in one place does.

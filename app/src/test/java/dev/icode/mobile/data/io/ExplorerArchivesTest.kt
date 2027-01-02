@@ -166,7 +166,7 @@ class ExplorerArchivesTest {
 
     @Test fun `what iCode cannot open says why, and an index is a zip's or a 7z's alone`() {
         val rar = File(temp.root, "old.rar").apply { writeText("Rar!") }
-        assertEquals("old.rar: iCode cannot open .rar archives: their format is UnRAR's own", assertThrows(IOException::class.java) { unpack(rar, ArchiveFormat.Rar, out()) }.message)
+        assertEquals("old.rar: iCode cannot open .rar", assertThrows(IOException::class.java) { unpack(rar, ArchiveFormat.Rar, out()) }.message)
         assertNull(Archives.index(rar, ArchiveFormat.TarGz))
         val zip = File(temp.root, "site.zip").also { ArchiveWriting.pack(listOf(site), it, CompressFormat.Zip) }
         assertEquals(6L, Archives.index(zip, ArchiveFormat.Zip)!!.entries)

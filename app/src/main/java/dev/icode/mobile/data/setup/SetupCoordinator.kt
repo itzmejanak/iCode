@@ -163,6 +163,7 @@ internal class SetupCoordinator(
             is CodingAgentIntent.ChooseAgent -> if (wishes.agent != null && intent.kind != wishes.agent) wish { it.copy(agent = null) }
             is CodingAgentIntent.ChooseAgentAndModel -> if (wishes.agent != null && intent.kind != wishes.agent) wish { it.copy(agent = null) }
             is CodingAgentIntent.UninstallAgent -> if (intent.kind == wishes.agent) wish { it.copy(agent = null) }
+            is CodingAgentIntent.DismissInstallJob -> if (intent.kind == wishes.agent) wish { it.copy(agent = null) }
             is ICodeIntent.ApplyRuntimeTools, ICodeIntent.SkipRuntimeTools -> if (wishes.tools != null) wish { it.copy(tools = null) }
             is SpeechIntent.Use -> if (intent.way == SpeechWay.Listening) listenerChosen()
             is SpeechIntent.UseHere -> if (LocalModelCatalog.byId(intent.modelId)?.role == LocalModelRole.Stt) listenerChosen()
