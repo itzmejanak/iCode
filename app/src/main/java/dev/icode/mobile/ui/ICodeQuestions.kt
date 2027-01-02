@@ -1,12 +1,18 @@
 package dev.icode.mobile.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import dev.icode.mobile.designsystem.DangerButton
+import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeSaveDiscardSheet
+import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.domain.ICodeEffect
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
@@ -73,15 +79,38 @@ internal fun ICodeQuestionSheets(
     questions.draftRecoveries.firstOrNull()?.let { recovery ->
         val answered = { questions.draftRecoveries = questions.draftRecoveries.filterNot { it.location == recovery.location } }
         val held = rememberHeldAnswer(recovery.location)
-        TwoTextsSheet(
-            fileName = recovery.name,
-            yoursDetail = if (recovery.sourceChanged) "Draft from last time; saving asks first" else "Unsaved text from last time",
-            fileDetail = if (recovery.sourceChanged) "Changed outside iCode" else "The file currently on disk",
-            onKeepYours = { held.answer(ICodeIntent.RestoreDraft(recovery.location), answered) },
-            onTakeFile = { held.answer(ICodeIntent.DiscardDraft(recovery.location), answered) },
-            onDismiss = answered,
-            working = held.busy,
-        )
+        val restore = ICodeIntent.RestoreDraft(recovery.location)
+        val discard = ICodeIntent.DiscardDraft(recovery.location)
+        if (recovery.sourceChanged) {
+            TwoTextsSheet(
+                fileName = recovery.name,
+                yoursDetail = "Draft from last time; saving asks first",
+                fileDetail = "Changed outside iCode",
+                onKeepYours = { held.answer(restore, answered) },
+                onTakeFile = { held.answer(discard, answered) },
+                onDismiss = answered,
+                working = held.busy,
+            )
+        } else {
+            IcodeConfirmSheet(
+                title = "Recover ${recovery.name}?",
+                confirmLabel = "Restore",
+                onConfirm = { held.answer(restore, answered) },
+                onDismiss = answered,
+                confirmEnabled = !held.busy,
+                confirmBusy = held.answering == restore,
+                dismissEnabled = !held.busy,
+            ) {
+                Text("There is unsaved text from last time. Restore it, or keep the file as it is.", style = IcodeType.Body)
+                DangerButton(
+                    "Keep the File, Discard Mine",
+                    onClick = { held.answer(discard, answered) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !held.busy,
+                    busy = held.answering == discard,
+                )
+            }
+        }
     }
     ExternalChangePrompt(
         asked = questions.externalChange,

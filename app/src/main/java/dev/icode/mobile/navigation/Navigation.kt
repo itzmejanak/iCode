@@ -129,6 +129,19 @@ data class Navigation(
         }
     }
 
+    /** Removes [closed] from histories and Back's order (e.g. when the last editor tab closes). If it was on screen, moves to [fallback]. */
+    fun closeTool(closed: WorkspaceTool, fallback: WorkspaceTool = WorkspaceTool.Explorer): Navigation {
+        if (closed !in tools && closed !in order) return this
+        val remainingTools = tools - closed
+        val remainingOrder = order - closed
+        if (tool != closed) return copy(tools = remainingTools, order = remainingOrder)
+        val nextHistory = remainingTools[fallback] ?: listOf(fallback.home)
+        return inside().copy(
+            tools = remainingTools + (fallback to nextHistory),
+            order = remainingOrder - fallback + fallback,
+        )
+    }
+
     /**
      * A workspace was opened at [location] (null: the one open), on [tool] when something in it was
      * asked for (a terminal), else by its origin: a new one on its Explorer, the open one again where it

@@ -138,4 +138,22 @@ class WorkspaceTreeTest {
         val children = stateHolder.current.files.filter { it.depth == 1 }.map { it.name }
         assertEquals(listOf("components/buttons", "utils"), children)
     }
+
+    @Test fun `folder 201 expands in memory while persistence keeps the most recent 200`() = runBlocking {
+        val ws = temp.newFolder("many")
+        val folders = (1..201).map { File(ws, "d$it").apply { mkdirs() } }
+        val store = MemoryWorkspaceStore()
+        val source = WorkspaceFileSource(GuestPaths(temp.newFolder("rootfs5"), WorkspacePaths(ws.parentFile)))
+        val stateHolder = ICodeStateHolder().apply { update { it.copy(activeWorkspaceLocation = ws.path) } }
+        val tree = WorkspaceTree(stateHolder, source, store = store) { source.listChildren(it, false) }
+
+        tree.reset(ws.path, source.listChildren(ws.path, false))
+        folders.forEach { tree.toggle(ws.path, it.path) }
+
+        assertTrue(stateHolder.current.files.first { it.path == folders.last().path }.expanded)
+        val saved = store.loadExpandedFolders(ws.path)
+        assertEquals(200, saved.size)
+        assertTrue(folders.last().path in saved)
+        assertFalse(folders.first().path in saved)
+    }
 }

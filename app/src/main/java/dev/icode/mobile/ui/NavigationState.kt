@@ -1,12 +1,15 @@
 package dev.icode.mobile.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.WorkspaceTool
 import dev.icode.mobile.navigation.Navigation
 import dev.icode.mobile.navigation.NavigationActions
@@ -42,6 +45,11 @@ class NavigationState internal constructor(initial: Navigation, private val capt
 
     fun back() {
         model = model.back()
+    }
+
+    /** Removes [closed] from histories and Back's order, falling back to [fallback] if it was on screen. */
+    fun closeTool(closed: WorkspaceTool, fallback: WorkspaceTool = WorkspaceTool.Explorer) {
+        model = model.closeTool(closed, fallback)
     }
 
     /** The dock's switch: [tool] as it was left. */
@@ -85,3 +93,22 @@ fun rememberNavigationState(initialScreen: Route, captureMode: Boolean): Navigat
     rememberSaveable(initialScreen, saver = NavigationState.saver(initialScreen, captureMode)) {
         NavigationState.create(initialScreen, captureMode)
     }
+
+internal fun shouldCloseEditorTool(
+    captureMode: Boolean,
+    inWorkspace: Boolean,
+    hadDocument: Boolean,
+    hasDocument: Boolean,
+): Boolean = !captureMode && inWorkspace && hadDocument && !hasDocument
+
+@Composable
+internal fun CloseEmptyEditorEffect(captureMode: Boolean, navigation: NavigationState, snapshot: ICodeSnapshot) {
+    var hadDocument by remember(snapshot.activeWorkspaceLocation) { mutableStateOf(snapshot.activeDocument != null) }
+    LaunchedEffect(captureMode, navigation.model.inWorkspace, snapshot.activeDocument != null, snapshot.activeWorkspaceLocation) {
+        val hasDocument = snapshot.activeDocument != null
+        if (shouldCloseEditorTool(captureMode, navigation.model.inWorkspace, hadDocument, hasDocument)) {
+            navigation.closeTool(WorkspaceTool.Editor)
+        }
+        hadDocument = hasDocument
+    }
+}

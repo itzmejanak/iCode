@@ -23,12 +23,13 @@ internal fun runWorkspaceCommand(
     openPanel: ((ToolPanelTab) -> Unit)? = null,
     onNewFile: (() -> Unit)? = null,
     onSwitchToFiles: (() -> Unit)? = null,
+    inEditor: Boolean = true,
 ) {
     if (!command.available) return
     command.id.language?.let { query ->
         val document = snapshot.activeDocument ?: return
         dispatch(LanguageFeatureIntent.Ask(query, document.location, caret ?: TextPosition(0, 0)))
-        close()
+        if (inEditor) close() else navigate(Route.WorkspaceEditor)
         return
     }
     when (command.id) {

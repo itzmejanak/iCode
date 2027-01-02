@@ -1,7 +1,6 @@
 package dev.icode.mobile.ui.screens.workspace
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeSnapshot
@@ -17,7 +16,6 @@ fun WorkspaceScreenHost(screen: Route, actions: NavigationActions) {
         Route.WorkspaceExplorer -> WorkspaceExplorerScreen(actions)
         Route.WorkspaceEditor ->
             if (LocalICodeSnapshot.current.activeDocument == null) {
-                LaunchedEffect(Unit) { actions.navigate(Route.WorkspaceExplorer) }
                 WorkspaceExplorerScreen(actions)
             } else {
                 WorkspaceEditorScreen(actions)

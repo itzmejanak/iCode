@@ -50,13 +50,17 @@ internal fun WorkspaceFrame(
     showTools: Boolean = true,
     newsOverride: (@Composable () -> Unit)? = null,
     barOverride: (@Composable () -> Unit)? = null,
+    statusBarOverride: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = LocalICodeSnapshot.current
     val layout = LocalWorkspacePreferences.current.effectiveLayout
     val place = layout.tools.toPlace()
     val bottomToolsShown = showTools && place == ToolsPlace.Bottom && showBottomTools
-    val barShown = barOverride != null || (showStatusBar && layout.statusBar)
+    val activeBar: (@Composable () -> Unit)? = barOverride ?: if (showStatusBar && layout.statusBar) {
+        statusBarOverride ?: { WorkspaceStatusBar(place, actions) }
+    } else null
+    val barShown = activeBar != null
     val news = rememberNews(offers = false, workspace = state.activeWorkspaceLocation)
 
     IcodeFrame(
@@ -68,7 +72,7 @@ internal fun WorkspaceFrame(
         news = newsOverride ?: {
             NewsDock(news, actions, last = !barShown && !bottomToolsShown)
         },
-        bar = if (barShown) barOverride ?: { WorkspaceStatusBar(place, actions) } else null,
+        bar = activeBar,
         content = content,
     )
 }
@@ -87,14 +91,14 @@ private fun WorkspaceTools(activeTool: WorkspaceTool, place: ToolsPlace, actions
         short = "Git",
         onClick = { actions.navigate(Route.SourceControl) },
     )
-    val errors = state.problems.count { it.severity == Severity.Error }
-    val runningTerminals = state.terminal.sessions.count { it.isRunning }
+    val termBadge = ToolBadges.of(WorkspaceTool.Terminal, state)
     val terminalEntry = ActivityRailEntry(
         WorkspaceTool.Terminal.icon,
         WorkspaceTool.Terminal.label,
         active = activeTool == WorkspaceTool.Terminal,
-        badge = if (errors > 0) errors else runningTerminals,
-        tone = if (errors > 0) IcodeTone.Error else IcodeTone.Accent,
+        badge = termBadge.count,
+        tone = if (termBadge.count > 0) IcodeTone.Error else IcodeTone.Accent,
+        dot = termBadge.dot,
         onClick = { actions.openPanel(ToolPanelTab.Terminal) },
     )
     val assistantEntry = railEntry(WorkspaceTool.Assistant, activeTool == WorkspaceTool.Assistant) { actions.navigate(Route.Assistant) }

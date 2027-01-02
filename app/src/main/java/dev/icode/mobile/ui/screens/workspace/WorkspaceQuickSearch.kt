@@ -100,6 +100,7 @@ internal fun WorkspaceQuickSearch(
             openPanel = actions.openPanel,
             onNewFile = onNewFile,
             onSwitchToFiles = { onQuery("") },
+            inEditor = activeTool == WorkspaceTool.Editor,
         )
     }
     val searchInAllFiles = {

@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,7 @@ import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalWorkspacePreferences
 import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
+import dev.icode.mobile.ui.LocalWorkspaceSignals
 import dev.icode.mobile.ui.editor.EditorCanvas
 import dev.icode.mobile.ui.editor.rememberEditorCursor
 import dev.icode.mobile.ui.markdown.MarkdownPreview
@@ -98,8 +100,10 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
     val saver = rememberSettingSaver(preferences, "Could not save setting")
     val repository = LocalWorkspacePreferencesRepository.current
     val editorSessions = LocalCodeEditorSessions.current
+    val signals = LocalWorkspaceSignals.current
     val document = state.activeDocument ?: return
     val session = editorSessions.get(document.location)
+    SideEffect { editorSessions.activeDocumentIs(document.location) }
     val cursor = rememberEditorCursor(session)
     val isMarkdown = FileTypes.of(document.name) == FileTypes.Markdown
     var markdownPreview by rememberSaveable(document.location) { mutableStateOf(false) }
@@ -144,9 +148,9 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
         actions.navigate(Route.Assistant)
     }
     val askLsp: (LanguageQuery) -> Unit = { query ->
-        if (query == LanguageQuery.Definition || query == LanguageQuery.References) recordJump()
         gateway.dispatch(LanguageFeatureIntent.Ask(query, document.location, TextPosition(cursor.line, cursor.column)))
     }
+    val startNewFile = { signals.pendingNewFile = true; actions.navigate(Route.WorkspaceExplorer) }
     val closeTab: (String) -> Unit = { loc ->
         if (state.openDocuments.any { it.location == loc && it.dirty }) pendingClose = loc
         else gateway.dispatch(ICodeIntent.CloseDocument(loc))
@@ -176,6 +180,7 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
             query = quickQuery,
             onQuery = { quickQuery = it },
             onLeave = leave,
+            onNewFile = startNewFile,
             placeholder = "File, @ symbol, : line, or > command",
             extraEmptyRows = {
                 item(key = "go-sym") { IcodeFileLine("Go to a symbol in ${document.name}", { quickQuery = "@" }, roomy = layout.roomyRows, end = { Text("@", Modifier.padding(end = IcodeKit.Edge), style = IcodeType.Small.copy(color = IcodeColors.TextMuted)) }) { Icon(Icons.Outlined.Code, null, Modifier.size(IcodeSizes.IconMd), tint = IcodeColors.TextSecondary) } }
@@ -188,7 +193,7 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
                         val matches = docSymbols.filter { needle.isEmpty() || it.preview.lowercase().contains(needle) }
                         if (matches.isEmpty()) item(key = "no-sym") { Text(if (symbolsLoading) "Reading symbols…" else if (canSymbols) "No such symbol" else "This file has none", Modifier.padding(IcodeKit.Edge), style = IcodeType.Body.copy(color = IcodeColors.TextMuted)) }
                         else itemsIndexed(matches, key = { i, s -> "sym:$i:${s.preview}" }) { idx, sym ->
-                            IcodeFileLine(sym.preview, { recordJump(); leave(); gateway.dispatch(ICodeIntent.OpenFile(sym.location.ifEmpty { document.location }, sym.range.start.line + 1, sym.range.start.column)) }, picked = idx == 0, roomy = layout.roomyRows, end = { Text("Ln ${sym.range.start.line + 1}", Modifier.padding(end = IcodeKit.Edge), style = IcodeType.Small.copy(color = IcodeColors.TextMuted)) }) { Icon(Icons.Outlined.Code, null, Modifier.size(IcodeSizes.IconMd), tint = IcodeColors.TextSecondary) }
+                            IcodeFileLine(sym.preview, { leave(); gateway.dispatch(ICodeIntent.OpenFile(sym.location.ifEmpty { document.location }, sym.range.start.line + 1, sym.range.start.column)) }, picked = idx == 0, roomy = layout.roomyRows, end = { Text("Ln ${sym.range.start.line + 1}", Modifier.padding(end = IcodeKit.Edge), style = IcodeType.Small.copy(color = IcodeColors.TextMuted)) }) { Icon(Icons.Outlined.Code, null, Modifier.size(IcodeSizes.IconMd), tint = IcodeColors.TextSecondary) }
                         }
                         true
                     }
@@ -196,7 +201,7 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
                         val target = EditorIntelligenceRules.parseGoToLine(q, cursor.lineCount)
                         item(key = "go-line-row") {
                             if (target == null) Text("You are in line ${cursor.line + 1} of ${cursor.lineCount}", Modifier.padding(IcodeKit.Edge), style = IcodeType.Body.copy(color = IcodeColors.TextMuted))
-                            else IcodeFileLine("Go to line ${target.line}", { recordJump(); leave(); session.revealAt(target.line, 0) }, picked = true, roomy = layout.roomyRows, sub = if (target.clampedToEnd) "The last one" else "") { Icon(Icons.Outlined.Tag, null, Modifier.size(IcodeSizes.IconMd), tint = IcodeColors.TextSecondary) }
+                            else IcodeFileLine("Go to line ${target.line}", { if (target.line - 1 != cursor.line) recordJump(); leave(); session.revealAt(target.line, 0) }, picked = true, roomy = layout.roomyRows, sub = if (target.clampedToEnd) "The last one" else "") { Icon(Icons.Outlined.Tag, null, Modifier.size(IcodeSizes.IconMd), tint = IcodeColors.TextSecondary) }
                         }
                         true
                     }
@@ -205,8 +210,8 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
             },
             onCustomGo = { q ->
                 when {
-                    q.trimStart().startsWith("@") -> { docSymbols.firstOrNull { it.preview.lowercase().contains(q.trimStart().drop(1).trim().lowercase()) }?.let { recordJump(); leave(); gateway.dispatch(ICodeIntent.OpenFile(it.location.ifEmpty { document.location }, it.range.start.line + 1, it.range.start.column)) }; true }
-                    q.trimStart().startsWith(":") -> { EditorIntelligenceRules.parseGoToLine(q, cursor.lineCount)?.let { recordJump(); leave(); session.revealAt(it.line, 0) }; true }
+                    q.trimStart().startsWith("@") -> { docSymbols.firstOrNull { it.preview.lowercase().contains(q.trimStart().drop(1).trim().lowercase()) }?.let { leave(); gateway.dispatch(ICodeIntent.OpenFile(it.location.ifEmpty { document.location }, it.range.start.line + 1, it.range.start.column)) }; true }
+                    q.trimStart().startsWith(":") -> { EditorIntelligenceRules.parseGoToLine(q, cursor.lineCount)?.let { if (it.line - 1 != cursor.line) recordJump(); leave(); session.revealAt(it.line, 0) }; true }
                     else -> false
                 }
             },
@@ -242,28 +247,21 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
                 },
             )
         },
-        barOverride = when {
-            typing && !findBarOpen && editorPreferences.keys.isNotEmpty() -> {
-                { EditorKeyRow(editorPreferences.keys, { session.press(it) }, document.dirty, document.readOnly, onSave = { gateway.dispatch(ICodeIntent.SaveDocument(document.location)) }) }
+        barOverride = if (typing && !findBarOpen && editorPreferences.keys.isNotEmpty()) { { EditorKeyRow(editorPreferences.keys, { session.press(it) }, document.dirty, document.readOnly, onSave = { gateway.dispatch(ICodeIntent.SaveDocument(document.location)) }) } } else null,
+        statusBarOverride = {
+            val errors = state.problems.count { it.severity == Severity.Error }
+            val warnings = state.problems.count { it.severity == Severity.Warning }
+            val saveBusy = state.isBusy(BusyAction.SaveDocument, document.location)
+            IcodeStatusBar(end = {
+                if (document.readOnly) IcodeBarItem("Read only", "Read only", {}, icon = Icons.Outlined.Lock, enabled = false)
+                else IcodeCorner("Save", Icons.Outlined.Save, { gateway.dispatch(ICodeIntent.SaveDocument(document.location)) }, enabled = document.dirty, busy = saveBusy)
+            }) {
+                IcodeMarkKey(if (state.runtime.needsUser) "Linux needs you" else "Linux", { actions.navigate(if (state.runtimeHealthy) Route.SettingsRuntime else Route.RuntimeInstalling) }, ready = !state.runtime.needsUser)
+                if (changes.isNotEmpty()) IcodeBarItem(changes.size.toString(), countOf(changes.size, "change"), { val idx = LineDiff.nextChange(changes, cursor.line) ?: 0; changeIndex = idx; session.revealAt(changes[idx].markedLine + 1, 0) }, icon = IcodeIcons.Branch)
+                IcodeBarProblems(errors, warnings) { problemsPanelOpen = !problemsPanelOpen }
+                IcodeBarKey(Icons.Outlined.Terminal, "Terminal", { actions.openPanel(ToolPanelTab.Terminal) }, wide = IcodeLines.Beside)
+                if (!markdownPreview) IcodeBarItem("Ln ${cursor.line + 1}", "Go to a line", { quickQuery = ":"; quickSearchOpen = true })
             }
-            !typing -> {
-                {
-                    val errors = state.problems.count { it.severity == Severity.Error }
-                    val warnings = state.problems.count { it.severity == Severity.Warning }
-                    val saveBusy = state.isBusy(BusyAction.SaveDocument, document.location)
-                    IcodeStatusBar(end = {
-                        if (document.readOnly) IcodeBarItem("Read only", "Read only", {}, icon = Icons.Outlined.Lock, enabled = false)
-                        else IcodeCorner("Save", Icons.Outlined.Save, { gateway.dispatch(ICodeIntent.SaveDocument(document.location)) }, enabled = document.dirty, busy = saveBusy)
-                    }) {
-                        IcodeMarkKey(if (state.runtime.needsUser) "Linux needs you" else "Linux", { actions.navigate(if (state.runtimeHealthy) Route.SettingsRuntime else Route.RuntimeInstalling) }, ready = !state.runtime.needsUser)
-                        if (changes.isNotEmpty()) IcodeBarItem(changes.size.toString(), countOf(changes.size, "change"), { val idx = LineDiff.nextChange(changes, cursor.line) ?: 0; changeIndex = idx; session.revealAt(changes[idx].markedLine + 1, 0) }, icon = IcodeIcons.Branch)
-                        IcodeBarProblems(errors, warnings) { problemsPanelOpen = !problemsPanelOpen }
-                        IcodeBarKey(Icons.Outlined.Terminal, "Terminal", { actions.openPanel(ToolPanelTab.Terminal) }, wide = IcodeLines.Beside)
-                        if (!markdownPreview) IcodeBarItem("Ln ${cursor.line + 1}", "Go to a line", { quickQuery = ":"; quickSearchOpen = true })
-                    }
-                }
-            }
-            else -> null
         },
     ) {
         if (findBarOpen) EditorFindBar(session, document, findSeed, { q, mc, ww, rx -> gateway.dispatch(ICodeIntent.RunContentSearch(q, mc, ww, rx, state.contentSearch.ignored)); findBarOpen = false; actions.navigate(Route.WorkspaceSearch) }, { findBarOpen = false })
@@ -279,17 +277,17 @@ fun WorkspaceEditorScreen(actions: NavigationActions) {
         lineProblem?.takeIf { !problemsPanelOpen && !findBarOpen && !markdownPreview }?.let { problem ->
             EditorLineProblemBar(problem, lineFixes.isNotEmpty(), { askLsp(LanguageQuery.CodeActions) }) { askAssistantWith(EditorIntelligenceRules.assistantPromptForProblem(relPath, cursor.line + 1, problem, cursor.lineText)) }
         }
-        if (problemsPanelOpen) EditorProblemsPanel(actions, { d -> state.activeWorkspaceLocation?.let { root -> recordJump(); problemsPanelOpen = false; gateway.dispatch(ICodeIntent.OpenFile("$root/${d.file}", d.range?.start?.let { it.line + 1 }, d.range?.start?.column)) } }, { problemsPanelOpen = false })
+        if (problemsPanelOpen) EditorProblemsPanel(actions, { d -> state.activeWorkspaceLocation?.let { root -> problemsPanelOpen = false; gateway.dispatch(ICodeIntent.OpenFile("$root/${d.file}", d.range?.start?.let { it.line + 1 }, d.range?.start?.column)) } }, { problemsPanelOpen = false })
     }
 
     if (shownChange != null && lineChanges != null) EditorChangeSheet(document, lineChanges.base, changes, shownChange, { session.revert(it, lineChanges.base) }, { gateway.dispatch(StageLineChange(document.location, it)) }, { idx -> changes.getOrNull(idx)?.let { changeIndex = idx; session.revealAt(it.markedLine + 1, 0) } }, { changeIndex = null })
     state.openDocuments.firstOrNull { it.location == tabSheet }?.let { tab ->
         TabSheet(tab, state.openDocuments, { gateway.dispatch(ICodeIntent.SaveDocument(tab.location)) }, { closeTab(tab.location) }, { if (state.openDocuments.any { it.location != tab.location && it.dirty }) closeOthers = tab.location else gateway.dispatch(ICodeIntent.CloseOtherDocuments(tab.location)) }, { gateway.dispatch(ICodeIntent.CloseSavedDocuments) }, { actions.navigate(Route.WorkspaceExplorer) }, { tabSheet = null })
     }
-    if (fileMenuOpen) EditorFileMenuSheet(document, cursor.word, changes.size, LanguageQuery.Format.capability in offered, editorPreferences.wordWrap, layout.summary(preferences.layoutOverride != null), { quickQuery = ""; quickSearchOpen = true }, { quickQuery = "@"; quickSearchOpen = true }, { quickQuery = ":"; quickSearchOpen = true }, { wordSheetOpen = true }, { changeIndex = 0 }, { askLsp(LanguageQuery.Format) }, { checked -> saver.save { repository.setWordWrap(checked) } }, { actions.navigate(Route.WorkspaceExplorer) }, { layoutSheetOpen = true }, { actions.navigate(Route.SettingsEditor) }, { quickQuery = ">"; quickSearchOpen = true }, { fileMenuOpen = false })
+    if (fileMenuOpen) EditorFileMenuSheet(document, cursor.word, changes.size, LanguageQuery.Format.capability in offered, editorPreferences.wordWrap, layout.summary(preferences.layoutOverride != null), { quickQuery = ""; quickSearchOpen = true }, { quickQuery = "@"; quickSearchOpen = true }, { quickQuery = ":"; quickSearchOpen = true }, { wordSheetOpen = true }, { changeIndex = 0 }, { askLsp(LanguageQuery.Format) }, { checked -> saver.save { repository.setWordWrap(checked) } }, startNewFile, { layoutSheetOpen = true }, { actions.navigate(Route.SettingsEditor) }, { quickQuery = ">"; quickSearchOpen = true }, { fileMenuOpen = false })
     if (wordSheetOpen) EditorWordSheet(cursor.word, cursor.line, document.readOnly, offered, askLsp, { findSeed = cursor.word; findBarOpen = true; markdownPreview = false }, { gateway.dispatch(ICodeIntent.RunContentSearch(cursor.word, false, true, false, state.contentSearch.ignored)); actions.navigate(Route.WorkspaceSearch) }, { askAssistantWith(EditorIntelligenceRules.assistantPromptForWord(relPath, cursor.line + 1, cursor.word, cursor.lineText)) }, { actions.navigate(Route.SettingsLanguages) }, { wordSheetOpen = false })
     state.openDocuments.firstOrNull { it.location == pendingClose && it.dirty }?.let { doc -> CloseUnsavedSheet("Save ${doc.name}?", "What you wrote is lost if you don't.", { gateway.dispatch(ICodeIntent.CloseDocument(doc.location, saveChanges = true)); pendingClose = null }, { gateway.dispatch(ICodeIntent.CloseDocument(doc.location, saveChanges = false)); pendingClose = null }, { pendingClose = null }) }
     closeOthers?.let { keep -> CloseUnsavedSheet("Close other tabs?", "${countOf(state.openDocuments.count { it.location != keep && it.dirty }, "other file has", "other files have")} unsaved changes.", { gateway.dispatch(ICodeIntent.CloseOtherDocuments(keep, saveChanges = true)); closeOthers = null }, { gateway.dispatch(ICodeIntent.CloseOtherDocuments(keep, saveChanges = false)); closeOthers = null }, { closeOthers = null }) }
     if (layoutSheetOpen) WorkspaceLayoutSheet { layoutSheetOpen = false }
-    state.languageResult?.let { LanguageResultSheet(it, { p -> recordJump(); gateway.dispatch(ICodeIntent.OpenFile(p.location, p.range.start.line + 1, p.range.start.column)) }, { askAssistantWith(lineProblem?.let { p -> EditorIntelligenceRules.assistantPromptForProblem(relPath, cursor.line + 1, p, cursor.lineText) } ?: EditorIntelligenceRules.assistantPromptForWord(relPath, cursor.line + 1, cursor.word, cursor.lineText)) }, { actions.navigate(Route.SettingsLanguages) }) }
+    state.languageResult?.let { LanguageResultSheet(it, { p -> gateway.dispatch(ICodeIntent.OpenFile(p.location, p.range.start.line + 1, p.range.start.column)) }, { askAssistantWith(lineProblem?.let { p -> EditorIntelligenceRules.assistantPromptForProblem(relPath, cursor.line + 1, p, cursor.lineText) } ?: EditorIntelligenceRules.assistantPromptForWord(relPath, cursor.line + 1, cursor.word, cursor.lineText)) }, { actions.navigate(Route.SettingsLanguages) }) }
 }

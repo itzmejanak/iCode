@@ -47,6 +47,7 @@ import dev.icode.mobile.designsystem.IcodeTop
 import dev.icode.mobile.designsystem.IcodeType
 import dev.icode.mobile.designsystem.KeyChip
 import dev.icode.mobile.designsystem.MonoLine
+import dev.icode.mobile.domain.ContentSearchState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.QuickOpenRules
 import dev.icode.mobile.domain.SearchEngineState
@@ -90,15 +91,13 @@ fun WorkspaceSearchScreen(actions: NavigationActions) {
     var folded by rememberSaveable(root) { mutableStateOf(emptyList<String>()) }
     var lastOpenedMatch by rememberSaveable(root) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
-    val dispatchedKeys = remember(root) { mutableSetOf<String>() }
-
-    fun keyOf(q: String, mc: Boolean, ww: Boolean, rx: Boolean, ig: Boolean) = "${q.trim()}|$mc|$ww|$rx|$ig"
+    var lastDispatchedKey by remember(root) { mutableStateOf<String?>(null) }
 
     // Adopt searches launched externally (quick search, editor find bar, word sheet) without racing active typing.
-    val externalKey = keyOf(search.query, search.matchCase, search.wholeWord, search.regex, search.ignored)
+    val externalKey = searchKeyOf(search.query, search.matchCase, search.wholeWord, search.regex, search.ignored)
     LaunchedEffect(externalKey) {
-        if (search.query.isNotBlank() && externalKey !in dispatchedKeys) {
-            dispatchedKeys += externalKey
+        if (search.query.isNotBlank() && externalKey != lastDispatchedKey) {
+            lastDispatchedKey = externalKey
             query = search.query
             matchCase = search.matchCase
             wholeWord = search.wholeWord
@@ -110,13 +109,14 @@ fun WorkspaceSearchScreen(actions: NavigationActions) {
     LaunchedEffect(query, matchCase, wholeWord, regex, ignored, root) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
-            dispatchedKeys.clear()
-            gateway.dispatch(ICodeIntent.ClearContentSearch)
-        } else {
+            val shouldClear = shouldClearWorkspaceSearch(lastDispatchedKey, search)
+            lastDispatchedKey = null
+            if (shouldClear) {
+                gateway.dispatch(ICodeIntent.ClearContentSearch)
+            }
+        } else if (shouldDispatchWorkspaceSearch(trimmed, matchCase, wholeWord, regex, ignored, search)) {
             delay(SEARCH_DEBOUNCE_MILLIS)
-            val key = keyOf(trimmed, matchCase, wholeWord, regex, ignored)
-            if (dispatchedKeys.size > 16) dispatchedKeys.clear()
-            dispatchedKeys += key
+            lastDispatchedKey = searchKeyOf(trimmed, matchCase, wholeWord, regex, ignored)
             gateway.dispatch(ICodeIntent.RunContentSearch(trimmed, matchCase, wholeWord, regex, ignored))
         }
     }
@@ -135,7 +135,7 @@ fun WorkspaceSearchScreen(actions: NavigationActions) {
         query = ""
         folded = emptyList()
         lastOpenedMatch = null
-        dispatchedKeys.clear()
+        lastDispatchedKey = null
         gateway.dispatch(ICodeIntent.ClearContentSearch)
     }
 
@@ -285,3 +285,13 @@ private fun IgnoredFilesRow(ignored: Boolean, edgeStart: Dp, onChange: (Boolean)
         IcodeSwitch(ignored, onChange = onChange)
     }
 }
+
+internal fun searchKeyOf(query: String, matchCase: Boolean, wholeWord: Boolean, regex: Boolean, ignored: Boolean): String =
+    "${query.trim()}|$matchCase|$wholeWord|$regex|$ignored"
+
+internal fun shouldDispatchWorkspaceSearch(trimmedQuery: String, matchCase: Boolean, wholeWord: Boolean, regex: Boolean, ignored: Boolean, snapshot: ContentSearchState): Boolean =
+    trimmedQuery.isNotEmpty() && searchKeyOf(trimmedQuery, matchCase, wholeWord, regex, ignored) !=
+        searchKeyOf(snapshot.query, snapshot.matchCase, snapshot.wholeWord, snapshot.regex, snapshot.ignored)
+
+internal fun shouldClearWorkspaceSearch(lastDispatchedKey: String?, snapshot: ContentSearchState): Boolean =
+    lastDispatchedKey != null || snapshot.query.isNotEmpty() || snapshot.results.isNotEmpty() || snapshot.error != null

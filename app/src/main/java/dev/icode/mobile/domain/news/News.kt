@@ -83,12 +83,15 @@ object News {
     }
 
     private fun buildErrors(snapshot: ICodeSnapshot, workspace: String): NewsLine? {
-        val errors = snapshot.diagnostics.filter { it.severity == Severity.Error }
+        val buildErrors = snapshot.diagnostics.filter { it.severity == Severity.Error }
+        val fromBuild = buildErrors.isNotEmpty()
+        val errors = if (fromBuild) buildErrors else snapshot.languageDiagnostics.filter { it.severity == Severity.Error }
         if (errors.isEmpty()) return null
-        val id = "build-errors:$workspace:${errors.size}"
+        val title = if (fromBuild) "The build has ${countOf(errors.size, "error")}" else "${countOf(errors.size, "error")} in the code"
+        val id = "build-errors:$workspace:${if (fromBuild) "build" else "lsp"}:${errors.size}"
         return NewsLine(
-            id, NewsRank.Failed, NewsTone.Red, NewsMark.Problem, "The build has ${countOf(errors.size, "error")}",
-            errors.first().source.ifBlank { "Build" },
+            id, NewsRank.Failed, NewsTone.Red, NewsMark.Problem, title,
+            errors.first().source.ifBlank { if (fromBuild) "Build" else "Language server" },
             step = NewsStep("Show", NewsWay.Problems), opens = NewsWay.Problems, leave = NoticeIntent.PutAway(id),
         )
     }

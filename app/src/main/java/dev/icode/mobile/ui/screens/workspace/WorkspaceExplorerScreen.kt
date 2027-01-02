@@ -8,9 +8,11 @@ import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,9 +46,12 @@ import dev.icode.mobile.ui.FileTypeIcon
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalWorkspacePreferences
+import dev.icode.mobile.ui.LocalWorkspaceSignals
 import dev.icode.mobile.ui.among
 import dev.icode.mobile.ui.rememberPendingRequest
 import dev.icode.mobile.ui.rememberSelection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The workspace Explorer in its shared [WorkspaceFrame] (design/v2/workspace/Tree Redesign.html):
@@ -56,6 +61,7 @@ import dev.icode.mobile.ui.rememberSelection
 fun WorkspaceExplorerScreen(actions: NavigationActions) {
     val state = LocalICodeSnapshot.current
     val gateway = LocalICodeGateway.current
+    val signals = LocalWorkspaceSignals.current
     val layout = LocalWorkspacePreferences.current.effectiveLayout
     val root = state.activeWorkspaceLocation
     var selectedPath by rememberSaveable(state.activePath) { mutableStateOf(state.initialExplorerSelection.orEmpty()) }
@@ -105,6 +111,13 @@ fun WorkspaceExplorerScreen(actions: NavigationActions) {
         editName = entry.path.substringAfterLast('/')
         editRequest.failure = null
     }
+    LaunchedEffect(signals.pendingNewFile, root) {
+        if (signals.pendingNewFile && root != null) {
+            signals.pendingNewFile = false
+            startCreate(selectedFolder, false)
+        }
+    }
+    DisposableEffect(signals) { onDispose { signals.pendingNewFile = false } }
 
     if (quickSearchOpen) {
         WorkspaceQuickSearch(
@@ -123,7 +136,12 @@ fun WorkspaceExplorerScreen(actions: NavigationActions) {
     val sheetEntries = if (selection.sheet) covered.orEmpty() else listOfNotNull(state.files.firstOrNull { it.path == actionsFor })
     val emptyWorkspace = state.files.isEmpty() && root != null && carried == null && !editing
     val currentName = editOldPath?.substringAfterLast('/')
-    val siblings = remember(state.files, editParent, root) { editParent?.let { siblingNamesOf(state.files, it, root) }.orEmpty() }
+    val diskSiblings by produceState(emptySet<String>(), editParent) {
+        value = editParent?.let { parent -> withContext(Dispatchers.IO) { readDiskSiblings(parent) } }.orEmpty()
+    }
+    val siblings = remember(state.files, editParent, root, diskSiblings) {
+        editParent?.let { siblingNamesOf(state.files, it, root) + diskSiblings }.orEmpty()
+    }
     val editError = if (editing) WorkspaceNameRules.inlineNameError(editName, editFolder, siblings, currentName) else null
     val canConfirm = editing && editError == null && editName.trim().isNotEmpty() && (currentName == null || editName.trim() != currentName) && !editRequest.waiting
     val submitEdit = {

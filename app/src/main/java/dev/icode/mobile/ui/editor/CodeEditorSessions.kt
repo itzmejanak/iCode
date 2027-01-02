@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.icode.mobile.designsystem.IcodePalette
 import dev.icode.mobile.domain.Diagnostic
-import dev.icode.mobile.domain.EditorJumpStack
+import dev.icode.mobile.domain.EditorJumpTracker
 import dev.icode.mobile.domain.EditorPlace
 import dev.icode.mobile.domain.GitDiffHunk
 import dev.icode.mobile.domain.LanguageCompletions
@@ -32,19 +32,26 @@ class CodeEditorSessions(
     private var preferences = WorkspacePreferences()
     private var palette = IcodePalette.Dark
     private var jumpWorkspace: String? = null
-    private var jumpStack by mutableStateOf(EditorJumpStack())
+    private var jumpTracker by mutableStateOf(EditorJumpTracker())
 
-    val hasJumpBack: Boolean get() = jumpStack.isNotEmpty
+    val hasJumpBack: Boolean get() = jumpTracker.hasJumpBack
 
     fun workspaceIs(location: String?) {
         if (location == jumpWorkspace) return
         jumpWorkspace = location
-        jumpStack = EditorJumpStack()
+        jumpTracker = EditorJumpTracker()
     }
 
-    fun pushJump(place: EditorPlace) { jumpStack = jumpStack.push(place) }
+    fun activeDocumentIs(location: String?) { jumpTracker = jumpTracker.activeAt(location) }
 
-    fun popJump(): EditorPlace? = jumpStack.pop()?.let { (place, next) -> jumpStack = next; place }
+    fun recordJumpTo(targetLocation: String, targetLineOneBased: Int?) {
+        val cursor = jumpTracker.currentLocation?.let { sessions[it]?.editor?.cursor?.left() }
+        jumpTracker = jumpTracker.recordJumpTo(targetLocation, targetLineOneBased, cursor?.line ?: 0, cursor?.column ?: 0)
+    }
+
+    fun pushJump(place: EditorPlace) { jumpTracker = jumpTracker.push(place) }
+
+    fun popJump(): EditorPlace? = jumpTracker.pop()?.let { (place, next) -> jumpTracker = next; place }
 
     fun get(location: String): CodeEditorSession {
         val session = sessions.getOrPut(location) {

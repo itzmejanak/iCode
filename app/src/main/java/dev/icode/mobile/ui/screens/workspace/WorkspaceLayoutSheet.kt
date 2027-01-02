@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.icode.mobile.designsystem.IcodeAskSheet
 import dev.icode.mobile.designsystem.IcodeColors
@@ -32,9 +36,11 @@ internal fun WorkspaceLayoutSheet(onClose: () -> Unit) {
     val root = state.activeWorkspaceLocation
     val saver = rememberSettingSaver(preferences, "Could not save layout")
     val onlyHere = root != null && preferences.layoutOverride != null
+    var rememberedLocal by remember(root) { mutableStateOf(preferences.layoutOverride) }
     val layout = preferences.effectiveLayout
 
     fun update(next: WorkspaceLayout) {
+        if (onlyHere) rememberedLocal = next
         saver.save {
             if (onlyHere) repository.setLayoutOverride(checkNotNull(root), next)
             else repository.setGlobalLayout(next)
@@ -53,8 +59,9 @@ internal fun WorkspaceLayoutSheet(onClose: () -> Unit) {
                 chosen = onlyHere,
                 label = { if (it) "Only ${state.activeWorkspace}" else "Everywhere" },
             ) { local ->
+                if (!local && onlyHere) rememberedLocal = layout
                 saver.save {
-                    repository.setLayoutOverride(root, if (local) layout else null)
+                    repository.setLayoutOverride(root, if (local) (rememberedLocal ?: layout) else null)
                 }
             }
         }

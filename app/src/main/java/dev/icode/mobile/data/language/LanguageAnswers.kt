@@ -54,7 +54,7 @@ internal class LanguageAnswers(
                 when (intent.query) {
                     LanguageQuery.Definition -> places(title, requests.definition(location, at), "No definition found here", autoOpenSingle = true)
                     LanguageQuery.References -> places(title, requests.references(location, at), "No references found", autoOpenSingle = true)
-                    LanguageQuery.Symbols -> places(title, requests.documentSymbols(location), "The server lists no symbols in this file", autoOpenSingle = false)
+                    LanguageQuery.Symbols -> places(title, requests.documentSymbols(location), "The server lists no symbols in this file", autoOpenSingle = true)
                     LanguageQuery.Hover -> requests.hover(location, at)?.let { LanguageResult.Text(title, it) } ?: LanguageResult.Failed(title, "Nothing to show here")
                     LanguageQuery.Signature -> requests.signature(location, at)?.let { LanguageResult.Text(title, it) } ?: LanguageResult.Failed(title, "No signature here")
                     LanguageQuery.CodeActions -> {

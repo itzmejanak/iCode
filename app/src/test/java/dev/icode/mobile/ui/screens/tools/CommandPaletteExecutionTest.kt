@@ -57,6 +57,16 @@ class CommandPaletteExecutionTest {
         )
     }
 
+    @Test fun aLanguageCommandOutsideTheEditorNavigatesToTheEditor() {
+        val calls = mutableListOf<Any>()
+        val command = PaletteCommand(PaletteCommandId.LanguageDefinition, "Language", "Go to Definition", "")
+        runWorkspaceCommand(command, snapshot, { calls += it }, { calls += it }, { calls += "close" }, TextPosition(3, 4), inEditor = false)
+        assertEquals(
+            listOf(LanguageFeatureIntent.Ask(LanguageQuery.Definition, snapshot.activeDocument!!.location, TextPosition(3, 4)), Route.WorkspaceEditor),
+            calls,
+        )
+    }
+
     @Test fun quickSearchCallbacksHandleNewFileTerminalRunTaskAndSwitchToFiles() {
         val calls = mutableListOf<Any>()
         val all = PaletteCommands.search(snapshot, "")

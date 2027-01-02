@@ -218,6 +218,28 @@ class NewsTest {
         assertEquals(NewsWay.Problems, wsError.step?.way)
         assertNull(News.of(errored.copy(newsPutAway = setOf(wsError.id)), 0, offers = false, workspace = "/w/app"))
 
+        val lspOnly = empty.copy(
+            activeWorkspaceLocation = "/w/app",
+            languageDiagnostics = listOf(Diagnostic(Severity.Error, "main.py", "undefined name", "1:1", "pylsp")),
+        )
+        assertNull("global Home news hides workspace LSP errors", News.of(lspOnly, 0))
+        val wsLsp = checkNotNull(News.of(lspOnly, 0, offers = false, workspace = "/w/app"))
+        assertEquals("1 error in the code", wsLsp.title)
+        assertEquals("pylsp", wsLsp.words)
+        assertEquals(NewsWay.Problems, wsLsp.step?.way)
+
+        val mixed = empty.copy(
+            activeWorkspaceLocation = "/w/app",
+            diagnostics = listOf(Diagnostic(Severity.Error, "app.ts", "compile error", "1:1", "npm run build")),
+            languageDiagnostics = listOf(
+                Diagnostic(Severity.Error, "a.py", "undefined a", "1:1", "pylsp"),
+                Diagnostic(Severity.Error, "b.py", "undefined b", "2:1", "pylsp"),
+            ),
+        )
+        val wsMixed = checkNotNull(News.of(mixed, 0, offers = false, workspace = "/w/app"))
+        assertEquals("The build has 1 error", wsMixed.title)
+        assertEquals("npm run build", wsMixed.words)
+
         val activeQuestion = empty.copy(
             activeWorkspaceLocation = "/w/app",
             assistant = empty.assistant.copy(

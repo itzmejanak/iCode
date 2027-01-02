@@ -62,9 +62,10 @@ internal class GitIgnoreCache(
             File(canonicalTree, ".gitignore"),
             File(canonicalTree, ".git/info/exclude"),
         )
+        val visitedDirs = mutableSetOf<String>()
         visiblePaths.forEach { path ->
             var dir = File(path).parentFile
-            while (dir != null && dir.path.startsWith(canonicalTree)) {
+            while (dir != null && dir.path.startsWith(canonicalTree) && visitedDirs.add(dir.path)) {
                 watch += File(dir, ".gitignore")
                 if (dir.path == canonicalTree) break
                 dir = dir.parentFile

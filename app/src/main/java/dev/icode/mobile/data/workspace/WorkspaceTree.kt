@@ -94,7 +94,8 @@ internal class WorkspaceTree(
             runCatching {
                 if (location !in childrenByParent) readWithChains(location)
                 else peekChains(childrenByParent[location].orEmpty())
-                if (expanded.size < MAX_EXPANDED) expanded += location
+                expanded.remove(location)
+                expanded += location
                 persistLocked(root)
             }.exceptionOrNull()
         }
@@ -130,7 +131,8 @@ internal class WorkspaceTree(
     fun reloadFolder(root: String, parent: String) = synchronized(treeLock) {
         if (root != currentRoot) return@synchronized
         readWithChains(parent)
-        if (parent != root && expanded.size < MAX_EXPANDED) {
+        if (parent != root) {
+            expanded.remove(parent)
             expanded += parent
             persistLocked(root)
         }
@@ -176,7 +178,7 @@ internal class WorkspaceTree(
     }
 
     private fun persistLocked(root: String) {
-        runCatching { store?.saveExpandedFolders(root, expanded.toList()) }
+        runCatching { store?.saveExpandedFolders(root, expanded.toList().takeLast(MAX_EXPANDED)) }
     }
 
     private fun decorate(files: List<FileEntry>, gitState: GitWorkspaceSnapshot, ignored: Set<String>): List<FileEntry> {

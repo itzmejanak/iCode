@@ -47,6 +47,7 @@ import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalWorkspacePreferences
 import dev.icode.mobile.ui.parentName
+import java.io.File
 
 /** Scrollable Explorer body: Open Editors, carry rows, inline create/rename rows, and file tree entries. */
 @Composable
@@ -201,3 +202,5 @@ internal fun siblingNamesOf(files: List<FileEntry>, parent: String, root: String
     val depth = files[index].depth
     return files.drop(index + 1).takeWhile { it.depth > depth }.filter { it.depth == depth + 1 }.map { it.name.substringBefore('/') }.toSet()
 }
+
+internal fun readDiskSiblings(parent: String): Set<String> = File(parent).list()?.toSet().orEmpty()

@@ -102,4 +102,37 @@ class LanguageAnswersDecisionTest {
         until("failed shown") { stateHolder.current.languageResult is LanguageResult.Failed }
         assertTrue(openedPlaces.isEmpty())
     }
+
+    @Test
+    fun `single document symbol auto-opens immediately and clears sheet`() = runBlocking {
+        val capable = FakePrograms("""{"textDocumentSync":{"openClose":true,"change":2},"documentSymbolProvider":true}""").also {
+            it.answers["textDocument/documentSymbol"] =
+                """[{"name":"foo","kind":12,"range":{"start":{"line":0,"character":0},"end":{"line":1,"character":8}},"selectionRange":{"start":{"line":0,"character":4},"end":{"line":0,"character":7}}}]"""
+        }
+        val owner = LanguageServices(
+            store,
+            stateHolder,
+            scope,
+            capable,
+            LspUris(runtime.paths),
+            { emptyMap() },
+            hosts,
+            openPlace = { loc, line, col -> openedPlaces += Triple(loc, line, col) },
+            activeRoot = { runtime.root.path },
+        )
+        owner.start()
+        val id = owner.save(LanguageServiceConfiguration("", "Python", "pylsp", languages = "python")).getOrThrow().id
+        stateHolder.update {
+            it.copy(
+                activeWorkspaceLocation = runtime.root.path,
+                openDocuments = listOf(OpenDocument("main.py", file.path, file.readText(), TextEncoding.Utf8, LineEnding.Lf, false, false)),
+            )
+        }
+        until("ready") { owner.pool.ready(id) != null }
+        owner.handle(LanguageFeatureIntent.Ask(LanguageQuery.Symbols, file.path, TextPosition(0, 0)))
+        until("opened symbol") { openedPlaces.isNotEmpty() }
+        assertEquals(listOf(Triple(file.path, 1, 4)), openedPlaces)
+        until("sheet cleared") { stateHolder.current.languageResult == null }
+        assertNull(stateHolder.current.languageResult)
+    }
 }

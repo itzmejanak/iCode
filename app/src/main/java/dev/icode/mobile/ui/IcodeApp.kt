@@ -182,6 +182,7 @@ fun IcodeApp(
         val navigation = rememberNavigationState(initialScreen, captureMode)
         // The tools' histories are the open workspace's: another's start anew (docs/design-and-navigation.md).
         LaunchedEffect(snapshot.activeWorkspaceLocation) { navigation.workspaceIs(snapshot.activeWorkspaceLocation); editorSessions.workspaceIs(snapshot.activeWorkspaceLocation) }
+        CloseEmptyEditorEffect(captureMode, navigation, snapshot)
         // Coming back from the terminal, where an agent or a command may have
         // changed files, the Explorer, Source Control and open files catch up.
         val terminalShown = navigation.current == Route.TerminalExpanded && navigation.panelTab == ToolPanelTab.Terminal
@@ -218,6 +219,7 @@ fun IcodeApp(
                     is ICodeEffect.ExternalChangeDetected -> questions.ask(effect)
                     ICodeEffect.RuntimeRebuildStarted -> navigation.actions.navigate(Route.RuntimeInstalling)
                     is ICodeEffect.DocumentOpened -> {
+                        if (navigation.model.tool == WorkspaceTool.Editor) editorSessions.recordJumpTo(effect.location, effect.lineNumber) else editorSessions.activeDocumentIs(effect.location)
                         if (effect.lineNumber != null) {
                             editorSessions.get(effect.location).revealAt(effect.lineNumber, effect.column ?: 0)
                         }
@@ -252,6 +254,7 @@ fun IcodeApp(
             LocalICodeSnapshot provides snapshot,
             LocalICodeGateway provides gateway,
             LocalCodeEditorSessions provides editorSessions,
+            LocalWorkspaceSignals provides remember(snapshot.activeWorkspaceLocation) { WorkspaceSignals() },
             LocalTerminalSessions provides terminalSessions,
             LocalWorkspacePreferencesRepository provides preferencesRepository,
             LocalWorkspacePreferences provides preferences,
