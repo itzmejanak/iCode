@@ -70,6 +70,9 @@ internal interface WorkspaceStore {
     /** Null when there is none, or what was stored cannot be read. */
     fun loadSession(): StoredSession?
     fun saveSession(session: StoredSession?)
+    /** Folders left expanded in [workspaceLocation]'s Explorer tree, at most 200. */
+    fun loadExpandedFolders(workspaceLocation: String): List<String>
+    fun saveExpandedFolders(workspaceLocation: String, folders: List<String>)
 }
 
 internal class SharedPreferencesWorkspaceStore(context: Context) : WorkspaceStore {
@@ -86,11 +89,17 @@ internal class SharedPreferencesWorkspaceStore(context: Context) : WorkspaceStor
         val times = lastOpened()
         times[from]?.let { writeLastOpened(times - from + (to to it)) }
         loadSession()?.let { session -> saveSession(session.relocatedWorkspace(from, to)) }
+        val expanded = loadAllExpandedFolders()
+        expanded[from]?.let { folders ->
+            writeAllExpandedFolders(expanded - from + (to to folders.map { it.relocated(from, to) }))
+        }
     }
 
     override fun forget(location: String) {
         writeLastOpened(lastOpened() - location)
         loadSession()?.takeIf { it.workspaceLocation == location }?.let { saveSession(null) }
+        val expanded = loadAllExpandedFolders()
+        if (location in expanded) writeAllExpandedFolders(expanded - location)
     }
 
     override fun loadRecentDocuments(): List<StoredRecentDocument> = runCatching {
@@ -135,6 +144,31 @@ internal class SharedPreferencesWorkspaceStore(context: Context) : WorkspaceStor
         preferences.commitOrFail("Unable to save the open workspace") { putString(KEY_SESSION, encoded) }
     }
 
+    override fun loadExpandedFolders(workspaceLocation: String): List<String> =
+        loadAllExpandedFolders()[workspaceLocation].orEmpty().take(MAX_EXPANDED_FOLDERS)
+
+    override fun saveExpandedFolders(workspaceLocation: String, folders: List<String>) {
+        val all = loadAllExpandedFolders().toMutableMap()
+        val trimmed = folders.distinct().take(MAX_EXPANDED_FOLDERS)
+        if (trimmed.isEmpty()) all.remove(workspaceLocation) else all[workspaceLocation] = trimmed
+        writeAllExpandedFolders(all)
+    }
+
+    private fun loadAllExpandedFolders(): Map<String, List<String>> = runCatching {
+        val root = JSONObject(preferences.getString(KEY_EXPANDED_FOLDERS, "{}") ?: "{}")
+        root.keys().asSequence().associateWith { key ->
+            val arr = root.getJSONArray(key)
+            (0 until arr.length()).map(arr::getString)
+        }
+    }.getOrDefault(emptyMap())
+
+    private fun writeAllExpandedFolders(all: Map<String, List<String>>) {
+        val encoded = JSONObject().apply {
+            all.forEach { (workspace, folders) -> put(workspace, JSONArray(folders)) }
+        }.toString()
+        preferences.commitOrFail("Unable to save expanded folders") { putString(KEY_EXPANDED_FOLDERS, encoded) }
+    }
+
     private fun writeLastOpened(times: Map<String, Long>) {
         val encoded = JSONObject().apply { times.forEach { (location, at) -> put(location, at) } }.toString()
         preferences.commitOrFail("Unable to save the workspace list") { putString(KEY_LAST_OPENED, encoded) }
@@ -147,5 +181,7 @@ internal class SharedPreferencesWorkspaceStore(context: Context) : WorkspaceStor
         const val KEY_RECENT_DOCUMENTS = "recent_documents_v1"
         const val KEY_FAVORITES = "favorites_v1"
         const val KEY_SESSION = "session_v1"
+        const val KEY_EXPANDED_FOLDERS = "expanded_folders_v1"
+        const val MAX_EXPANDED_FOLDERS = 200
     }
 }

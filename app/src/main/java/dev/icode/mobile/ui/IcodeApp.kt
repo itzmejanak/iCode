@@ -181,7 +181,7 @@ fun IcodeApp(
         }
         val navigation = rememberNavigationState(initialScreen, captureMode)
         // The tools' histories are the open workspace's: another's start anew (docs/design-and-navigation.md).
-        LaunchedEffect(snapshot.activeWorkspaceLocation) { navigation.workspaceIs(snapshot.activeWorkspaceLocation) }
+        LaunchedEffect(snapshot.activeWorkspaceLocation) { navigation.workspaceIs(snapshot.activeWorkspaceLocation); editorSessions.workspaceIs(snapshot.activeWorkspaceLocation) }
         // Coming back from the terminal, where an agent or a command may have
         // changed files, the Explorer, Source Control and open files catch up.
         val terminalShown = navigation.current == Route.TerminalExpanded && navigation.panelTab == ToolPanelTab.Terminal
@@ -273,7 +273,7 @@ fun IcodeApp(
                             FileAsks(snapshot.explorer, gateway)
                         }
                         PearInICode(floors, navigation.current, setUp = captureMode || navigation.current in ONBOARDING_SCREENS)
-                        FloatingControls(floors, visible = navigation.model.inWorkspace && !pageOpen, notices, onAll = toAll, dock, navigation)
+                        FloatingControls(floors, visible = navigation.model.inWorkspace && !pageOpen && navigation.current != Route.WorkspaceExplorer && navigation.current != Route.WorkspaceEditor && navigation.current != Route.WorkspaceSearch, notices, onAll = toAll, dock, navigation)
                     }
                 }
             }

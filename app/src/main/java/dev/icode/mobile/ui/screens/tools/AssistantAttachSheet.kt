@@ -41,8 +41,8 @@ import dev.icode.mobile.domain.AssistantRules
 import dev.icode.mobile.domain.SearchEngineState
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
+import dev.icode.mobile.domain.QuickOpenRules
 import dev.icode.mobile.ui.LocalICodeGateway
-import dev.icode.mobile.ui.screens.workspace.rankFiles
 
 /**
  * What goes with the message, as ChatGPT's +: the camera, the phone's photos and its files
@@ -65,7 +65,7 @@ internal fun AssistantAttachSheet(
     // As Quick Open does: the index is asked for when it is needed, not before.
     LaunchedEffect(root) { if (root != null) gateway.dispatch(ICodeIntent.PrepareWorkspaceSearch) }
     var query by rememberSaveable { mutableStateOf("") }
-    val ranked = remember(snapshot.fileIndex, query, root) { rankFiles(snapshot.fileIndex, query, root) }
+    val ranked = remember(snapshot.fileIndex, query, root) { QuickOpenRules.rankFiles(snapshot.fileIndex, query, root) }
     val full = attached.size >= AssistantRules.MAX_ATTACHMENTS
     val open = snapshot.activeDocument?.takeIf { query.isBlank() && root != null && it.location.startsWith("$root/") }
     val listed = ranked.entries.filter { it.path != open?.location }

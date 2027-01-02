@@ -99,9 +99,10 @@ internal class WorkspaceSessionCoordinator(
             tree.reset(root.location, children)
             if (persist) library.remember(root.location)
             val workspaces = library.workspaces()
+            val files = gitWorkspace.treeRows(root.location, gitPicture.state)
             stateHolder.update { snapshot -> snapshot.withGit(gitPicture).copy(
                 workspaces = workspaces,
-                files = tree.rows(root.location, gitPicture.state),
+                files = files,
                 localGitAuthorName = null,
                 localGitAuthorEmail = null,
                 gitIdentityLoaded = false,

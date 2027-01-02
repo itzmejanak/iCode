@@ -86,8 +86,34 @@ class SearchCoordinatorTest {
         }
     }
 
+    @Test fun `ignored flag is off by default and forwarded to ripgrep search`() = runBlocking {
+        org.junit.Assert.assertFalse(dev.icode.mobile.domain.ContentSearchState.Empty.ignored)
+        val stateHolder = ICodeStateHolder()
+        val engine = FakeEngine()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val coordinator = SearchCoordinator(stateHolder, scope, engine) { "/workspace" }
+        try {
+            coordinator.runContentSearch("needle", matchCase = false, wholeWord = false, regex = false, ignored = false)
+            val withoutIgnored = withTimeout(2_000) {
+                stateHolder.snapshot.first { it.contentSearch.query == "needle" && !it.contentSearch.ignored }
+            }
+            assertEquals(false, engine.lastIgnored)
+            assertEquals(false, withoutIgnored.contentSearch.ignored)
+
+            coordinator.runContentSearch("needle2", matchCase = false, wholeWord = false, regex = false, ignored = true)
+            val withIgnored = withTimeout(2_000) {
+                stateHolder.snapshot.first { it.contentSearch.query == "needle2" && it.contentSearch.ignored }
+            }
+            assertEquals(true, engine.lastIgnored)
+            assertEquals(true, withIgnored.contentSearch.ignored)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private class FakeEngine(available: Boolean = true) : WorkspaceSearchEngine {
         private var ready = available
+        @Volatile var lastIgnored: Boolean? = null
         val provisioning = CompletableDeferred<RipgrepAvailability>()
         val firstSearchStarted = CompletableDeferred<Unit>()
         val firstSearchCancelled = CompletableDeferred<Unit>()
@@ -125,6 +151,7 @@ class SearchCoordinatorTest {
             regex: Boolean,
             ignored: Boolean,
         ): RipgrepSearchOutcome {
+            lastIgnored = ignored
             if (query == "first") {
                 firstSearchStarted.complete(Unit)
                 try {

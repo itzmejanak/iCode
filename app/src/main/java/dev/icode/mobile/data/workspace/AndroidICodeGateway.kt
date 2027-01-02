@@ -16,6 +16,7 @@ import dev.icode.mobile.data.git.GitHistoryCoordinator
 import dev.icode.mobile.data.git.GitRepositoryClient
 import dev.icode.mobile.data.git.GitTransferCoordinator
 import dev.icode.mobile.data.git.GitTransferLedger
+import dev.icode.mobile.data.git.GitIgnoreCache
 import dev.icode.mobile.data.git.GitWorkspaceCoordinator
 import dev.icode.mobile.data.language.LanguageServices
 import dev.icode.mobile.data.notices.NoticeBoard
@@ -101,7 +102,7 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
     /** Something runs in the runtime that rebuilding it, or clearing the cache PRoot works in, would break. */
     private val runtimeBusy = { terminals.hasRunningSessions() || languages.hasActiveProcesses() || execution.processes.anyRunning() || execution.agentd.isRunning }
     private val languages: LanguageServices = LanguageServices.create(appContext, stateHolder, scope, runtimeLayout, source, settings, { session.activeRoot },
-        editOpen = { location, text -> documents.updateText(ICodeIntent.UpdateDocumentText(location, text)) }, changed = { session.requestRefresh(rebuildIndex = true) }, typeInTerminal = terminal::type)
+        editOpen = { location, text -> documents.updateText(ICodeIntent.UpdateDocumentText(location, text)) }, changed = { session.requestRefresh(rebuildIndex = true) }, typeInTerminal = terminal::type, openPlace = { loc, line, col -> dispatch(ICodeIntent.OpenFile(loc, line, col)) })
     private val runtime: RuntimeCoordinator = RuntimeCoordinator(appContext, stateHolder, scope, runtimeLayout, AndroidSystemAccess(appContext), sessionsRunning = runtimeBusy)
     /** Phone storage, the file explorer's Shared place (docs/workspaces-and-files.md). */
     private val phoneStorage = PhoneStorage.of()
@@ -110,11 +111,9 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
         branchOf = git::branchOf,
         tasksRunning = { runtimeBusy() || runtime.installing || stateHolder.current.gitOperation is GitOperationState.Running },
     )
-    private val tree = WorkspaceTree(stateHolder, source)
-    private val gitWorkspace: GitWorkspaceCoordinator = GitWorkspaceCoordinator(
-        stateHolder, scope, git, tree,
-        activeRoot = { session.activeRoot }, workspaces = library::workspaces, onInstalled = { gitAuth.refresh() },
-    )
+    private val ignoreCache = GitIgnoreCache(git)
+    private val tree = WorkspaceTree(stateHolder, source, store = store, ignoredFor = ignoreCache::ignoredFor)
+    private val gitWorkspace = GitWorkspaceCoordinator(stateHolder, scope, git, tree, { session.activeRoot }, library::workspaces, { gitAuth.refresh() }, ignoreCache)
     private val gitHistory = GitHistoryCoordinator(stateHolder, scope, git) { session.activeRoot }
     private val transferLedger = GitTransferLedger(appContext)
     private val interruptedTransfer = transferLedger.takeInterrupted() // before any transfer can start, or it would report that one
@@ -231,8 +230,9 @@ class AndroidICodeGateway internal constructor(context: Context) : ICodeGateway 
             is ICodeIntent.UpdateDocumentText -> documents.updateText(intent)
             // Folder reads and search own cancellable jobs off the workspace mutation lock.
             is ICodeIntent.ToggleFolder -> session.activeRoot?.let { root -> scope.launch { tree.toggle(root, intent.path) } }
+            ICodeIntent.CollapseAllFolders -> session.activeRoot?.let { root -> scope.launch { tree.collapseAll(root) } }
             ICodeIntent.PrepareWorkspaceSearch -> session.activeRoot?.let(search::prepareIndex)
-            is ICodeIntent.RunContentSearch -> search.runContentSearch(intent.query, intent.matchCase, intent.wholeWord, intent.regex)
+            is ICodeIntent.RunContentSearch -> search.runContentSearch(intent.query, intent.matchCase, intent.wholeWord, intent.regex, intent.ignored)
             ICodeIntent.ClearContentSearch -> search.clear()
             // A transfer is its own job: nothing waits behind a slow remote.
             is ICodeIntent.TransferIntent -> gitTransfers.handle(intent)

@@ -45,9 +45,3 @@ default
 default | | | tap 193 64
 [terminal/output] OutputPanel
 default | | | tap 293 64
-[find/quick-open] QuickOpen
-default | | | tap 34 789
-[find/command-palette] CommandPalette
-default | | | back
-[find/in-the-editor] EditorFind
-default

@@ -98,8 +98,8 @@ class NavigationTest {
     }
 
     @Test fun `replace closes this page and goes on, and never replaces a main screen`() {
-        val palette = opened.show(Route.WorkspaceEditor).navigate(Route.CommandPalette)
-        val source = palette.replace(Route.SourceControl)
+        val git = opened.show(Route.WorkspaceEditor).navigate(Route.GitHistory)
+        val source = git.replace(Route.SourceControl)
         assertEquals(Route.SourceControl, source.current)
         assertEquals(listOf(Route.WorkspaceEditor), source.tools.getValue(WorkspaceTool.Editor))
         // On a main screen, there is no page to close: the page opens over it.
@@ -119,16 +119,15 @@ class NavigationTest {
     }
 
     @Test fun `a file opened for the user shows the Editor's main screen, closing a page left over it`() {
-        val find = opened.show(Route.WorkspaceEditor).navigate(Route.EditorFind).switchTo(WorkspaceTool.Assistant)
-        assertEquals(Route.EditorFind, find.switchTo(WorkspaceTool.Editor).current)
-        assertEquals(Route.WorkspaceEditor, find.show(Route.WorkspaceEditor).current)
+        val history = opened.show(Route.WorkspaceEditor).navigate(Route.GitHistory).switchTo(WorkspaceTool.Assistant)
+        assertEquals(Route.GitHistory, history.switchTo(WorkspaceTool.Editor).current)
+        assertEquals(Route.WorkspaceEditor, history.show(Route.WorkspaceEditor).current)
     }
 
-    @Test fun `Search started on the face asked for, and the dock shows it as left`() {
-        val quick = opened.navigate(Route.QuickOpen)
-        assertEquals(Route.QuickOpen, quick.current)
-        assertEquals(Route.WorkspaceSearch, quick.navigate(Route.WorkspaceSearch).current)
-        assertEquals(Route.QuickOpen, quick.switchTo(WorkspaceTool.Explorer).switchTo(WorkspaceTool.Search).current)
+    @Test fun `Search stays on its screen when switching away and back`() {
+        val search = opened.navigate(Route.WorkspaceSearch)
+        assertEquals(Route.WorkspaceSearch, search.current)
+        assertEquals(Route.WorkspaceSearch, search.switchTo(WorkspaceTool.Explorer).switchTo(WorkspaceTool.Search).current)
     }
 
     @Test fun `a workspace opened again from the Launcher is as it was left, and another starts anew`() {

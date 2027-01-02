@@ -9,14 +9,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import dev.icode.mobile.designsystem.IcodeCard
+import dev.icode.mobile.designsystem.IcodeChoice
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodePageColumn
@@ -39,6 +45,7 @@ import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.LocalWorkspacePreferences
 import dev.icode.mobile.ui.LocalWorkspacePreferencesRepository
+import dev.icode.mobile.ui.screens.workspace.WorkspaceLayoutSheet
 
 private val tabTypes = listOf("Spaces", "Tabs")
 
@@ -50,6 +57,7 @@ fun WorkspaceSettingsScreen(actions: NavigationActions) {
     val repository = LocalWorkspacePreferencesRepository.current
     val root = state.activeWorkspaceLocation
     val saver = rememberSettingSaver(values, "Could not save setting")
+    var layoutOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         IcodeTopBar(
@@ -71,6 +79,14 @@ fun WorkspaceSettingsScreen(actions: NavigationActions) {
         }
         IcodePageColumn(Modifier.weight(1f)) {
             saver.error?.let { Text(it, style = IcodeType.Caption.copy(color = IcodeColors.Error)) }
+            IcodeSection("Layout") {
+                IcodeChoice(
+                    Icons.AutoMirrored.Outlined.ViewSidebar,
+                    "Layout",
+                    values.effectiveLayout.summary(values.layoutOverride != null),
+                    onClick = { layoutOpen = true },
+                )
+            }
             IcodeSection("Editor Overrides") {
                 IcodeCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -150,4 +166,5 @@ fun WorkspaceSettingsScreen(actions: NavigationActions) {
         }
         SettingsScopeBar(workspace = true, actions)
     }
+    if (layoutOpen) WorkspaceLayoutSheet(onClose = { layoutOpen = false })
 }

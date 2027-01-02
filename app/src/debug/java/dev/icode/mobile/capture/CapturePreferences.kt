@@ -81,6 +81,8 @@ class CapturePreferences(theme: AppTheme = AppTheme.Dark, look: String? = null) 
     override suspend fun setGlobalIndentSize(size: Int) = Unit
     override suspend fun setIndentSizeOverride(workspaceLocation: String, size: Int?) = Unit
     override suspend fun setIndentTypeOverride(workspaceLocation: String, type: IndentType?) = Unit
+    override suspend fun setGlobalLayout(layout: dev.icode.mobile.domain.WorkspaceLayout) = Unit
+    override suspend fun setLayoutOverride(workspaceLocation: String, layout: dev.icode.mobile.domain.WorkspaceLayout?) = Unit
     override suspend fun setAutoFetch(workspaceLocation: String, enabled: Boolean) = Unit
 
     private companion object {

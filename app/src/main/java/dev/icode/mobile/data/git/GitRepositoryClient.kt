@@ -231,6 +231,18 @@ internal class GitRepositoryClient(private val cli: CliGitService) :
     override suspend fun commitsBetween(workspacePath: String, from: String, to: String): Int? =
         cli.run(workspacePath, listOf("rev-list", "--count", "$from..$to")).takeIf { it.succeeded }?.stdout?.trim()?.toIntOrNull()
 
+    override suspend fun ignoredPaths(workspacePath: String, relativePaths: List<String>): Set<String> {
+        if (relativePaths.isEmpty() || !isAvailable() || !isRepository(workspacePath)) return emptySet()
+        val found = mutableSetOf<String>()
+        relativePaths.chunked(IGNORE_CHUNK_SIZE).forEach { chunk ->
+            val result = cli.run(workspacePath, listOf("check-ignore", "-z", "--") + chunk)
+            if (result.exitCode == 0) {
+                result.stdout.split('\u0000').filter { it.isNotEmpty() }.forEach { found += it }
+            }
+        }
+        return found
+    }
+
     /** Clones into [destinationPath]; the caller opens the result only on success. */
     override suspend fun clone(
         url: String,
@@ -265,5 +277,9 @@ internal class GitRepositoryClient(private val cli: CliGitService) :
     ) {
         val result = cli.run(workspacePath, arguments, onStderr, config)
         if (!result.succeeded) throw IOException(result.errorMessage)
+    }
+
+    private companion object {
+        const val IGNORE_CHUNK_SIZE = 300
     }
 }

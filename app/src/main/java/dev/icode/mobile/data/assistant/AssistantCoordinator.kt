@@ -97,7 +97,7 @@ internal class AssistantCoordinator(
 
     /** In its turn; but the provider a page is opened for at once, as the page is drawn at once. MCP keeps an order of its own. */
     fun handle(intent: ICodeIntent.AssistantIntent) {
-        if (intent is McpIntent) mcp?.handle(intent) else if (intent is ICodeIntent.EditAssistantProvider) settings.edit(intent) else intents.trySend(intent)
+        if (page.handlePrefill(intent)) return else if (intent is McpIntent) mcp?.handle(intent) else if (intent is ICodeIntent.EditAssistantProvider) settings.edit(intent) else intents.trySend(intent)
     }
     fun onForeground() { codingAgents?.onForeground() }
     fun permissionResolved(permission: SystemPermission, granted: Boolean) = questions.resolvePermission(permission, granted)
@@ -133,7 +133,7 @@ internal class AssistantCoordinator(
             is ICodeIntent.ListAssistantModels -> settings.list(intent)
             is CommitMessageIntent -> commitMessages.handle(intent, activeRoot())
             is ICodeIntent.ChooseCommitModel -> settings.remember { providers.chooseCommitModel(intent.choice) }
-            is ICodeIntent.EditAssistantProvider, is McpIntent -> Unit // Never in the queue: see [handle].
+            is ICodeIntent.EditAssistantProvider, is ICodeIntent.PrefillAssistant, ICodeIntent.AssistantPrefillTaken, is McpIntent -> Unit // Never in the queue: see [handle].
         }
     }
 

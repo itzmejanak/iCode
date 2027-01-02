@@ -12,8 +12,11 @@ import dev.icode.mobile.domain.AssistantTurn
 import dev.icode.mobile.domain.CodingAgentKind
 import dev.icode.mobile.domain.CodingAgentStatus
 import dev.icode.mobile.domain.CodingAgentsState
+import dev.icode.mobile.domain.Diagnostic
 import dev.icode.mobile.domain.FilesIntent
+import dev.icode.mobile.domain.GitChange
 import dev.icode.mobile.domain.GitOperationState
+import dev.icode.mobile.domain.GitStatusCodes
 import dev.icode.mobile.domain.GitTransfer
 import dev.icode.mobile.domain.GitTransferLabel
 import dev.icode.mobile.domain.ICodeIntent
@@ -23,6 +26,7 @@ import dev.icode.mobile.domain.McpState
 import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.RecoverableDraft
 import dev.icode.mobile.domain.RuntimeState
+import dev.icode.mobile.domain.Severity
 import dev.icode.mobile.domain.UpdateCheck
 import dev.icode.mobile.domain.WebIntent
 import dev.icode.mobile.domain.WebState
@@ -178,5 +182,50 @@ class NewsTest {
         assertTrue(holder.current.newsPutAway.isEmpty())
         holder.update { it.copy(gitOperation = failed) }
         assertEquals("git:Failed", holder.current.news()?.id)
+    }
+
+    @Test fun `workspace news surfaces conflicts, build errors, and active-workspace question copy`() {
+        val conflicted = empty.copy(
+            activeWorkspaceLocation = "/w/app",
+            gitChanges = listOf(GitChange(GitStatusCodes.CONFLICTED, "package.json", "package.json", staged = false)),
+        )
+        assertNull("global Home news hides workspace conflicts", News.of(conflicted, 0))
+        val wsConflict = checkNotNull(News.of(conflicted, 0, offers = false, workspace = "/w/app"))
+        assertEquals("package.json is in conflict", wsConflict.title)
+        assertEquals("Both sides changed it", wsConflict.words)
+        assertEquals(NewsWay.Conflicts, wsConflict.step?.way)
+        assertNull(wsConflict.leave)
+
+        val twoConflicts = conflicted.copy(
+            gitChanges = listOf(
+                GitChange(GitStatusCodes.CONFLICTED, "a.kt", "a.kt", staged = false),
+                GitChange(GitStatusCodes.CONFLICTED, "b.kt", "b.kt", staged = false),
+            ),
+        )
+        assertEquals("2 files in conflict", News.of(twoConflicts, 0, offers = false, workspace = "/w/app")?.title)
+
+        val errored = empty.copy(
+            activeWorkspaceLocation = "/w/app",
+            diagnostics = listOf(
+                Diagnostic(Severity.Error, "main.ts", "bad type", "1:1", "npm run build"),
+                Diagnostic(Severity.Error, "app.ts", "missing", "2:1", "npm run build"),
+            ),
+        )
+        assertNull(News.of(errored, 0))
+        val wsError = checkNotNull(News.of(errored, 0, offers = false, workspace = "/w/app"))
+        assertEquals("The build has 2 errors", wsError.title)
+        assertEquals("npm run build", wsError.words)
+        assertEquals(NewsWay.Problems, wsError.step?.way)
+        assertNull(News.of(errored.copy(newsPutAway = setOf(wsError.id)), 0, offers = false, workspace = "/w/app"))
+
+        val activeQuestion = empty.copy(
+            activeWorkspaceLocation = "/w/app",
+            assistant = empty.assistant.copy(
+                turn = AssistantTurn("/w/app", "app", "s1", "Waiting"),
+                pause = AssistantPause(AssistantPause.Kind.HandOver, "Sign in"),
+            ),
+        )
+        assertEquals("It waits for your answer", News.of(activeQuestion, 0, offers = false, workspace = "/w/app")?.words)
+        assertEquals("In app", News.of(activeQuestion, 0, offers = false)?.words)
     }
 }

@@ -28,6 +28,20 @@ object WorkspaceNameRules {
         else workspaceFolderValidationError(rawName)
             ?: rawName.trim().takeIf { it in destination.taken }?.let { "$it is there already" }
 
+    /** Inline create/rename validation in a folder: standard rules plus duplicate-sibling check. */
+    fun inlineNameError(
+        rawName: String,
+        folder: Boolean,
+        siblingNames: Set<String>,
+        currentName: String? = null,
+    ): String? {
+        val base = if (folder) workspaceFolderValidationError(rawName) else fileValidationError(rawName)
+        if (base != null) return base
+        val trimmed = rawName.trim()
+        if (trimmed != currentName && trimmed in siblingNames) return "$trimmed is there already"
+        return null
+    }
+
     private fun nameError(rawName: String, kind: String): String? {
         val name = rawName.trim()
         val label = if (kind == "file") "File" else "Folder"

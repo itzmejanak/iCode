@@ -56,4 +56,20 @@ class PaletteCommandsTest {
         val stopped = served.copy(languageServices = served.languageServices.map { it.copy(status = LanguageServiceStatus.Stopped) })
         assertTrue(PaletteCommands.search(stopped, "").none { it.id.language != null })
     }
+
+    @Test fun newFileCheckoutAndRunTaskFollowWorkspaceAndGitAvailability() {
+        val open = PaletteCommands.search(snapshot, "")
+        assertTrue(open.first { it.id == PaletteCommandId.NewFile }.available)
+        assertTrue(open.first { it.id == PaletteCommandId.CheckoutBranch }.available)
+        assertTrue(open.first { it.id == PaletteCommandId.RunTask }.available)
+        assertEquals(listOf(PaletteCommandId.CheckoutBranch), PaletteCommands.search(snapshot, "checkout").map { it.id })
+        assertEquals(listOf(PaletteCommandId.RunTask), PaletteCommands.search(snapshot, "tasks").map { it.id })
+        assertEquals(listOf(PaletteCommandId.NewFile), PaletteCommands.search(snapshot, "new file").map { it.id })
+
+        val noWorkspace = snapshot.copy(activeWorkspaceLocation = null, gitRepository = null)
+        val closed = PaletteCommands.search(noWorkspace, "")
+        assertFalse(closed.first { it.id == PaletteCommandId.NewFile }.available)
+        assertFalse(closed.first { it.id == PaletteCommandId.CheckoutBranch }.available)
+        assertFalse(closed.first { it.id == PaletteCommandId.RunTask }.available)
+    }
 }

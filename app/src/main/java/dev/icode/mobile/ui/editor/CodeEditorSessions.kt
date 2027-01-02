@@ -4,11 +4,16 @@ import android.content.Context
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.icode.mobile.designsystem.IcodePalette
 import dev.icode.mobile.domain.Diagnostic
+import dev.icode.mobile.domain.EditorJumpStack
+import dev.icode.mobile.domain.EditorPlace
 import dev.icode.mobile.domain.GitDiffHunk
 import dev.icode.mobile.domain.LanguageCompletions
 import dev.icode.mobile.domain.LanguageHighlights
@@ -26,6 +31,20 @@ class CodeEditorSessions(
     private val sessions = LinkedHashMap<String, CodeEditorSession>(maxSessions + 1, 0.75f, true)
     private var preferences = WorkspacePreferences()
     private var palette = IcodePalette.Dark
+    private var jumpWorkspace: String? = null
+    private var jumpStack by mutableStateOf(EditorJumpStack())
+
+    val hasJumpBack: Boolean get() = jumpStack.isNotEmpty
+
+    fun workspaceIs(location: String?) {
+        if (location == jumpWorkspace) return
+        jumpWorkspace = location
+        jumpStack = EditorJumpStack()
+    }
+
+    fun pushJump(place: EditorPlace) { jumpStack = jumpStack.push(place) }
+
+    fun popJump(): EditorPlace? = jumpStack.pop()?.let { (place, next) -> jumpStack = next; place }
 
     fun get(location: String): CodeEditorSession {
         val session = sessions.getOrPut(location) {

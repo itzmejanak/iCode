@@ -1,9 +1,7 @@
 package dev.icode.mobile.ui.screens.recovery
 
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,14 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.DangerButton
 import dev.icode.mobile.designsystem.EmptyState
-import dev.icode.mobile.designsystem.IcodeColors
-import dev.icode.mobile.designsystem.IcodeConfirmSheet
 import dev.icode.mobile.designsystem.IcodeSpacing
-import dev.icode.mobile.designsystem.IcodeType
-import dev.icode.mobile.designsystem.MonoLine
-import dev.icode.mobile.designsystem.SecondaryButton
 import dev.icode.mobile.domain.ExternalChange
 import dev.icode.mobile.domain.ICodeGateway
 import dev.icode.mobile.domain.ICodeIntent
@@ -31,10 +23,8 @@ import dev.icode.mobile.ui.LocalICodeSnapshot
 import dev.icode.mobile.ui.rememberHeldAnswer
 
 /**
- * A file changed on disk while it had unsaved edits here (US-EDIT-009): which
- * version wins. The same sheet as every other question the editor asks.
- * Nothing is written until the user says; Cancel keeps both, and autosave waits.
- * Answered, it stays until the answer is carried out, the button tapped [working].
+ * A file changed on disk while it had unsaved edits here: asks which text stays using the
+ * unified [TwoTextsSheet]. Nothing is written until the user answers.
  */
 @Composable
 fun ExternalChangeSheet(
@@ -45,29 +35,16 @@ fun ExternalChangeSheet(
     onDismiss: () -> Unit,
     working: ICodeIntent? = null,
 ) {
-    IcodeConfirmSheet(
-        title = "${change.name} changed on disk",
-        confirmLabel = "Reload",
-        onConfirm = onReload,
+    TwoTextsSheet(
+        fileName = change.name,
+        yoursDetail = "Not saved yet",
+        fileDetail = "Changed outside ${RelativeTime.since(change.diskChangedAt)}",
+        onKeepYours = onOverwrite,
+        onTakeFile = onReload,
         onDismiss = onDismiss,
-        confirmEnabled = working == null,
-        confirmBusy = working is ICodeIntent.ReloadFromDisk,
-        dismissEnabled = working == null,
-    ) {
-        MonoLine(change.path, style = IcodeType.MonoSmall, color = IcodeColors.TextSecondary)
-        Text(
-            "Changed outside iCode ${RelativeTime.since(change.diskChangedAt)}. Reload drops your unsaved edits; Cancel keeps them.",
-            style = IcodeType.Body,
-        )
-        SecondaryButton("Compare", onCompare, Modifier.fillMaxWidth(), enabled = working == null)
-        DangerButton(
-            "Keep Mine, Overwrite the File",
-            onOverwrite,
-            Modifier.fillMaxWidth(),
-            enabled = working == null,
-            busy = working is ICodeIntent.OverwriteDisk,
-        )
-    }
+        onCompare = onCompare,
+        working = working != null,
+    )
 }
 
 /**
@@ -91,7 +68,6 @@ fun ExternalChangePrompt(
             onAskedChange(location)
         }
     }
-    // Before the change is looked up: once carried out, the change is gone, and the answer closes the question after.
     val held = rememberHeldAnswer(asked)
     val change = snapshot.externalChanges.firstOrNull { it.location == asked } ?: return
     ExternalChangeSheet(

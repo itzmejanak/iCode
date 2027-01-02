@@ -55,13 +55,16 @@ object GitChangeTree {
 
         /** A chain of folders, each holding only the next, as one: `src/main/java`. */
         fun compacted(): Node {
-            var node = this
-            var name = this.name
-            while (node.files.isEmpty() && node.folders.size == 1) {
-                node = node.folders.values.single()
-                name = "$name/${node.name}"
-            }
-            return if (node === this) this else Node(name, node.path).also { merged ->
+            val chain = CompactFolders.compact(
+                start = this,
+                nameOf = { it.name },
+                keyOf = { it.path },
+                singleChildFolderOf = { node ->
+                    if (node.files.isEmpty() && node.folders.size == 1) node.folders.values.single() else null
+                },
+            )
+            val node = chain.leaf
+            return if (node === this) this else Node(chain.name, node.path).also { merged ->
                 merged.folders += node.folders
                 merged.files += node.files
                 merged.changes = node.changes

@@ -4,11 +4,13 @@ import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.FilesIntent
 import dev.icode.mobile.domain.GitOperationState
 import dev.icode.mobile.domain.GitRemoteRules
+import dev.icode.mobile.domain.GitStatusCodes
 import dev.icode.mobile.domain.GitTrouble
 import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.NoticeIntent
 import dev.icode.mobile.domain.RuntimeState
+import dev.icode.mobile.domain.Severity
 import dev.icode.mobile.domain.UpdateCheck
 import dev.icode.mobile.domain.WebIntent
 import dev.icode.mobile.domain.countOf
@@ -32,18 +34,23 @@ object News {
     /** How long Undo is offered here. Trash keeps what was deleted much longer. */
     const val UNDO_MILLIS = 10_000L
 
-    /** What to say at [now]; [offers] only where there is room for them. */
-    fun of(snapshot: ICodeSnapshot, now: Long, offers: Boolean = true): NewsLine? = all(snapshot)
+    /** What to say at [now]; [offers] only where there is room for them; [workspace] adds workspace conflicts and build errors. */
+    fun of(snapshot: ICodeSnapshot, now: Long, offers: Boolean = true, workspace: String? = null): NewsLine? = all(snapshot, workspace)
         .filter { it.id !in snapshot.newsPutAway && (it.until == null || now < it.until) && (offers || it.rank != NewsRank.Offer) }
         .minByOrNull { it.rank }
 
     /** What there is, said or put away. */
-    fun ids(snapshot: ICodeSnapshot): Set<String> = all(snapshot).mapTo(mutableSetOf()) { it.id }
+    fun ids(snapshot: ICodeSnapshot, workspace: String? = null): Set<String> = all(snapshot, workspace).mapTo(mutableSetOf()) { it.id }
 
-    private fun all(snapshot: ICodeSnapshot): List<NewsLine> = buildList {
+    private fun all(snapshot: ICodeSnapshot, workspace: String?): List<NewsLine> = buildList {
         undo(snapshot)?.let(::add)
-        question(snapshot)?.let(::add)
+        question(snapshot, workspace)?.let(::add)
         update(snapshot)?.let(::add)
+        val activeWorkspace = workspace?.takeIf { snapshot.activeWorkspaceLocation == it }
+        if (activeWorkspace != null) {
+            conflict(snapshot, activeWorkspace)?.let(::add)
+            buildErrors(snapshot, activeWorkspace)?.let(::add)
+        }
         val setup = SetupRules.news(snapshot)
         setup?.let(::add)
         // What the setup fetches is said once, as the setup.
@@ -65,13 +72,34 @@ object News {
         )
     }
 
-    private fun question(snapshot: ICodeSnapshot): NewsLine? {
+    private fun conflict(snapshot: ICodeSnapshot, workspace: String): NewsLine? {
+        val conflicted = snapshot.gitChanges.filter { it.status == GitStatusCodes.CONFLICTED }.distinctBy { it.path }
+        if (conflicted.isEmpty()) return null
+        val title = if (conflicted.size == 1) "${conflicted.first().path.substringAfterLast('/')} is in conflict" else "${countOf(conflicted.size, "file")} in conflict"
+        return NewsLine(
+            "conflict:$workspace:${conflicted.size}", NewsRank.NeedsYou, NewsTone.Red, NewsMark.Problem, title, "Both sides changed it",
+            step = NewsStep("Solve", NewsWay.Conflicts), opens = NewsWay.Conflicts,
+        )
+    }
+
+    private fun buildErrors(snapshot: ICodeSnapshot, workspace: String): NewsLine? {
+        val errors = snapshot.diagnostics.filter { it.severity == Severity.Error }
+        if (errors.isEmpty()) return null
+        val id = "build-errors:$workspace:${errors.size}"
+        return NewsLine(
+            id, NewsRank.Failed, NewsTone.Red, NewsMark.Problem, "The build has ${countOf(errors.size, "error")}",
+            errors.first().source.ifBlank { "Build" },
+            step = NewsStep("Show", NewsWay.Problems), opens = NewsWay.Problems, leave = NoticeIntent.PutAway(id),
+        )
+    }
+
+    private fun question(snapshot: ICodeSnapshot, currentWorkspace: String?): NewsLine? {
         val turn = snapshot.assistant.turn
         if (turn != null && (snapshot.assistant.asking || snapshot.mcp.question != null)) {
             val who = snapshot.codingAgents.who
             return NewsLine(
                 "question", NewsRank.NeedsYou, NewsTone.Amber, NewsMark.Asking, "$who has a question",
-                if (turn.workspace == null) "It waits for you" else "In ${turn.workspaceName}",
+                questionPlace(turn.workspace, turn.workspaceName, currentWorkspace),
                 step = NewsStep("Answer", NewsWay.Question(turn.workspace)), opens = NewsWay.Question(turn.workspace),
             )
         }
@@ -80,7 +108,7 @@ object News {
             val who = snapshot.codingAgents.who
             return NewsLine(
                 "question", NewsRank.NeedsYou, NewsTone.Amber, NewsMark.Asking, "$who has a question",
-                if (workspace == null) "It waits for you" else "In ${AssistantPlace.name(workspace)}",
+                questionPlace(workspace, workspace?.let(AssistantPlace::name), currentWorkspace),
                 step = NewsStep("Answer", NewsWay.Question(workspace)), opens = NewsWay.Question(workspace),
             )
         }
@@ -91,9 +119,15 @@ object News {
         val workspace = action.workspace ?: turn?.takeIf { action.localSessionId == null || it.session == action.localSessionId }?.workspace
         return NewsLine(
             "question", NewsRank.NeedsYou, NewsTone.Amber, NewsMark.Asking, "${action.agent.displayName} has a question",
-            if (workspace == null) "It waits for you" else "In ${AssistantPlace.name(workspace)}",
+            questionPlace(workspace, workspace?.let(AssistantPlace::name), currentWorkspace),
             step = NewsStep("Answer", NewsWay.Question(workspace)), opens = NewsWay.Question(workspace),
         )
+    }
+
+    private fun questionPlace(workspace: String?, name: String?, currentWorkspace: String?): String = when {
+        workspace == null -> "It waits for you"
+        workspace == currentWorkspace -> "It waits for your answer"
+        else -> "In ${name ?: AssistantPlace.name(workspace)}"
     }
 
     private fun update(snapshot: ICodeSnapshot): NewsLine? {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,6 +72,10 @@ fun <T> IcodeTabStrip(
     closing: (T) -> Boolean = { false },
     /** A tab with something not kept yet: a dot in its ×'s place. */
     unsaved: (T) -> Boolean = { false },
+    /** Shows a lock icon beside the selected tab when read-only. */
+    readOnly: (T) -> Boolean = { false },
+    /** Invoked when tapping the already-selected tab instead of re-selecting it. */
+    onActiveTap: ((String) -> Unit)? = null,
     /** The accent over the open tab; without it where a line of tabs with an accent of its own stands above. */
     lined: Boolean = true,
     /** Given where the tabs are the page's top line: the way back before them, and the height of that line. */
@@ -108,7 +113,7 @@ fun <T> IcodeTabStrip(
                             .bringIntoViewRequester(bringIntoView)
                             .height(high)
                             .background(if (id == selected) IcodeColors.BackgroundDeep else IcodeColors.Surface)
-                            .clickable { onSelect(id) }
+                            .clickable { if (id == selected && onActiveTap != null) onActiveTap(id) else onSelect(id) }
                             .drawBehind { if (lined && id == selected) drawRect(accent, size = Size(size.width, 2.dp.toPx())) }
                             .widthIn(max = TAB_MOST)
                             .padding(start = IcodeKit.Gap),
@@ -156,6 +161,7 @@ fun <T> IcodeTabStrip(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.width(TAB_MARK), contentAlignment = Alignment.Center) { mark(tab, titleColor) }
                                 Text(title(tab), style = IcodeType.Tab.copy(color = titleColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (id == selected && readOnly(tab)) Icon(Icons.Outlined.Lock, contentDescription = "Read only", tint = IcodeColors.TextSecondary, modifier = Modifier.size(IcodeSizes.IconSm))
                             }
                         }
                         val closingTab = closing(tab)

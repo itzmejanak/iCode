@@ -45,6 +45,10 @@ sealed interface NewsWay {
     data object Setup : NewsWay
 
     data object LostText : NewsWay
+
+    data object Conflicts : NewsWay
+
+    data object Problems : NewsWay
 }
 
 data class NewsStep(val label: String, val way: NewsWay)

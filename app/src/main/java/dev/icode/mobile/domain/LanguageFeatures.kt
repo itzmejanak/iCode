@@ -43,6 +43,12 @@ interface LanguageCompletions {
     /** [item] as its server fills it in; [item] itself when it cannot. */
     suspend fun resolve(location: String, item: LanguageCompletionItem): LanguageCompletionItem
 
+    /** Document symbols for `@` quick search in the active file; empty when none are offered. */
+    suspend fun documentSymbols(location: String): List<LanguagePlace> = emptyList()
+
+    /** Code actions covering [line] (0-based) for line Quick Fix visibility; empty when none are offered. */
+    suspend fun lineCodeActions(location: String, line: Int): List<LanguageAction> = emptyList()
+
     companion object {
         val None = object : LanguageCompletions {
             override suspend fun complete(location: String, position: TextPosition) = emptyList<LanguageCompletionItem>()

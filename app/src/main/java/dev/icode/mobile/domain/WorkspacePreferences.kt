@@ -18,6 +18,8 @@ data class WorkspacePreferences(
     val globalIndentSize: Int = 4,
     val indentSizeOverride: Int? = null,
     val indentTypeOverride: IndentType? = null,
+    val globalLayout: WorkspaceLayout = WorkspaceLayout(),
+    val layoutOverride: WorkspaceLayout? = null,
     val autoFetch: Boolean = false,
     val loaded: Boolean = true,
     val loadError: String? = null,
@@ -26,6 +28,7 @@ data class WorkspacePreferences(
     /** There is no app-wide indent type: a workspace without an override indents with spaces. */
     val inheritedIndentType: IndentType get() = IndentType.Spaces
     val effectiveIndentType: IndentType get() = indentTypeOverride ?: inheritedIndentType
+    val effectiveLayout: WorkspaceLayout get() = layoutOverride ?: globalLayout
 }
 
 interface WorkspacePreferencesRepository {
@@ -75,5 +78,7 @@ interface WorkspacePreferencesRepository {
     suspend fun setGlobalIndentSize(size: Int)
     suspend fun setIndentSizeOverride(workspaceLocation: String, size: Int?)
     suspend fun setIndentTypeOverride(workspaceLocation: String, type: IndentType?)
+    suspend fun setGlobalLayout(layout: WorkspaceLayout)
+    suspend fun setLayoutOverride(workspaceLocation: String, layout: WorkspaceLayout?)
     suspend fun setAutoFetch(workspaceLocation: String, enabled: Boolean)
 }

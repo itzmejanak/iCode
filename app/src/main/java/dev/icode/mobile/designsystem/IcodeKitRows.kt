@@ -63,6 +63,16 @@ fun IcodeRowsBody(modifier: Modifier = Modifier, content: @Composable ColumnScop
 fun IcodeRowsLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false) =
     SectionLabel(text, modifier.padding(top = if (first) 2.dp else if (LocalIcodeCardRaised.current) 6.dp else 12.dp))
 
+/** A setting row with a label on the left and a compact control (such as [IcodeSegments]) at its end. */
+@Composable
+fun IcodeControlRow(text: String, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit) = Row(
+    modifier.fillMaxWidth().heightIn(min = IcodeSizes.TouchTarget).padding(horizontal = IcodeKit.Gap),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(text, Modifier.weight(1f), style = IcodeType.Body)
+    end()
+}
+
 /** A setting that is only on or off: a tap anywhere on it changes it. */
 @Composable
 fun IcodeSwitchRow(text: String, checked: Boolean, modifier: Modifier = Modifier, card: Boolean = false, onChange: (Boolean) -> Unit) = Row(

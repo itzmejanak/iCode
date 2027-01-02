@@ -24,6 +24,10 @@ class RouteTest {
         "2003:77" to "Create folder — the New Folder dialog on the Workspaces page",
         "2003:731" to "Delete confirmation — the discard dialog over the requesting screen",
         "3:278" to "Clone progress — now the news line and terminal sheet on Home",
+        "3:760" to "Quick open — now inline top-line search inside Explorer and Editor",
+        "3:835" to "Editor find — now inline find-and-replace bar inside Editor",
+        "2003:19" to "Editor empty — opening Editor without a file now returns to Explorer",
+        "2003:166" to "Command palette — now '>' mode inside inline quick search",
     )
 
     /** Pages the design does not have, each added at the owner's request. */
