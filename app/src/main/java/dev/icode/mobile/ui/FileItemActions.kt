@@ -80,6 +80,7 @@ object FileItemActions {
         onSelect: ((List<String>) -> Unit)? = null,
         onInvert: (() -> Unit)? = null,
         onCarried: (() -> Unit)? = null,
+        extraLeading: List<IcodeMenuAction> = emptyList(),
     ): ItemSheetActions {
         val one = targets.singleOrNull()
         val locations = targets.map { it.location }
@@ -99,6 +100,7 @@ object FileItemActions {
             IcodeMenuAction("Delete", Icons.Outlined.DeleteOutline, { dispatch(FilesIntent.Trash(locations)) }, enabled = blocked == null, destructive = true),
         )
         val lines = buildList {
+            addAll(extraLeading)
             open?.let(::add)
             openTerminal?.let { add(IcodeMenuAction("Open in the terminal", Icons.Outlined.Terminal, it)) }
             showInList?.let { add(IcodeMenuAction(if (one?.workspace == true) "Show its files" else "Show in its folder", Icons.Outlined.FolderCopy, it)) }

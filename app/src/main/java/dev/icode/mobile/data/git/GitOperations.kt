@@ -48,6 +48,8 @@ internal interface GitWorkspaceOperations : GitIndexOperations {
     suspend fun compareWithBytes(workspacePath: String, path: String, editorBytes: ByteArray): GitOutcome<GitFileDiff?>
     suspend fun discard(workspacePath: String, path: String, status: String)
     suspend fun abortInProgress(workspacePath: String, inProgress: GitInProgress)
+    /** Repository-relative paths among [relativePaths] that Git ignores; empty when unavailable or none match. */
+    suspend fun ignoredPaths(workspacePath: String, relativePaths: List<String>): Set<String>
 }
 
 /** HEAD's history, which Source Control's History sheet reads a page at a time; tests put a fake in its place. */

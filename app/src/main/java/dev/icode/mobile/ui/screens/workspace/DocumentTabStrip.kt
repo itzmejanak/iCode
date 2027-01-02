@@ -1,18 +1,12 @@
 package dev.icode.mobile.ui.screens.workspace
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import dev.icode.mobile.designsystem.IcodeActionSheet
-import dev.icode.mobile.designsystem.IcodeMenuAction
 import dev.icode.mobile.designsystem.IcodeTabStrip
 import dev.icode.mobile.domain.OpenDocument
 import dev.icode.mobile.ui.FileTypeIcon
-import dev.icode.mobile.ui.SheetIcon
 
-/** The open documents' tabs: a dirty file's dot before its name; a long press opens the tab's sheet ([onPress]), or drags it. */
+/** Open document tabs on the editor's top line; tapping the active tab or long-pressing any opens its sheet. */
 @Composable
 internal fun DocumentTabStrip(
     documents: List<OpenDocument>,
@@ -22,6 +16,8 @@ internal fun DocumentTabStrip(
     onClose: (String) -> Unit,
     onPress: (String) -> Unit,
     closing: Set<String> = emptySet(),
+    back: (@Composable () -> Unit)? = null,
+    end: @Composable RowScope.() -> Unit = {},
 ) {
     IcodeTabStrip(
         tabs = documents,
@@ -33,39 +29,13 @@ internal fun DocumentTabStrip(
         onReorder = onReorder,
         onClose = onClose,
         onPress = onPress,
+        onActiveTap = onPress,
         mark = { document, _ -> FileTypeIcon(document.name, folder = false) },
         unsaved = { it.dirty },
+        readOnly = { it.readOnly },
         closing = { it.location in closing },
-    )
-}
-
-/**
- * A tab's sheet (docs/workspaces-and-files.md), titled with its file and where the runtime has it
- * ([path]): New file, Close other tabs — all but this one — Close saved tabs, and Close it, last.
- */
-@Composable
-internal fun TabSheet(
-    document: OpenDocument,
-    path: String,
-    documents: List<OpenDocument>,
-    onClose: (String) -> Unit,
-    onCloseOthers: (keep: String) -> Unit,
-    onCloseSaved: () -> Unit,
-    onNewFile: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    IcodeActionSheet(
-        title = document.name,
-        actions = listOf(
-            IcodeMenuAction("New file", Icons.Outlined.Add, onNewFile),
-            IcodeMenuAction("Close other tabs", Icons.Outlined.Close, { onCloseOthers(document.location) }, enabled = documents.size > 1, beginsGroup = true),
-            IcodeMenuAction("Close saved tabs", Icons.Outlined.Close, onCloseSaved, enabled = documents.any { !it.dirty }),
-            IcodeMenuAction("Close ${document.name}", Icons.Outlined.Close, { onClose(document.location) }, destructive = true),
-        ),
-        onClose = onDismiss,
-        modifier = modifier,
-        detail = if (document.dirty) "$path · unsaved" else path,
-        leading = { SheetIcon(document.name, folder = false, document.location) },
+        lined = true,
+        back = back,
+        end = end,
     )
 }

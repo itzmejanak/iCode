@@ -12,6 +12,8 @@ import dev.icode.mobile.domain.IndentType
 import dev.icode.mobile.domain.PillPlace
 import dev.icode.mobile.domain.ScreenEdge
 import dev.icode.mobile.domain.ThemeVariantRules
+import dev.icode.mobile.domain.ToolsLayout
+import dev.icode.mobile.domain.WorkspaceLayout
 import dev.icode.mobile.domain.ZoomSettings
 import dev.icode.mobile.domain.ZoomSurface
 import dev.icode.mobile.domain.files.ExplorerSettings
@@ -384,6 +386,39 @@ class AndroidWorkspacePreferencesRepositoryTest {
             val clamped = AndroidWorkspacePreferencesRepository(store).values(null).first().zoom
             assertEquals(ZoomSettings.FLOATING_MAX_SCALE, clamped.floatingChat, 0.0001f)
             assertEquals(1f, clamped.chat, 0.0001f)
+        } finally {
+            secondScope.cancel()
+        }
+    }
+
+    @Test fun `workspace layout persists globally, overrides per workspace, moves and forgets cleanly`() = runBlocking {
+        val file = File(temporaryFolder.root, "layout.preferences_pb")
+        val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val global = WorkspaceLayout(tools = ToolsLayout.Bottom, roomyRows = true, gitWords = true)
+        val local = WorkspaceLayout(tools = ToolsLayout.Right, statusBar = false, toolsBesideCode = true)
+        try {
+            val repo = AndroidWorkspacePreferencesRepository(PreferenceDataStoreFactory.create(scope = firstScope, produceFile = { file }))
+            assertEquals(WorkspaceLayout(), repo.values("/w/one").first().effectiveLayout)
+            repo.setGlobalLayout(global)
+            repo.setLayoutOverride("/w/one", local)
+        } finally {
+            firstScope.coroutineContext.job.cancelAndJoin()
+        }
+        val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val repo = AndroidWorkspacePreferencesRepository(PreferenceDataStoreFactory.create(scope = secondScope, produceFile = { file }))
+            assertEquals(global, repo.values("/w/two").first().effectiveLayout)
+            assertNull(repo.values("/w/two").first().layoutOverride)
+            assertEquals(local, repo.values("/w/one").first().effectiveLayout)
+            assertEquals(local, repo.values("/w/one").first().layoutOverride)
+
+            repo.moveWorkspace("/w/one", "/w/renamed")
+            assertNull(repo.values("/w/one").first().layoutOverride)
+            assertEquals(local, repo.values("/w/renamed").first().layoutOverride)
+
+            repo.forgetWorkspace("/w/renamed")
+            assertNull(repo.values("/w/renamed").first().layoutOverride)
+            assertEquals(global, repo.values("/w/renamed").first().effectiveLayout)
         } finally {
             secondScope.cancel()
         }

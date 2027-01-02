@@ -96,14 +96,14 @@ fun AssistantScreen(actions: NavigationActions) {
         gateway.dispatch(ICodeIntent.OpenDiff(change.path, change.staged))
         actions.navigate(Route.DiffView)
     }
-    // The message being written and the files going with it: this page's own until sent.
     var draft by rememberSaveable(state.workspace) { mutableStateOf("") }
     var attached by rememberSaveable(state.workspace, stateSaver = DRAFT_SAVER) { mutableStateOf(emptyList<DraftFile>()) }
-    // An MCP server's prompt or resource, taken into the message for the user to read before sending.
-    LaunchedEffect(snapshot.mcp.draft) {
-        val taken = snapshot.mcp.draft ?: return@LaunchedEffect
-        draft = listOf(draft, taken).filter(String::isNotBlank).joinToString("\n\n")
-        gateway.dispatch(McpIntent.DraftTaken)
+    LaunchedEffect(snapshot.mcp.draft, state.prefill) {
+        val taken = listOfNotNull(snapshot.mcp.draft, state.prefill)
+        if (taken.isEmpty()) return@LaunchedEffect
+        draft = (listOf(draft) + taken).filter(String::isNotBlank).joinToString("\n\n")
+        if (snapshot.mcp.draft != null) gateway.dispatch(McpIntent.DraftTaken)
+        if (state.prefill != null) gateway.dispatch(ICodeIntent.AssistantPrefillTaken)
     }
     // Up to five, each once, in the order chosen; any past five are said to stay behind.
     val attach = { files: List<DraftFile> -> attached = attachedWith(attached, files, gateway::dispatch) }

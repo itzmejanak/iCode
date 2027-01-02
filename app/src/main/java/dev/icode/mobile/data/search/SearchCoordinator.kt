@@ -78,7 +78,7 @@ internal class SearchCoordinator(
     }
 
     /** A new query cancels the old `rg` process; only this generation may publish. */
-    fun runContentSearch(query: String, matchCase: Boolean, wholeWord: Boolean, regex: Boolean) {
+    fun runContentSearch(query: String, matchCase: Boolean, wholeWord: Boolean, regex: Boolean, ignored: Boolean = false) {
         val root = activeRoot()
         val normalized = query.trim()
         if (root == null) {
@@ -94,11 +94,11 @@ internal class SearchCoordinator(
         contentJob = scope.launch {
             val unavailable = ensureEngine()
             if (unavailable != null) {
-                publishContentError(generation, root, normalized, matchCase, wholeWord, regex, unavailable)
+                publishContentError(generation, root, normalized, matchCase, wholeWord, regex, ignored, unavailable)
                 return@launch
             }
             try {
-                val outcome = ripgrep.search(root, normalized, matchCase, wholeWord, regex)
+                val outcome = ripgrep.search(root, normalized, matchCase, wholeWord, regex, ignored = ignored)
                 if (!isCurrentContent(generation, root)) return@launch
                 stateHolder.update { snapshot -> snapshot.copy(
                     contentSearch = ContentSearchState(
@@ -106,6 +106,7 @@ internal class SearchCoordinator(
                         matchCase = matchCase,
                         wholeWord = wholeWord,
                         regex = regex,
+                        ignored = ignored,
                         results = outcome.results,
                         searchedFiles = outcome.searchedFiles,
                         truncated = outcome.truncated,
@@ -116,7 +117,7 @@ internal class SearchCoordinator(
                 throw cancelled
             } catch (error: Throwable) {
                 val message = stateHolder.failureText("search", "Unable to search workspace files", error)
-                publishContentError(generation, root, normalized, matchCase, wholeWord, regex, message)
+                publishContentError(generation, root, normalized, matchCase, wholeWord, regex, ignored, message)
             }
         }
     }
@@ -179,6 +180,7 @@ internal class SearchCoordinator(
         matchCase: Boolean,
         wholeWord: Boolean,
         regex: Boolean,
+        ignored: Boolean,
         message: String,
     ) {
         if (!isCurrentContent(generation, root)) return
@@ -188,6 +190,7 @@ internal class SearchCoordinator(
                 matchCase = matchCase,
                 wholeWord = wholeWord,
                 regex = regex,
+                ignored = ignored,
                 results = emptyList(),
                 searchedFiles = 0,
                 truncated = false,

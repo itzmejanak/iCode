@@ -46,6 +46,7 @@ data class ContentSearchState(
     val matchCase: Boolean,
     val wholeWord: Boolean,
     val regex: Boolean,
+    val ignored: Boolean = false,
     val results: List<ContentSearchResult>,
     val searchedFiles: Int,
     val truncated: Boolean,
@@ -56,9 +57,10 @@ data class ContentSearchState(
     companion object {
         val Empty = ContentSearchState(
             query = "",
-            matchCase = true,
+            matchCase = false,
             wholeWord = false,
             regex = false,
+            ignored = false,
             results = emptyList(),
             searchedFiles = 0,
             truncated = false,

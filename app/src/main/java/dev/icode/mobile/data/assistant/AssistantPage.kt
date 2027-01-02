@@ -6,6 +6,7 @@ import dev.icode.mobile.domain.AssistantPlace
 import dev.icode.mobile.domain.AssistantRetryPolicy
 import dev.icode.mobile.domain.AssistantSession
 import dev.icode.mobile.domain.AssistantState
+import dev.icode.mobile.domain.ICodeIntent
 import dev.icode.mobile.domain.notices.AssistantNotices
 import dev.icode.mobile.domain.notices.Notice
 import dev.icode.mobile.domain.notices.NoticePlace
@@ -123,6 +124,13 @@ internal class AssistantPage(
     }
 
     fun state(change: (AssistantState) -> AssistantState) = stateHolder.update { it.copy(assistant = change(it.assistant)) }
+
+    /** Consumes editor-originated composer prefill intents without waiting on the turn queue. */
+    fun handlePrefill(intent: ICodeIntent.AssistantIntent): Boolean = when (intent) {
+        is ICodeIntent.PrefillAssistant -> true.also { state { it.copy(prefill = intent.text) } }
+        ICodeIntent.AssistantPrefillTaken -> true.also { state { it.copy(prefill = null) } }
+        else -> false
+    }
 
     fun tell(notice: Notice) {
         scope.launch { stateHolder.tell(notice) }

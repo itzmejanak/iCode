@@ -181,7 +181,7 @@ Each step is finished on the phone, with its pictures, before the next begins. A
 |---|---|---|
 | 1 | **Shared:** S1 job, S2 news, S3 Undo, S5 what goes on. Built, tried on the phone 2027-01-01. | Nothing |
 | 2 | **Home, Files, import and clone.** Built, tried on the phone 2027-01-01. | 1 |
-| 3 | **Inside a workspace:** S6 and the frame, tree, then editor and search | 1 |
+| 3 | **Inside a workspace:** S6 and the frame, tree, then editor and search. Built, tried on the phone 2027-01-03. | 1 |
 | 4 | **Source Control, then terminal** | 3 |
 | 5 | **Chat:** S4 question, S8 copies, queue. Then the panel. | 1 |
 | 6 | **Unsaved work:** S7, then the page shared with conflicts | 4 |
@@ -303,7 +303,16 @@ The tree, the editor and the search are one pull request. The frame, its bars an
 
 **Left for the end:** replace in all files.
 
-**A row is done when**
+**Settled while building step 3**
+
+| | How it is | Why |
+|---|---|---|
+| Search `Aa` (Match case) | off at first (`false`), matching VS Code and `Search Redesign.html` | most searches are case-insensitive; tap `Aa` when case matters |
+| Drafts and external changes | `TwoTextsSheet` is used when the file changed outside iCode; unchanged leftover drafts keep the direct Restore confirmation | avoids framing a clean draft as a conflict; Step 6 adds `S7` three-way merge and persisted base text |
+| Expanded folders over 200 | tapping folder 201 still expands it in memory; persistence saves the most recent 200 | keeps the tree usable without unbounded saved state |
+| Captures and checks | `explorer`, `editor` and `search` were captured in dark, light and AMOLED in `iCodeScreens`; quick search, sheets and the typing key row were verified on-device and in unit tests | matches the three live workspace routes after retiring the old modal pages |
+
+**A row is done when** *(standing criteria applied to every step)*
 
 - [ ] the function behind it has tests for the good case, for each failure, and for Stop
 - [ ] the assistant can do it too, or it stands in `userOnlyBoundaries`

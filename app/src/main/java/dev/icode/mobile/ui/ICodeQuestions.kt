@@ -20,12 +20,12 @@ import dev.icode.mobile.domain.ICodeSnapshot
 import dev.icode.mobile.domain.countOf
 import dev.icode.mobile.navigation.Route
 import dev.icode.mobile.ui.screens.recovery.ExternalChangePrompt
+import dev.icode.mobile.ui.screens.recovery.TwoTextsSheet
 
 /**
  * What the backend asks the user to decide: switching away from unsaved files,
  * a draft left from the last session, saving a recovered draft over a newer
- * file, a file changed on disk under unsaved edits. Each arrives as an effect,
- * waits here until it is shown, and is answered with an intent.
+ * file, or a file changed on disk under unsaved edits.
  */
 @Stable
 internal class ICodeQuestions {
@@ -81,28 +81,35 @@ internal fun ICodeQuestionSheets(
         val held = rememberHeldAnswer(recovery.location)
         val restore = ICodeIntent.RestoreDraft(recovery.location)
         val discard = ICodeIntent.DiscardDraft(recovery.location)
-        IcodeConfirmSheet(
-            title = "Recover ${recovery.name}?",
-            confirmLabel = "Restore",
-            onConfirm = { held.answer(restore, answered) },
-            onDismiss = answered,
-            confirmEnabled = !held.busy,
-            confirmBusy = held.answering == restore,
-            dismissEnabled = !held.busy,
-        ) {
-            Text(
-                if (recovery.sourceChanged)
-                    "The file changed outside iCode. Your draft opens in the editor; saving it asks you first."
-                else "There is unsaved text from last time. Restore it, or keep the file as it is.",
-                style = IcodeType.Body,
+        if (recovery.sourceChanged) {
+            TwoTextsSheet(
+                fileName = recovery.name,
+                yoursDetail = "Draft from last time; saving asks first",
+                fileDetail = "Changed outside iCode",
+                onKeepYours = { held.answer(restore, answered) },
+                onTakeFile = { held.answer(discard, answered) },
+                onDismiss = answered,
+                working = held.busy,
             )
-            DangerButton(
-                "Keep the File, Discard Mine",
-                onClick = { held.answer(discard, answered) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !held.busy,
-                busy = held.answering == discard,
-            )
+        } else {
+            IcodeConfirmSheet(
+                title = "Recover ${recovery.name}?",
+                confirmLabel = "Restore",
+                onConfirm = { held.answer(restore, answered) },
+                onDismiss = answered,
+                confirmEnabled = !held.busy,
+                confirmBusy = held.answering == restore,
+                dismissEnabled = !held.busy,
+            ) {
+                Text("There is unsaved text from last time. Restore it, or keep the file as it is.", style = IcodeType.Body)
+                DangerButton(
+                    "Keep the File, Discard Mine",
+                    onClick = { held.answer(discard, answered) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !held.busy,
+                    busy = held.answering == discard,
+                )
+            }
         }
     }
     ExternalChangePrompt(
@@ -115,17 +122,14 @@ internal fun ICodeQuestionSheets(
     )
     questions.recoveredOverwrite?.let { overwrite ->
         val held = rememberHeldAnswer(overwrite.location)
-        IcodeConfirmSheet(
-            title = "Overwrite newer file?",
-            confirmLabel = "Overwrite",
-            onConfirm = { held.answer(ICodeIntent.ConfirmRecoveredOverwrite(overwrite.location)) { questions.recoveredOverwrite = null } },
+        TwoTextsSheet(
+            fileName = overwrite.name,
+            yoursDetail = "Recovered draft, saves over newer file",
+            fileDetail = "Newer version changed outside iCode",
+            onKeepYours = { held.answer(ICodeIntent.ConfirmRecoveredOverwrite(overwrite.location)) { questions.recoveredOverwrite = null } },
+            onTakeFile = { held.answer(ICodeIntent.ReloadFromDisk(overwrite.location)) { questions.recoveredOverwrite = null } },
             onDismiss = { questions.recoveredOverwrite = null },
-            confirmBusy = held.busy,
-        ) {
-            Text(
-                "${overwrite.name} changed outside iCode. This saves your draft over the newer file.",
-                style = IcodeType.Body,
-            )
-        }
+            working = held.busy,
+        )
     }
 }

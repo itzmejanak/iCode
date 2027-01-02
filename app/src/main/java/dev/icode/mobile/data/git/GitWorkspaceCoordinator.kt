@@ -40,6 +40,7 @@ internal class GitWorkspaceCoordinator(
     private val workspaces: () -> List<WorkspaceSummary>,
     /** Git was just installed; the credentials surface depends on it. */
     private val onInstalled: suspend () -> Unit,
+    private val ignoreCache: GitIgnoreCache = GitIgnoreCache(git),
 ) {
     private var refreshJob: Job? = null
     private val diffGeneration = AtomicLong(0)
@@ -71,7 +72,7 @@ internal class GitWorkspaceCoordinator(
     suspend fun refresh(root: String) {
         val picture = read(root)
         val workspaces = workspaces()
-        val files = tree.rows(root, picture.state)
+        val files = treeRows(root, picture.state)
         stateHolder.update {
             if (it.activeWorkspaceLocation != root) return@update it
             it.copy(workspaces = workspaces, files = files).withGit(picture)
@@ -79,10 +80,15 @@ internal class GitWorkspaceCoordinator(
         lineChanges.repositoryRead()
     }
 
+    /** Visible tree rows decorated with cached `git check-ignore` state and Git statuses. */
+    suspend fun treeRows(root: String, state: GitWorkspaceSnapshot): List<dev.icode.mobile.domain.FileEntry> =
+        tree.rows(root, state, ignoreCache.ignoredFor(root, state.repository?.workTreePath, tree.visiblePaths(root)))
+
     /** The workspace is closing: a refresh or diff still waiting for it has nothing left to show. */
     fun workspaceClosing() {
         refreshJob?.cancel()
         refreshJob = null
+        ignoreCache.clear()
         closeDiff()
     }
 

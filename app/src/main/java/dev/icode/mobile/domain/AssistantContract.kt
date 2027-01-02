@@ -237,6 +237,8 @@ data class AssistantState(
     val failure: String? = null,
     /** A commit message being written, or written and not yet in the commit field. */
     val commitMessage: AssistantCommitMessage? = null,
+    /** Text prefilled into the composer by another page (e.g. Ask the Assistant from the editor). */
+    val prefill: String? = null,
 ) {
     val running: Boolean get() = turn != null
 

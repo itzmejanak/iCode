@@ -1,6 +1,7 @@
 package dev.icode.mobile.navigation
 
 import dev.icode.mobile.domain.WorkspaceTool
+import dev.icode.mobile.ui.shouldCloseEditorTool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -98,8 +99,8 @@ class NavigationTest {
     }
 
     @Test fun `replace closes this page and goes on, and never replaces a main screen`() {
-        val palette = opened.show(Route.WorkspaceEditor).navigate(Route.CommandPalette)
-        val source = palette.replace(Route.SourceControl)
+        val git = opened.show(Route.WorkspaceEditor).navigate(Route.GitHistory)
+        val source = git.replace(Route.SourceControl)
         assertEquals(Route.SourceControl, source.current)
         assertEquals(listOf(Route.WorkspaceEditor), source.tools.getValue(WorkspaceTool.Editor))
         // On a main screen, there is no page to close: the page opens over it.
@@ -119,16 +120,15 @@ class NavigationTest {
     }
 
     @Test fun `a file opened for the user shows the Editor's main screen, closing a page left over it`() {
-        val find = opened.show(Route.WorkspaceEditor).navigate(Route.EditorFind).switchTo(WorkspaceTool.Assistant)
-        assertEquals(Route.EditorFind, find.switchTo(WorkspaceTool.Editor).current)
-        assertEquals(Route.WorkspaceEditor, find.show(Route.WorkspaceEditor).current)
+        val history = opened.show(Route.WorkspaceEditor).navigate(Route.GitHistory).switchTo(WorkspaceTool.Assistant)
+        assertEquals(Route.GitHistory, history.switchTo(WorkspaceTool.Editor).current)
+        assertEquals(Route.WorkspaceEditor, history.show(Route.WorkspaceEditor).current)
     }
 
-    @Test fun `Search started on the face asked for, and the dock shows it as left`() {
-        val quick = opened.navigate(Route.QuickOpen)
-        assertEquals(Route.QuickOpen, quick.current)
-        assertEquals(Route.WorkspaceSearch, quick.navigate(Route.WorkspaceSearch).current)
-        assertEquals(Route.QuickOpen, quick.switchTo(WorkspaceTool.Explorer).switchTo(WorkspaceTool.Search).current)
+    @Test fun `Search stays on its screen when switching away and back`() {
+        val search = opened.navigate(Route.WorkspaceSearch)
+        assertEquals(Route.WorkspaceSearch, search.current)
+        assertEquals(Route.WorkspaceSearch, search.switchTo(WorkspaceTool.Explorer).switchTo(WorkspaceTool.Search).current)
     }
 
     @Test fun `a workspace opened again from the Launcher is as it was left, and another starts anew`() {
@@ -258,5 +258,30 @@ class NavigationTest {
         val closed = commit.back()
         assertFalse(key in closed.keys)
         assertNotEquals(commit.navigate(Route.BranchSelector).shown.last().key, key)
+    }
+
+    @Test fun `closing the last editor tab leaves Explorer without a Back loop`() {
+        val closed = opened.show(Route.WorkspaceEditor).closeTool(WorkspaceTool.Editor)
+        assertEquals(Route.WorkspaceExplorer, closed.current)
+        assertFalse(WorkspaceTool.Editor in closed.order)
+        assertFalse(WorkspaceTool.Editor in closed.tools)
+        assertEquals(listOf(Route.LauncherHome), closed.backs())
+
+        val fromAssistant = opened.navigate(Route.Assistant).show(Route.WorkspaceEditor).closeTool(WorkspaceTool.Editor)
+        assertEquals(Route.WorkspaceExplorer, fromAssistant.current)
+        assertEquals(listOf(Route.Assistant, Route.LauncherHome), fromAssistant.backs())
+
+        val onExplorer = opened.show(Route.WorkspaceEditor).switchTo(WorkspaceTool.Explorer).closeTool(WorkspaceTool.Editor)
+        assertEquals(Route.WorkspaceExplorer, onExplorer.current)
+        assertFalse(WorkspaceTool.Editor in onExplorer.order)
+        assertEquals(listOf(Route.LauncherHome), onExplorer.backs())
+    }
+
+    @Test fun `editor tool closes only when an open document becomes empty`() {
+        assertFalse("started empty", shouldCloseEditorTool(captureMode = false, inWorkspace = true, hadDocument = false, hasDocument = false))
+        assertTrue("became empty", shouldCloseEditorTool(captureMode = false, inWorkspace = true, hadDocument = true, hasDocument = false))
+        assertFalse("still open", shouldCloseEditorTool(captureMode = false, inWorkspace = true, hadDocument = true, hasDocument = true))
+        assertFalse("capture mode", shouldCloseEditorTool(captureMode = true, inWorkspace = true, hadDocument = true, hasDocument = false))
+        assertFalse("outside workspace", shouldCloseEditorTool(captureMode = false, inWorkspace = false, hadDocument = true, hasDocument = false))
     }
 }

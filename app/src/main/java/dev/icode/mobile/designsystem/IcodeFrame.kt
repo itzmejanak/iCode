@@ -1,6 +1,8 @@
 package dev.icode.mobile.designsystem
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -29,11 +32,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -149,5 +154,44 @@ fun IcodeTopTabs(tabs: List<BottomBarItem>, back: @Composable () -> Unit, modifi
             tabs.forEach { BottomBarEntry(it) }
         }
         end()
+    }
+}
+
+/** One choice in the Layout sheet: a miniature preview of the tools on the left, right, or bottom. */
+@Composable
+fun IcodeLayoutTile(label: String, place: ToolsPlace, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val accent = IcodeColors.Accent
+    val body = IcodeColors.Background
+    val line = IcodeColors.TextMuted.copy(alpha = 0.6f)
+    Column(
+        modifier.heightIn(min = 104.dp).clip(IcodeKit.Card).background(IcodeColors.SurfaceTrack)
+            .border(1.5.dp, if (selected) accent else Color.Transparent, IcodeKit.Card)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        Box(
+            Modifier.size(42.dp, 58.dp).clip(RoundedCornerShape(6.dp)).background(body).drawBehind {
+                val strip = if (place == ToolsPlace.Bottom) 10.dp.toPx() else 9.dp.toPx()
+                when (place) {
+                    ToolsPlace.Left -> drawRect(accent, Offset.Zero, Size(strip, size.height))
+                    ToolsPlace.Right -> drawRect(accent, Offset(size.width - strip, 0f), Size(strip, size.height))
+                    ToolsPlace.Bottom -> drawRect(accent, Offset(0f, size.height - strip), Size(size.width, strip))
+                }
+                val startX = when (place) {
+                    ToolsPlace.Left -> 14.dp.toPx()
+                    ToolsPlace.Right -> 6.dp.toPx()
+                    ToolsPlace.Bottom -> 8.dp.toPx()
+                }
+                val width = if (place == ToolsPlace.Bottom) 26.dp.toPx() else 20.dp.toPx()
+                val step = 9.dp.toPx()
+                val top = if (place == ToolsPlace.Bottom) 7.dp.toPx() else 9.dp.toPx()
+                repeat(4) { i ->
+                    drawRect(line, Offset(startX, top + i * step), Size(width, 3.dp.toPx()))
+                }
+            },
+        )
+        Text(label, style = IcodeType.Tile.copy(color = if (selected) IcodeColors.TextPrimary else IcodeColors.TextSecondary), maxLines = 1)
     }
 }

@@ -90,6 +90,7 @@ sealed interface ICodeIntent {
     data object CloseSavedDocuments : ICodeIntent
     data object InitializeGit : ICodeIntent
     data class ToggleFolder(val path: String) : ICodeIntent
+    data object CollapseAllFolders : ICodeIntent
     data class StageFile(val path: String) : ICodeIntent
     data class UnstageFile(val path: String) : ICodeIntent
     data object StageAllFiles : ICodeIntent
@@ -155,12 +156,7 @@ sealed interface ICodeIntent {
     data class TestGitConnection(val url: String) : GitAuthWorkIntent
     data object RefreshGitAuth : ICodeIntent
     data object PrepareWorkspaceSearch : ICodeIntent
-    data class RunContentSearch(
-        val query: String,
-        val matchCase: Boolean,
-        val wholeWord: Boolean,
-        val regex: Boolean,
-    ) : ICodeIntent
+    data class RunContentSearch(val query: String, val matchCase: Boolean, val wholeWord: Boolean, val regex: Boolean, val ignored: Boolean = false) : ICodeIntent
     data object ClearContentSearch : ICodeIntent
 
     data object InstallRuntime : ICodeIntent
@@ -292,6 +288,8 @@ sealed interface ICodeIntent {
     }
 
     data object Refresh : ICodeIntent
+    data class PrefillAssistant(val text: String) : AssistantIntent
+    data object AssistantPrefillTaken : AssistantIntent
     /** iCode came on screen or left it: the open workspace is watched only while it is seen. */
     data class ScreenVisible(val visible: Boolean) : ICodeIntent
 }

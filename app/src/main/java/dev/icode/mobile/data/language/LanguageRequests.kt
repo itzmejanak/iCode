@@ -90,9 +90,13 @@ internal class LanguageRequests(
         sessions.flatMap { results(it).places(it.request("textDocument/references", params, NAVIGATION_MILLIS)) }.distinct()
     }
 
-    suspend fun documentSymbols(location: String): List<LanguagePlace> = serving(location, { it.documentSymbols }) { sessions ->
+    override suspend fun documentSymbols(location: String): List<LanguagePlace> = serving(location, { it.documentSymbols }) { sessions ->
         sessions.firstNotNullOfOrNull { results(it).symbols(it.request("textDocument/documentSymbol", document(location), NAVIGATION_MILLIS), location) }.orEmpty()
     }
+
+    override suspend fun lineCodeActions(location: String, line: Int): List<LanguageAction> = runCatching {
+        codeActions(location, TextRange(TextPosition(line, 0), TextPosition(line, LINE_END_COLUMN))).map { it.second }
+    }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
 
     /** Symbols matching [query] in the workspace, from every ready server that offers them. */
     suspend fun workspaceSymbols(query: String): List<LanguagePlace> = pool.running.filter { pool.ready(it.config.id) === it && it.capabilities.workspaceSymbols }.flatMap { session ->
@@ -227,6 +231,7 @@ internal class LanguageRequests(
         const val NAVIGATION_MILLIS = 10_000L
         const val EDIT_MILLIS = 15_000L
         private const val MAX_SYMBOLS = 200
+        private const val LINE_END_COLUMN = 1_000_000
         /** How long an assistant's question waits for a server that serves the file to start. */
         const val START_WAIT_MILLIS = 30_000L
     }

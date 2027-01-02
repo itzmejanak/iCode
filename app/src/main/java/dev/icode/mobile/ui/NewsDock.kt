@@ -48,16 +48,17 @@ import dev.icode.mobile.domain.news.NewsTone
 import dev.icode.mobile.domain.news.NewsWay
 import dev.icode.mobile.navigation.NavigationActions
 import dev.icode.mobile.navigation.Route
+import dev.icode.mobile.navigation.ToolPanelTab
 import dev.icode.mobile.ui.setup.SignInSheet
 import dev.icode.mobile.ui.setup.addProvider
 import kotlinx.coroutines.delay
 
 /** The news to show now ([News.of]): it goes by itself where its time is up. */
 @Composable
-internal fun rememberNews(offers: Boolean = true): NewsLine? {
+internal fun rememberNews(offers: Boolean = true, workspace: String? = null): NewsLine? {
     val snapshot = LocalICodeSnapshot.current
     var tick by remember { mutableIntStateOf(0) }
-    val news = remember(snapshot, tick, offers) { News.of(snapshot, System.currentTimeMillis(), offers) }
+    val news = remember(snapshot, tick, offers, workspace) { News.of(snapshot, System.currentTimeMillis(), offers, workspace) }
     LaunchedEffect(news?.id, news?.until) {
         val until = news?.until ?: return@LaunchedEffect
         delay((until - System.currentTimeMillis()).coerceAtLeast(0L))
@@ -96,6 +97,8 @@ internal fun NewsDock(news: NewsLine?, actions: NavigationActions, last: Boolean
         NewsWay.Chat -> actions.navigate(Route.Assistant)
         NewsWay.Setup -> actions.navigate(Route.FirstStart)
         NewsWay.LostText -> actions.navigate(Route.DocumentRecovery)
+        NewsWay.Conflicts -> actions.navigate(Route.SourceControl)
+        NewsWay.Problems -> actions.openPanel(ToolPanelTab.Problems)
     }
     if (news != null) {
         IcodeDock(

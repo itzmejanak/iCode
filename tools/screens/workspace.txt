@@ -5,5 +5,3 @@ default
 default
 [editor/editor] WorkspaceEditor
 default
-[editor/no-file] EditorEmpty
-default | no-file

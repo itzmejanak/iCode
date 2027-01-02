@@ -75,4 +75,17 @@ class WorkspaceNameRulesTest {
         assertEquals("/workspace/app/src/Main.kt", open.runtimePathOf("$root/src/Main.kt"))
         assertEquals("$root/src/Main.kt", open.copy(activeWorkspaceLocation = null).runtimePathOf("$root/src/Main.kt"))
     }
+
+    @Test
+    fun `inline names reject duplicates except the item's own current name`() {
+        val siblings = setOf("app.css", "components")
+        assertNull(WorkspaceNameRules.inlineNameError("utils.ts", folder = false, siblingNames = siblings))
+        assertNull(WorkspaceNameRules.inlineNameError("utils", folder = true, siblingNames = siblings))
+        assertEquals("app.css is there already", WorkspaceNameRules.inlineNameError(" app.css ", folder = false, siblingNames = siblings))
+        assertNull(WorkspaceNameRules.inlineNameError("app.css", folder = false, siblingNames = siblings, currentName = "app.css"))
+        assertEquals("components is there already", WorkspaceNameRules.inlineNameError("components", folder = true, siblingNames = siblings))
+        assertNotNull(WorkspaceNameRules.inlineNameError("a/b", folder = false, siblingNames = siblings))
+        assertNotNull(WorkspaceNameRules.inlineNameError(".git", folder = true, siblingNames = siblings))
+        assertNotNull(WorkspaceNameRules.inlineNameError("   ", folder = false, siblingNames = siblings))
+    }
 }

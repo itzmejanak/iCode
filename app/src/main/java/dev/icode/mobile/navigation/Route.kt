@@ -51,15 +51,13 @@ enum class Route(
     WorkspaceSearch("3:586", "Workspace search", RouteGroup.WORKSPACE, tool = WorkspaceTool.Search),
     SourceControl("3:641", "Source control", RouteGroup.TOOLS, tool = WorkspaceTool.SourceControl),
     DiffView("3:706", "Diff view", RouteGroup.TOOLS),
-    // Search's other face: the same screen, finding files by name.
-    QuickOpen("3:760", "Quick open", RouteGroup.TOOLS, tool = WorkspaceTool.Search),
+    // Branch selector, Repository selector, and Commit history sheets.
     BranchSelector("3:796", "Branch selector", RouteGroup.TOOLS, sheet = true),
     // Owner's request (2026-10-01): the repository is chosen as the branch is, from Source Control's
     // bottom bar (docs/workspaces-and-files.md).
     RepositorySelector(null, "Repository selector", RouteGroup.TOOLS, sheet = true),
     // Owner's request (2026-10-22): HEAD's history from Last Commit's corner (docs/source-control.md).
     GitHistory(null, "Commit history", RouteGroup.TOOLS, sheet = true),
-    EditorFind("3:835", "Editor find", RouteGroup.TOOLS),
     TerminalExpanded("3:1070", "Terminal expanded", RouteGroup.TOOLS, tool = WorkspaceTool.Terminal),
     // The design's frames of Terminal's other tabs: asked for, Terminal on that tab (ToolPanelTab).
     ProblemsPanel("3:1127", "Problems panel", RouteGroup.TOOLS, tool = WorkspaceTool.Terminal),
@@ -69,9 +67,6 @@ enum class Route(
     SettingsLanguageDetail("3:1393", "Language detail", RouteGroup.SETTINGS),
     SettingsRuntime("3:1455", "Runtime environment", RouteGroup.SETTINGS),
     ConflictResolution("3:1509", "Conflict resolution", RouteGroup.TOOLS),
-    // The Editor's face with no file open, drawn as its own frame for the design's captures.
-    EditorEmpty("2003:19", "Editor empty state", RouteGroup.WORKSPACE, tool = WorkspaceTool.Editor),
-    CommandPalette("2003:166", "Command palette", RouteGroup.TOOLS),
     OutputPanel("2003:208", "Output panel", RouteGroup.TOOLS, tool = WorkspaceTool.Terminal),
     CommitPush("2003:246", "Commit and push", RouteGroup.TOOLS),
     PullFetchProgress("2003:290", "Pull progress", RouteGroup.TOOLS),

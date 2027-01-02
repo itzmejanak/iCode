@@ -9,6 +9,7 @@ data class FileEntry(
     val depth: Int = 0,
     val expanded: Boolean = false,
     val gitStatus: String? = null,
+    val ignored: Boolean = false,
 )
 
 /** A folder or a file; what kind of file is [FileTypes]' answer, from its name. */

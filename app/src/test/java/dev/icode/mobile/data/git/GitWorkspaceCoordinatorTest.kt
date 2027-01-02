@@ -487,6 +487,11 @@ class GitWorkspaceCoordinatorTest {
         }
         override suspend fun discard(workspacePath: String, path: String, status: String) = record("discard $workspacePath $path $status")
         override suspend fun abortInProgress(workspacePath: String, inProgress: GitInProgress) = record("abort $workspacePath $inProgress")
+        var ignored: Set<String> = emptySet()
+        override suspend fun ignoredPaths(workspacePath: String, relativePaths: List<String>): Set<String> {
+            calls += "check-ignore $workspacePath ${relativePaths.joinToString(",")}"
+            return relativePaths.filter { it in ignored }.toSet()
+        }
         // No file is open in these tests: the change markers read nothing.
         override fun repositoryTopOf(location: String): String? = null
         override fun indexStampOf(top: String): String? = null

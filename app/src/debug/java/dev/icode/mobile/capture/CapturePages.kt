@@ -42,7 +42,6 @@ internal object CapturePages {
             val wishes = SetupWishes(linux = true, tools = setOf("git", "ripgrep"), agent = CodingAgentKind.LarpCode, listening = LocalModelCatalog.ENGLISH_STT)
             it.copy(setup = it.setup.copy(wishes = wishes), runtime = RuntimeState.Downloading(19 * MIB, 30 * MIB, "Downloading Ubuntu"), runtimeTools = it.runtimeTools.copy(installed = null))
         }
-        "no-file" -> of.copy(activeDocument = null, openDocuments = emptyList())
         "history" -> of.copy(gitHistory = GitHistory(checkNotNull(of.activeWorkspaceLocation), of.gitRepository?.lastCommit?.id, GitGraph.layout(commits), complete = true))
         "repositories" -> of.copy(gitRepositories = listOf("", "/packages/auth", "/packages/ui").map { of.activeWorkspaceLocation + it })
         "pulling" -> of.copy(gitTransfer = GitTransfer(of.activeWorkspace, of.activeWorkspaceLocation, ICodeIntent.PullRemote()), gitOperation = GitOperationState.Running(GitTransferLabel.PULLING, GitProgress("Receiving objects", 0.62f), listOf("remote: Enumerating objects: 48, done.", "Receiving objects:  62% (30/48)")))

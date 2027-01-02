@@ -2,14 +2,12 @@ package dev.icode.mobile.data.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import dev.icode.mobile.data.io.Sha256
 import dev.icode.mobile.domain.IndentType
 import dev.icode.mobile.domain.AppTheme
 import dev.icode.mobile.domain.AccentColorRules
@@ -26,6 +24,7 @@ import dev.icode.mobile.domain.TerminalCursorStyle
 import dev.icode.mobile.domain.TerminalExtraKey
 import dev.icode.mobile.domain.TerminalSettingRules
 import dev.icode.mobile.domain.ThemeVariantRules
+import dev.icode.mobile.domain.WorkspaceLayout
 import dev.icode.mobile.domain.WorkspacePreferences
 import dev.icode.mobile.domain.WorkspacePreferencesRepository
 import dev.icode.mobile.domain.ZoomSettings
@@ -74,9 +73,10 @@ class AndroidWorkspacePreferencesRepository internal constructor(
     private val foldersLookKey = stringPreferencesKey("explorer_folders_look")
 
     override fun values(workspaceLocation: String?): Flow<WorkspacePreferences> = store.data.map { prefs ->
-        val indent = workspaceLocation?.let { prefs[indentSizeKey(it)] }?.takeIf { it in SettingLimits.indentSizes }
-        val type = workspaceLocation?.let { prefs[indentTypeKey(it)] }
+        val indent = workspaceLocation?.let { prefs[LayoutStore.indentSizeKey(it)] }?.takeIf { it in SettingLimits.indentSizes }
+        val type = workspaceLocation?.let { prefs[LayoutStore.indentTypeKey(it)] }
             ?.let { runCatching { IndentType.valueOf(it) }.getOrNull() }
+        val layoutOverride = workspaceLocation?.let { LayoutStore.readOverride(prefs, it) }
         WorkspacePreferences(
             workspaceLocation = workspaceLocation,
             appearance = AppearanceStore.read(prefs),
@@ -119,7 +119,9 @@ class AndroidWorkspacePreferencesRepository internal constructor(
             globalIndentSize = prefs[globalIndentKey]?.takeIf { it in SettingLimits.indentSizes } ?: preferenceDefaults.globalIndentSize,
             indentSizeOverride = indent,
             indentTypeOverride = type,
-            autoFetch = workspaceLocation?.let { prefs[autoFetchKey(it)] } ?: preferenceDefaults.autoFetch,
+            globalLayout = LayoutStore.readGlobal(prefs),
+            layoutOverride = layoutOverride,
+            autoFetch = workspaceLocation?.let { prefs[LayoutStore.autoFetchKey(it)] } ?: preferenceDefaults.autoFetch,
         )
     }.catch { error ->
         if (error is CancellationException) throw error
@@ -243,51 +245,35 @@ class AndroidWorkspacePreferencesRepository internal constructor(
 
     override suspend fun setIndentSizeOverride(workspaceLocation: String, size: Int?) {
         require(size == null || size in SettingLimits.indentSizes)
-        val key = indentSizeKey(workspaceLocation)
+        val key = LayoutStore.indentSizeKey(workspaceLocation)
         store.edit { if (size == null) it.remove(key) else it[key] = size }
     }
 
     override suspend fun setIndentTypeOverride(workspaceLocation: String, type: IndentType?) {
-        val key = indentTypeKey(workspaceLocation)
+        val key = LayoutStore.indentTypeKey(workspaceLocation)
         store.edit { if (type == null) it.remove(key) else it[key] = type.name }
     }
 
+    override suspend fun setGlobalLayout(layout: WorkspaceLayout) {
+        store.edit { LayoutStore.writeGlobal(it, layout) }
+    }
+
+    override suspend fun setLayoutOverride(workspaceLocation: String, layout: WorkspaceLayout?) {
+        store.edit { LayoutStore.writeOverride(it, workspaceLocation, layout) }
+    }
+
     override suspend fun setAutoFetch(workspaceLocation: String, enabled: Boolean) {
-        store.edit { it[autoFetchKey(workspaceLocation)] = enabled }
+        store.edit { it[LayoutStore.autoFetchKey(workspaceLocation)] = enabled }
     }
 
     /** A workspace renamed: its overrides follow it to [to] (docs/workspaces-and-files.md). */
     suspend fun moveWorkspace(from: String, to: String) {
-        store.edit { prefs ->
-            prefs.move(indentSizeKey(from), indentSizeKey(to))
-            prefs.move(indentTypeKey(from), indentTypeKey(to))
-            prefs.move(autoFetchKey(from), autoFetchKey(to))
-        }
+        store.edit { LayoutStore.moveWorkspaceOverrides(it, from, to) }
     }
 
     /** A workspace deleted, or one iCode no longer opens: its overrides go. */
     suspend fun forgetWorkspace(location: String) {
-        store.edit { prefs ->
-            prefs.remove(indentSizeKey(location))
-            prefs.remove(indentTypeKey(location))
-            prefs.remove(autoFetchKey(location))
-        }
-    }
-
-    private fun <T> MutablePreferences.move(from: Preferences.Key<T>, to: Preferences.Key<T>) {
-        val value = this[from] ?: return
-        this[to] = value
-        remove(from)
-    }
-
-    // A workspace's own keys; stored, do not rename.
-    private fun indentSizeKey(location: String) = intPreferencesKey("${workspaceKeyPrefix(location)}_indent_size")
-    private fun indentTypeKey(location: String) = stringPreferencesKey("${workspaceKeyPrefix(location)}_indent_type")
-    private fun autoFetchKey(location: String) = booleanPreferencesKey("${workspaceKeyPrefix(location)}_auto_fetch")
-
-    private fun workspaceKeyPrefix(location: String): String {
-        require(location.isNotBlank())
-        return "workspace_" + Sha256.hex(location)
+        store.edit { LayoutStore.forgetWorkspaceOverrides(it, location) }
     }
 
     private inline fun <reified T : Enum<T>> enumOrNull(value: String): T? =

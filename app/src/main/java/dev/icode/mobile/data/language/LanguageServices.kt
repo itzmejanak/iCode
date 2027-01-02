@@ -41,6 +41,7 @@ internal class LanguageServices(
     /** The login environment servers start with, as a terminal has it. */
     private val login: suspend () -> Map<String, String>,
     private val hosts: LanguageHosts,
+    openPlace: (location: String, line: Int, column: Int) -> Unit = { _, _, _ -> },
     private val activeRoot: () -> String?,
 ) {
     private val loaded = runCatching { store.load() }
@@ -55,7 +56,7 @@ internal class LanguageServices(
     val completions: LanguageCompletions get() = features
     val semanticTokens = LanguageSemanticTokens(stateHolder, documents, pool)
     val highlights: LanguageHighlights get() = semanticTokens
-    private val answers = LanguageAnswers(stateHolder, scope, features)
+    private val answers = LanguageAnswers(stateHolder, scope, features, openPlace)
 
     fun start() {
         publish()
@@ -247,6 +248,7 @@ internal class LanguageServices(
             editOpen: (String, String) -> Unit,
             changed: () -> Unit,
             typeInTerminal: suspend (String) -> Boolean,
+            openPlace: (location: String, line: Int, column: Int) -> Unit = { _, _, _ -> },
         ) = LanguageServices(
             LanguageServiceStore(appContext), stateHolder, scope,
             GuestStdio(layout, GuestContext.LanguageServer, GUEST_LOGS, tag = "language-server"), LspUris(layout.paths),
@@ -254,6 +256,7 @@ internal class LanguageServices(
             LanguageHosts(files, editOpen, changed, indentation = {
                 settings.values(activeRoot()).first().let { it.effectiveIndentSize to (it.effectiveIndentType == IndentType.Spaces) }
             }, typeInTerminal = typeInTerminal),
+            openPlace,
             activeRoot,
         )
     }

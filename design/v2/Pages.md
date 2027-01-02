@@ -8,9 +8,9 @@ Every page of the app today, and the drawing it is built from. What has to work 
 | LauncherHome, Notifications, Downloads | [Home](entry/Home%20Redesign.html) |
 | Workspaces, ChooseDestination | [Files](entry/Files%20Redesign.html) |
 | CloneRepository, CloneProgress | [Import and clone](entry/Import%20and%20Clone%20Redesign.html) |
-| WorkspaceExplorer, EditorEmpty | [Tree](workspace/Tree%20Redesign.html) |
-| WorkspaceEditor, EditorFind, ProblemsPanel | [Editor](workspace/Editor%20Redesign.html) |
-| WorkspaceSearch, QuickOpen, CommandPalette | [Search](workspace/Search%20Redesign.html) |
+| WorkspaceExplorer | [Tree](workspace/Tree%20Redesign.html) |
+| WorkspaceEditor, ProblemsPanel | [Editor](workspace/Editor%20Redesign.html) |
+| WorkspaceSearch | [Search](workspace/Search%20Redesign.html) |
 | SourceControl, DiffView, BranchSelector, RepositorySelector, GitHistory, CommitPush, PullFetchProgress, GitAuth, ConflictResolution | [Source Control](tools/Source%20Control%20Redesign.html) |
 | TerminalExpanded, OutputPanel | [Terminal](tools/Terminal%20Redesign.html) |
 | Assistant | [Chat](tools/Assistant%20Chat%20Redesign.html) |
