@@ -258,7 +258,7 @@ dependencies {
     implementation("io.ktor:ktor-client-okhttp:3.6.3")
     // MCP servers' tools for the assistant (docs/assistant-and-mcp.md): client + local Streamable HTTP server bridge for coding agents.
     implementation("io.modelcontextprotocol:kotlin-sdk-client:0.17.0")
-    implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.0")
+    implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.1")
     implementation("io.ktor:ktor-server-cio:3.6.3")
     // JSON for the native assistant engine, MCP, and language servers (docs/editor-and-language-services.md).
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
