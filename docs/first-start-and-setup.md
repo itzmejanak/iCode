@@ -33,10 +33,12 @@ The tools may come in more than one run of the installer. They are counted as on
 |---|---|
 | 1 Assistant | who does the work: LarpCode, another coding agent, or a model of their own; each of the last two from a sheet |
 | 2 Voice | the language, from a sheet with a search; who listens; who speaks; whether answers are read aloud |
-| 3 Keep it running | notifications, background work, device info: all optional |
+| 3 Keep it running | notifications, background work, phone storage, device info: all optional |
 | 4 Getting ready | nothing: it shows the parts, and can be left at any time. A tap on a part shows what its installer says |
 
 Every page can be put off. A page answered does not come back, also when iCode was closed in the middle.
+
+Phone storage is on page 3 because the user grants it before the first chat. Without All Files Access, phone folders look empty to the user, the assistant, and coding agents, which cannot tell a missing permission from absent files ([Workspaces and files](workspaces-and-files.md#phone-storage-permission-boundary)). Each feature asks again when it needs the access.
 
 ## The sheets
 

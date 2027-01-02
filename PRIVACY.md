@@ -108,7 +108,7 @@ You can turn sharing off in **Settings › Application › Share Device Info**. 
 
 ## Permissions and privileged integrations
 
-- **All Files Access:** requested at the point of use for importing phone folders or allowing assistant tools to access phone storage. It is not needed for ordinary workspaces in app-private storage.
+- **All Files Access:** the first start requests it on the Keep it running page. Import and assistant tools request it at the point of use for phone storage. Ordinary workspaces in app-private storage do not need it.
 - **Accessibility:** enabled only when you turn on phone control. It can read screen content and perform actions in other apps for your requests.
 - **Shizuku:** separately installed and authorized by you. It can simplify phone-control setup and provide shell-level actions that accessibility cannot perform.
 - **Microphone:** used only while iCode is listening. Phone control's foreground service can keep listening available from the assistant bubble while iCode is not in front. With Talk on in the floating panel, iCode listens again after each answer is read aloud, until you turn Talk off, close the panel, or say nothing.

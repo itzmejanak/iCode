@@ -8,19 +8,25 @@ class SystemAccessTest {
     private val nothing = SystemAccess(notifications = false, unrestrictedBattery = false)
 
     @Test
-    fun `a fresh install is asked for each permission, notifications first`() {
-        assertEquals(listOf(SystemPermission.Notifications, SystemPermission.Battery), nothing.onboardingSteps)
+    fun `a fresh install is asked for each permission, file access first`() {
+        assertEquals(
+            listOf(SystemPermission.Storage, SystemPermission.Notifications, SystemPermission.Battery),
+            nothing.onboardingSteps,
+        )
     }
 
     @Test
     fun `what is already allowed is not asked for`() {
-        assertEquals(listOf(SystemPermission.Battery), nothing.copy(notifications = true).onboardingSteps)
+        assertEquals(
+            listOf(SystemPermission.Notifications, SystemPermission.Battery),
+            nothing.copy(storage = true).onboardingSteps,
+        )
     }
 
     @Test
     fun `each permission is offered once`() {
-        val offered = nothing.copy(offered = setOf(SystemPermission.Notifications))
-        assertEquals(listOf(SystemPermission.Battery), offered.onboardingSteps)
+        val offered = nothing.copy(offered = setOf(SystemPermission.Storage))
+        assertEquals(listOf(SystemPermission.Notifications, SystemPermission.Battery), offered.onboardingSteps)
         assertEquals(emptyList<SystemPermission>(), offered.copy(offered = SystemPermission.entries.toSet()).onboardingSteps)
     }
 
@@ -31,11 +37,14 @@ class SystemAccessTest {
     }
 
     @Test
-    fun `phone storage, installing apps, and microphone are never onboarding steps`() {
+    fun `phone storage is an onboarding step and installing apps and microphone are not`() {
         assertEquals(
-            listOf(SystemPermission.Notifications, SystemPermission.Battery),
+            listOf(SystemPermission.Storage, SystemPermission.Notifications, SystemPermission.Battery),
             nothing.copy(storage = false, installApps = false, microphone = false).onboardingSteps,
         )
-        assertEquals(emptyList<SystemPermission>(), nothing.copy(notifications = true, unrestrictedBattery = true).onboardingSteps)
+        assertEquals(
+            emptyList<SystemPermission>(),
+            nothing.copy(notifications = true, unrestrictedBattery = true, storage = true, installApps = false, microphone = false).onboardingSteps,
+        )
     }
 }
